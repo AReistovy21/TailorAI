@@ -1,0 +1,34 @@
+---
+paths:
+  - "frontend/**"
+---
+
+# Frontend Rules
+
+## Structure
+
+- One folder per feature in `src/features/<feature>/`: components, hooks, `api.ts`, tests.
+- Shared UI comes from `src/components/ui/` (shadcn/ui). Use an existing component before writing a new one.
+- Routing in `src/app/` with React Router; one route per screen of the C4 component.
+
+## Data
+
+- All HTTP calls of a feature live in its `api.ts`; components never call `fetch` directly.
+- Request and response types match the ticket's `contracts/<KEY>.openapi.json`.
+- Validate forms with React Hook Form + Zod; the Zod schema mirrors the contract's request schema.
+- Global state in Zustand only when more than one screen needs it; otherwise local state.
+- Send cookies with requests (`credentials: 'include'`) and the CSRF header on every mutating call. Never store tokens in `localStorage`.
+
+## UI
+
+- Tailwind utility classes; no inline `style` except for dynamic values.
+- Every screen handles loading, empty and error states.
+- Accessibility: semantic elements, labels on every input, keyboard navigation, visible focus, sufficient contrast.
+- Charts with Recharts, graphs/DAG canvas with ReactFlow — no other chart or canvas libraries.
+- Texts shown to the user are in Italian unless the ticket says otherwise.
+
+## Anti-patterns
+
+- NEVER put business rules in the frontend that the backend does not also enforce.
+- NEVER call an endpoint that is not in a merged contract or the ticket's contract.
+- NEVER add a UI library when shadcn/ui or Tailwind can do it.
