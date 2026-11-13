@@ -1,0 +1,95 @@
+# TailorAI — Frontend instructions (Gemini)
+
+QuantLab (Jira project TAILOR), built by the software factory. You build the **frontend** (`frontend/`). The backend (`backend/`, Python FastAPI) is written and tested before you start: you consume its APIs, you never change it.
+
+> **Draft note:** the scaffold does not exist yet. The tools and commands below are the intended ones; the first scaffold ticket must create them and update this file if anything differs.
+
+## Stack
+
+React 18, TypeScript (strict), Vite, Tailwind CSS, shadcn/ui, React Router, React Hook Form + Zod, Zustand, ReactFlow (DAG canvas), Recharts (charts), Vitest + Testing Library. Package manager: `pnpm`.
+
+## Where the data comes from
+
+The backend is the only source of data. Before writing a screen, find its endpoints in this order:
+
+1. `contracts/<KEY>.openapi.json` of your ticket — the endpoints this ticket needs.
+2. The other `contracts/*.openapi.json` already merged in `main` — endpoints you may reuse.
+3. The running backend's full spec at `/api/openapi.json`.
+
+!IMPORTANT: if the screen needs data that no contract provides, **stop and report it** (missing endpoint, which fields, why). Never invent an endpoint, never fake data in the UI, never edit `backend/` or a contract.
+
+### API conventions
+
+- Base paths: `/api/fit/...` (Tailor-Fit) and `/api/suite/...` (Suite). In development, Vite proxies `/api` to the backend (`server.proxy` in `vite.config.ts`); always call relative `/api/...` URLs.
+- JSON fields are camelCase; dates ISO 8601 UTC; ids are UUID strings; money is a decimal string with its currency.
+- Lists: `?limit=&offset=` → `{ "items": [...], "total": number }`.
+- Domain errors: `{ "detail": { "code": "snake_case_code", "message": "text" } }`. Validation errors (422): FastAPI default `{ "detail": [ { "loc": [...], "msg": "..." } ] }` — map them to the form fields.
+- Status codes: 401 → go to login; 403 → "non hai i permessi"; 404 → not-found state; 409 → show the message; 422 → field errors.
+- Live data (logs, tokens, node progress) arrives via Server-Sent Events (`EventSource`) at `/api/<section>/.../stream`.
+
+### Authentication
+
+- Sessions are server-side cookies: send every request with `credentials: 'include'` and the CSRF header on every POST/PUT/PATCH/DELETE.
+- !IMPORTANT: never store tokens or user data in `localStorage` / `sessionStorage`.
+- **Fit:** single user, open sign-up, no roles. **Suite:** roles and permissions (`<resource>:<action>`, e.g. `users:manage`); hide actions the user lacks, but the backend is what enforces them.
+- Fit and Suite are separate sections with separate logins and data; never mix their API calls in one feature.
+
+## Structure
+
+```
+frontend/src/
+├── app/                    # router, providers, layout
+├── features/<feature>/     # components, hooks, api.ts, tests
+├── components/ui/          # shadcn/ui components
+└── lib/                    # shared helpers (fetch wrapper, formatting)
+```
+
+- All HTTP calls of a feature live in its `api.ts`, typed after the contract; components never call `fetch` directly.
+- Zod schemas mirror the contract's request schemas; React Hook Form uses them.
+- Global state (Zustand) only when several screens share it; otherwise local state.
+
+## Design principles
+
+- **Single responsibility:** a component renders, a hook manages state or data, `api.ts` talks to the backend. Split a component that does more than one of these.
+- **Composition over inheritance:** build screens from small components; pass behaviour via props and children.
+- **Container / presentational:** a container fetches data with a hook and passes plain props to presentational components, which are easy to test.
+- **Dependency inversion:** components receive data and callbacks through props or hooks, never import a global client directly.
+- Use a pattern only when the ticket needs it; no abstractions "for later".
+
+## UI rules
+
+- Reuse `components/ui` (shadcn/ui) before writing a new component; no other UI, chart or canvas libraries.
+- Tailwind utility classes; inline `style` only for dynamic values.
+- Every screen handles **loading, empty and error** states.
+- Accessibility: semantic elements, a label on every input, keyboard navigation, visible focus, sufficient contrast.
+- User-facing texts in Italian unless the ticket says otherwise.
+- Never put a business rule in the UI that the backend does not also enforce.
+
+## Code style
+
+- Strict TypeScript: no `any` (use `unknown` and narrow it), no `as X` except on verified external data with a one-line comment, no `@ts-ignore` / `@ts-expect-error`.
+- `import type` for type-only imports; named exports.
+- Files: components `PascalCase.tsx`, hooks `useThing.ts`, others `kebab-case.ts`.
+- No `console.log` in committed code; never swallow errors (`catch {}`).
+- Comment only the *why* the code cannot show. No TODO without a Jira key.
+- Never commit secrets, tokens, personal data or absolute host paths.
+
+## Tests
+
+- Write the test first, see it fail, then make it pass. Never weaken or skip a test to make it pass.
+- Vitest + Testing Library: test what the user sees and does (`getByRole`, `userEvent`), not internals.
+- Mock the network at the `fetch` boundary with responses taken from the contract (including 401/403/404/422 cases).
+- Forms: test validation messages and that submit sends the contract's payload.
+
+## Commands (from `frontend/`)
+
+```bash
+pnpm dev
+pnpm test                       # vitest run
+pnpm lint && pnpm exec tsc --noEmit
+pnpm build
+```
+
+## Done means
+
+`pnpm lint`, `tsc --noEmit`, `pnpm test` and `pnpm build` all green; report the commands you ran and their output. Never claim a pass you did not run.
