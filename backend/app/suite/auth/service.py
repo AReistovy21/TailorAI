@@ -4,8 +4,10 @@ import secrets
 from functools import cache
 from typing import Protocol
 
+from flask import current_app, has_app_context
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.bloom import EmailBloomFilter
 from app.core.errors import NotAuthenticatedError, TooManyRequestsError
 from app.core.security import hash_password, verify_password
 from app.core.sessions import SessionStore, create_session
@@ -46,7 +48,13 @@ async def login(
     """Return the user and a new session id, or refuse without saying why."""
     keys = _attempt_keys(ip, data.email)
     _ensure_not_blocked(store, keys)
-    user = await users.get_user_by_email(session, data.email)
+    bloom = (
+        current_app.extensions.get("suite_email_bloom") if has_app_context() else None
+    )
+    if isinstance(bloom, EmailBloomFilter) and not bloom.might_contain(data.email):
+        user = None
+    else:
+        user = await users.get_user_by_email(session, data.email)
     # Hash even for an unknown email so the response time does not reveal it.
     is_valid = verify_password(
         data.password, user.password_hash if user else _dummy_hash()

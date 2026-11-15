@@ -39,6 +39,12 @@ export function SuiteShell({ children }: SuiteShellProps) {
               <Link to="/" className="text-[#94A3B8] transition-colors hover:text-[#F8FAFC]">
                 Job
               </Link>
+              <Link
+                to="/api-keys"
+                className="text-[#94A3B8] transition-colors hover:text-[#F8FAFC]"
+              >
+                API Key
+              </Link>
               {hasPermission('users:manage') ? (
                 <Link
                   to="/users"

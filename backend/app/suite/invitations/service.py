@@ -5,11 +5,13 @@ import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from flask import current_app, has_app_context
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.bloom import EmailBloomFilter
 from app.core.errors import (
     ConflictError,
     DomainError,
@@ -194,6 +196,10 @@ async def accept_invitation(
             "email_taken", "A user with this email already exists"
         ) from error
     await session.refresh(user)
+    if has_app_context():
+        bloom = current_app.extensions.get("suite_email_bloom")
+        if isinstance(bloom, EmailBloomFilter):
+            bloom.add(user.email)
     return user
 
 

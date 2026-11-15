@@ -66,10 +66,13 @@ def verify_csrf() -> None:
 
     Runs as `before_request`, so before any permission or group check and any
     route body. A guarded route without a session is left to its guard (401).
+    Stateless API-key requests are exempt from CSRF checks.
     """
     if request.method not in MUTATING_METHODS or not request.path.startswith(
         SUITE_PREFIX
     ):
+        return
+    if _has_api_key_header():
         return
     store = _store()
     session = load_session(store, request.cookies.get(SESSION_COOKIE))
@@ -79,6 +82,13 @@ def verify_csrf() -> None:
     sent = request.headers.get(CSRF_HEADER, "")
     if not expected or not hmac.compare_digest(sent.encode(), expected.encode()):
         raise PermissionDeniedError("csrf_invalid", "Missing or invalid CSRF token")
+
+
+def _has_api_key_header() -> bool:
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer tai_"):
+        return True
+    return request.headers.get("X-API-Key", "").startswith("tai_")
 
 
 def _is_guarded_endpoint() -> bool:

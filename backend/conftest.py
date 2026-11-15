@@ -27,7 +27,7 @@ from app.suite.users.models import Group, User
 ALLOWED_ORIGIN = "http://localhost:5173"
 BACKEND_DIR = Path(__file__).resolve().parent
 TABLES = (
-    "invitations, fit_users, jobs, user_groups, groups, users, "
+    "api_keys, invitations, fit_users, jobs, user_groups, groups, users, "
     "role_permissions, roles, permissions"
 )
 
@@ -207,6 +207,9 @@ async def _create_user(
         )
         session.add(user)
         await session.commit()
+        bloom = app.extensions.get("suite_email_bloom")
+        if bloom is not None:
+            bloom.add(user.email)
         return user.id, role.id
 
 
@@ -222,6 +225,9 @@ def assign_role(app: Flask, role_id: uuid.UUID) -> uuid.UUID:
             )
             session.add(user)
             await session.commit()
+            bloom = app.extensions.get("suite_email_bloom")
+            if bloom is not None:
+                bloom.add(user.email)
             return user.id
 
     return run(_assign())
@@ -252,6 +258,9 @@ def create_user(
             )
             session.add(user)
             await session.commit()
+            bloom = app.extensions.get("suite_email_bloom")
+            if bloom is not None:
+                bloom.add(user.email)
             return user.id
 
     return run(_create())

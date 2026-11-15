@@ -11,6 +11,7 @@ from flask import current_app, g, request
 from app.core.errors import NotAuthenticatedError, PermissionDeniedError
 from app.core.sessions import SESSION_COOKIE, SessionStore, load_session
 from app.db.suite import get_suite_session
+from app.suite.api_keys.service import KEY_PREFIX, authenticate_api_key
 from app.suite.users.service import get_active_user_with_access
 
 GUARD_ATTRIBUTE = "suite_guarded"
@@ -76,18 +77,39 @@ def current_suite_user() -> Principal:
     return principal
 
 
+def _extract_api_key() -> str | None:
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        token = auth_header[7:].strip()
+        if token.startswith(KEY_PREFIX):
+            return token
+    api_key = request.headers.get("X-API-Key", "").strip()
+    if api_key.startswith(KEY_PREFIX):
+        return api_key
+    return None
+
+
 async def _current_principal() -> Principal:
     cached = g.get("suite_principal")
     if isinstance(cached, Principal):
         return cached
-    store: SessionStore = current_app.extensions["suite_session_store"]
-    data = load_session(store, request.cookies.get(SESSION_COOKIE))
-    if data is None:
-        raise NotAuthenticatedError("not_authenticated", "Sign in first")
-    async with get_suite_session() as session:
-        user = await get_active_user_with_access(session, data.user_id)
-    if user is None:
-        raise NotAuthenticatedError("not_authenticated", "Sign in first")
+    raw_api_key = _extract_api_key()
+    if raw_api_key is not None:
+        async with get_suite_session() as session:
+            user = await authenticate_api_key(session, raw_api_key)
+        if user is None:
+            raise NotAuthenticatedError(
+                "not_authenticated", "Invalid or revoked API key"
+            )
+    else:
+        store: SessionStore = current_app.extensions["suite_session_store"]
+        data = load_session(store, request.cookies.get(SESSION_COOKIE))
+        if data is None:
+            raise NotAuthenticatedError("not_authenticated", "Sign in first")
+        async with get_suite_session() as session:
+            user = await get_active_user_with_access(session, data.user_id)
+        if user is None:
+            raise NotAuthenticatedError("not_authenticated", "Sign in first")
     principal = Principal(
         user_id=user.id,
         permissions=frozenset(p.name for p in user.role.permissions),
