@@ -51,6 +51,12 @@ export function SuiteShell({ children }: SuiteShellProps) {
               >
                 Privacy
               </Link>
+              <Link
+                to="/security"
+                className="text-[#94A3B8] transition-colors hover:text-[#F8FAFC]"
+              >
+                Sicurezza
+              </Link>
               {hasPermission('users:manage') ? (
                 <Link
                   to="/users"

@@ -11,6 +11,7 @@ from app.core.bloom import EmailBloomFilter
 from app.core.errors import NotAuthenticatedError, TooManyRequestsError
 from app.core.security import hash_password, verify_password
 from app.core.sessions import SessionStore, create_session
+from app.core.totp import verify_totp_code
 from app.suite.auth.schemas import LoginRequest
 from app.suite.privacy.service import record_auth_event
 from app.suite.users import service as users
@@ -71,6 +72,29 @@ async def login(
             user_id=user.id if user is not None else None,
         )
         raise NotAuthenticatedError("invalid_credentials", "Invalid email or password")
+    air_gapped = (
+        bool(current_app.extensions["suite_settings"].air_gapped)
+        if has_app_context() and "suite_settings" in current_app.extensions
+        else False
+    )
+    if user.totp_enabled and not air_gapped:
+        if not data.totp_code:
+            raise NotAuthenticatedError(
+                "totp_required", "Two-factor authentication code required"
+            )
+        if not user.totp_secret or not verify_totp_code(
+            user.totp_secret, data.totp_code
+        ):
+            await record_auth_event(
+                session,
+                event="login_failed_2fa",
+                email=user.email,
+                ip_address=ip,
+                user_id=user.id,
+            )
+            raise NotAuthenticatedError(
+                "invalid_totp", "Invalid two-factor authentication code"
+            )
     await record_auth_event(
         session,
         event="login_success",

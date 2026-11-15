@@ -10,3 +10,4 @@ class LoginRequest(ApiModel):
 
     email: Email
     password: str = Field(min_length=1, max_length=128)
+    totp_code: str | None = Field(default=None, min_length=6, max_length=6)
