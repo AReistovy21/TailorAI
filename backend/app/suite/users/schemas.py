@@ -36,6 +36,18 @@ class AdminCreate(ApiModel):
     password: str = Field(min_length=8, max_length=128)
 
 
+class UserCreate(ApiModel):
+    """Admin-created Suite user."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: Email
+    password: str = Field(min_length=8, max_length=128)
+    role: Name
+    groups: Annotated[list[Name], AfterValidator(_unique)] = Field(default_factory=list)
+    is_active: bool = True
+
+
 class UserUpdate(ApiModel):
     """Partial update; only the fields sent are applied."""
 
@@ -78,3 +90,8 @@ class UserRead(ApiModel):
             created_at=user.created_at,
             updated_at=user.updated_at,
         )
+
+
+class UserList(ApiModel):
+    items: list[UserRead]
+    total: int

@@ -26,7 +26,9 @@ from app.suite.users.models import Group, User
 
 ALLOWED_ORIGIN = "http://localhost:5173"
 BACKEND_DIR = Path(__file__).resolve().parent
-TABLES = "jobs, user_groups, groups, users, role_permissions, roles, permissions"
+TABLES = (
+    "fit_users, jobs, user_groups, groups, users, role_permissions, roles, permissions"
+)
 
 
 def run[T](coro: Coroutine[object, object, T]) -> T:

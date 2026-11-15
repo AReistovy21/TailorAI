@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from conftest import alembic_config, run
 
 SUITE_TABLES = {
+    "fit_users",
     "users",
     "groups",
     "user_groups",

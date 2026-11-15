@@ -2,15 +2,40 @@
 
 from flask import Blueprint, Response, current_app, jsonify, request
 
-from app.core.schemas import parse, parse_uuid
+from app.core.schemas import PageQuery, parse, parse_query, parse_uuid
 from app.core.sessions import SessionStore
 from app.db.suite import get_suite_session
 from app.suite.access.decorators import current_suite_user, require_permission
 from app.suite.users import service
-from app.suite.users.schemas import UserRead, UserUpdate
+from app.suite.users.schemas import UserCreate, UserList, UserRead, UserUpdate
 
 blueprint = Blueprint("suite_users", __name__, url_prefix="/api/suite")
 USERS_MANAGE = "users:manage"
+
+
+@blueprint.get("/users")
+@require_permission(USERS_MANAGE)
+async def list_users() -> Response:
+    page = parse_query(PageQuery, request.args)
+    async with get_suite_session() as session:
+        rows, total = await service.list_users(session, page.limit, page.offset)
+        items = [UserRead.from_user(user) for user in rows]
+        payload = UserList(items=items, total=total).model_dump(
+            mode="json", by_alias=True
+        )
+        return jsonify(payload)
+
+
+@blueprint.post("/users")
+@require_permission(USERS_MANAGE)
+async def create_user() -> tuple[Response, int]:
+    data = parse(UserCreate, request.get_json(silent=True), "body")
+    async with get_suite_session() as session:
+        user = await service.create_user(session, data)
+        return (
+            jsonify(UserRead.from_user(user).model_dump(mode="json", by_alias=True)),
+            201,
+        )
 
 
 @blueprint.patch("/users/<userId>")
