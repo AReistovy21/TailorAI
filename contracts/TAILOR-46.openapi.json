@@ -1,0 +1,196 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TAILOR-46 Suite authentication, session and user management",
+    "version": "1.0.0",
+    "description": "Login, logout, current user and user update for the Suite. Session is a server-side session referenced by the 'session' cookie (HttpOnly, SameSite=Lax, Secure in production). Every POST, PUT, PATCH and DELETE needs X-CSRF-Token (GET /api/suite/auth/csrf, TAILOR-49), otherwise 403 csrf_invalid. The first admin is created by an operator command, not over HTTP. CSRF endpoint is defined in TAILOR-49 and roles in TAILOR-68; they are not redefined here."
+  },
+  "paths": {
+    "/api/suite/auth/login": {
+      "post": {
+        "operationId": "login",
+        "summary": "Log in with email and password (public)",
+        "description": "Public: no session required, but the X-CSRF-Token header is. On success sets the session cookie. Wrong email, wrong password and inactive account are indistinguishable (401 invalid_credentials). After 5 failed attempts in 15 minutes for the same IP or the same email, the server answers 429 too_many_attempts with a Retry-After header.",
+        "security": [{ "csrfToken": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Logged in; the current user",
+            "headers": {
+              "Set-Cookie": { "schema": { "type": "string" }, "description": "session cookie: HttpOnly, SameSite=Lax, Secure in production" }
+            },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserRead" } } }
+          },
+          "401": {
+            "description": "Invalid credentials or inactive account (code: invalid_credentials)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
+          },
+          "403": { "$ref": "#/components/responses/CsrfInvalid" },
+          "422": { "$ref": "#/components/responses/ValidationError" },
+          "429": {
+            "description": "Too many failed attempts (code: too_many_attempts)",
+            "headers": {
+              "Retry-After": { "schema": { "type": "integer", "minimum": 1 }, "description": "Seconds to wait before retrying" }
+            },
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
+          }
+        }
+      }
+    },
+    "/api/suite/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "summary": "Log out: delete the session and clear the cookie",
+        "security": [{ "sessionCookie": [], "csrfToken": [] }],
+        "responses": {
+          "204": { "description": "Logged out" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/CsrfInvalid" }
+        }
+      }
+    },
+    "/api/suite/auth/me": {
+      "get": {
+        "operationId": "getMe",
+        "summary": "Get the current user with role, groups and permissions",
+        "security": [{ "sessionCookie": [] }],
+        "responses": {
+          "200": {
+            "description": "Current user",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserRead" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/api/suite/users/{userId}": {
+      "parameters": [
+        { "name": "userId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+      ],
+      "patch": {
+        "operationId": "updateUser",
+        "summary": "Change a user's role, groups or active state (users:manage)",
+        "description": "Only the sent fields change; groups replaces the whole set. Setting isActive to false deletes every session of the user immediately: their next request gets 401 not_authenticated. A user cannot change their own role or groups (403 cannot_modify_self).",
+        "security": [{ "sessionCookie": [], "csrfToken": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserUpdate" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "User updated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserRead" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": {
+            "description": "Missing users:manage (code: permission_denied), missing/invalid X-CSRF-Token (code: csrf_invalid), or own role/groups change (code: cannot_modify_self)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
+          },
+          "404": {
+            "description": "User not found (code: user_not_found)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
+          },
+          "409": {
+            "description": "Business rule violated. Codes: unknown_role, unknown_group",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
+          },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": { "type": "apiKey", "in": "cookie", "name": "session" },
+      "csrfToken": { "type": "apiKey", "in": "header", "name": "X-CSRF-Token" }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "No valid session (code: not_authenticated)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
+      },
+      "CsrfInvalid": {
+        "description": "Missing or invalid X-CSRF-Token (code: csrf_invalid)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
+      },
+      "ValidationError": {
+        "description": "Body or path validation failed",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ValidationError" } } }
+      }
+    },
+    "schemas": {
+      "DomainError": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      },
+      "ValidationError": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["loc", "msg"],
+              "properties": {
+                "loc": { "type": "array", "items": { "type": ["string", "integer"] } },
+                "msg": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "PermissionName": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$",
+        "examples": ["users:manage", "roles:manage"]
+      },
+      "LoginRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["email", "password"],
+        "properties": {
+          "email": { "type": "string", "format": "email", "maxLength": 254 },
+          "password": { "type": "string", "minLength": 1, "maxLength": 128 }
+        }
+      },
+      "UserUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "role": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "minLength": 2, "maxLength": 50, "description": "Role name (see TAILOR-68)" },
+          "groups": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "minLength": 2, "maxLength": 50 }, "description": "Group names; replaces the whole set" },
+          "isActive": { "type": "boolean" }
+        }
+      },
+      "UserRead": {
+        "type": "object",
+        "required": ["id", "email", "role", "groups", "permissions", "isActive", "createdAt", "updatedAt"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "email": { "type": "string", "format": "email" },
+          "role": { "type": "string", "description": "Role name" },
+          "groups": { "type": "array", "items": { "type": "string" } },
+          "permissions": { "type": "array", "items": { "$ref": "#/components/schemas/PermissionName" }, "description": "Effective permissions of the user" },
+          "isActive": { "type": "boolean" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      }
+    }
+  }
+}

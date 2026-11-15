@@ -1,0 +1,68 @@
+"""Suite login: credential check, failed-attempt limits and session creation."""
+
+import secrets
+from functools import cache
+from typing import Protocol
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import NotAuthenticatedError, TooManyRequestsError
+from app.core.security import hash_password, verify_password
+from app.core.sessions import SessionStore, create_session
+from app.suite.auth.schemas import LoginRequest
+from app.suite.users import service as users
+from app.suite.users.models import User
+
+MAX_FAILED_ATTEMPTS = 5
+ATTEMPT_WINDOW_SECONDS = 15 * 60
+
+
+class AttemptCounter(Protocol):
+    """Counters that expire a fixed time after their first increment."""
+
+    def get(self, key: str) -> str | None: ...
+
+    def incr(self, key: str, ttl_seconds: int) -> int: ...
+
+    def ttl(self, key: str) -> int: ...
+
+
+class LoginStore(SessionStore, AttemptCounter, Protocol):
+    """What login needs from Redis: sessions and attempt counters."""
+
+
+@cache
+def _dummy_hash() -> str:
+    return hash_password(secrets.token_urlsafe(16))
+
+
+def _attempt_keys(ip: str, email: str) -> tuple[str, str]:
+    return f"suite:login_failures:ip:{ip}", f"suite:login_failures:email:{email}"
+
+
+async def login(
+    session: AsyncSession, store: LoginStore, data: LoginRequest, ip: str
+) -> tuple[User, str]:
+    """Return the user and a new session id, or refuse without saying why."""
+    keys = _attempt_keys(ip, data.email)
+    _ensure_not_blocked(store, keys)
+    user = await users.get_user_by_email(session, data.email)
+    # Hash even for an unknown email so the response time does not reveal it.
+    is_valid = verify_password(
+        data.password, user.password_hash if user else _dummy_hash()
+    )
+    if user is None or not user.is_active or not is_valid:
+        for key in keys:
+            store.incr(key, ATTEMPT_WINDOW_SECONDS)
+        raise NotAuthenticatedError("invalid_credentials", "Invalid email or password")
+    return user, create_session(store, user.id)
+
+
+def _ensure_not_blocked(counter: AttemptCounter, keys: tuple[str, ...]) -> None:
+    for key in keys:
+        if int(counter.get(key) or 0) >= MAX_FAILED_ATTEMPTS:
+            raise TooManyRequestsError(
+                "too_many_attempts",
+                "Too many failed login attempts, try again later",
+                retry_after=max(counter.ttl(key), 1),
+            )

@@ -44,6 +44,12 @@ def require_group[**P, R](group: str) -> Callable[[View[P, R]], View[P, R]]:
     return _guard(lambda principal: group in principal.groups)
 
 
+def require_login[**P, R](view: View[P, R]) -> View[P, R]:
+    """Allow the view to any signed-in, active user."""
+    decorator: Callable[[View[P, R]], View[P, R]] = _guard(lambda _: True)
+    return decorator(view)
+
+
 def _guard[**P, R](
     allows: Callable[[Principal], bool],
 ) -> Callable[[View[P, R]], View[P, R]]:

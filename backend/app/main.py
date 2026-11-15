@@ -12,9 +12,12 @@ from app.core.settings import Settings
 from app.db.suite import build_suite_sessionmaker
 from app.suite.access.csrf import verify_csrf
 from app.suite.access.router import blueprint as suite_access_blueprint
+from app.suite.auth.router import blueprint as suite_auth_blueprint
 from app.suite.jobs.router import blueprint as suite_jobs_blueprint
 from app.suite.roles.router import blueprint as suite_roles_blueprint
 from app.suite.roles.service import seed_system_roles
+from app.suite.users.cli import create_admin_command
+from app.suite.users.router import blueprint as suite_users_blueprint
 
 
 def create_app(
@@ -34,6 +37,9 @@ def create_app(
     app.register_blueprint(suite_access_blueprint)
     app.register_blueprint(suite_roles_blueprint)
     app.register_blueprint(suite_jobs_blueprint)
+    app.register_blueprint(suite_auth_blueprint)
+    app.register_blueprint(suite_users_blueprint)
+    app.cli.add_command(create_admin_command)
     asyncio.run(_seed(sessionmaker))
     return app
 
