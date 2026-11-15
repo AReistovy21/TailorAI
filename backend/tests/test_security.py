@@ -27,8 +27,12 @@ def test_hash_password_given_password_does_not_contain_plaintext() -> None:
     assert PASSWORD not in hash_password(PASSWORD)
 
 
-@pytest.mark.parametrize("stored_hash", ["", "not-a-hash", "$argon2id$v=19$m=1,t=1,p=1$broken"])
-def test_verify_password_given_empty_or_malformed_hash_returns_false(stored_hash: str) -> None:
+@pytest.mark.parametrize(
+    "stored_hash", ["", "not-a-hash", "$argon2id$v=19$m=1,t=1,p=1$broken"]
+)
+def test_verify_password_given_empty_or_malformed_hash_returns_false(
+    stored_hash: str,
+) -> None:
     assert verify_password(PASSWORD, stored_hash) is False
 
 

@@ -12,7 +12,9 @@ def _openapi_to_flask_path(path: str) -> str:
     return path.replace("{", "<").replace("}", ">")
 
 
-@pytest.mark.parametrize("contract", sorted(CONTRACTS_DIR.glob("*.openapi.json")), ids=lambda p: p.name)
+@pytest.mark.parametrize(
+    "contract", sorted(CONTRACTS_DIR.glob("*.openapi.json")), ids=lambda p: p.name
+)
 def test_contract_given_paths_every_method_is_registered(contract: Path) -> None:
     spec = json.loads(contract.read_text(encoding="utf-8"))
     routes = {
