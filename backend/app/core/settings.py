@@ -15,6 +15,8 @@ class Settings:
     max_users: int | None = None
     invite_ttl_hours: int = 72
     mail_enabled: bool = False
+    air_gapped: bool = False
+    require_admin_2fa: bool = True
 
     def __post_init__(self) -> None:
         _check_origin(self.allowed_origin)
@@ -29,6 +31,8 @@ class Settings:
         raw_max = os.environ.get("MAX_USERS")
         raw_ttl = os.environ.get("INVITE_TTL_HOURS")
         raw_mail = os.environ.get("MAIL_ENABLED", "false").strip().lower()
+        raw_air_gapped = os.environ.get("AIR_GAPPED", "false").strip().lower()
+        raw_admin_2fa = os.environ.get("REQUIRE_ADMIN_2FA", "true").strip().lower()
         return cls(
             suite_database_url=_required("SUITE_DATABASE_URL"),
             redis_url=_required("REDIS_URL"),
@@ -36,6 +40,8 @@ class Settings:
             max_users=int(raw_max) if raw_max else None,
             invite_ttl_hours=int(raw_ttl) if raw_ttl else 72,
             mail_enabled=raw_mail in {"1", "true", "yes"},
+            air_gapped=raw_air_gapped in {"1", "true", "yes"},
+            require_admin_2fa=raw_admin_2fa in {"1", "true", "yes"},
         )
 
 

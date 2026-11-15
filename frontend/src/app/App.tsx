@@ -13,6 +13,7 @@ import { GroupsPage } from '@/features/groups/components/GroupsPage';
 import { AcceptInvitePage } from '@/features/invitations/components/AcceptInvitePage';
 import { JobProgressTracker } from '@/features/jobs/components/JobProgressTracker';
 import { PrivacyPage } from '@/features/privacy/components/PrivacyPage';
+import { SecurityPage } from '@/features/security/components/SecurityPage';
 import { UsersPage } from '@/features/users/components/UsersPage';
 
 function JobDashboardPage() {
@@ -48,6 +49,7 @@ function SuiteSectionRoutes() {
             <Route path="/" element={<JobDashboardPage />} />
             <Route path="/api-keys" element={<ApiKeysPage />} />
             <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/security" element={<SecurityPage />} />
           </Route>
           <Route element={<RequireAuth requiredPermission="users:manage" />}>
             <Route path="/users" element={<UsersPage />} />

@@ -40,7 +40,7 @@ Dipende solo dai modelli utente/sessione esistenti (e puo tracciare anche gli ev
 
 ### Fase 3 — Epica `TAILOR-70` — 2FA TOTP, OAuth & SSO (1 PR)
 Si innesta sul flusso di autenticazione e sugli audit log delle fasi precedenti.
-- [ ] `TAILOR-73` `[S4.3]` Autenticazione a due fattori (**2FA TOTP**)
-- [ ] `TAILOR-74` `[T4.4]` Obbligatorieta 2FA per ruoli admin e disaccoppiamento per installazioni air-gapped
-- [ ] `TAILOR-71` `[S4.1]` Accesso utente tramite **GitHub OAuth**
-- [ ] `TAILOR-72` `[S4.2]` **Single Sign-On aziendale (SAML 2.0 / OIDC)** con corrispondenza dei gruppi
+- [x] `TAILOR-73` `[S4.3]` Autenticazione a due fattori (**2FA TOTP**)
+- [x] `TAILOR-74` `[T4.4]` Obbligatorieta 2FA per ruoli admin e disaccoppiamento per installazioni air-gapped
+- [x] `TAILOR-71` `[S4.1]` Accesso utente tramite **GitHub OAuth**
+- [x] `TAILOR-72` `[S4.2]` **Single Sign-On aziendale (SAML 2.0 / OIDC)** con corrispondenza dei gruppi

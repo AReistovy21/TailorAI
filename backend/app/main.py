@@ -28,6 +28,7 @@ from app.suite.privacy.cli import purge_auth_logs_command
 from app.suite.privacy.router import blueprint as suite_privacy_blueprint
 from app.suite.roles.router import blueprint as suite_roles_blueprint
 from app.suite.roles.service import seed_system_roles
+from app.suite.security.router import blueprint as suite_security_blueprint
 from app.suite.users.cli import create_admin_command
 from app.suite.users.models import User
 from app.suite.users.router import blueprint as suite_users_blueprint
@@ -57,6 +58,7 @@ def create_app(
     app.register_blueprint(suite_roles_blueprint)
     app.register_blueprint(suite_jobs_blueprint)
     app.register_blueprint(suite_auth_blueprint)
+    app.register_blueprint(suite_security_blueprint)
     app.register_blueprint(suite_api_keys_blueprint)
     app.register_blueprint(suite_groups_blueprint)
     app.register_blueprint(suite_users_blueprint)
