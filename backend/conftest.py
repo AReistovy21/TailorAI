@@ -23,8 +23,9 @@ from app.main import create_app
 from app.suite.roles.models import Permission, Role
 from app.suite.users.models import Group, User
 
+ALLOWED_ORIGIN = "http://localhost:5173"
 BACKEND_DIR = Path(__file__).resolve().parent
-TABLES = "user_groups, groups, users, role_permissions, roles, permissions"
+TABLES = "jobs, user_groups, groups, users, role_permissions, roles, permissions"
 
 
 def run[T](coro: Coroutine[object, object, T]) -> T:
@@ -57,6 +58,7 @@ def suite_database_url() -> str:
         pytest.fail("Set TEST_SUITE_DATABASE_URL to a disposable PostgreSQL database")
     os.environ["SUITE_DATABASE_URL"] = url
     os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
+    os.environ.setdefault("ALLOWED_ORIGIN", ALLOWED_ORIGIN)
     command.upgrade(alembic_config(), "head")
     return url
 
@@ -69,7 +71,9 @@ def session_store() -> FakeSessionStore:
 @pytest.fixture
 def app(suite_database_url: str, session_store: FakeSessionStore) -> Iterator[Flask]:
     settings = Settings(
-        suite_database_url=suite_database_url, redis_url="redis://unused"
+        suite_database_url=suite_database_url,
+        redis_url="redis://unused",
+        allowed_origin=ALLOWED_ORIGIN,
     )
     run(_truncate(settings))
     yield create_app(settings, session_store=session_store)

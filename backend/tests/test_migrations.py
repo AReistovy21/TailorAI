@@ -11,6 +11,7 @@ SUITE_TABLES = {
     "roles",
     "permissions",
     "role_permissions",
+    "jobs",
 }
 
 

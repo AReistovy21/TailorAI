@@ -1,0 +1,50 @@
+import pytest
+
+from app.core.settings import Settings
+
+DB = "postgresql+asyncpg://u:p@localhost/db"
+REDIS = "redis://localhost:6379/0"
+
+
+def _env(monkeypatch: pytest.MonkeyPatch, origin: str | None) -> None:
+    monkeypatch.setenv("SUITE_DATABASE_URL", DB)
+    monkeypatch.setenv("REDIS_URL", REDIS)
+    if origin is None:
+        monkeypatch.delenv("ALLOWED_ORIGIN", raising=False)
+    else:
+        monkeypatch.setenv("ALLOWED_ORIGIN", origin)
+
+
+@pytest.mark.parametrize(
+    "origin", ["http://localhost:5173", "https://suite.tailor.example"]
+)
+def test_settings_from_env_given_explicit_origin_keeps_it(
+    monkeypatch: pytest.MonkeyPatch, origin: str
+) -> None:
+    _env(monkeypatch, origin)
+    assert Settings.from_env().allowed_origin == origin
+
+
+def test_settings_from_env_given_no_origin_fails_at_startup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _env(monkeypatch, None)
+    with pytest.raises(RuntimeError, match="ALLOWED_ORIGIN"):
+        Settings.from_env()
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "*",
+        "https://*.tailor.example",
+        "http://a.example,http://b.example",
+        "http://localhost:5173/",
+        "http://localhost:5173/app",
+        "localhost:5173",
+        "ftp://files.example",
+    ],
+)
+def test_settings_given_wildcard_list_or_non_origin_value_fails(origin: str) -> None:
+    with pytest.raises(ValueError, match="ALLOWED_ORIGIN"):
+        Settings(suite_database_url=DB, redis_url=REDIS, allowed_origin=origin)
