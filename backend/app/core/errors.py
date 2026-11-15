@@ -31,6 +31,16 @@ class ConflictError(DomainError):
     status = 409
 
 
+class TooManyRequestsError(DomainError):
+    """Rate limit hit; the client may retry after `retry_after` seconds."""
+
+    status = 429
+
+    def __init__(self, code: str, message: str, retry_after: int) -> None:
+        super().__init__(code, message)
+        self.retry_after = retry_after
+
+
 type ErrorLocation = list[str | int]
 
 
@@ -62,6 +72,12 @@ def register_error_handlers(app: Flask) -> None:
         return jsonify(
             detail={"code": error.code, "message": error.message}
         ), error.status
+
+    @app.errorhandler(TooManyRequestsError)
+    def _rate_limited(error: TooManyRequestsError) -> tuple[Response, int]:
+        response, status = _domain(error)
+        response.headers["Retry-After"] = str(error.retry_after)
+        return response, status
 
     @app.errorhandler(RequestValidationError)
     def _validation(error: RequestValidationError) -> tuple[Response, int]:

@@ -16,6 +16,7 @@ from flask.testing import FlaskClient
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.security import hash_password
 from app.core.sessions import SESSION_COOKIE, SessionData, session_key
 from app.core.settings import Settings
 from app.db.suite import build_suite_sessionmaker
@@ -43,12 +44,33 @@ class FakeSessionStore:
 
     def __init__(self) -> None:
         self.values: dict[str, str] = {}
+        self.sets: dict[str, set[str]] = {}
+        self.ttls: dict[str, int] = {}
 
     def get(self, key: str) -> str | None:
         return self.values.get(key)
 
     def set(self, key: str, value: str, ttl_seconds: int) -> None:
         self.values[key] = value
+
+    def delete(self, *keys: str) -> None:
+        for key in keys:
+            self.values.pop(key, None)
+            self.sets.pop(key, None)
+
+    def add_member(self, key: str, member: str, ttl_seconds: int) -> None:
+        self.sets.setdefault(key, set()).add(member)
+
+    def members(self, key: str) -> frozenset[str]:
+        return frozenset(self.sets.get(key, ()))
+
+    def incr(self, key: str, ttl_seconds: int) -> int:
+        self.ttls.setdefault(key, ttl_seconds)
+        self.values[key] = str(int(self.values.get(key, "0")) + 1)
+        return int(self.values[key])
+
+    def ttl(self, key: str) -> int:
+        return self.ttls.get(key, -2)
 
     def put(self, session_id: str, data: SessionData) -> None:
         self.values[session_key(session_id)] = data.model_dump_json(by_alias=True)
@@ -188,3 +210,33 @@ def assign_role(app: Flask, role_id: uuid.UUID) -> uuid.UUID:
             return user.id
 
     return run(_assign())
+
+
+def create_user(
+    app: Flask,
+    email: str,
+    password: str,
+    *,
+    role_name: str = "admin",
+    groups: list[str] | None = None,
+    is_active: bool = True,
+) -> uuid.UUID:
+    """Create a user with a real password hash; return the user id."""
+
+    async def _create() -> uuid.UUID:
+        async with sessionmaker_of(app)() as session:
+            role = (
+                await session.scalars(select(Role).where(Role.name == role_name))
+            ).one()
+            user = User(
+                email=email,
+                password_hash=hash_password(password),
+                is_active=is_active,
+                role=role,
+                groups=[Group(name=name) for name in groups or []],
+            )
+            session.add(user)
+            await session.commit()
+            return user.id
+
+    return run(_create())

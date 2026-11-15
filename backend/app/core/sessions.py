@@ -1,5 +1,6 @@
 """Server-side Suite sessions stored in Redis, read through a small adapter."""
 
+import secrets
 import uuid
 from typing import Protocol
 
@@ -9,6 +10,7 @@ from redis import Redis
 from app.core.schemas import ApiModel
 
 SESSION_COOKIE = "session"
+SESSION_TTL_SECONDS = 8 * 60 * 60
 
 
 class SessionData(ApiModel):
@@ -24,6 +26,12 @@ class SessionStore(Protocol):
     def get(self, key: str) -> str | None: ...
 
     def set(self, key: str, value: str, ttl_seconds: int) -> None: ...
+
+    def delete(self, *keys: str) -> None: ...
+
+    def add_member(self, key: str, member: str, ttl_seconds: int) -> None: ...
+
+    def members(self, key: str) -> frozenset[str]: ...
 
 
 class RedisSessionStore:
@@ -44,10 +52,69 @@ class RedisSessionStore:
     def set(self, key: str, value: str, ttl_seconds: int) -> None:
         self._client.set(key, value, ex=ttl_seconds)
 
+    def delete(self, *keys: str) -> None:
+        if keys:
+            self._client.delete(*keys)
+
+    def add_member(self, key: str, member: str, ttl_seconds: int) -> None:
+        pipe = self._client.pipeline()
+        pipe.sadd(key, member)
+        pipe.expire(key, ttl_seconds)
+        pipe.execute()
+
+    def members(self, key: str) -> frozenset[str]:
+        value = self._client.smembers(key)
+        return (
+            frozenset(str(item) for item in value)
+            if isinstance(value, set)
+            else frozenset()
+        )
+
+    def incr(self, key: str, ttl_seconds: int) -> int:
+        """Count one more event; the window starts with the first one."""
+        self._client.set(key, 0, ex=ttl_seconds, nx=True)
+        value = self._client.incr(key)
+        return value if isinstance(value, int) else 0
+
+    def ttl(self, key: str) -> int:
+        value = self._client.ttl(key)
+        return value if isinstance(value, int) else -2
+
 
 def session_key(session_id: str) -> str:
     """Redis key of a Suite session id."""
     return f"suite:session:{session_id}"
+
+
+def user_sessions_key(user_id: uuid.UUID) -> str:
+    """Redis key of the set of session ids of one user."""
+    return f"suite:user_sessions:{user_id}"
+
+
+def create_session(store: SessionStore, user_id: uuid.UUID) -> str:
+    """Store a new session with its own CSRF token; return its id."""
+    session_id = secrets.token_urlsafe(32)
+    data = SessionData(user_id=user_id, csrf_token=secrets.token_urlsafe(32))
+    store.set(
+        session_key(session_id),
+        data.model_dump_json(by_alias=True),
+        SESSION_TTL_SECONDS,
+    )
+    store.add_member(user_sessions_key(user_id), session_id, SESSION_TTL_SECONDS)
+    return session_id
+
+
+def delete_session(store: SessionStore, session_id: str) -> None:
+    """Delete one session."""
+    # shortcut: the id stays in the user's index set until it expires with the
+    # last session; harmless, since revoking a deleted key is a no-op.
+    store.delete(session_key(session_id))
+
+
+def revoke_user_sessions(store: SessionStore, user_id: uuid.UUID) -> None:
+    """Delete every session of the user at once."""
+    index = user_sessions_key(user_id)
+    store.delete(*(session_key(sid) for sid in store.members(index)), index)
 
 
 def load_session(store: SessionStore, session_id: str | None) -> SessionData | None:
