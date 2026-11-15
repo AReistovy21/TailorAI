@@ -1,8 +1,35 @@
 """Flask application factory."""
 
+import asyncio
+
 from flask import Flask
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.errors import register_error_handlers
+from app.core.sessions import RedisSessionStore, SessionStore
+from app.core.settings import Settings
+from app.db.suite import build_suite_sessionmaker
+from app.suite.roles.router import blueprint as suite_roles_blueprint
+from app.suite.roles.service import seed_system_roles
 
 
-def create_app() -> Flask:
-    """Build the TailorAI Flask application."""
-    return Flask(__name__)
+def create_app(
+    settings: Settings | None = None, session_store: SessionStore | None = None
+) -> Flask:
+    """Build the TailorAI Flask application and seed the Suite system roles."""
+    settings = settings or Settings.from_env()
+    app = Flask(__name__)
+    sessionmaker = build_suite_sessionmaker(settings.suite_database_url)
+    app.extensions["suite_sessionmaker"] = sessionmaker
+    app.extensions["suite_session_store"] = session_store or RedisSessionStore.from_url(
+        settings.redis_url
+    )
+    register_error_handlers(app)
+    app.register_blueprint(suite_roles_blueprint)
+    asyncio.run(_seed(sessionmaker))
+    return app
+
+
+async def _seed(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+    async with sessionmaker() as session:
+        await seed_system_roles(session)
