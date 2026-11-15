@@ -10,6 +10,8 @@ from app.core.errors import register_error_handlers
 from app.core.sessions import RedisSessionStore, SessionStore
 from app.core.settings import Settings
 from app.db.suite import build_suite_sessionmaker
+from app.fit.auth.csrf import verify_fit_csrf
+from app.fit.auth.router import blueprint as fit_auth_blueprint
 from app.suite.access.csrf import verify_csrf
 from app.suite.access.router import blueprint as suite_access_blueprint
 from app.suite.auth.router import blueprint as suite_auth_blueprint
@@ -34,11 +36,13 @@ def create_app(
     register_error_handlers(app)
     register_cors(app, settings.allowed_origin)
     app.before_request(verify_csrf)
+    app.before_request(verify_fit_csrf)
     app.register_blueprint(suite_access_blueprint)
     app.register_blueprint(suite_roles_blueprint)
     app.register_blueprint(suite_jobs_blueprint)
     app.register_blueprint(suite_auth_blueprint)
     app.register_blueprint(suite_users_blueprint)
+    app.register_blueprint(fit_auth_blueprint)
     app.cli.add_command(create_admin_command)
     asyncio.run(_seed(sessionmaker))
     return app

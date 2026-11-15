@@ -32,18 +32,21 @@ export class SuiteApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly validationErrors?: ValidationErrorItem[];
+  readonly retryAfterSeconds?: number;
 
   constructor(params: {
     status: number;
     code: string;
     message: string;
     validationErrors?: ValidationErrorItem[];
+    retryAfterSeconds?: number;
   }) {
     super(params.message);
     this.name = 'SuiteApiError';
     this.status = params.status;
     this.code = params.code;
     this.validationErrors = params.validationErrors;
+    this.retryAfterSeconds = params.retryAfterSeconds;
   }
 }
 
@@ -91,8 +94,18 @@ async function isCsrfInvalidResponse(response: Response): Promise<boolean> {
   return parsed.success && parsed.data.detail.code === 'csrf_invalid';
 }
 
+function parseRetryAfterSeconds(response: Response): number | undefined {
+  const raw = response.headers.get('Retry-After');
+  if (raw === null) {
+    return undefined;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
 export async function parseSuiteErrorResponse(response: Response): Promise<SuiteApiError> {
   const body = await safeReadJson(response);
+  const retryAfterSeconds = parseRetryAfterSeconds(response);
 
   const domainParsed = domainErrorSchema.safeParse(body);
   if (domainParsed.success) {
@@ -100,6 +113,7 @@ export async function parseSuiteErrorResponse(response: Response): Promise<Suite
       status: response.status,
       code: domainParsed.data.detail.code,
       message: domainParsed.data.detail.message,
+      retryAfterSeconds,
     });
   }
 

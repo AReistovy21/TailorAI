@@ -1,0 +1,90 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Suite user listing and creation",
+    "version": "1.0.0",
+    "description": "Paginated listing and admin creation of Suite users (users:manage)."
+  },
+  "paths": {
+    "/api/suite/users": {
+      "get": {
+        "operationId": "listUsers",
+        "summary": "List Suite users (users:manage)",
+        "security": [{ "sessionCookie": [] }],
+        "parameters": [
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "minimum": 0, "default": 0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated list of Suite users",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserList" } } }
+          },
+          "401": { "description": "Not authenticated" },
+          "403": { "description": "Missing users:manage" }
+        }
+      },
+      "post": {
+        "operationId": "createUser",
+        "summary": "Create a Suite user (users:manage)",
+        "security": [{ "sessionCookie": [], "csrfToken": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserCreate" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "User created",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserRead" } } }
+          },
+          "401": { "description": "Not authenticated" },
+          "403": { "description": "Missing users:manage or csrf_invalid" },
+          "409": { "description": "email_taken, unknown_role, or unknown_group" },
+          "422": { "description": "Validation error" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": { "type": "apiKey", "in": "cookie", "name": "session" },
+      "csrfToken": { "type": "apiKey", "in": "header", "name": "X-CSRF-Token" }
+    },
+    "schemas": {
+      "UserCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["email", "password", "role"],
+        "properties": {
+          "email": { "type": "string", "format": "email", "maxLength": 254 },
+          "password": { "type": "string", "minLength": 8, "maxLength": 128 },
+          "role": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "minLength": 2, "maxLength": 50 },
+          "groups": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "minLength": 2, "maxLength": 50 }, "default": [] },
+          "isActive": { "type": "boolean", "default": true }
+        }
+      },
+      "UserRead": {
+        "type": "object",
+        "required": ["id", "email", "role", "groups", "permissions", "isActive", "createdAt", "updatedAt"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "email": { "type": "string", "format": "email" },
+          "role": { "type": "string" },
+          "groups": { "type": "array", "items": { "type": "string" } },
+          "permissions": { "type": "array", "items": { "type": "string" } },
+          "isActive": { "type": "boolean" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "UserList": {
+        "type": "object",
+        "required": ["items", "total"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/UserRead" } },
+          "total": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  }
+}

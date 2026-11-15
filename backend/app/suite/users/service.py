@@ -13,7 +13,7 @@ from app.core.sessions import SessionStore, revoke_user_sessions
 from app.suite.roles.catalogue import ADMIN_ROLE
 from app.suite.roles.models import Role
 from app.suite.users.models import Group, User
-from app.suite.users.schemas import AdminCreate, UserUpdate
+from app.suite.users.schemas import AdminCreate, UserCreate, UserUpdate
 
 _WITH_ACCESS = (
     selectinload(User.role).selectinload(Role.permissions),
@@ -46,6 +46,44 @@ async def count_users_with_role(session: AsyncSession, role_id: uuid.UUID) -> in
     """How many users (active or not) hold the role."""
     count = await session.scalar(select(func.count()).where(User.role_id == role_id))
     return count or 0
+
+
+async def list_users(
+    session: AsyncSession, limit: int, offset: int
+) -> tuple[list[User], int]:
+    """Return a page of Suite users ordered by creation time and total count."""
+    total = await session.scalar(select(func.count()).select_from(User)) or 0
+    rows = list(
+        await session.scalars(
+            select(User)
+            .order_by(User.created_at.desc(), User.email.asc())
+            .limit(limit)
+            .offset(offset)
+            .options(*_WITH_ACCESS)
+        )
+    )
+    return rows, total
+
+
+async def create_user(session: AsyncSession, data: UserCreate) -> User:
+    """Create a Suite user with the given role and groups."""
+    if await get_user_by_email(session, data.email) is not None:
+        raise ConflictError(*_EMAIL_TAKEN)
+    role = await _resolve_role(session, data.role)
+    groups = await _resolve_groups(session, data.groups) if data.groups else []
+    user = User(
+        email=data.email,
+        password_hash=hash_password(data.password),
+        is_active=data.is_active,
+        role=role,
+        groups=groups,
+    )
+    session.add(user)
+    try:
+        await session.commit()
+    except IntegrityError as error:
+        raise ConflictError(*_EMAIL_TAKEN) from error
+    return await _require_user(session, user.id)
 
 
 async def create_admin(session: AsyncSession, data: AdminCreate) -> User:

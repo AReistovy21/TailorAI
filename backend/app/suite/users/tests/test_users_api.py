@@ -208,3 +208,91 @@ def test_patch_given_no_csrf_token_returns_403(
     response = client.patch(f"/api/suite/users/{target}", json={"isActive": False})
     assert response.status_code == 403
     assert response.get_json()["detail"]["code"] == "csrf_invalid"
+
+
+# --- GET / POST /api/suite/users ---------------------------------------------
+
+
+def test_list_users_given_admin_returns_paginated_users(
+    app: Flask, client: FlaskClient, login: LoginFactory
+) -> None:
+    create_user(app, "a@quantlab.io", "secret123", role_name="software_engineer")
+    create_user(app, "b@quantlab.io", "secret123", role_name="stakeholder")
+    login(role_name="admin")
+
+    response = client.get("/api/suite/users?limit=2&offset=0")
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["total"] == 3
+    assert len(body["items"]) == 2
+
+
+def test_list_users_given_no_permission_returns_403(
+    client: FlaskClient, login: LoginFactory
+) -> None:
+    login(role_name="software_engineer")
+    assert client.get("/api/suite/users").status_code == 403
+
+
+def test_create_user_given_valid_payload_returns_201_and_allows_login(
+    app: Flask, client: FlaskClient, login: LoginFactory
+) -> None:
+    _add_groups(app, "llm_team")
+    admin = login(role_name="admin")
+
+    response = client.post(
+        "/api/suite/users",
+        json={
+            "email": "new.eng@quantlab.io",
+            "password": "strong-password-1",
+            "role": "software_engineer",
+            "groups": ["llm_team"],
+            "isActive": True,
+        },
+        headers={"X-CSRF-Token": admin.csrf},
+    )
+
+    assert response.status_code == 201
+    body = response.get_json()
+    assert body["email"] == "new.eng@quantlab.io"
+    assert body["role"] == "software_engineer"
+    assert body["groups"] == ["llm_team"]
+    assert body["isActive"] is True
+
+
+def test_create_user_given_duplicate_email_returns_409(
+    app: Flask, client: FlaskClient, login: LoginFactory
+) -> None:
+    create_user(app, "dup@quantlab.io", "secret123")
+    admin = login(role_name="admin")
+
+    response = client.post(
+        "/api/suite/users",
+        json={
+            "email": "DUP@quantlab.io",
+            "password": "strong-password-1",
+            "role": "software_engineer",
+        },
+        headers={"X-CSRF-Token": admin.csrf},
+    )
+
+    assert response.status_code == 409
+    assert response.get_json()["detail"]["code"] == "email_taken"
+
+
+def test_create_user_given_no_users_manage_returns_403(
+    client: FlaskClient, login: LoginFactory
+) -> None:
+    other = login(role_name="software_engineer")
+    response = client.post(
+        "/api/suite/users",
+        json={
+            "email": "blocked@quantlab.io",
+            "password": "strong-password-1",
+            "role": "software_engineer",
+        },
+        headers={"X-CSRF-Token": other.csrf},
+    )
+    assert response.status_code == 403
+    assert response.get_json()["detail"]["code"] == "permission_denied"
