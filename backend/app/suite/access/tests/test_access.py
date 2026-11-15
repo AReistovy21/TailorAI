@@ -8,6 +8,7 @@ from werkzeug.test import TestResponse
 from app.core.sessions import SESSION_COOKIE, SessionData
 from app.suite.access.decorators import (
     GUARD_ATTRIBUTE,
+    PUBLIC_ATTRIBUTE,
     require_group,
     require_permission,
 )
@@ -232,7 +233,7 @@ def _copy_session(
 # --- every Suite endpoint is guarded -------------------------------------------
 
 
-def test_every_suite_route_given_url_map_is_guarded(app: Flask) -> None:
+def test_every_suite_route_given_url_map_is_guarded_or_public(app: Flask) -> None:
     suite_endpoints = {
         rule.endpoint
         for rule in app.url_map.iter_rules()
@@ -243,6 +244,7 @@ def test_every_suite_route_given_url_map_is_guarded(app: Flask) -> None:
         endpoint
         for endpoint in suite_endpoints
         if not getattr(app.view_functions[endpoint], GUARD_ATTRIBUTE, False)
+        and not getattr(app.view_functions[endpoint], PUBLIC_ATTRIBUTE, False)
     ]
     assert unguarded == []
 

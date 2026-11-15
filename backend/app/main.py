@@ -9,6 +9,8 @@ from app.core.errors import register_error_handlers
 from app.core.sessions import RedisSessionStore, SessionStore
 from app.core.settings import Settings
 from app.db.suite import build_suite_sessionmaker
+from app.suite.access.csrf import verify_csrf
+from app.suite.access.router import blueprint as suite_access_blueprint
 from app.suite.roles.router import blueprint as suite_roles_blueprint
 from app.suite.roles.service import seed_system_roles
 
@@ -25,6 +27,8 @@ def create_app(
         settings.redis_url
     )
     register_error_handlers(app)
+    app.before_request(verify_csrf)
+    app.register_blueprint(suite_access_blueprint)
     app.register_blueprint(suite_roles_blueprint)
     asyncio.run(_seed(sessionmaker))
     return app
