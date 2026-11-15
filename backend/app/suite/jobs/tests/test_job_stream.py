@@ -1,5 +1,6 @@
 import json
 import uuid
+from collections.abc import Iterator
 
 import pytest
 from flask import Flask
@@ -9,7 +10,14 @@ from werkzeug.test import TestResponse
 
 from app.suite.jobs import router
 from app.suite.jobs.models import Job
-from conftest import ALLOWED_ORIGIN, Login, LoginFactory, assign_role, run, sessionmaker_of
+from conftest import (
+    ALLOWED_ORIGIN,
+    Login,
+    LoginFactory,
+    assign_role,
+    run,
+    sessionmaker_of,
+)
 
 JOBS_READ = "jobs:read"
 
@@ -135,10 +143,17 @@ def test_stream_given_failed_job_sends_status_then_error_with_code(
         error_code="out_of_memory",
     )
     assert _events(client.get(_stream_url(job_id))) == [
-        ("status", {"status": "failed", "progress": 40, "message": "Out of GPU memory"}),
+        (
+            "status",
+            {"status": "failed", "progress": 40, "message": "Out of GPU memory"},
+        ),
         (
             "error",
-            {"status": "failed", "code": "out_of_memory", "message": "Out of GPU memory"},
+            {
+                "status": "failed",
+                "code": "out_of_memory",
+                "message": "Out of GPU memory",
+            },
         ),
     ]
 
@@ -160,7 +175,7 @@ def test_stream_given_running_job_sends_each_change_until_done(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     job_id = _add_job(app, reader.user_id, status="queued", progress=0)
-    steps = iter(
+    steps: Iterator[dict[str, object]] = iter(
         [
             {"status": "running", "progress": 50, "message": "Halfway"},
             {},  # nothing changed between two polls: no duplicate event
