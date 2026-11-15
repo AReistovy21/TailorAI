@@ -8,6 +8,14 @@
       "env": {
         "FACTORY_REPORTER": "hook"
       }
+    },
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest",
+        "--headless"
+      ]
     }
   }
 }

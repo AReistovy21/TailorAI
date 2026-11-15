@@ -1,12 +1,12 @@
 # TailorAI — Frontend instructions (Gemini)
 
-QuantLab (Jira project TAILOR), built by the software factory. You build the **frontend** (`frontend/`). The backend (`backend/`, Python FastAPI) is written and tested before you start: you consume its APIs, you never change it.
+QuantLab (Jira project TAILOR), built by the software factory. You build the **frontend** (`frontend/`). The backend (`backend/`, Python Flask) is written and tested before you start: you consume its APIs, you never change it.
 
 > **Draft note:** the scaffold does not exist yet. The tools and commands below are the intended ones; the first scaffold ticket must create them and update this file if anything differs.
 
 ## Stack
 
-React 18, TypeScript (strict), Vite, Tailwind CSS, shadcn/ui, React Router, React Hook Form + Zod, Zustand, ReactFlow (DAG canvas), Recharts (charts), Vitest + Testing Library. Package manager: `pnpm`.
+React 18, HTML, CSS, Tailwind CSS, TypeScript (strict), Vite, shadcn/ui, React Router, React Hook Form + Zod, Zustand, ReactFlow (DAG canvas), Recharts (charts), Vitest + Testing Library. Package manager: `pnpm`.
 
 ## Where the data comes from
 
@@ -23,7 +23,7 @@ The backend is the only source of data. Before writing a screen, find its endpoi
 - Base paths: `/api/fit/...` (Tailor-Fit) and `/api/suite/...` (Suite). In development, Vite proxies `/api` to the backend (`server.proxy` in `vite.config.ts`); always call relative `/api/...` URLs.
 - JSON fields are camelCase; dates ISO 8601 UTC; ids are UUID strings; money is a decimal string with its currency.
 - Lists: `?limit=&offset=` → `{ "items": [...], "total": number }`.
-- Domain errors: `{ "detail": { "code": "snake_case_code", "message": "text" } }`. Validation errors (422): FastAPI default `{ "detail": [ { "loc": [...], "msg": "..." } ] }` — map them to the form fields.
+- Domain errors: `{ "detail": { "code": "snake_case_code", "message": "text" } }`. Validation errors (422): `{ "detail": [ { "loc": [...], "msg": "..." } ] }` — map them to the form fields.
 - Status codes: 401 → go to login; 403 → "non hai i permessi"; 404 → not-found state; 409 → show the message; 422 → field errors.
 - Live data (logs, tokens, node progress) arrives via Server-Sent Events (`EventSource`) at `/api/<section>/.../stream`.
 
@@ -64,6 +64,13 @@ frontend/src/
 - Accessibility: semantic elements, a label on every input, keyboard navigation, visible focus, sufficient contrast.
 - User-facing texts in Italian unless the ticket says otherwise.
 - Never put a business rule in the UI that the backend does not also enforce.
+
+### Visual quality & verification (from `cook` & `DESIGN.md`)
+
+- **Design Tokens when no mockup exists:** Always follow [DESIGN.md](./DESIGN.md) for colors (`#0B0D12` canvas, `#131722` surfaces, Fit Sky `#0EA5E9`, Suite Cobalt Blue `#2563EB`), typography (`IBM Plex Sans` + `JetBrains Mono` with `tabular-nums`), card geometry (`rounded-2xl` / `rounded-xl` / `rounded-full` pills), and Recharts/ReactFlow tokens.
+- **References as minimum bar:** If a ticket provides reference mockups or screenshots, treat them as the minimum visual standard—not loose inspiration—across three UI axes: layout & spacing, typography & components, and interactions & transitions.
+- **Slop ban list:** Never use these unless the ticket explicitly asks for them: unnecessary eyebrow labels, overused uppercase monospace text, random serif fonts, purple gradients or purple as a default accent, beige backgrounds, `01 / 02 / 03` decorative counters, glowing orbs, shockwave rings/circles popping out of elements, decorative particles, long thin decorative lines, or em dashes (`—`) in UI copy.
+- **Visual check before PR:** Before declaring a UI change done, start the dev server, open every changed page/state (loading, empty, error, populated) at a fixed viewport with Playwright, verify contrast, alignment, and spacing against references, and capture screenshots for the PR. Optionally use a fresh-context subagent to critique the screenshots without reading the code. Never report a check or measurement you did not run.
 
 ## Code style
 

@@ -25,7 +25,7 @@ Plain async functions are fine; use a class only when it holds real state.
 ## Errors
 
 - Raise domain errors from `app/core/errors`: `NotFoundError`, `ConflictError`, `PermissionDeniedError`, `InvalidReferenceError`.
-- Never raise `HTTPException` from a service: services do not know about HTTP.
+- Never raise HTTP/Flask exceptions (`HTTPException`, `abort()`) from a service: services do not know about HTTP.
 - Wrap unexpected database errors with context and re-raise; never return `None` to hide a failure.
 
 ## Transactions
