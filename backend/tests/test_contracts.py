@@ -1,0 +1,30 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from app.main import create_app
+
+CONTRACTS_DIR = Path(__file__).resolve().parents[2] / "contracts"
+
+
+def _openapi_to_flask_path(path: str) -> str:
+    return path.replace("{", "<").replace("}", ">")
+
+
+@pytest.mark.parametrize(
+    "contract", sorted(CONTRACTS_DIR.glob("*.openapi.json")), ids=lambda p: p.name
+)
+def test_contract_given_paths_every_method_is_registered(contract: Path) -> None:
+    spec = json.loads(contract.read_text(encoding="utf-8"))
+    routes = {
+        (rule.rule, method)
+        for rule in create_app().url_map.iter_rules()
+        for method in rule.methods or ()
+    }
+    expected = {
+        (_openapi_to_flask_path(path), method.upper())
+        for path, operations in spec["paths"].items()
+        for method in operations
+    }
+    assert expected <= routes
