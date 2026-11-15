@@ -15,6 +15,8 @@ from app.fit.auth.router import blueprint as fit_auth_blueprint
 from app.suite.access.csrf import verify_csrf
 from app.suite.access.router import blueprint as suite_access_blueprint
 from app.suite.auth.router import blueprint as suite_auth_blueprint
+from app.suite.invitations.cli import invite_admin_command
+from app.suite.invitations.router import blueprint as suite_invitations_blueprint
 from app.suite.jobs.router import blueprint as suite_jobs_blueprint
 from app.suite.roles.router import blueprint as suite_roles_blueprint
 from app.suite.roles.service import seed_system_roles
@@ -29,6 +31,7 @@ def create_app(
     settings = settings or Settings.from_env()
     app = Flask(__name__)
     sessionmaker = build_suite_sessionmaker(settings.suite_database_url)
+    app.extensions["suite_settings"] = settings
     app.extensions["suite_sessionmaker"] = sessionmaker
     app.extensions["suite_session_store"] = session_store or RedisSessionStore.from_url(
         settings.redis_url
@@ -42,8 +45,10 @@ def create_app(
     app.register_blueprint(suite_jobs_blueprint)
     app.register_blueprint(suite_auth_blueprint)
     app.register_blueprint(suite_users_blueprint)
+    app.register_blueprint(suite_invitations_blueprint)
     app.register_blueprint(fit_auth_blueprint)
     app.cli.add_command(create_admin_command)
+    app.cli.add_command(invite_admin_command)
     asyncio.run(_seed(sessionmaker))
     return app
 

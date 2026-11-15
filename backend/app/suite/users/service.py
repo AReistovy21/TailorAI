@@ -69,8 +69,8 @@ async def create_user(session: AsyncSession, data: UserCreate) -> User:
     """Create a Suite user with the given role and groups."""
     if await get_user_by_email(session, data.email) is not None:
         raise ConflictError(*_EMAIL_TAKEN)
-    role = await _resolve_role(session, data.role)
-    groups = await _resolve_groups(session, data.groups) if data.groups else []
+    role = await resolve_role(session, data.role)
+    groups = await resolve_groups(session, data.groups) if data.groups else []
     user = User(
         email=data.email,
         password_hash=hash_password(data.password),
@@ -122,9 +122,9 @@ async def update_user(
             "cannot_modify_self", "You cannot change your own role or groups"
         )
     if data.role is not None:
-        user.role = await _resolve_role(session, data.role)
+        user.role = await resolve_role(session, data.role)
     if data.groups is not None:
-        user.groups = await _resolve_groups(session, data.groups)
+        user.groups = await resolve_groups(session, data.groups)
     if data.is_active is not None:
         user.is_active = data.is_active
     user.updated_at = func.now()  # DB clock, same source as created_at
@@ -146,14 +146,14 @@ async def _require_user(session: AsyncSession, user_id: uuid.UUID) -> User:
     return user
 
 
-async def _resolve_role(session: AsyncSession, name: str) -> Role:
+async def resolve_role(session: AsyncSession, name: str) -> Role:
     role = await session.scalar(select(Role).where(Role.name == name))
     if role is None:
         raise ConflictError("unknown_role", f"Unknown role: {name}")
     return role
 
 
-async def _resolve_groups(session: AsyncSession, names: list[str]) -> list[Group]:
+async def resolve_groups(session: AsyncSession, names: list[str]) -> list[Group]:
     rows = list(await session.scalars(select(Group).where(Group.name.in_(names))))
     unknown = sorted(set(names) - {group.name for group in rows})
     if unknown:

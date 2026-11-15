@@ -4,8 +4,10 @@ from flask import Blueprint, Response, current_app, jsonify, request
 
 from app.core.schemas import PageQuery, parse, parse_query, parse_uuid
 from app.core.sessions import SessionStore
+from app.core.settings import Settings
 from app.db.suite import get_suite_session
 from app.suite.access.decorators import current_suite_user, require_permission
+from app.suite.invitations.service import ensure_seat_available
 from app.suite.users import service
 from app.suite.users.schemas import UserCreate, UserList, UserRead, UserUpdate
 
@@ -30,7 +32,10 @@ async def list_users() -> Response:
 @require_permission(USERS_MANAGE)
 async def create_user() -> tuple[Response, int]:
     data = parse(UserCreate, request.get_json(silent=True), "body")
+    settings: Settings = current_app.extensions["suite_settings"]
     async with get_suite_session() as session:
+        if data.is_active:
+            await ensure_seat_available(session, settings.max_users)
         user = await service.create_user(session, data)
         return (
             jsonify(UserRead.from_user(user).model_dump(mode="json", by_alias=True)),
