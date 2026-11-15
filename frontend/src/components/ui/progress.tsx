@@ -18,13 +18,13 @@ export function Progress({ value, label, indicatorClassName, className }: Progre
       aria-valuemax={100}
       aria-valuenow={clamped}
       className={cn(
-        'relative h-2 w-full overflow-hidden rounded-full border border-border-subtle bg-elevated',
+        'relative h-2 w-full overflow-hidden rounded-full border border-borderSubtle bg-elevated',
         className,
       )}
     >
       <div
         className={cn(
-          'h-full w-full origin-left bg-suite-primary transition-transform duration-300 ease-out motion-reduce:transition-none',
+          'h-full w-full origin-left bg-suitePrimary transition-transform duration-300 ease-out motion-reduce:transition-none',
           indicatorClassName,
         )}
         style={{ transform: `scaleX(${clamped / 100})` }}

@@ -59,7 +59,7 @@ export function JobProgressCard({
     return (
       <section
         aria-label="Avanzamento job"
-        className="rounded-2xl border border-border-subtle bg-surface p-6"
+        className="rounded-2xl border border-borderSubtle bg-surface p-6"
       >
         <div className="flex items-center gap-3 text-slate-300">
           <Clock className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
@@ -77,16 +77,16 @@ export function JobProgressCard({
   const badge = resolveBadge(status, isLoading, isComplete, isError);
   const clampedProgress = Math.min(100, Math.max(0, Math.round(progress)));
   const indicatorClassName = isError
-    ? 'bg-status-danger'
+    ? 'bg-statusDanger'
     : isComplete
-      ? 'bg-status-success'
-      : 'bg-suite-primary';
+      ? 'bg-statusSuccess'
+      : 'bg-suitePrimary';
 
   return (
     <section
       aria-label="Avanzamento job"
       aria-live="polite"
-      className="rounded-2xl border border-border-subtle bg-surface p-6"
+      className="rounded-2xl border border-borderSubtle bg-surface p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -112,7 +112,7 @@ export function JobProgressCard({
       {isLoading ? (
         <div
           role="status"
-          className="mt-5 rounded-xl border border-border-subtle bg-elevated px-4 py-3 text-sm text-slate-300"
+          className="mt-5 rounded-xl border border-borderSubtle bg-elevated px-4 py-3 text-sm text-slate-300"
         >
           Connessione allo stream del job…
         </div>
@@ -121,7 +121,7 @@ export function JobProgressCard({
       {isError && error ? (
         <div
           role="alert"
-          className="mt-5 rounded-xl border border-status-danger/30 bg-status-danger/10 px-4 py-3 text-sm text-red-200"
+          className="mt-5 rounded-xl border border-statusDanger/30 bg-statusDanger/10 px-4 py-3 text-sm text-red-200"
         >
           <p className="font-medium text-slate-50">Errore durante lo streaming</p>
           <p className="mt-1 break-words text-red-200">{error.message}</p>

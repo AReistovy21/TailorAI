@@ -1,0 +1,49 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TAILOR-49 Suite CSRF protection",
+    "version": "1.0.0",
+    "description": "Issues the CSRF token. Every POST, PUT, PATCH and DELETE under /api/suite must send it in the X-CSRF-Token header; otherwise the request is rejected with 403 csrf_invalid (see the Forbidden response of each mutating operation in the merged contracts)."
+  },
+  "paths": {
+    "/api/suite/auth/csrf": {
+      "get": {
+        "operationId": "getCsrfToken",
+        "summary": "Get a CSRF token (public, usable before login)",
+        "description": "Public: no session required. The token is bound to the caller's session when there is one, otherwise to an anonymous pre-login state. Fetch a new one after login and logout.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "CSRF token to send as X-CSRF-Token on mutating requests",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CsrfTokenRead" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CsrfTokenRead": {
+        "type": "object",
+        "required": ["csrfToken"],
+        "properties": {
+          "csrfToken": { "type": "string", "minLength": 1 }
+        }
+      },
+      "DomainError": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "examples": ["csrf_invalid"] },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -4,11 +4,11 @@ import { cn } from '@/lib/utils';
 export type BadgeVariant = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 
 const VARIANT_CLASSES: Record<BadgeVariant, string> = {
-  neutral: 'border-border-subtle bg-elevated text-slate-300',
-  info: 'border-status-info/30 bg-status-info/10 text-status-info',
-  success: 'border-status-success/30 bg-status-success/10 text-status-success',
-  warning: 'border-status-warning/30 bg-status-warning/10 text-status-warning',
-  danger: 'border-status-danger/30 bg-status-danger/10 text-status-danger',
+  neutral: 'border-borderSubtle bg-elevated text-slate-300',
+  info: 'border-statusInfo/30 bg-statusInfo/10 text-statusInfo',
+  success: 'border-statusSuccess/30 bg-statusSuccess/10 text-statusSuccess',
+  warning: 'border-statusWarning/30 bg-statusWarning/10 text-statusWarning',
+  danger: 'border-statusDanger/30 bg-statusDanger/10 text-statusDanger',
 };
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {

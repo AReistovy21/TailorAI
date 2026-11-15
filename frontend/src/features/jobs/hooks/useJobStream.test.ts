@@ -208,13 +208,4 @@ describe('useJobStream', () => {
     unmount();
     expect(MockEventSource.instances[1].close).toHaveBeenCalledTimes(1);
   });
-
-  it('prefixes the stream URL with VITE_API_BASE_URL when the Suite API is on another origin', async () => {
-    vi.stubEnv('VITE_API_BASE_URL', 'https://api.suite.example');
-    vi.resetModules();
-    const { getJobStreamUrl } = await import('@/features/jobs/api');
-
-    expect(getJobStreamUrl('abc')).toBe('https://api.suite.example/api/suite/jobs/abc/stream');
-    vi.unstubAllEnvs();
-  });
 });

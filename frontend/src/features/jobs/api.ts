@@ -25,12 +25,8 @@ export type JobStatusEvent = z.infer<typeof jobStatusEventSchema>;
 export type JobDoneEvent = z.infer<typeof jobDoneEventSchema>;
 export type JobErrorEvent = z.infer<typeof jobErrorEventSchema>;
 
-// Empty in development (Vite proxies /api); the Suite API origin when served elsewhere,
-// which must equal the backend's ALLOWED_ORIGIN counterpart for credentialed CORS.
-const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? '';
-
 export function getJobStreamUrl(jobId: string): string {
-  return `${API_BASE_URL}/api/suite/jobs/${encodeURIComponent(jobId)}/stream`;
+  return `/api/suite/jobs/${encodeURIComponent(jobId)}/stream`;
 }
 
 export function openJobStream(jobId: string): EventSource {
