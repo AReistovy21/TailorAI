@@ -27,7 +27,8 @@ from app.suite.users.models import Group, User
 ALLOWED_ORIGIN = "http://localhost:5173"
 BACKEND_DIR = Path(__file__).resolve().parent
 TABLES = (
-    "fit_users, jobs, user_groups, groups, users, role_permissions, roles, permissions"
+    "invitations, fit_users, jobs, user_groups, groups, users, "
+    "role_permissions, roles, permissions"
 )
 
 

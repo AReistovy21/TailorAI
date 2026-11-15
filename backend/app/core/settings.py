@@ -12,17 +12,30 @@ class Settings:
     suite_database_url: str
     redis_url: str
     allowed_origin: str
+    max_users: int | None = None
+    invite_ttl_hours: int = 72
+    mail_enabled: bool = False
 
     def __post_init__(self) -> None:
         _check_origin(self.allowed_origin)
+        if self.max_users is not None and self.max_users < 1:
+            raise ValueError("MAX_USERS must be at least 1")
+        if not 1 <= self.invite_ttl_hours <= 168:
+            raise ValueError("INVITE_TTL_HOURS must be between 1 and 168")
 
     @classmethod
     def from_env(cls) -> "Settings":
         """Read the settings from the environment; fail fast when one is missing."""
+        raw_max = os.environ.get("MAX_USERS")
+        raw_ttl = os.environ.get("INVITE_TTL_HOURS")
+        raw_mail = os.environ.get("MAIL_ENABLED", "false").strip().lower()
         return cls(
             suite_database_url=_required("SUITE_DATABASE_URL"),
             redis_url=_required("REDIS_URL"),
             allowed_origin=_required("ALLOWED_ORIGIN"),
+            max_users=int(raw_max) if raw_max else None,
+            invite_ttl_hours=int(raw_ttl) if raw_ttl else 72,
+            mail_enabled=raw_mail in {"1", "true", "yes"},
         )
 
 

@@ -8,6 +8,7 @@ import { FitAuthProvider } from '@/features/fit-auth/FitAuthContext';
 import { FitAuthPage } from '@/features/fit-auth/components/FitAuthPage';
 import { FitDashboardPage } from '@/features/fit-auth/components/FitDashboardPage';
 import { RequireFitAuth } from '@/features/fit-auth/components/RequireFitAuth';
+import { AcceptInvitePage } from '@/features/invitations/components/AcceptInvitePage';
 import { JobProgressTracker } from '@/features/jobs/components/JobProgressTracker';
 import { UsersPage } from '@/features/users/components/UsersPage';
 
@@ -39,6 +40,7 @@ function SuiteSectionRoutes() {
       <AuthProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/invite" element={<AcceptInvitePage />} />
           <Route element={<RequireAuth />}>
             <Route path="/" element={<JobDashboardPage />} />
           </Route>

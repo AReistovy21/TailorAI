@@ -19,11 +19,21 @@ function getRedirectTarget(state: unknown): string {
   return `${from.pathname}${search}`;
 }
 
+function getNotice(state: unknown): string | null {
+  if (typeof state !== 'object' || state === null || !('notice' in state)) {
+    return null;
+  }
+  return typeof state.notice === 'string' && state.notice.length > 0
+    ? state.notice
+    : null;
+}
+
 export function LoginPage() {
   const { status, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const redirectTo = getRedirectTarget(location.state);
+  const notice = getNotice(location.state);
 
   if (status === 'authenticated') {
     return <Navigate to={redirectTo} replace />;
@@ -49,6 +59,15 @@ export function LoginPage() {
             Inserisci le tue credenziali QuantLab per continuare.
           </p>
         </header>
+
+        {notice !== null ? (
+          <div
+            role="status"
+            className="mb-4 rounded-xl border border-statusSuccess/40 bg-statusSuccess/10 px-4 py-3 text-sm text-[#F8FAFC]"
+          >
+            {notice}
+          </div>
+        ) : null}
 
         <LoginForm onSubmit={handleLogin} />
 

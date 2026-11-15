@@ -1,0 +1,182 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Suite invitations and contractual user limit",
+    "version": "1.0.0",
+    "description": "Invitation creation, listing, revocation, verification, and acceptance for Suite."
+  },
+  "paths": {
+    "/api/suite/invitations": {
+      "get": {
+        "operationId": "listInvitations",
+        "summary": "List Suite invitations (users:manage)",
+        "security": [{ "sessionCookie": [] }],
+        "responses": {
+          "200": {
+            "description": "List of invitations",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InvitationList" } } }
+          },
+          "401": { "description": "Not authenticated" },
+          "403": { "description": "Missing users:manage" }
+        }
+      }
+    },
+    "/api/suite/users/invite": {
+      "post": {
+        "operationId": "inviteUser",
+        "summary": "Invite a new Suite user (users:manage)",
+        "security": [{ "sessionCookie": [], "csrfToken": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InvitationCreate" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Invitation created",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InvitationCreated" } } }
+          },
+          "401": { "description": "Not authenticated" },
+          "403": { "description": "Missing users:manage, csrf_invalid, or max_users_reached" },
+          "409": { "description": "email_taken, invitation_already_pending, unknown_role, or unknown_group" },
+          "422": { "description": "Validation error" }
+        }
+      }
+    },
+    "/api/suite/invitations/{invitationId}/revoke": {
+      "parameters": [
+        { "name": "invitationId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+      ],
+      "post": {
+        "operationId": "revokeInvitation",
+        "summary": "Revoke a pending invitation (users:manage)",
+        "security": [{ "sessionCookie": [], "csrfToken": [] }],
+        "responses": {
+          "200": {
+            "description": "Invitation revoked",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InvitationRead" } } }
+          },
+          "401": { "description": "Not authenticated" },
+          "403": { "description": "Missing users:manage or csrf_invalid" },
+          "404": { "description": "invitation_not_found" },
+          "409": { "description": "invitation_not_pending" }
+        }
+      }
+    },
+    "/api/suite/invitations/verify": {
+      "get": {
+        "operationId": "verifyInvitation",
+        "summary": "Verify an invitation token (public)",
+        "parameters": [
+          { "name": "token", "in": "query", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invitation is valid",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InvitationVerify" } } }
+          },
+          "400": { "description": "invalid_invitation" },
+          "410": { "description": "invitation_expired" }
+        }
+      }
+    },
+    "/api/suite/invitations/accept": {
+      "post": {
+        "operationId": "acceptInvitation",
+        "summary": "Accept an invitation and set password (public)",
+        "security": [{ "csrfToken": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InvitationAccept" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Account activated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/InvitationAccepted" } } }
+          },
+          "400": { "description": "invalid_invitation" },
+          "403": { "description": "csrf_invalid" },
+          "409": { "description": "email_taken" },
+          "410": { "description": "invitation_expired" },
+          "422": { "description": "Validation error" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": { "type": "apiKey", "in": "cookie", "name": "session" },
+      "csrfToken": { "type": "apiKey", "in": "header", "name": "X-CSRF-Token" }
+    },
+    "schemas": {
+      "InvitationCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["email", "role"],
+        "properties": {
+          "email": { "type": "string", "format": "email", "maxLength": 254 },
+          "role": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "minLength": 2, "maxLength": 50 },
+          "groups": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "minLength": 2, "maxLength": 50 }, "default": [] }
+        }
+      },
+      "InvitationRead": {
+        "type": "object",
+        "required": ["id", "email", "role", "groups", "status", "expiresAt", "createdAt"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "email": { "type": "string", "format": "email" },
+          "role": { "type": "string" },
+          "groups": { "type": "array", "items": { "type": "string" } },
+          "status": { "type": "string", "enum": ["pending", "accepted", "revoked", "expired"] },
+          "expiresAt": { "type": "string", "format": "date-time" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "InvitationCreated": {
+        "allOf": [
+          { "$ref": "#/components/schemas/InvitationRead" },
+          {
+            "type": "object",
+            "required": ["inviteUrl", "emailSent"],
+            "properties": {
+              "inviteUrl": { "type": "string" },
+              "emailSent": { "type": "boolean" }
+            }
+          }
+        ]
+      },
+      "InvitationList": {
+        "type": "object",
+        "required": ["items", "total"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/InvitationRead" } },
+          "total": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "InvitationVerify": {
+        "type": "object",
+        "required": ["email", "role", "expiresAt"],
+        "properties": {
+          "email": { "type": "string", "format": "email" },
+          "role": { "type": "string" },
+          "expiresAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "InvitationAccept": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["token", "password"],
+        "properties": {
+          "token": { "type": "string", "minLength": 16, "maxLength": 256 },
+          "password": { "type": "string", "minLength": 8, "maxLength": 128 }
+        }
+      },
+      "InvitationAccepted": {
+        "type": "object",
+        "required": ["email"],
+        "properties": {
+          "email": { "type": "string", "format": "email" }
+        }
+      }
+    }
+  }
+}

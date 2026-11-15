@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form';
 import { SuiteShell } from '@/features/auth/components/SuiteShell';
 import type { UserRead } from '@/features/auth/schemas';
 import { useAuth } from '@/features/auth/useAuth';
+import { InvitationsPanel } from '@/features/invitations/components/InvitationsPanel';
 import { SuiteApiError } from '@/lib/suite-http';
 import { createUser, listUsers, updateUser } from '../api';
 import { type UserCreateInput, userCreateSchema } from '../schemas';
@@ -335,6 +336,8 @@ export function UsersPage() {
             </div>
           )}
         </section>
+
+        <InvitationsPanel />
       </main>
     </SuiteShell>
   );
