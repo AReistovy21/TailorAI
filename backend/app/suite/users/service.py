@@ -2,14 +2,17 @@
 
 import uuid
 
+from flask import current_app, has_app_context
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.bloom import EmailBloomFilter
 from app.core.errors import ConflictError, NotFoundError, PermissionDeniedError
 from app.core.security import hash_password
 from app.core.sessions import SessionStore, revoke_user_sessions
+from app.suite.api_keys.service import revoke_user_api_keys
 from app.suite.roles.catalogue import ADMIN_ROLE
 from app.suite.roles.models import Role
 from app.suite.users.models import Group, User
@@ -83,6 +86,10 @@ async def create_user(session: AsyncSession, data: UserCreate) -> User:
         await session.commit()
     except IntegrityError as error:
         raise ConflictError(*_EMAIL_TAKEN) from error
+    if has_app_context():
+        bloom = current_app.extensions.get("suite_email_bloom")
+        if isinstance(bloom, EmailBloomFilter):
+            bloom.add(user.email)
     return await _require_user(session, user.id)
 
 
@@ -127,6 +134,8 @@ async def update_user(
         user.groups = await resolve_groups(session, data.groups)
     if data.is_active is not None:
         user.is_active = data.is_active
+    if data.is_active is False:
+        await revoke_user_api_keys(session, user_id)
     user.updated_at = func.now()  # DB clock, same source as created_at
     await session.commit()
     if data.is_active is False:

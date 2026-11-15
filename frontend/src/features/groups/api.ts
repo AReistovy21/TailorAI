@@ -1,5 +1,4 @@
-import { z } from 'zod';
-import { suiteRequest } from '@/lib/suite-http';
+import { suiteRequest, suiteRequestVoid } from '@/lib/suite-http';
 import {
   type GroupCreate,
   type GroupDetailRead,
@@ -54,7 +53,7 @@ export async function updateGroup(
 }
 
 export async function deleteGroup(groupId: string): Promise<void> {
-  await suiteRequest(`/api/suite/groups/${groupId}`, z.undefined(), {
+  await suiteRequestVoid(`/api/suite/groups/${groupId}`, {
     method: 'DELETE',
   });
 }
@@ -77,7 +76,7 @@ export async function removeGroupMember(
   groupId: string,
   userId: string,
 ): Promise<void> {
-  await suiteRequest(`/api/suite/groups/${groupId}/members/${userId}`, z.undefined(), {
+  await suiteRequestVoid(`/api/suite/groups/${groupId}/members/${userId}`, {
     method: 'DELETE',
   });
 }

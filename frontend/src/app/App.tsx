@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import { SuiteProvider } from '@/app/SuiteProvider';
+import { ApiKeysPage } from '@/features/api-keys/components/ApiKeysPage';
 import { AuthProvider } from '@/features/auth/AuthContext';
 import { LoginPage } from '@/features/auth/components/LoginPage';
 import { RequireAuth } from '@/features/auth/components/RequireAuth';
@@ -44,6 +45,7 @@ function SuiteSectionRoutes() {
           <Route path="/invite" element={<AcceptInvitePage />} />
           <Route element={<RequireAuth />}>
             <Route path="/" element={<JobDashboardPage />} />
+            <Route path="/api-keys" element={<ApiKeysPage />} />
           </Route>
           <Route element={<RequireAuth requiredPermission="users:manage" />}>
             <Route path="/users" element={<UsersPage />} />

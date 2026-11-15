@@ -4,10 +4,12 @@ import secrets
 import uuid
 from functools import cache
 
+from flask import current_app, has_app_context
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.bloom import EmailBloomFilter
 from app.core.errors import (
     ConflictError,
     NotAuthenticatedError,
@@ -62,6 +64,10 @@ async def signup(
     except IntegrityError as error:
         raise ConflictError(*_EMAIL_TAKEN) from error
     await session.refresh(user)
+    if has_app_context():
+        bloom = current_app.extensions.get("fit_email_bloom")
+        if isinstance(bloom, EmailBloomFilter):
+            bloom.add(user.email)
     return user, create_fit_session(store, user.id)
 
 
@@ -70,7 +76,13 @@ async def login(
 ) -> tuple[FitUser, str]:
     keys = _attempt_keys(ip, data.email)
     _ensure_not_blocked(store, keys)
-    user = await get_fit_user_by_email(session, data.email)
+    bloom = (
+        current_app.extensions.get("fit_email_bloom") if has_app_context() else None
+    )
+    if isinstance(bloom, EmailBloomFilter) and not bloom.might_contain(data.email):
+        user = None
+    else:
+        user = await get_fit_user_by_email(session, data.email)
     is_valid = verify_password(
         data.password, user.password_hash if user else _dummy_hash()
     )
