@@ -1,0 +1,132 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TAILOR-53 Suite job stream (SSE)",
+    "version": "1.0.0",
+    "description": "Server-Sent Events stream of a job's progress. Needs a session cookie and the jobs:read permission; only the job's owner can follow it. Cross-origin browser calls with credentials are allowed only from the single explicit origin configured per environment (never '*'). The permission jobs:read is added to the catalogue listed by GET /api/suite/permissions (TAILOR-68)."
+  },
+  "paths": {
+    "/api/suite/jobs/{jobId}/stream": {
+      "parameters": [
+        { "name": "jobId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+      ],
+      "get": {
+        "operationId": "streamJob",
+        "summary": "Follow a job's progress as Server-Sent Events",
+        "description": "Events: 'status' (data: JobStatusEvent) on connect and on every change; then one final 'done' (data: JobDoneEvent) or 'error' (data: JobErrorEvent), after which the server closes the stream. Each event's data is one JSON object on a single data line.",
+        "security": [{ "sessionCookie": [] }],
+        "responses": {
+          "200": {
+            "description": "Event stream. Headers: Content-Type text/event-stream; Access-Control-Allow-Origin set to the configured origin and Access-Control-Allow-Credentials true when the request Origin matches it.",
+            "headers": {
+              "Access-Control-Allow-Origin": { "schema": { "type": "string" }, "description": "The single configured origin, never '*'" },
+              "Access-Control-Allow-Credentials": { "schema": { "type": "string", "enum": ["true"] } },
+              "Vary": { "schema": { "type": "string", "examples": ["Origin"] } }
+            },
+            "content": {
+              "text/event-stream": { "schema": { "$ref": "#/components/schemas/JobEventStream" } }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": { "type": "apiKey", "in": "cookie", "name": "session" }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "No valid session (code: not_authenticated)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
+      },
+      "Forbidden": {
+        "description": "Missing jobs:read permission (code: permission_denied)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
+      },
+      "NotFound": {
+        "description": "Job missing or not owned by the caller (code: job_not_found)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
+      },
+      "ValidationError": {
+        "description": "Path validation failed (jobId is not a UUID)",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ValidationError" } } }
+      }
+    },
+    "schemas": {
+      "DomainError": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      },
+      "ValidationError": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["loc", "msg"],
+              "properties": {
+                "loc": { "type": "array", "items": { "type": ["string", "integer"] } },
+                "msg": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "JobStatus": {
+        "type": "string",
+        "enum": ["queued", "running", "succeeded", "failed"]
+      },
+      "JobStatusEvent": {
+        "description": "data of the SSE event named 'status'",
+        "type": "object",
+        "required": ["status", "progress", "message"],
+        "properties": {
+          "status": { "$ref": "#/components/schemas/JobStatus" },
+          "progress": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "message": { "type": ["string", "null"] }
+        }
+      },
+      "JobDoneEvent": {
+        "description": "data of the final SSE event named 'done'",
+        "type": "object",
+        "required": ["status", "progress", "message"],
+        "properties": {
+          "status": { "type": "string", "enum": ["succeeded"] },
+          "progress": { "type": "integer", "enum": [100] },
+          "message": { "type": ["string", "null"] }
+        }
+      },
+      "JobErrorEvent": {
+        "description": "data of the final SSE event named 'error'",
+        "type": "object",
+        "required": ["status", "code", "message"],
+        "properties": {
+          "status": { "type": "string", "enum": ["failed"] },
+          "code": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+          "message": { "type": "string" }
+        }
+      },
+      "JobEventStream": {
+        "description": "Text of a Server-Sent Events stream: 'event: status|done|error' followed by 'data: <JSON>' lines, blank-line separated.",
+        "type": "string"
+      }
+    }
+  }
+}

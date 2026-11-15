@@ -7,6 +7,7 @@ from alembic import context
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
+import app.suite.jobs.models
 import app.suite.roles.models
 import app.suite.users.models  # noqa: F401  # registers the tables on the metadata
 from app.db.suite import SuiteBase

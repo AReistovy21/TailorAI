@@ -2,14 +2,19 @@
 
 import os
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 
 @dataclass(frozen=True)
 class Settings:
-    """Connection settings for the Suite section."""
+    """Connection settings for the Suite section and the browser origin it serves."""
 
     suite_database_url: str
     redis_url: str
+    allowed_origin: str
+
+    def __post_init__(self) -> None:
+        _check_origin(self.allowed_origin)
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -17,6 +22,7 @@ class Settings:
         return cls(
             suite_database_url=_required("SUITE_DATABASE_URL"),
             redis_url=_required("REDIS_URL"),
+            allowed_origin=_required("ALLOWED_ORIGIN"),
         )
 
 
@@ -25,3 +31,19 @@ def _required(name: str) -> str:
     if not value:
         raise RuntimeError(f"Environment variable {name} is not set")
     return value
+
+
+def _check_origin(origin: str) -> None:
+    """Accept exactly one scheme://host[:port] origin; credentialed CORS forbids '*'."""
+    parts = urlsplit(origin)
+    is_origin = (
+        parts.scheme in {"http", "https"}
+        and bool(parts.netloc)
+        and not {"*", ","} & set(origin)
+        and origin == f"{parts.scheme}://{parts.netloc}"
+    )
+    if not is_origin:
+        raise ValueError(
+            f"ALLOWED_ORIGIN must be one explicit origin like https://host:port, "
+            f"got {origin!r}"
+        )

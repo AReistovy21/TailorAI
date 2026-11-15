@@ -62,6 +62,14 @@ def _guard[**P, R](
     return decorator
 
 
+def current_suite_user() -> Principal:
+    """The principal a guard decorator loaded for this request."""
+    principal = g.get("suite_principal")
+    if not isinstance(principal, Principal):
+        raise RuntimeError("current_suite_user() needs a require_* decorator first")
+    return principal
+
+
 async def _current_principal() -> Principal:
     cached = g.get("suite_principal")
     if isinstance(cached, Principal):

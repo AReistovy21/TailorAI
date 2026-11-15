@@ -1,17 +1,24 @@
 import { SuiteProvider } from '@/app/SuiteProvider';
+import { JobProgressTracker } from '@/features/jobs/components/JobProgressTracker';
+
+function getJobIdFromLocation(): string | null {
+  const jobId = new URLSearchParams(window.location.search).get('jobId');
+  return jobId && jobId.trim().length > 0 ? jobId.trim() : null;
+}
 
 export function App() {
   return (
     <SuiteProvider>
-      <main className="mx-auto flex min-h-[60vh] max-w-5xl flex-col items-center justify-center px-6 py-12 text-center">
-        <div className="rounded-2xl border border-borderSubtle bg-surface px-8 py-10">
+      <main className="mx-auto max-w-2xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+        <header>
           <h1 className="text-balance text-2xl font-semibold tracking-tight text-[#F8FAFC]">
-            TailorAI Suite
+            Stato esecuzione job
           </h1>
-          <p className="mt-2 text-sm text-[#94A3B8]">
-            Sessione attiva. Nessuna schermata selezionata.
+          <p className="mt-1 text-sm text-[#94A3B8]">
+            Monitoraggio in tempo reale tramite stream Suite.
           </p>
-        </div>
+        </header>
+        <JobProgressTracker jobId={getJobIdFromLocation()} />
       </main>
     </SuiteProvider>
   );
