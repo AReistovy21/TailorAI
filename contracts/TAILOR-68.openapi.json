@@ -119,7 +119,7 @@
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
       },
       "Forbidden": {
-        "description": "Missing permission or group (code: permission_denied)",
+        "description": "Missing permission or group (code: permission_denied), or missing/invalid X-CSRF-Token on a mutation (code: csrf_invalid)",
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
       },
       "NotFound": {

@@ -94,7 +94,9 @@ def test_list_roles_given_limit_returns_page_and_full_total(
     assert body["total"] >= 5
 
 
-def test_get_role_given_existing_id_returns_role(client: FlaskClient, manager: Login) -> None:
+def test_get_role_given_existing_id_returns_role(
+    client: FlaskClient, manager: Login
+) -> None:
     created = _create(client, manager, description="Reads audits")
     response = client.get(f"{ROLES}/{created['id']}")
     assert response.status_code == 200
@@ -104,13 +106,17 @@ def test_get_role_given_existing_id_returns_role(client: FlaskClient, manager: L
     assert body["isSystem"] is False
 
 
-def test_get_role_given_unknown_id_returns_404(client: FlaskClient, manager: Login) -> None:
+def test_get_role_given_unknown_id_returns_404(
+    client: FlaskClient, manager: Login
+) -> None:
     response = client.get(f"{ROLES}/{uuid.uuid4()}")
     assert response.status_code == 404
     assert response.get_json()["detail"]["code"] == "role_not_found"
 
 
-def test_get_role_given_non_uuid_id_returns_422(client: FlaskClient, manager: Login) -> None:
+def test_get_role_given_non_uuid_id_returns_422(
+    client: FlaskClient, manager: Login
+) -> None:
     response = client.get(f"{ROLES}/not-a-uuid")
     assert response.status_code == 422
     assert response.get_json()["detail"][0]["loc"] == ["path", "roleId"]
@@ -130,7 +136,9 @@ def test_create_role_given_valid_body_returns_201_with_permissions(
     assert str(body["createdAt"]).endswith("Z")
 
 
-def test_create_role_given_taken_name_returns_409(client: FlaskClient, manager: Login) -> None:
+def test_create_role_given_taken_name_returns_409(
+    client: FlaskClient, manager: Login
+) -> None:
     response = client.post(
         ROLES, json={"name": "admin", "permissions": []}, headers=manager.headers
     )
@@ -142,7 +150,9 @@ def test_create_role_given_unknown_permission_returns_409(
     client: FlaskClient, manager: Login
 ) -> None:
     response = client.post(
-        ROLES, json={"name": "auditor", "permissions": ["nukes:launch"]}, headers=manager.headers
+        ROLES,
+        json={"name": "auditor", "permissions": ["nukes:launch"]},
+        headers=manager.headers,
     )
     assert response.status_code == 409
     assert response.get_json()["detail"]["code"] == "unknown_permission"
@@ -170,7 +180,9 @@ def test_create_role_given_invalid_body_returns_422(
     assert response.get_json()["detail"][0]["loc"][0] == "body"
 
 
-def test_create_role_given_non_json_body_returns_422(client: FlaskClient, manager: Login) -> None:
+def test_create_role_given_non_json_body_returns_422(
+    client: FlaskClient, manager: Login
+) -> None:
     response = client.post(ROLES, data="nope", headers=manager.headers)
     assert response.status_code == 422
 
@@ -198,17 +210,23 @@ def test_update_role_given_permissions_replaces_whole_set(
 ) -> None:
     created = _create(client, manager, permissions=["users:manage", "suites:read"])
     response = client.patch(
-        f"{ROLES}/{created['id']}", json={"permissions": ["roles:manage"]}, headers=manager.headers
+        f"{ROLES}/{created['id']}",
+        json={"permissions": ["roles:manage"]},
+        headers=manager.headers,
     )
     assert response.status_code == 200
     assert response.get_json()["permissions"] == ["roles:manage"]
     assert response.get_json()["updatedAt"] >= created["updatedAt"]
 
 
-def test_update_role_given_taken_name_returns_409(client: FlaskClient, manager: Login) -> None:
+def test_update_role_given_taken_name_returns_409(
+    client: FlaskClient, manager: Login
+) -> None:
     created = _create(client, manager)
     response = client.patch(
-        f"{ROLES}/{created['id']}", json={"name": "stakeholder"}, headers=manager.headers
+        f"{ROLES}/{created['id']}",
+        json={"name": "stakeholder"},
+        headers=manager.headers,
     )
     assert response.status_code == 409
     assert response.get_json()["detail"]["code"] == "role_name_taken"
@@ -219,7 +237,9 @@ def test_update_role_given_unknown_permission_returns_409(
 ) -> None:
     created = _create(client, manager)
     response = client.patch(
-        f"{ROLES}/{created['id']}", json={"permissions": ["nukes:launch"]}, headers=manager.headers
+        f"{ROLES}/{created['id']}",
+        json={"permissions": ["nukes:launch"]},
+        headers=manager.headers,
     )
     assert response.status_code == 409
     assert response.get_json()["detail"]["code"] == "unknown_permission"
@@ -233,19 +253,27 @@ def test_update_role_given_invalid_body_returns_422(
     client: FlaskClient, manager: Login, body: dict[str, object]
 ) -> None:
     created = _create(client, manager)
-    response = client.patch(f"{ROLES}/{created['id']}", json=body, headers=manager.headers)
+    response = client.patch(
+        f"{ROLES}/{created['id']}", json=body, headers=manager.headers
+    )
     assert response.status_code == 422
 
 
-def test_update_role_given_unknown_id_returns_404(client: FlaskClient, manager: Login) -> None:
+def test_update_role_given_unknown_id_returns_404(
+    client: FlaskClient, manager: Login
+) -> None:
     response = client.patch(
         f"{ROLES}/{uuid.uuid4()}", json={"description": "x"}, headers=manager.headers
     )
     assert response.status_code == 404
 
 
-def test_update_role_given_non_uuid_id_returns_422(client: FlaskClient, manager: Login) -> None:
-    response = client.patch(f"{ROLES}/123", json={"description": "x"}, headers=manager.headers)
+def test_update_role_given_non_uuid_id_returns_422(
+    client: FlaskClient, manager: Login
+) -> None:
+    response = client.patch(
+        f"{ROLES}/123", json={"description": "x"}, headers=manager.headers
+    )
     assert response.status_code == 422
 
 
@@ -268,7 +296,11 @@ def test_update_role_given_admin_description_or_same_permissions_returns_200(
 ) -> None:
     response = client.patch(
         f"{ROLES}/{_role_id(client, 'admin')}",
-        json={"name": "admin", "description": "Everything", "permissions": list(PERMISSIONS)},
+        json={
+            "name": "admin",
+            "description": "Everything",
+            "permissions": list(PERMISSIONS),
+        },
         headers=manager.headers,
     )
     assert response.status_code == 200
@@ -322,26 +354,38 @@ def test_delete_role_given_role_assigned_to_user_returns_409(
     assert response.get_json()["detail"]["code"] == "role_in_use"
 
 
-def test_delete_role_given_admin_returns_409(client: FlaskClient, manager: Login) -> None:
-    response = client.delete(f"{ROLES}/{_role_id(client, 'admin')}", headers=manager.headers)
+def test_delete_role_given_admin_returns_409(
+    client: FlaskClient, manager: Login
+) -> None:
+    response = client.delete(
+        f"{ROLES}/{_role_id(client, 'admin')}", headers=manager.headers
+    )
     assert response.status_code == 409
     assert response.get_json()["detail"]["code"] == "admin_role_protected"
 
 
-@pytest.mark.parametrize("name", ["software_engineer", "fdaie", "stakeholder", "sistemista"])
+@pytest.mark.parametrize(
+    "name", ["software_engineer", "fdaie", "stakeholder", "sistemista"]
+)
 def test_delete_role_given_system_role_returns_409(
     client: FlaskClient, manager: Login, name: str
 ) -> None:
-    response = client.delete(f"{ROLES}/{_role_id(client, name)}", headers=manager.headers)
+    response = client.delete(
+        f"{ROLES}/{_role_id(client, name)}", headers=manager.headers
+    )
     assert response.status_code == 409
     assert response.get_json()["detail"]["code"] == "system_role_protected"
 
 
-def test_delete_role_given_unknown_id_returns_404(client: FlaskClient, manager: Login) -> None:
+def test_delete_role_given_unknown_id_returns_404(
+    client: FlaskClient, manager: Login
+) -> None:
     response = client.delete(f"{ROLES}/{uuid.uuid4()}", headers=manager.headers)
     assert response.status_code == 404
 
 
-def test_delete_role_given_non_uuid_id_returns_422(client: FlaskClient, manager: Login) -> None:
+def test_delete_role_given_non_uuid_id_returns_422(
+    client: FlaskClient, manager: Login
+) -> None:
     response = client.delete(f"{ROLES}/nope", headers=manager.headers)
     assert response.status_code == 422

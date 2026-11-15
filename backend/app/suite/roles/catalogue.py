@@ -1,0 +1,21 @@
+"""The permission catalogue and the system roles created at startup."""
+
+ADMIN_ROLE = "admin"
+
+PERMISSIONS: dict[str, str] = {
+    "users:manage": "Invite users and change their role, groups and active state",
+    "roles:manage": "Create and edit roles and choose their permissions",
+    "suites:read": "View benchmark suites and their results",
+    "suites:run": "Run benchmark suites",
+    "quantizers:approve": (
+        "Approve quantizer and engine plugins that passed the contract suite"
+    ),
+}
+
+SYSTEM_ROLES: dict[str, tuple[str, ...]] = {
+    ADMIN_ROLE: tuple(PERMISSIONS),
+    "software_engineer": ("suites:read", "suites:run"),
+    "fdaie": ("suites:read", "suites:run"),
+    "stakeholder": ("suites:read",),
+    "sistemista": ("suites:read", "quantizers:approve"),
+}

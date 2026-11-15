@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.sessions import SESSION_COOKIE, SessionData, session_key
 from app.core.settings import Settings
+from app.db.suite import build_suite_sessionmaker
 from app.main import create_app
 from app.suite.roles.models import Permission, Role
 from app.suite.users.models import Group, User
@@ -67,14 +68,14 @@ def session_store() -> FakeSessionStore:
 
 @pytest.fixture
 def app(suite_database_url: str, session_store: FakeSessionStore) -> Iterator[Flask]:
-    settings = Settings(suite_database_url=suite_database_url, redis_url="redis://unused")
+    settings = Settings(
+        suite_database_url=suite_database_url, redis_url="redis://unused"
+    )
     run(_truncate(settings))
     yield create_app(settings, session_store=session_store)
 
 
 async def _truncate(settings: Settings) -> None:
-    from app.db.suite import build_suite_sessionmaker
-
     async with build_suite_sessionmaker(settings.suite_database_url)() as session:
         await session.execute(text(f"TRUNCATE {TABLES} CASCADE"))
         await session.commit()
@@ -105,7 +106,9 @@ LoginFactory = Callable[..., Login]
 
 
 @pytest.fixture
-def login(app: Flask, client: FlaskClient, session_store: FakeSessionStore) -> LoginFactory:
+def login(
+    app: Flask, client: FlaskClient, session_store: FakeSessionStore
+) -> LoginFactory:
     """Log the client in as a new active user with the given role or permissions."""
 
     def _login(
@@ -142,11 +145,15 @@ async def _create_user(
 ) -> tuple[uuid.UUID, uuid.UUID]:
     async with sessionmaker_of(app)() as session:
         if role_name is None:
-            rows = await session.scalars(select(Permission).where(Permission.name.in_(permissions)))
+            rows = await session.scalars(
+                select(Permission).where(Permission.name.in_(permissions))
+            )
             role = Role(name=f"r_{uuid.uuid4().hex[:12]}", permissions=list(rows))
             session.add(role)
         else:
-            role = (await session.scalars(select(Role).where(Role.name == role_name))).one()
+            role = (
+                await session.scalars(select(Role).where(Role.name == role_name))
+            ).one()
         user = User(
             email=f"{uuid.uuid4().hex[:12]}@example.com",
             password_hash="not-a-real-hash",

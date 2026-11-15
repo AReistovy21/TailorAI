@@ -8,6 +8,7 @@ from app.main import create_app
 # create_app() reads SUITE_DATABASE_URL and seeds the system roles at startup.
 pytestmark = pytest.mark.usefixtures("suite_database_url")
 
+HTTP_METHODS = {"get", "put", "post", "delete", "options", "head", "patch", "trace"}
 CONTRACTS_DIR = Path(__file__).resolve().parents[2] / "contracts"
 
 
@@ -29,5 +30,7 @@ def test_contract_given_paths_every_method_is_registered(contract: Path) -> None
         (_openapi_to_flask_path(path), method.upper())
         for path, operations in spec["paths"].items()
         for method in operations
+        if method
+        in HTTP_METHODS  # path-level keys like "parameters" are not operations
     }
     assert expected <= routes

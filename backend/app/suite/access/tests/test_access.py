@@ -6,7 +6,11 @@ from flask.testing import FlaskClient
 from werkzeug.test import TestResponse
 
 from app.core.sessions import SESSION_COOKIE, SessionData
-from app.suite.access.decorators import GUARD_ATTRIBUTE, require_group, require_permission
+from app.suite.access.decorators import (
+    GUARD_ATTRIBUTE,
+    require_group,
+    require_permission,
+)
 from conftest import FakeSessionStore, LoginFactory, assign_role, sign_in
 
 ENDPOINTS = [
@@ -24,7 +28,9 @@ BODY = {"name": "auditor", "permissions": []}
 def _call(
     client: FlaskClient, method: str, path: str, headers: dict[str, str] | None = None
 ) -> TestResponse:
-    return client.open(path, method=method, json=BODY if method != "GET" else None, headers=headers)
+    return client.open(
+        path, method=method, json=BODY if method != "GET" else None, headers=headers
+    )
 
 
 # --- 401 ---------------------------------------------------------------------
@@ -82,7 +88,9 @@ def test_endpoint_given_role_without_roles_manage_returns_403(
     assert response.get_json()["detail"]["code"] == "permission_denied"
 
 
-@pytest.mark.parametrize("name", ["software_engineer", "fdaie", "stakeholder", "sistemista"])
+@pytest.mark.parametrize(
+    "name", ["software_engineer", "fdaie", "stakeholder", "sistemista"]
+)
 def test_endpoint_given_non_admin_system_role_returns_403(
     client: FlaskClient, login: LoginFactory, name: str
 ) -> None:
@@ -101,9 +109,14 @@ def test_endpoint_given_403_create_does_not_store_role(
     client: FlaskClient, login: LoginFactory
 ) -> None:
     session = login(["users:manage"])
-    assert client.post("/api/suite/roles", json=BODY, headers=session.headers).status_code == 403
+    assert (
+        client.post("/api/suite/roles", json=BODY, headers=session.headers).status_code
+        == 403
+    )
     login(role_name="admin")
-    names = [r["name"] for r in client.get("/api/suite/roles?limit=100").get_json()["items"]]
+    names = [
+        r["name"] for r in client.get("/api/suite/roles?limit=100").get_json()["items"]
+    ]
     assert "auditor" not in names
 
 
@@ -133,7 +146,10 @@ def test_mutation_given_wrong_csrf_header_returns_403(
 
 
 def test_role_created_via_api_given_assigned_user_grants_access_immediately(
-    client: FlaskClient, login: LoginFactory, session_store: FakeSessionStore, app: Flask
+    client: FlaskClient,
+    login: LoginFactory,
+    session_store: FakeSessionStore,
+    app: Flask,
 ) -> None:
     admin = login(role_name="admin")
     created = client.post(
@@ -152,7 +168,9 @@ def test_role_edited_via_api_given_permission_removed_denies_immediately(
     member = login(["roles:manage"])
     assert client.get("/api/suite/roles").status_code == 200
     response = client.patch(
-        f"/api/suite/roles/{member.role_id}", json={"permissions": []}, headers=member.headers
+        f"/api/suite/roles/{member.role_id}",
+        json={"permissions": []},
+        headers=member.headers,
     )
     assert response.status_code == 200
     assert client.get("/api/suite/roles").status_code == 403
@@ -216,7 +234,9 @@ def _copy_session(
 
 def test_every_suite_route_given_url_map_is_guarded(app: Flask) -> None:
     suite_endpoints = {
-        rule.endpoint for rule in app.url_map.iter_rules() if rule.rule.startswith("/api/suite/")
+        rule.endpoint
+        for rule in app.url_map.iter_rules()
+        if rule.rule.startswith("/api/suite/")
     }
     assert suite_endpoints
     unguarded = [

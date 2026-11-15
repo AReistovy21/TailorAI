@@ -4,13 +4,22 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from conftest import alembic_config, run
 
-SUITE_TABLES = {"users", "groups", "user_groups", "roles", "permissions", "role_permissions"}
+SUITE_TABLES = {
+    "users",
+    "groups",
+    "user_groups",
+    "roles",
+    "permissions",
+    "role_permissions",
+}
 
 
 async def _tables(url: str) -> set[str]:
     engine = create_async_engine(url)
     async with engine.connect() as connection:
-        names = await connection.run_sync(lambda sync: set(inspect(sync).get_table_names()))
+        names = await connection.run_sync(
+            lambda sync: set(inspect(sync).get_table_names())
+        )
     await engine.dispose()
     return names
 
