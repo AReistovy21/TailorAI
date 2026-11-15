@@ -15,6 +15,8 @@ from app.fit.auth.router import blueprint as fit_auth_blueprint
 from app.suite.access.csrf import verify_csrf
 from app.suite.access.router import blueprint as suite_access_blueprint
 from app.suite.auth.router import blueprint as suite_auth_blueprint
+from app.suite.groups.router import blueprint as suite_groups_blueprint
+from app.suite.groups.service import seed_system_groups
 from app.suite.invitations.cli import invite_admin_command
 from app.suite.invitations.router import blueprint as suite_invitations_blueprint
 from app.suite.jobs.router import blueprint as suite_jobs_blueprint
@@ -44,6 +46,7 @@ def create_app(
     app.register_blueprint(suite_roles_blueprint)
     app.register_blueprint(suite_jobs_blueprint)
     app.register_blueprint(suite_auth_blueprint)
+    app.register_blueprint(suite_groups_blueprint)
     app.register_blueprint(suite_users_blueprint)
     app.register_blueprint(suite_invitations_blueprint)
     app.register_blueprint(fit_auth_blueprint)
@@ -56,3 +59,4 @@ def create_app(
 async def _seed(sessionmaker: async_sessionmaker[AsyncSession]) -> None:
     async with sessionmaker() as session:
         await seed_system_roles(session)
+        await seed_system_groups(session)

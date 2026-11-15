@@ -24,6 +24,11 @@ class Group(Timestamps, SuiteBase):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(50), unique=True)
+    description: Mapped[str | None] = mapped_column(String(255))
+    is_system: Mapped[bool] = mapped_column(Boolean, default=False)
+    users: Mapped[list["User"]] = relationship(
+        secondary=user_groups, back_populates="groups", order_by="User.email"
+    )
 
 
 class User(Timestamps, SuiteBase):
@@ -39,4 +44,6 @@ class User(Timestamps, SuiteBase):
         ForeignKey("roles.id", ondelete="RESTRICT"), index=True
     )
     role: Mapped[Role] = relationship()
-    groups: Mapped[list[Group]] = relationship(secondary=user_groups)
+    groups: Mapped[list[Group]] = relationship(
+        secondary=user_groups, back_populates="users"
+    )

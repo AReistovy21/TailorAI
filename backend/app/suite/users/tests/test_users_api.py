@@ -5,6 +5,7 @@ import uuid
 import pytest
 from flask import Flask
 from flask.testing import FlaskClient
+from sqlalchemy import select
 from werkzeug.test import TestResponse
 
 from app.suite.users.models import Group
@@ -24,7 +25,13 @@ def _patch(
 def _add_groups(app: Flask, *names: str) -> None:
     async def _add() -> None:
         async with sessionmaker_of(app)() as session:
-            session.add_all(Group(name=name) for name in names)
+            existing = {
+                g.name
+                for g in await session.scalars(
+                    select(Group).where(Group.name.in_(names))
+                )
+            }
+            session.add_all(Group(name=name) for name in names if name not in existing)
             await session.commit()
 
     run(_add())

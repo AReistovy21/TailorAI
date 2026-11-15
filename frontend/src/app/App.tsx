@@ -8,6 +8,7 @@ import { FitAuthProvider } from '@/features/fit-auth/FitAuthContext';
 import { FitAuthPage } from '@/features/fit-auth/components/FitAuthPage';
 import { FitDashboardPage } from '@/features/fit-auth/components/FitDashboardPage';
 import { RequireFitAuth } from '@/features/fit-auth/components/RequireFitAuth';
+import { GroupsPage } from '@/features/groups/components/GroupsPage';
 import { AcceptInvitePage } from '@/features/invitations/components/AcceptInvitePage';
 import { JobProgressTracker } from '@/features/jobs/components/JobProgressTracker';
 import { UsersPage } from '@/features/users/components/UsersPage';
@@ -46,6 +47,9 @@ function SuiteSectionRoutes() {
           </Route>
           <Route element={<RequireAuth requiredPermission="users:manage" />}>
             <Route path="/users" element={<UsersPage />} />
+          </Route>
+          <Route element={<RequireAuth requiredPermission="groups:manage" />}>
+            <Route path="/groups" element={<GroupsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
