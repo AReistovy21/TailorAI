@@ -1,20 +1,20 @@
 # TailorAI
 
-QuantLab (Jira project TAILOR), built by the software factory. Python FastAPI backend + React frontend, as in the approved C4 model.
+QuantLab (Jira project TAILOR), built by the software factory. Python Flask backend + React, HTML, CSS, Tailwind frontend, as in the approved C4 model.
 
 > **Draft note:** the scaffold does not exist yet. The tools and commands below are the intended ones; the first scaffold ticket must create them and update this file if anything differs.
 
 ## Environment
 
-- Backend: Python 3.12+, `uv` for dependencies, FastAPI, SQLAlchemy 2.0 async + Alembic, PostgreSQL (one DB per section), Redis.
-- Frontend: `pnpm`, React 18 + TypeScript strict, Vite, Tailwind CSS, shadcn/ui.
+- Backend: Python 3.12+, `uv` for dependencies, Flask, SQLAlchemy 2.0 + Alembic, PostgreSQL (one DB per section), Redis.
+- Frontend: `pnpm`, React 18, HTML, CSS, Tailwind CSS, TypeScript strict, Vite, shadcn/ui.
 - Contracts: `contracts/<KEY>.openapi.json`.
 
 ## Commands
 
 ```bash
 # Backend (from backend/)
-uv run fastapi dev app/main.py                  # dev server
+uv run flask --app app.main run --debug       # dev server
 uv run pytest                                   # tests
 uv run ruff check . && uv run ruff format --check .
 uv run mypy --strict app
@@ -38,6 +38,6 @@ The frontend agent (Gemini) reads `GEMINI.md` in the repo root, not these rules:
 - `database.md` — SQLAlchemy models, one DB per section, Alembic migrations
 - `model.md` — SQLAlchemy models vs Pydantic schemas
 - `service.md` — service functions, owner isolation, errors, transactions
-- `rest.md` — FastAPI routers, auth dependencies, status codes
+- `rest.md` — Flask blueprints, auth decorators/helpers, status codes
 - `testing.md` — pytest and Vitest, required cases, done checklist
 - `frontend.md` — React structure, data, UI, accessibility

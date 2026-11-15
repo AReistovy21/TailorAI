@@ -4,8 +4,8 @@ Always loaded. The C4 model approved on Jira is the source of truth: if a ticket
 
 ## Stack
 
-- **Backend:** Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2.0 (async, `asyncpg`), Alembic, Redis.
-- **Frontend:** React 18, TypeScript (strict), Vite, Tailwind CSS, shadcn/ui, React Router, React Hook Form + Zod, Zustand, ReactFlow, Recharts.
+- **Backend:** Python 3.12+, Flask, Pydantic v2, SQLAlchemy 2.0 (async, `asyncpg`), Alembic, Redis.
+- **Frontend:** React 18, HTML, CSS, Tailwind CSS, TypeScript (strict), Vite, shadcn/ui, React Router, React Hook Form + Zod, Zustand, ReactFlow, Recharts.
 - **Contracts:** OpenAPI 3 in JSON, one file per ticket: `contracts/<KEY>.openapi.json`.
 
 ## Sections and databases
@@ -45,7 +45,7 @@ backend/
 │   │   ├── models.py           # SQLAlchemy models (Fit Base)
 │   │   ├── schemas.py          # Pydantic request/response schemas
 │   │   ├── service.py          # business logic
-│   │   ├── router.py           # FastAPI routes
+│   │   ├── router.py           # Flask blueprint routes
 │   │   └── tests/
 │   └── suite/<feature>/        # same shape, Suite Base
 ├── migrations/
@@ -73,7 +73,7 @@ contracts/
 
 ## Architectural style
 
-- **Modular monolith per section**: one FastAPI app; each section (`fit`, `suite`) is a set of independent feature modules with its own database. A feature can be extracted into its own service later without rewriting it, because it talks to others only through services or APIs.
+- **Modular monolith per section**: one Flask app; each section (`fit`, `suite`) is a set of independent feature modules with its own database. A feature can be extracted into its own service later without rewriting it, because it talks to others only through services or APIs.
 - **Layered inside each feature**: router (HTTP) → service (business rules) → models (storage). Dependencies point inward only: the service knows nothing about HTTP, the models nothing about the service.
 - **External systems behind adapters**: pricing APIs, scraping, email, the DuckDB snapshot store are wrapped in a small client module in `app/core` or the feature. The service depends on that client, never on the raw library, so tests can swap it.
 
@@ -83,7 +83,7 @@ contracts/
 - **O — Open/closed:** add new variants by adding code, not by editing a growing `if/elif` chain (e.g. a new price source = a new adapter registered in one place).
 - **L — Liskov substitution:** every implementation of a `Protocol` must be usable wherever the protocol is expected, with the same return types and errors (real client and test fake behave alike).
 - **I — Interface segregation:** small `typing.Protocol`s with only the methods the caller uses; no "god" interfaces.
-- **D — Dependency inversion:** services receive their dependencies (session, clients, settings) as parameters via FastAPI `Depends`; they never build them or read globals.
+- **D — Dependency inversion:** services receive their dependencies (session, clients, settings) as parameters from the route/app factory; they never build them or read globals.
 
 ## Design patterns: when to use them
 
@@ -91,7 +91,7 @@ Use a pattern only when it solves a problem the ticket actually has; never "for 
 
 | Pattern | Use it for | In TailorAI |
 |---------|------------|-------------|
-| Dependency Injection | Passing sessions, clients, current user | FastAPI `Depends` everywhere |
+| Dependency Injection | Passing sessions, clients, current user | Explicit parameter injection / Flask app extensions |
 | Adapter | Wrapping an external API or library | price/GPU data sources, email, DuckDB |
 | Strategy | Interchangeable algorithms chosen at runtime | sizing/quantization methods, model swap |
 | Factory | Building objects with many valid configurations | test data factories, adapter selection |
@@ -104,10 +104,10 @@ Anti-patterns: singletons holding state, service locators, deep inheritance tree
 
 The backend is the only source of data for the frontend; the frontend agent (see `GEMINI.md`) builds the UI from what the backend exposes.
 
-- Every endpoint the UI needs is described in `contracts/<KEY>.openapi.json`, and the running app serves the full spec at `/api/openapi.json` (FastAPI's generated spec, set via `openapi_url`).
+- Every endpoint the UI needs is described in `contracts/<KEY>.openapi.json`, and the running app serves the full spec at `/api/openapi.json`.
 - If `contracts/<KEY>.openapi.json` exists for the ticket, the routes MUST match it (paths, methods, status codes, schemas). If the code needs a different contract, update the JSON file in the same change and say why in the PR.
 - Base paths: `/api/fit/...` and `/api/suite/...`; auth endpoints under `/api/fit/auth/...` and `/api/suite/auth/...`.
-- One error shape for domain errors: `{"detail": {"code": "<snake_case_code>", "message": "<human text>"}}`. Validation errors (422) keep FastAPI's default shape.
+- One error shape for domain errors: `{"detail": {"code": "<snake_case_code>", "message": "<human text>"}}`. Validation errors (422) use the standard Pydantic shape `{"detail": [{"loc": [...], "msg": "..."}]}`.
 - Lists that can grow take `?limit=&offset=` and return `{"items": [...], "total": <int>}`.
 - JSON field names in camelCase in the contract and the API (Pydantic alias generator); Python code stays snake_case.
 - Dates in ISO 8601 UTC; ids as UUID strings; money as decimal strings with the currency.

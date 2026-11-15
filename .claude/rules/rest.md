@@ -8,16 +8,16 @@ paths:
 
 ## Shape of a route
 
-- One `APIRouter` per feature, with `prefix` and `tags`; mounted in `app/main.py` under `/api/fit/...` or `/api/suite/...`.
-- Declare `response_model` and `status_code` on every route (`201` for create, `204` for delete).
-- Declare the error responses the route can really return in `responses=` so the OpenAPI output matches the contract.
-- Path ids are typed `uuid.UUID`; FastAPI rejects invalid ids before the handler runs.
+- One Flask `Blueprint` per feature, with `url_prefix`; registered in `app/main.py` under `/api/fit/...` or `/api/suite/...`.
+- Validate request bodies with Pydantic schemas, serialize responses with the documented response schema, and return explicit status codes (`201` for create, `204` for delete).
+- Ensure routes and error handlers match the status codes and schemas declared in `contracts/<KEY>.openapi.json`.
+- Path ids are parsed/validated as `uuid.UUID`; reject invalid ids before calling the service.
 
 ## Dependencies
 
-- Database session: `Depends(get_fit_session)` or `Depends(get_suite_session)` — never both in one route.
-- Current user: `Depends(current_fit_user)` / `Depends(current_suite_user)`.
-- Suite permissions: `Depends(require_permission("<resource>:<action>"))` on every Suite route that reads or changes protected data.
+- Database session: `get_fit_session()` or `get_suite_session()` — never both in one route.
+- Current user: `current_fit_user()` / `current_suite_user()` (via decorator or request context).
+- Suite permissions: `@require_permission("<resource>:<action>")` on every Suite route that reads or changes protected data.
 - !IMPORTANT: every route is authenticated unless the ticket explicitly says it is public (sign-up, login, health).
 
 ## Status codes

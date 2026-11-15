@@ -26,6 +26,7 @@ paths:
 - Accessibility: semantic elements, labels on every input, keyboard navigation, visible focus, sufficient contrast.
 - Charts with Recharts, graphs/DAG canvas with ReactFlow — no other chart or canvas libraries.
 - Texts shown to the user are in Italian unless the ticket says otherwise.
+- Visual quality (from `cook` & `DESIGN.md`): follow `DESIGN.md` for palette, typography (`IBM Plex Sans` / `JetBrains Mono`), and shapes (`rounded-2xl` cards, `rounded-xl` sub-cards, `rounded-full` pills, Fit Sky `#0EA5E9` / Suite Cobalt `#2563EB`); treat reference mockups as the minimum bar; follow the slop ban list in `GEMINI.md`; visually verify every changed page/state at a fixed viewport with Playwright before PR.
 
 ## Anti-patterns
 

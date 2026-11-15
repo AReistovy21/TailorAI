@@ -23,7 +23,7 @@ paths:
 
 ## Backend (pytest)
 
-- `pytest` with `pytest-asyncio`; API tests use `httpx.AsyncClient` against the app.
+- `pytest` (with `pytest-asyncio` where async code is used); API tests use Flask's `test_client()` against the app.
 - Database tests run against a real PostgreSQL test database per section (`TEST_FIT_DATABASE_URL`, `TEST_SUITE_DATABASE_URL`). Never against a production or shared database.
 - Each test creates its own data through factory helpers in the feature's `tests/` folder and cleans up (transaction rollback per test).
 - NEVER mock the database or the service under test. Mock only external services (pricing APIs, scraping, email) at their client boundary.
