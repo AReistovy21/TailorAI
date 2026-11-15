@@ -12,6 +12,7 @@ from app.core.errors import NotAuthenticatedError, TooManyRequestsError
 from app.core.security import hash_password, verify_password
 from app.core.sessions import SessionStore, create_session
 from app.suite.auth.schemas import LoginRequest
+from app.suite.privacy.service import record_auth_event
 from app.suite.users import service as users
 from app.suite.users.models import User
 
@@ -62,7 +63,21 @@ async def login(
     if user is None or not user.is_active or not is_valid:
         for key in keys:
             store.incr(key, ATTEMPT_WINDOW_SECONDS)
+        await record_auth_event(
+            session,
+            event="login_failed",
+            email=data.email,
+            ip_address=ip,
+            user_id=user.id if user is not None else None,
+        )
         raise NotAuthenticatedError("invalid_credentials", "Invalid email or password")
+    await record_auth_event(
+        session,
+        event="login_success",
+        email=user.email,
+        ip_address=ip,
+        user_id=user.id,
+    )
     return user, create_session(store, user.id)
 
 
