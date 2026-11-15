@@ -46,6 +46,9 @@ class FakeSessionStore:
     def get(self, key: str) -> str | None:
         return self.values.get(key)
 
+    def set(self, key: str, value: str, ttl_seconds: int) -> None:
+        self.values[key] = value
+
     def put(self, session_id: str, data: SessionData) -> None:
         self.values[session_key(session_id)] = data.model_dump_json(by_alias=True)
 

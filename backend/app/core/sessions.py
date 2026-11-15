@@ -19,9 +19,11 @@ class SessionData(ApiModel):
 
 
 class SessionStore(Protocol):
-    """Read-only access to stored sessions."""
+    """Access to values kept server-side: sessions and CSRF tokens."""
 
     def get(self, key: str) -> str | None: ...
+
+    def set(self, key: str, value: str, ttl_seconds: int) -> None: ...
 
 
 class RedisSessionStore:
@@ -38,6 +40,9 @@ class RedisSessionStore:
     def get(self, key: str) -> str | None:
         value = self._client.get(key)
         return value if isinstance(value, str) else None
+
+    def set(self, key: str, value: str, ttl_seconds: int) -> None:
+        self._client.set(key, value, ex=ttl_seconds)
 
 
 def session_key(session_id: str) -> str:

@@ -1,6 +1,5 @@
-"""Suite access control: session, central CSRF check, then permission or group."""
+"""Suite access control: session, then permission or group (CSRF is in csrf.py)."""
 
-import hmac
 import re
 import uuid
 from collections.abc import Awaitable, Callable
@@ -15,8 +14,7 @@ from app.db.suite import get_suite_session
 from app.suite.users.service import get_active_user_with_access
 
 GUARD_ATTRIBUTE = "suite_guarded"
-CSRF_HEADER = "X-CSRF-Token"
-_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+PUBLIC_ATTRIBUTE = "suite_public"
 _PERMISSION = re.compile(r"^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$")
 
 
@@ -72,8 +70,6 @@ async def _current_principal() -> Principal:
     data = load_session(store, request.cookies.get(SESSION_COOKIE))
     if data is None:
         raise NotAuthenticatedError("not_authenticated", "Sign in first")
-    if request.method not in _SAFE_METHODS and not _csrf_matches(data.csrf_token):
-        raise PermissionDeniedError("csrf_invalid", "Missing or invalid CSRF token")
     async with get_suite_session() as session:
         user = await get_active_user_with_access(session, data.user_id)
     if user is None:
@@ -87,6 +83,7 @@ async def _current_principal() -> Principal:
     return principal
 
 
-def _csrf_matches(expected: str) -> bool:
-    sent = request.headers.get(CSRF_HEADER, "")
-    return hmac.compare_digest(sent.encode(), expected.encode())
+def public[**P, R](view: View[P, R]) -> View[P, R]:
+    """Mark a Suite view as reachable without a session (CSRF still applies)."""
+    setattr(view, PUBLIC_ATTRIBUTE, True)
+    return view
