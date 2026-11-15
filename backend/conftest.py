@@ -168,6 +168,18 @@ def sign_in(
     return Login(user_id=user_id, role_id=role_id, csrf=csrf)
 
 
+async def _get_or_create_groups(
+    session: AsyncSession, names: list[str]
+) -> list[Group]:
+    if not names:
+        return []
+    existing = {
+        g.name: g
+        for g in await session.scalars(select(Group).where(Group.name.in_(names)))
+    }
+    return [existing.get(name) or Group(name=name) for name in names]
+
+
 async def _create_user(
     app: Flask,
     permissions: list[str],
@@ -191,7 +203,7 @@ async def _create_user(
             password_hash="not-a-real-hash",
             is_active=is_active,
             role=role,
-            groups=[Group(name=name) for name in groups],
+            groups=await _get_or_create_groups(session, groups),
         )
         session.add(user)
         await session.commit()
@@ -236,7 +248,7 @@ def create_user(
                 password_hash=hash_password(password),
                 is_active=is_active,
                 role=role,
-                groups=[Group(name=name) for name in groups or []],
+                groups=await _get_or_create_groups(session, groups or []),
             )
             session.add(user)
             await session.commit()

@@ -47,6 +47,14 @@ export function SuiteShell({ children }: SuiteShellProps) {
                   Utenti
                 </Link>
               ) : null}
+              {hasPermission('groups:manage') ? (
+                <Link
+                  to="/groups"
+                  className="text-[#94A3B8] transition-colors hover:text-[#F8FAFC]"
+                >
+                  Gruppi
+                </Link>
+              ) : null}
             </nav>
           </div>
 
