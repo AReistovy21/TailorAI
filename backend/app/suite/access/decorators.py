@@ -90,3 +90,8 @@ async def _current_principal() -> Principal:
 def _csrf_matches(expected: str) -> bool:
     sent = request.headers.get(CSRF_HEADER, "")
     return hmac.compare_digest(sent.encode(), expected.encode())
+
+
+def public[**P, R](view: View[P, R]) -> View[P, R]:
+    """Mark a Suite view as reachable without a session (CSRF still applies)."""
+    return view
