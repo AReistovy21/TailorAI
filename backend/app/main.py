@@ -24,6 +24,8 @@ from app.suite.groups.service import seed_system_groups
 from app.suite.invitations.cli import invite_admin_command
 from app.suite.invitations.router import blueprint as suite_invitations_blueprint
 from app.suite.jobs.router import blueprint as suite_jobs_blueprint
+from app.suite.privacy.cli import purge_auth_logs_command
+from app.suite.privacy.router import blueprint as suite_privacy_blueprint
 from app.suite.roles.router import blueprint as suite_roles_blueprint
 from app.suite.roles.service import seed_system_roles
 from app.suite.users.cli import create_admin_command
@@ -59,9 +61,11 @@ def create_app(
     app.register_blueprint(suite_groups_blueprint)
     app.register_blueprint(suite_users_blueprint)
     app.register_blueprint(suite_invitations_blueprint)
+    app.register_blueprint(suite_privacy_blueprint)
     app.register_blueprint(fit_auth_blueprint)
     app.cli.add_command(create_admin_command)
     app.cli.add_command(invite_admin_command)
+    app.cli.add_command(purge_auth_logs_command)
     asyncio.run(_seed(sessionmaker, suite_bloom, fit_bloom))
     return app
 

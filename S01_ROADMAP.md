@@ -35,8 +35,8 @@ Nessuna dipendenza esterna; sblocca anche la revoca API key per `TAILOR-60` e la
 
 ### Fase 2 — Epica `TAILOR-75` — Audit Log & GDPR (1 PR)
 Dipende solo dai modelli utente/sessione esistenti (e puo tracciare anche gli eventi API key di Fase 1).
-- [ ] `TAILOR-77` `[T5.2]` Log di autenticazione con conservazione limitata e cancellazione automatica
-- [ ] `TAILOR-78` `[S5.3]` Richieste degli interessati: accesso, esportazione e cancellazione dati dell'account
+- [x] `TAILOR-77` `[T5.2]` Log di autenticazione con conservazione limitata e cancellazione automatica
+- [x] `TAILOR-78` `[S5.3]` Richieste degli interessati: accesso, esportazione e cancellazione dati dell'account
 
 ### Fase 3 — Epica `TAILOR-70` — 2FA TOTP, OAuth & SSO (1 PR)
 Si innesta sul flusso di autenticazione e sugli audit log delle fasi precedenti.

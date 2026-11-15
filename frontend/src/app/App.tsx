@@ -12,6 +12,7 @@ import { RequireFitAuth } from '@/features/fit-auth/components/RequireFitAuth';
 import { GroupsPage } from '@/features/groups/components/GroupsPage';
 import { AcceptInvitePage } from '@/features/invitations/components/AcceptInvitePage';
 import { JobProgressTracker } from '@/features/jobs/components/JobProgressTracker';
+import { PrivacyPage } from '@/features/privacy/components/PrivacyPage';
 import { UsersPage } from '@/features/users/components/UsersPage';
 
 function JobDashboardPage() {
@@ -46,6 +47,7 @@ function SuiteSectionRoutes() {
           <Route element={<RequireAuth />}>
             <Route path="/" element={<JobDashboardPage />} />
             <Route path="/api-keys" element={<ApiKeysPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
           </Route>
           <Route element={<RequireAuth requiredPermission="users:manage" />}>
             <Route path="/users" element={<UsersPage />} />
