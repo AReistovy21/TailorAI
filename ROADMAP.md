@@ -64,8 +64,7 @@ Each phase lists what to build and what "done" means. A phase ends only with ruf
 - Rewrite `CLAUDE.md`, `.claude/rules/`, `GEMINI.md`, this file. (in progress)
 - Decide D1 to D5 with the owner.
 - **Keep:** auth (Suite and Fit login, signup, sessions, CSRF), `suite/jobs` with the SSE stream, `fit/hf_connector`, `fit/local_llm` (llama.cpp adapter), `fit/recommend/gpu_catalog` (GPU specs).
-- **Removed (owner approved 2026-11-17):** recommend-preview endpoint, VRAM math and `FitPipelineConfig`, DuckDB snapshot store, `FIT_CLOUD_*` and the other `fit_config.json` parameters, contracts TAILOR-80 and TAILOR-81. The VRAM math comes back in P1 in a different form.
-- **Still to do:** close PRs #24 and #25 on GitHub (waiting for the owner's ok).
+- **Removed (owner approved 2026-11-17), PRs #24 and #25 closed:** recommend-preview endpoint, VRAM math and `FitPipelineConfig`, DuckDB snapshot store, `FIT_CLOUD_*` and the other `fit_config.json` parameters, contracts TAILOR-80 and TAILOR-81. The VRAM math comes back in P1 in a different form.
 - Done: docs consistent, decisions recorded here, legacy removed, backend and frontend checks green.
 
 ### P1 Local setup
