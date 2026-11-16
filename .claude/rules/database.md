@@ -12,7 +12,9 @@ paths:
 - Fit models inherit from the Fit `Base`, Suite models from the Suite `Base`. A model never belongs to both.
 - Each database has its own engine, session dependency (`get_fit_session`, `get_suite_session`) and Alembic environment.
 - !IMPORTANT: a migration touches one database only. Never create a foreign key or a join across the two databases.
-- The DuckDB Snapshot Store is read through its own module, never through SQLAlchemy sessions, and holds no user data.
+- The DuckDB Snapshot Store is legacy (removed in ROADMAP P0); until then it is read through its own module, never through SQLAlchemy sessions, and holds no user data.
+- Database layout for the new product features is open decision D1 in `ROADMAP.md`: ask before adding a table or a section.
+- Model and quantized files are never stored in a database: keep the path, size and SHA-256 only.
 
 ## Models
 

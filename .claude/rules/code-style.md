@@ -35,4 +35,4 @@ paths:
 ## Comments
 
 - Comment the **why** that the code cannot show, in one line. No comments that repeat the code.
-- No TODOs without a Jira key (`# TODO(TAILOR-123): ...`).
+- No TODOs without a phase id or Jira key (`# TODO(P05): ...`, `# TODO(TAILOR-123): ...`).
