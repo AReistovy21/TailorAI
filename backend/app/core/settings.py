@@ -1,7 +1,7 @@
 """Application settings read from environment variables."""
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 # The 9B variant can be set instead on workstations with 32+ GB RAM.
@@ -16,6 +16,8 @@ class Settings:
     redis_url: str
     allowed_origin: str
     fit_local_model_path: str = DEFAULT_FIT_LOCAL_MODEL_PATH
+    # Company HF token (gated models); repr=False keeps it out of logs.
+    hf_token: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         _check_origin(self.allowed_origin)
@@ -29,6 +31,7 @@ class Settings:
             allowed_origin=_required("ALLOWED_ORIGIN"),
             fit_local_model_path=os.environ.get("FIT_LOCAL_MODEL_PATH")
             or DEFAULT_FIT_LOCAL_MODEL_PATH,
+            hf_token=os.environ.get("HF_TOKEN") or None,
         )
 
 
