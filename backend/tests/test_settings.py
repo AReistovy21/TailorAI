@@ -48,3 +48,23 @@ def test_settings_from_env_given_no_origin_fails_at_startup(
 def test_settings_given_wildcard_list_or_non_origin_value_fails(origin: str) -> None:
     with pytest.raises(ValueError, match="ALLOWED_ORIGIN"):
         Settings(suite_database_url=DB, redis_url=REDIS, allowed_origin=origin)
+
+
+def test_settings_from_env_given_no_model_path_uses_default_gemma_2b(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _env(monkeypatch, "http://localhost:5173")
+    monkeypatch.delenv("FIT_LOCAL_MODEL_PATH", raising=False)
+    assert (
+        Settings.from_env().fit_local_model_path == "models/gemma-2-2b-it-q4_k_m.gguf"
+    )
+
+
+def test_settings_from_env_given_model_path_uses_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _env(monkeypatch, "http://localhost:5173")
+    monkeypatch.setenv("FIT_LOCAL_MODEL_PATH", "models/gemma-2-9b-it-q4_k_m.gguf")
+    assert (
+        Settings.from_env().fit_local_model_path == "models/gemma-2-9b-it-q4_k_m.gguf"
+    )
