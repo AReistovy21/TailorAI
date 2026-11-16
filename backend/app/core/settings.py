@@ -1,7 +1,7 @@
 """Application settings read from environment variables."""
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 
@@ -12,6 +12,8 @@ class Settings:
     suite_database_url: str
     redis_url: str
     allowed_origin: str
+    # Company HF token (gated models); repr=False keeps it out of logs.
+    hf_token: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         _check_origin(self.allowed_origin)
@@ -23,6 +25,7 @@ class Settings:
             suite_database_url=_required("SUITE_DATABASE_URL"),
             redis_url=_required("REDIS_URL"),
             allowed_origin=_required("ALLOWED_ORIGIN"),
+            hf_token=os.environ.get("HF_TOKEN") or None,
         )
 
 
