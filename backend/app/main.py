@@ -15,6 +15,7 @@ from app.fit.auth.csrf import verify_fit_csrf
 from app.fit.auth.router import blueprint as fit_auth_blueprint
 from app.fit.local_llm.client import LlamaCppClient
 from app.fit.recommend.config import FitPipelineConfig
+from app.fit.recommend.gpu_catalog import GpuCatalog
 from app.fit.recommend.router import blueprint as fit_recommend_blueprint
 from app.fit.recommend.snapshot import DuckDbSnapshotStore
 from app.suite.access.csrf import verify_csrf
@@ -41,6 +42,8 @@ def create_app(
     app.extensions["fit_pipeline_config"] = FitPipelineConfig.load(
         settings.fit_config_path, os.environ
     )
+    # Validated here so a malformed catalog stops the app at startup.
+    app.extensions["fit_gpu_catalog"] = GpuCatalog.load(settings.fit_gpu_catalog_path)
     app.extensions["fit_snapshot_store"] = DuckDbSnapshotStore(
         settings.fit_snapshot_path
     )
