@@ -1,0 +1,9 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TAILOR-82 Hugging Face Hub connector",
+    "version": "1.0.0",
+    "description": "Internal connector of the Snapshot Synchronization Job. It exposes no HTTP endpoint."
+  },
+  "paths": {}
+}
