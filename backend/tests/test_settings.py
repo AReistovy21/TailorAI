@@ -63,3 +63,23 @@ def test_settings_from_env_given_fit_paths_reads_them(
 
     assert settings.fit_config_path == Path("conf/fit.json")
     assert settings.fit_snapshot_path == Path("snapshots/s1.duckdb")
+
+
+def test_settings_from_env_given_no_model_path_uses_default_gemma_2b(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _env(monkeypatch, "http://localhost:5173")
+    monkeypatch.delenv("FIT_LOCAL_MODEL_PATH", raising=False)
+    assert (
+        Settings.from_env().fit_local_model_path == "models/gemma-2-2b-it-q4_k_m.gguf"
+    )
+
+
+def test_settings_from_env_given_model_path_uses_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _env(monkeypatch, "http://localhost:5173")
+    monkeypatch.setenv("FIT_LOCAL_MODEL_PATH", "models/gemma-2-9b-it-q4_k_m.gguf")
+    assert (
+        Settings.from_env().fit_local_model_path == "models/gemma-2-9b-it-q4_k_m.gguf"
+    )

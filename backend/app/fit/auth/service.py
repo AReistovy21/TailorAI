@@ -42,9 +42,7 @@ async def get_fit_user_by_id(
     return await session.scalar(select(FitUser).where(FitUser.id == user_id))
 
 
-async def get_fit_user_by_email(
-    session: AsyncSession, email: str
-) -> FitUser | None:
+async def get_fit_user_by_email(session: AsyncSession, email: str) -> FitUser | None:
     return await session.scalar(
         select(FitUser).where(func.lower(FitUser.email) == email.lower())
     )

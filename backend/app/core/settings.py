@@ -1,7 +1,7 @@
 """Application settings read from environment variables."""
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -10,16 +10,22 @@ DEFAULT_FIT_CONFIG_PATH = BACKEND_DIR / "fit_config.json"
 # Written by the snapshot sync job; the engine only ever reads it.
 DEFAULT_FIT_SNAPSHOT_PATH = BACKEND_DIR / "data" / "fit_snapshot.duckdb"
 
+# The 9B variant can be set instead on workstations with 32+ GB RAM.
+DEFAULT_FIT_LOCAL_MODEL_PATH = "models/gemma-2-2b-it-q4_k_m.gguf"
+
 
 @dataclass(frozen=True)
 class Settings:
-    """Connection settings, the browser origin and the Fit engine's data files."""
+    """Connection settings, the browser origin and the Fit engine's files."""
 
     suite_database_url: str
     redis_url: str
     allowed_origin: str
     fit_config_path: Path = DEFAULT_FIT_CONFIG_PATH
     fit_snapshot_path: Path = DEFAULT_FIT_SNAPSHOT_PATH
+    fit_local_model_path: str = DEFAULT_FIT_LOCAL_MODEL_PATH
+    # Company HF token (gated models); repr=False keeps it out of logs.
+    hf_token: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         _check_origin(self.allowed_origin)
@@ -37,6 +43,9 @@ class Settings:
             fit_snapshot_path=Path(
                 os.environ.get("FIT_SNAPSHOT_PATH") or DEFAULT_FIT_SNAPSHOT_PATH
             ),
+            fit_local_model_path=os.environ.get("FIT_LOCAL_MODEL_PATH")
+            or DEFAULT_FIT_LOCAL_MODEL_PATH,
+            hf_token=os.environ.get("HF_TOKEN") or None,
         )
 
 

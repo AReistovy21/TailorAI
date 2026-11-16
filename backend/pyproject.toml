@@ -13,6 +13,10 @@ dependencies = [
     "duckdb>=2.0.0",
 ]
 
+[project.optional-dependencies]
+# Native llama.cpp runtime for local Gemma-2-2B-IT inference (Fit); tests mock it.
+llm = ["llama-cpp-python>=0.3"]
+
 [dependency-groups]
 dev = [
     "pytest>=8.3",

@@ -13,6 +13,7 @@ from app.core.settings import Settings
 from app.db.suite import build_suite_sessionmaker
 from app.fit.auth.csrf import verify_fit_csrf
 from app.fit.auth.router import blueprint as fit_auth_blueprint
+from app.fit.local_llm.client import LlamaCppClient
 from app.fit.recommend.config import FitPipelineConfig
 from app.fit.recommend.router import blueprint as fit_recommend_blueprint
 from app.fit.recommend.snapshot import DuckDbSnapshotStore
@@ -43,6 +44,8 @@ def create_app(
     app.extensions["fit_snapshot_store"] = DuckDbSnapshotStore(
         settings.fit_snapshot_path
     )
+    # Loads the GGUF model lazily, on the first inference call.
+    app.extensions["fit_local_llm"] = LlamaCppClient(settings.fit_local_model_path)
     register_error_handlers(app)
     register_cors(app, settings.allowed_origin)
     app.before_request(verify_csrf)
