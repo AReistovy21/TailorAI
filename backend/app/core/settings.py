@@ -2,16 +2,24 @@
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import urlsplit
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+DEFAULT_FIT_CONFIG_PATH = BACKEND_DIR / "fit_config.json"
+# Written by the snapshot sync job; the engine only ever reads it.
+DEFAULT_FIT_SNAPSHOT_PATH = BACKEND_DIR / "data" / "fit_snapshot.duckdb"
 
 
 @dataclass(frozen=True)
 class Settings:
-    """Connection settings for the Suite section and the browser origin it serves."""
+    """Connection settings, the browser origin and the Fit engine's data files."""
 
     suite_database_url: str
     redis_url: str
     allowed_origin: str
+    fit_config_path: Path = DEFAULT_FIT_CONFIG_PATH
+    fit_snapshot_path: Path = DEFAULT_FIT_SNAPSHOT_PATH
 
     def __post_init__(self) -> None:
         _check_origin(self.allowed_origin)
@@ -23,6 +31,12 @@ class Settings:
             suite_database_url=_required("SUITE_DATABASE_URL"),
             redis_url=_required("REDIS_URL"),
             allowed_origin=_required("ALLOWED_ORIGIN"),
+            fit_config_path=Path(
+                os.environ.get("FIT_CONFIG_PATH") or DEFAULT_FIT_CONFIG_PATH
+            ),
+            fit_snapshot_path=Path(
+                os.environ.get("FIT_SNAPSHOT_PATH") or DEFAULT_FIT_SNAPSHOT_PATH
+            ),
         )
 
 

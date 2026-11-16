@@ -1,0 +1,10 @@
+{
+  "FIT_MU_PERC": 0.15,
+  "FIT_HEADROOM_MIN_GB": 1.0,
+  "FIT_CONCURRENCY_FACTOR": 0.30,
+  "FIT_ENGINE_OVERHEAD_MAP": {
+    "vllm": 1.5,
+    "tgi": 1.5,
+    "llama.cpp": 0.5
+  }
+}

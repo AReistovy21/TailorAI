@@ -1,6 +1,7 @@
 """Flask application factory."""
 
 import asyncio
+import os
 
 from flask import Flask
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -12,6 +13,9 @@ from app.core.settings import Settings
 from app.db.suite import build_suite_sessionmaker
 from app.fit.auth.csrf import verify_fit_csrf
 from app.fit.auth.router import blueprint as fit_auth_blueprint
+from app.fit.recommend.config import FitPipelineConfig
+from app.fit.recommend.router import blueprint as fit_recommend_blueprint
+from app.fit.recommend.snapshot import DuckDbSnapshotStore
 from app.suite.access.csrf import verify_csrf
 from app.suite.access.router import blueprint as suite_access_blueprint
 from app.suite.auth.router import blueprint as suite_auth_blueprint
@@ -33,6 +37,12 @@ def create_app(
     app.extensions["suite_session_store"] = session_store or RedisSessionStore.from_url(
         settings.redis_url
     )
+    app.extensions["fit_pipeline_config"] = FitPipelineConfig.load(
+        settings.fit_config_path, os.environ
+    )
+    app.extensions["fit_snapshot_store"] = DuckDbSnapshotStore(
+        settings.fit_snapshot_path
+    )
     register_error_handlers(app)
     register_cors(app, settings.allowed_origin)
     app.before_request(verify_csrf)
@@ -43,6 +53,7 @@ def create_app(
     app.register_blueprint(suite_auth_blueprint)
     app.register_blueprint(suite_users_blueprint)
     app.register_blueprint(fit_auth_blueprint)
+    app.register_blueprint(fit_recommend_blueprint)
     app.cli.add_command(create_admin_command)
     asyncio.run(_seed(sessionmaker))
     return app
