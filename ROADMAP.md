@@ -49,8 +49,8 @@ Resolve these in P0 before the phase that needs them.
 
 | Id | Decision | Needed by |
 |----|----------|-----------|
-| D1 | Where new features live and which database they use. Today there are two sections (`fit`, `suite`) with their own PostgreSQL. A local product may need a single section and a lighter database. | P1 |
-| D2 | Minimum supported OS and GPU. `vllm` does not run natively on Windows; `llama.cpp` does. This fixes the engine set. | P1 |
+| D1 | **Decided (2026-11-17):** new features live in a new section `lab` (`backend/app/lab/<feature>/`) with its own PostgreSQL database (Lab DB, Alembic env `migrations/lab`). `fit` and `suite` keep their databases. | P1 |
+| D2 | **Decided (2026-11-17):** Windows 11 and Linux, NVIDIA GPU with at least 6 GB VRAM (CPU-only with offload allowed). Engine set: llama.cpp only; vLLM, AWQ and GPTQ are out until a Linux-only phase asks for them. | P1 |
 | D3 | Sandbox technology to run model-written code (container or restricted process). | P8 |
 | D4 | Minimum VRAM to offer LoRA / QLoRA training. | P6 |
 | D5 | Product name. | P1 (UI copy) |
@@ -63,16 +63,17 @@ Each phase lists what to build and what "done" means. A phase ends only with ruf
 
 - Rewrite `CLAUDE.md`, `.claude/rules/`, `GEMINI.md`, this file. (in progress)
 - Decide D1 to D5 with the owner.
-- **Keep:** auth (Suite and Fit login, signup, sessions, CSRF), `suite/jobs` with the SSE stream, `fit/hf_connector`, `fit/local_llm` (llama.cpp adapter), `fit/recommend/gpu_catalog` (GPU specs), the VRAM math in `fit/recommend/service.py`.
-- **Remove after owner approval:** the recommend-preview endpoint and its snapshot store, `FIT_*` parameters that only served pricing (`FIT_CLOUD_*`), open PRs for cloud prices and the DuckDB snapshot sync (#24, #25).
+- **Keep:** auth (Suite and Fit login, signup, sessions, CSRF), `suite/jobs` with the SSE stream, `fit/hf_connector`, `fit/local_llm` (llama.cpp adapter), `fit/recommend/gpu_catalog` (GPU specs).
+- **Removed (owner approved 2026-11-17):** recommend-preview endpoint, VRAM math and `FitPipelineConfig`, DuckDB snapshot store, `FIT_CLOUD_*` and the other `fit_config.json` parameters, contracts TAILOR-80 and TAILOR-81. The VRAM math comes back in P1 in a different form.
+- **Still to do:** close PRs #24 and #25 on GitHub (waiting for the owner's ok).
 - Done: docs consistent, decisions recorded here, legacy removed, backend and frontend checks green.
 
 ### P1 Local setup
 
-- Hardware inventory of this machine: GPU, VRAM, RAM, OS (`nvidia-smi`, system info).
-- Model catalog from Hugging Face (browse, filter, download, gated models with `HF_TOKEN`).
+- Two data groups decide whether a model is worth downloading: (1) the **machine components** (GPU, VRAM, RAM, disk, OS: `nvidia-smi`, system info), local only; (2) the **model requirements** read from Hugging Face.
+- Model catalog from Hugging Face (browse, filter, download, gated models with `HF_TOKEN`). The user first picks a **family** to search: LLM, BERT, embedding model, or the fourth family named by the owner (name to be confirmed). Only that family's models are fetched.
+- On first start, the setup shows only the models the machine can run, judged from each model's requirements on Hugging Face. Not every family or model at once: one family at a time, starting with the ones the user picks.
 - Inference engine manager: download and select engines allowed by D2; one `Protocol` for all engines.
-- VRAM estimate: weights plus KV cache by context length, batch and GQA/MQA.
 - Long operations (downloads, installs) as jobs with live logs over SSE.
 - Done: on a clean machine the user downloads a model and gets an answer through llama.cpp.
 

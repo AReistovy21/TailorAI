@@ -15,12 +15,12 @@ The code is split into **sections**. !IMPORTANT: there is NEVER one shared datab
 
 | Section | Database | Notes |
 |---------|----------|-------|
-| Tailor-Fit (`fit`) | Fit Database (PostgreSQL) | Fit auth stays. Its pricing, snapshot and recommend code is legacy, removed in phase P0. Hugging Face connector, llama.cpp adapter and GPU catalog are kept. |
+| Tailor-Fit (`fit`) | Fit Database (PostgreSQL) | Fit auth stays. Hugging Face connector, llama.cpp adapter and GPU catalog are kept. |
 | Suite (`suite`) | Suite Database (PostgreSQL) | Users, roles, permissions, and the job runner with SSE. Stays. |
-| Fit Snapshot Store | DuckDB file | Legacy, removed in P0. Never store user data in it. |
+| Lab (`lab`) | Lab Database (PostgreSQL) | New product features, `backend/app/lab/<feature>/`, Alembic env `migrations/lab` (decision D1). Created in P1. |
 | Sessions / auth | Redis | Mandatory for sessions and auth rate limits. |
 
-- Where the new product's features live and which database they use is open decision D1 in `ROADMAP.md`. Until it is resolved, ask before adding a table or a section.
+- New product features go in `lab` (D1). Ask before adding a table that is not in the current phase.
 - A new section gets its own database only when the roadmap asks for it.
 - Code of one section NEVER opens the other section's database. Cross-section data goes through that section's API or the auth bridge below.
 
