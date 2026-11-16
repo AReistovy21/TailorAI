@@ -25,6 +25,14 @@ class FitPipelineConfig(BaseModel):
     engine_overhead_map: dict[str, NonNegativeGb] = Field(
         alias="FIT_ENGINE_OVERHEAD_MAP", min_length=1
     )
+    cloud_median_top_n: int = Field(alias="FIT_CLOUD_MEDIAN_TOP_N", ge=1)
+    network_latency_default_ms: NonNegativeGb = Field(
+        alias="FIT_NETWORK_LATENCY_DEFAULT_MS"
+    )
+    # Minimum quality score (0..1) per key; "default" covers the keys not listed.
+    min_quality_threshold_map: dict[str, Annotated[float, Field(ge=0, le=1)]] = Field(
+        alias="FIT_MIN_QUALITY_THRESHOLD_MAP", min_length=1
+    )
 
     @classmethod
     def load(cls, path: Path, environ: Mapping[str, str]) -> Self:

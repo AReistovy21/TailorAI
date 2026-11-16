@@ -7,6 +7,9 @@ from urllib.parse import urlsplit
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_FIT_CONFIG_PATH = BACKEND_DIR / "fit_config.json"
+DEFAULT_FIT_GPU_CATALOG_PATH = (
+    BACKEND_DIR / "app" / "fit" / "recommend" / "gpu_catalog.json"
+)
 # Written by the snapshot sync job; the engine only ever reads it.
 DEFAULT_FIT_SNAPSHOT_PATH = BACKEND_DIR / "data" / "fit_snapshot.duckdb"
 
@@ -23,6 +26,7 @@ class Settings:
     allowed_origin: str
     fit_config_path: Path = DEFAULT_FIT_CONFIG_PATH
     fit_snapshot_path: Path = DEFAULT_FIT_SNAPSHOT_PATH
+    fit_gpu_catalog_path: Path = DEFAULT_FIT_GPU_CATALOG_PATH
     fit_local_model_path: str = DEFAULT_FIT_LOCAL_MODEL_PATH
     # Company HF token (gated models); repr=False keeps it out of logs.
     hf_token: str | None = field(default=None, repr=False)
@@ -42,6 +46,9 @@ class Settings:
             ),
             fit_snapshot_path=Path(
                 os.environ.get("FIT_SNAPSHOT_PATH") or DEFAULT_FIT_SNAPSHOT_PATH
+            ),
+            fit_gpu_catalog_path=Path(
+                os.environ.get("FIT_GPU_CATALOG_PATH") or DEFAULT_FIT_GPU_CATALOG_PATH
             ),
             fit_local_model_path=os.environ.get("FIT_LOCAL_MODEL_PATH")
             or DEFAULT_FIT_LOCAL_MODEL_PATH,

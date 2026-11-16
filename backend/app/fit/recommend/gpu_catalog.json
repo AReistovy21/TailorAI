@@ -1,0 +1,13 @@
+{
+  "version": "2026.11.1",
+  "gpus": [
+    {"gpu_id": "t4", "name": "NVIDIA T4", "vram_gb": 16, "memory_bandwidth_gbs": 320, "fp16_tensor_tflops": 65, "fp16_tflops_basis": "printed", "source_url": "https://www.nvidia.com/en-us/data-center/tesla-t4/"},
+    {"gpu_id": "l4", "name": "NVIDIA L4", "vram_gb": 24, "memory_bandwidth_gbs": 300, "fp16_tensor_tflops": 121, "fp16_tflops_basis": "half_of_sparse", "source_url": "https://www.nvidia.com/en-us/data-center/l4/"},
+    {"gpu_id": "a10", "name": "NVIDIA A10", "vram_gb": 24, "memory_bandwidth_gbs": 600, "fp16_tensor_tflops": 125, "fp16_tflops_basis": "printed", "source_url": "https://www.nvidia.com/en-us/data-center/products/a10-gpu/"},
+    {"gpu_id": "l40s", "name": "NVIDIA L40S", "vram_gb": 48, "memory_bandwidth_gbs": 864, "fp16_tensor_tflops": 362.05, "fp16_tflops_basis": "printed", "source_url": "https://www.nvidia.com/en-us/data-center/l40s/"},
+    {"gpu_id": "a100-80gb-pcie", "name": "NVIDIA A100 80GB PCIe", "vram_gb": 80, "memory_bandwidth_gbs": 1935, "fp16_tensor_tflops": 312, "fp16_tflops_basis": "printed", "source_url": "https://www.nvidia.com/en-us/data-center/a100/"},
+    {"gpu_id": "a100-80gb-sxm", "name": "NVIDIA A100 80GB SXM", "vram_gb": 80, "memory_bandwidth_gbs": 2039, "fp16_tensor_tflops": 312, "fp16_tflops_basis": "printed", "source_url": "https://www.nvidia.com/en-us/data-center/a100/"},
+    {"gpu_id": "h100-sxm", "name": "NVIDIA H100 SXM", "vram_gb": 80, "memory_bandwidth_gbs": 3350, "fp16_tensor_tflops": 989.5, "fp16_tflops_basis": "half_of_sparse", "source_url": "https://www.nvidia.com/en-us/data-center/h100/"},
+    {"gpu_id": "h200-sxm", "name": "NVIDIA H200 SXM", "vram_gb": 141, "memory_bandwidth_gbs": 4800, "fp16_tensor_tflops": 989.5, "fp16_tflops_basis": "half_of_sparse", "source_url": "https://www.nvidia.com/en-us/data-center/h200/"}
+  ]
+}
