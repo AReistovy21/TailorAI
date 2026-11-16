@@ -1,0 +1,6 @@
+{"data": {"gpuTypes": [
+  {"id": "NVIDIA L4", "lowestPrice": {"uninterruptablePrice": 0.43}},
+  {"id": "NVIDIA H100 80GB HBM3", "lowestPrice": {"uninterruptablePrice": 2.69}},
+  {"id": "NVIDIA L40S", "lowestPrice": {"uninterruptablePrice": null}},
+  {"id": "NVIDIA A30", "lowestPrice": {"uninterruptablePrice": 0.22}}
+]}}

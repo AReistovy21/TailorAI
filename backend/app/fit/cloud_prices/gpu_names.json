@@ -1,0 +1,13 @@
+{
+  "runpod": {
+    "NVIDIA L4": "l4",
+    "NVIDIA L40S": "l40s",
+    "NVIDIA A100 80GB PCIe": "a100-80gb-pcie",
+    "NVIDIA A100-SXM4-80GB": "a100-80gb-sxm",
+    "NVIDIA H100 80GB HBM3": "h100-sxm",
+    "NVIDIA H200": "h200-sxm"
+  },
+  "vast": {
+    "H100_SXM": "h100-sxm"
+  }
+}

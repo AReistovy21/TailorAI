@@ -19,6 +19,7 @@ def _config(mu: float = 0.15, headroom: float = 1.0) -> FitPipelineConfig:
             "FIT_CONCURRENCY_FACTOR": 0.30,
             "FIT_ENGINE_OVERHEAD_MAP": {"vllm": 0.5},
             "FIT_CLOUD_MEDIAN_TOP_N": 5,
+            "FIT_CLOUD_MIN_RELIABILITY": 0.98,
             "FIT_NETWORK_LATENCY_DEFAULT_MS": 40,
             "FIT_MIN_QUALITY_THRESHOLD_MAP": {"default": 0.7},
         }

@@ -26,6 +26,8 @@ class FitPipelineConfig(BaseModel):
         alias="FIT_ENGINE_OVERHEAD_MAP", min_length=1
     )
     cloud_median_top_n: int = Field(alias="FIT_CLOUD_MEDIAN_TOP_N", ge=1)
+    # Offers with reliability at or below this (0..1) are discarded.
+    cloud_min_reliability: float = Field(alias="FIT_CLOUD_MIN_RELIABILITY", ge=0, lt=1)
     network_latency_default_ms: NonNegativeGb = Field(
         alias="FIT_NETWORK_LATENCY_DEFAULT_MS"
     )
