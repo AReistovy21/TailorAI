@@ -12,6 +12,7 @@ from app.core.settings import Settings
 from app.db.suite import build_suite_sessionmaker
 from app.fit.auth.csrf import verify_fit_csrf
 from app.fit.auth.router import blueprint as fit_auth_blueprint
+from app.fit.local_llm.client import LlamaCppClient
 from app.suite.access.csrf import verify_csrf
 from app.suite.access.router import blueprint as suite_access_blueprint
 from app.suite.auth.router import blueprint as suite_auth_blueprint
@@ -33,6 +34,8 @@ def create_app(
     app.extensions["suite_session_store"] = session_store or RedisSessionStore.from_url(
         settings.redis_url
     )
+    # Loads the GGUF model lazily, on the first inference call.
+    app.extensions["fit_local_llm"] = LlamaCppClient(settings.fit_local_model_path)
     register_error_handlers(app)
     register_cors(app, settings.allowed_origin)
     app.before_request(verify_csrf)

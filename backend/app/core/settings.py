@@ -4,14 +4,18 @@ import os
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+# The 9B variant can be set instead on workstations with 32+ GB RAM.
+DEFAULT_FIT_LOCAL_MODEL_PATH = "models/gemma-2-2b-it-q4_k_m.gguf"
+
 
 @dataclass(frozen=True)
 class Settings:
-    """Connection settings for the Suite section and the browser origin it serves."""
+    """Connection settings, the browser origin served and the Fit local model path."""
 
     suite_database_url: str
     redis_url: str
     allowed_origin: str
+    fit_local_model_path: str = DEFAULT_FIT_LOCAL_MODEL_PATH
 
     def __post_init__(self) -> None:
         _check_origin(self.allowed_origin)
@@ -23,6 +27,8 @@ class Settings:
             suite_database_url=_required("SUITE_DATABASE_URL"),
             redis_url=_required("REDIS_URL"),
             allowed_origin=_required("ALLOWED_ORIGIN"),
+            fit_local_model_path=os.environ.get("FIT_LOCAL_MODEL_PATH")
+            or DEFAULT_FIT_LOCAL_MODEL_PATH,
         )
 
 
