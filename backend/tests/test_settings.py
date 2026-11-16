@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from app.core.settings import Settings
@@ -48,6 +50,19 @@ def test_settings_from_env_given_no_origin_fails_at_startup(
 def test_settings_given_wildcard_list_or_non_origin_value_fails(origin: str) -> None:
     with pytest.raises(ValueError, match="ALLOWED_ORIGIN"):
         Settings(suite_database_url=DB, redis_url=REDIS, allowed_origin=origin)
+
+
+def test_settings_from_env_given_fit_paths_reads_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _env(monkeypatch, "http://localhost:5173")
+    monkeypatch.setenv("FIT_CONFIG_PATH", "conf/fit.json")
+    monkeypatch.setenv("FIT_SNAPSHOT_PATH", "snapshots/s1.duckdb")
+
+    settings = Settings.from_env()
+
+    assert settings.fit_config_path == Path("conf/fit.json")
+    assert settings.fit_snapshot_path == Path("snapshots/s1.duckdb")
 
 
 def test_settings_from_env_given_no_model_path_uses_default_gemma_2b(
