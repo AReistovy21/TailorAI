@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+DEFAULT_LAB_DATA_DIR = BACKEND_DIR / "data"
 DEFAULT_FIT_GPU_CATALOG_PATH = (
     BACKEND_DIR / "app" / "fit" / "recommend" / "gpu_catalog.json"
 )
@@ -22,6 +23,7 @@ class Settings:
     redis_url: str
     allowed_origin: str
     fit_gpu_catalog_path: Path = DEFAULT_FIT_GPU_CATALOG_PATH
+    lab_data_dir: Path = DEFAULT_LAB_DATA_DIR
     fit_local_model_path: str = DEFAULT_FIT_LOCAL_MODEL_PATH
     # Company HF token (gated models); repr=False keeps it out of logs.
     hf_token: str | None = field(default=None, repr=False)
@@ -39,10 +41,16 @@ class Settings:
             fit_gpu_catalog_path=Path(
                 os.environ.get("FIT_GPU_CATALOG_PATH") or DEFAULT_FIT_GPU_CATALOG_PATH
             ),
+            lab_data_dir=lab_data_dir_from_env(),
             fit_local_model_path=os.environ.get("FIT_LOCAL_MODEL_PATH")
             or DEFAULT_FIT_LOCAL_MODEL_PATH,
             hf_token=os.environ.get("HF_TOKEN") or None,
         )
+
+
+def lab_data_dir_from_env() -> Path:
+    """Where the profiler daemon and the backend share their files."""
+    return Path(os.environ.get("LAB_DATA_DIR") or DEFAULT_LAB_DATA_DIR)
 
 
 def _required(name: str) -> str:

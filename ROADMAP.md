@@ -29,8 +29,8 @@ The backend phase is done when its endpoints are in `contracts/<phase-id>.openap
 
 | Id | Phase | UI | Depends on | Status |
 |----|-------|----|-----------|--------|
-| P0 | Foundations and cleanup | no | none | doing |
-| P1 | Local setup | yes | P0 | todo |
+| P0 | Foundations and cleanup | no | none | done |
+| P1 | Local setup | yes | P0 | doing |
 | P2 | Post-training quantization | yes | P1 | todo |
 | P3 | Evaluation | yes | P2 | todo |
 | P4 | Degradation analysis | yes | P3 | todo |
@@ -50,7 +50,7 @@ Resolve these in P0 before the phase that needs them.
 | Id | Decision | Needed by |
 |----|----------|-----------|
 | D1 | **Decided (2026-11-17):** new features live in a new section `lab` (`backend/app/lab/<feature>/`) with its own PostgreSQL database (Lab DB, Alembic env `migrations/lab`). `fit` and `suite` keep their databases. | P1 |
-| D2 | **Decided (2026-11-17):** Windows 11 and Linux, NVIDIA GPU with at least 6 GB VRAM (CPU-only with offload allowed). Engine set: llama.cpp only; vLLM, AWQ and GPTQ are out until a Linux-only phase asks for them. | P1 |
+| D2 | **Revised (2026-11-17):** no minimum OS or GPU and no fixed engine set. Inference engines are pluggable: llama.cpp is one adapter, and the user can add others (vLLM, AWQ, GPTQ, custom), downloaded from trusted sources or loaded from their own machine. The fit estimate says what the machine can run. | P1 |
 | D3 | Sandbox technology to run model-written code (container or restricted process). | P8 |
 | D4 | Minimum VRAM to offer LoRA / QLoRA training. | P6 |
 | D5 | Product name. | P1 (UI copy) |
@@ -72,29 +72,38 @@ Each phase lists what to build and what "done" means. A phase ends only with ruf
 - Two data groups decide whether a model is worth downloading: (1) the **machine components** (GPU, VRAM, RAM, disk, OS: `nvidia-smi`, system info), local only; (2) the **model requirements** read from Hugging Face.
 - Model catalog from Hugging Face (browse, filter, download, gated models with `HF_TOKEN`). The user first picks a **family** to search: LLM, BERT, embedding model, or a Model Decision Language (MDL): non-autoregressive "System 1" models that return a choice, score or probability instead of text (Laya, `convaiinnovations/laya`, ModernBERT-large, Apache 2.0, local; Jev is closed and commercial, so it cannot run locally). Only that family's models are fetched.
 - On first start, the setup shows only the models the machine can run, judged from each model's requirements on Hugging Face. Not every family or model at once: one family at a time, starting with the ones the user picks.
-- Inference engine manager: download and select engines allowed by D2; one `Protocol` for all engines.
+- Inference engine manager: download from trusted sources (SHA-256 checked) or load from the user's disk; one `Protocol` for all engines; each engine declares its own memory overhead (default 1 GB).
+- Engine capability registry: each engine plugin declares per version the weight formats, KV cache types, minimum GPU architecture per format, token probabilities returned and tool-call support; every detection is stored as a snapshot with date and hash in a JSON file in the data directory (no database table in P1; the Lab database arrives with the first artifact table in P2), and a malformed declaration is rejected while the last valid snapshot stays (Jira TAILOR-170).
 - Long operations (downloads, installs) as jobs with live logs over SSE.
-- Done: on a clean machine the user downloads a model and gets an answer through llama.cpp.
+- Fit estimate per model (pure functions, tested by hand-computed cases): weights from real file size (parameters times bits only when unquantized; MoE uses total parameters for memory and active ones for speed), KV cache from `config.json` (`head_dim` if present), context 4096 and 16-bit KV by default (user can change the context), free VRAM of the local GPU, RAM and disk checks, hybrid offload, and tokens/s only (no TFLOPS). Verdict: all on GPU, hybrid, too big, or unknown when data is missing. Always labelled "estimated"; the measured tokens/s is shown next to it after the first run. Computed on the fly, nothing stored.
+- Done: on a clean machine the user downloads a model and gets an answer through an engine they selected.
 
 ### P2 Post-training quantization
 
-- GGUF via llama.cpp: convert and quantize (Q4_K_M, Q5_K_S, Q8_0); each method is a strategy.
-- AWQ, GPTQ, FP8 as separate adapters after GGUF, one at a time.
-- Store each artifact with its metadata: source model, method, size, file hash.
+- GGUF via llama.cpp: convert from the high-precision HF source, compute the importance matrix and quantize with a check (Q4_K_M, Q5_K_S, Q8_0); each method is a strategy (Jira TAILOR-174, 175).
+- Quantizer plugin contract `can_handle(recipe)`, `estimate(recipe)`, `execute(job)`, `verify(artifact)` plus declared metadata (formats, calibration none/optional/required, hardware, typical time) and a registry; registering a plugin that misses a method fails at once (TAILOR-171).
+- Immutable recipe schema with a canonical hash (TAILOR-169). A recipe is valid only inside the intersection engine capabilities (snapshot) ∩ the local GPU architecture ∩ the user's goal, and the reason is shown when it is not (TAILOR-172).
+- First vertical slice: a tiny model, a minimal GGUF recipe, a fake quantizer in the tests, the artifact registered with recipe hash, format, checksum, size and source (TAILOR-160).
+- AWQ, GPTQ, FP8/INT8 as separate adapters after GGUF, one at a time; calibration is mandatory for AWQ and GPTQ (TAILOR-176, 177).
+- Store each artifact with its metadata: source model, method, size, file hash. Later: reuse an already measured variant before quantizing again (TAILOR-173).
 - Done: a quantized file is produced from a downloaded model, with live logs and stored metadata.
 
 ### P3 Evaluation
 
-- Perplexity and KL divergence against the FP16 reference (reference logits stored once per model and dataset).
-- System metrics: TTFT, TPOT, throughput.
-- Standard benchmarks (HellaSwag, HumanEval, MMLU) and reproducible LLM-as-a-Judge for user tasks.
-- Results stored per (model, quantization, dataset) so two artifacts can be compared.
+- Reference artifact: Parquet file with the top-128 token ids and probabilities per position plus the residual mass `R = 1 - sum(P of the top 128)`, never dense logits; stored once per model and dataset, with the tokenizer hash (TAILOR-136).
+- Metrics against the reference: KL divergence declared as a lower bound (`sum P log(P/Q)` over the top 128 plus the residual-mass term), mean, median and P99, Top-1 agreement, perplexity, retention. A different tokenizer hash blocks the comparison (TAILOR-137).
+- System metrics: TTFT, TPOT (inter-token latency), throughput with P50/P90/P95/P99; request lengths follow the user's own length distribution; optional capacity scan and soak test when the engine exposes its metrics (TAILOR-132, 133, 134).
+- Reproducibility: before each run capture an immutable `env_json` (driver, CUDA, engine version and flags, GPU model, commit) and its SHA-256; GPU telemetry (peak VRAM, utilisation, temperature, power) sampled in a non-blocking thread, with the hardware profiler daemon as the source and `pynvml` only if needed (TAILOR-128).
+- Standard benchmarks (HellaSwag, HumanEval, MMLU, plus lm-eval, BFCL, RULER) and reproducible LLM-as-a-Judge for user tasks (TAILOR-142).
+- Results stored per (model, quantization, dataset) as common measure records (`kpi_id`, value, unit, confidence interval, n, source, config/env/catalog hashes, time), so two artifacts can be compared (TAILOR-127).
+- Storage: Parquet files on disk in the data directory (one per model, quantization and dataset, written by DuckDB with `COPY ... TO`, so no `pyarrow`); DuckDB as the embedded query engine over them (`read_parquet`); the Lab PostgreSQL keeps only path, size and SHA-256 of each file.
 - Done: the user compares two quantized artifacts and sees the metric differences.
 
 ### P4 Degradation analysis
 
 - Task battery run on FP16 and quantized models: valid JSON/XML against a schema, multi-step reasoning, long-context retrieval.
 - Report which capability breaks first at each quantization level.
+- Model Decision Language family (Laya): decision harness with constrained decoding to a closed set of classes, temperature scaling on the label log-probs, adaptive ECE (target 0.05, 10 quantile bins), risk-coverage curve and abstention below a per-class threshold, permutation stability with a flip-rate limit (TAILOR-146, 147, generalised: no HR-specific rules). Not taken from Jira: HR governance and fairness audit (148, 147 second part), Legal suite (144), workspace isolation (129), cloud and ILP tickets.
 - Done: a report per artifact, comparable across artifacts.
 
 ### P5 Domain-aware compression
