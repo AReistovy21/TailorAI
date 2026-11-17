@@ -29,8 +29,8 @@ The backend phase is done when its endpoints are in `contracts/<phase-id>.openap
 
 | Id | Phase | UI | Depends on | Status |
 |----|-------|----|-----------|--------|
-| P0 | Foundations and cleanup | no | none | doing |
-| P1 | Local setup | yes | P0 | todo |
+| P0 | Foundations and cleanup | no | none | done |
+| P1 | Local setup | yes | P0 | doing |
 | P2 | Post-training quantization | yes | P1 | todo |
 | P3 | Evaluation | yes | P2 | todo |
 | P4 | Degradation analysis | yes | P3 | todo |
