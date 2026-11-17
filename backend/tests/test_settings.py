@@ -52,17 +52,15 @@ def test_settings_given_wildcard_list_or_non_origin_value_fails(origin: str) -> 
         Settings(suite_database_url=DB, redis_url=REDIS, allowed_origin=origin)
 
 
-def test_settings_from_env_given_fit_paths_reads_them(
+def test_settings_from_env_given_gpu_catalog_path_reads_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _env(monkeypatch, "http://localhost:5173")
-    monkeypatch.setenv("FIT_CONFIG_PATH", "conf/fit.json")
-    monkeypatch.setenv("FIT_SNAPSHOT_PATH", "snapshots/s1.duckdb")
+    monkeypatch.setenv("FIT_GPU_CATALOG_PATH", "conf/gpus.json")
 
     settings = Settings.from_env()
 
-    assert settings.fit_config_path == Path("conf/fit.json")
-    assert settings.fit_snapshot_path == Path("snapshots/s1.duckdb")
+    assert settings.fit_gpu_catalog_path == Path("conf/gpus.json")
 
 
 def test_settings_from_env_given_no_model_path_uses_default_gemma_2b(

@@ -1,14 +1,5 @@
 {
   "mcpServers": {
-    "factory-report": {
-      "command": "bun",
-      "args": [
-        "C:\\Desktop\\software_factory\\mcp\\factory-report.ts"
-      ],
-      "env": {
-        "FACTORY_REPORTER": "hook"
-      }
-    },
     "playwright": {
       "command": "npx",
       "args": [

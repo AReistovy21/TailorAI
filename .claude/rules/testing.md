@@ -26,7 +26,7 @@ paths:
 - `pytest` (with `pytest-asyncio` where async code is used); API tests use Flask's `test_client()` against the app.
 - Database tests run against a real PostgreSQL test database per section (`TEST_FIT_DATABASE_URL`, `TEST_SUITE_DATABASE_URL`). Never against a production or shared database.
 - Each test creates its own data through factory helpers in the feature's `tests/` folder and cleans up (transaction rollback per test).
-- NEVER mock the database or the service under test. Mock only external services (pricing APIs, scraping, email) at their client boundary.
+- NEVER mock the database or the service under test. Mock only external services (Hugging Face Hub, engine binaries, email) at their client boundary.
 
 ## Required cases for every endpoint
 
@@ -40,7 +40,7 @@ paths:
 ## Frontend (Vitest + Testing Library)
 
 - Test what the user sees and does (`getByRole`, `userEvent`), not component internals.
-- Mock the network at the `fetch` boundary with responses taken from the ticket's contract.
+- Mock the network at the `fetch` boundary with responses taken from the phase's contract.
 - Forms: test validation messages and that the submit sends the contract's payload.
 
 ## Before declaring done

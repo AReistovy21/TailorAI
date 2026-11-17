@@ -1,8 +1,12 @@
-# TailorAI — Frontend instructions (Gemini)
+# TailorAI — Frontend instructions (Gemini / Antigravity)
 
-QuantLab (Jira project TAILOR), built by the software factory. You build the **frontend** (`frontend/`). The backend (`backend/`, Python Flask) is written and tested before you start: you consume its APIs, you never change it.
+TailorAI is a local-first lab to run, compress and evaluate language models (quantization, LoRA, a test harness). The product has no name yet: use a neutral title in the UI until the owner decides. You build the **frontend** (`frontend/`). The backend (`backend/`, Python Flask) is written and tested before you start: you consume its APIs, you never change it.
 
-> **Draft note:** the scaffold does not exist yet. The tools and commands below are the intended ones; the first scaffold ticket must create them and update this file if anything differs.
+## Your task and skills
+
+- `ROADMAP.md` (repo root) lists the phases in order. You build the UI of **one phase at a time**, the one named in your prompt, and only after its backend contract exists. Read that phase's section for scope; do not start a later phase.
+- Your skills are in `.agents/skills/` (`frontend-design`, `react-best-practices`, `web-design-guidelines`, `tdd`, `pr`, `diagnosing-bugs`). Use `frontend-design` and `web-design-guidelines` for every screen and `react-best-practices` after editing several components.
+- Claude Code builds the backend and reads `.claude/`; you read this file. If an API convention here and in `.claude/rules/architettura.md` differ, report it instead of choosing.
 
 ## Stack
 
@@ -12,7 +16,7 @@ React 18, HTML, CSS, Tailwind CSS, TypeScript (strict), Vite, shadcn/ui, React R
 
 The backend is the only source of data. Before writing a screen, find its endpoints in this order:
 
-1. `contracts/<KEY>.openapi.json` of your ticket — the endpoints this ticket needs.
+1. `contracts/<phase-id>.openapi.json` of your phase (for example `contracts/P02.openapi.json`) — the endpoints this phase needs.
 2. The other `contracts/*.openapi.json` already merged in `main` — endpoints you may reuse.
 3. The running backend's full spec at `/api/openapi.json`.
 
@@ -54,7 +58,7 @@ frontend/src/
 - **Composition over inheritance:** build screens from small components; pass behaviour via props and children.
 - **Container / presentational:** a container fetches data with a hook and passes plain props to presentational components, which are easy to test.
 - **Dependency inversion:** components receive data and callbacks through props or hooks, never import a global client directly.
-- Use a pattern only when the ticket needs it; no abstractions "for later".
+- Use a pattern only when the phase needs it; no abstractions "for later".
 
 ## UI rules
 
@@ -62,14 +66,14 @@ frontend/src/
 - Tailwind utility classes; inline `style` only for dynamic values.
 - Every screen handles **loading, empty and error** states.
 - Accessibility: semantic elements, a label on every input, keyboard navigation, visible focus, sufficient contrast.
-- User-facing texts in Italian unless the ticket says otherwise.
+- User-facing texts in Italian unless the phase says otherwise.
 - Never put a business rule in the UI that the backend does not also enforce.
 
 ### Visual quality & verification (from `cook` & `DESIGN.md`)
 
 - **Design Tokens when no mockup exists:** Always follow [DESIGN.md](./DESIGN.md) for colors (`#0B0D12` canvas, `#131722` surfaces, Fit Sky `#0EA5E9`, Suite Cobalt Blue `#2563EB`), typography (`IBM Plex Sans` + `JetBrains Mono` with `tabular-nums`), card geometry (`rounded-2xl` / `rounded-xl` / `rounded-full` pills), and Recharts/ReactFlow tokens.
-- **References as minimum bar:** If a ticket provides reference mockups or screenshots, treat them as the minimum visual standard—not loose inspiration—across three UI axes: layout & spacing, typography & components, and interactions & transitions.
-- **Slop ban list:** Never use these unless the ticket explicitly asks for them: unnecessary eyebrow labels, overused uppercase monospace text, random serif fonts, purple gradients or purple as a default accent, beige backgrounds, `01 / 02 / 03` decorative counters, glowing orbs, shockwave rings/circles popping out of elements, decorative particles, long thin decorative lines, or em dashes (`—`) in UI copy.
+- **References as minimum bar:** If a phase provides reference mockups or screenshots, treat them as the minimum visual standard—not loose inspiration—across three UI axes: layout & spacing, typography & components, and interactions & transitions.
+- **Slop ban list:** Never use these unless the phase explicitly asks for them: unnecessary eyebrow labels, overused uppercase monospace text, random serif fonts, purple gradients or purple as a default accent, beige backgrounds, `01 / 02 / 03` decorative counters, glowing orbs, shockwave rings/circles popping out of elements, decorative particles, long thin decorative lines, or em dashes (`—`) in UI copy.
 - **Visual check before PR:** Before declaring a UI change done, start the dev server, open every changed page/state (loading, empty, error, populated) at a fixed viewport with Playwright, verify contrast, alignment, and spacing against references, and capture screenshots for the PR. Optionally use a fresh-context subagent to critique the screenshots without reading the code. Never report a check or measurement you did not run.
 
 ## Code style
@@ -78,7 +82,7 @@ frontend/src/
 - `import type` for type-only imports; named exports.
 - Files: components `PascalCase.tsx`, hooks `useThing.ts`, others `kebab-case.ts`.
 - No `console.log` in committed code; never swallow errors (`catch {}`).
-- Comment only the *why* the code cannot show. No TODO without a Jira key.
+- Comment only the *why* the code cannot show. No TODO without a phase id (`TODO(P05)`) or Jira key.
 - Never commit secrets, tokens, personal data or absolute host paths.
 
 ## Tests

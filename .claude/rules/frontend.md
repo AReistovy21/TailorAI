@@ -14,7 +14,7 @@ paths:
 ## Data
 
 - All HTTP calls of a feature live in its `api.ts`; components never call `fetch` directly.
-- Request and response types match the ticket's `contracts/<KEY>.openapi.json`.
+- Request and response types match the phase's `contracts/<phase-id>.openapi.json`.
 - Validate forms with React Hook Form + Zod; the Zod schema mirrors the contract's request schema.
 - Global state in Zustand only when more than one screen needs it; otherwise local state.
 - Send cookies with requests (`credentials: 'include'`) and the CSRF header on every mutating call. Never store tokens in `localStorage`.
@@ -25,11 +25,11 @@ paths:
 - Every screen handles loading, empty and error states.
 - Accessibility: semantic elements, labels on every input, keyboard navigation, visible focus, sufficient contrast.
 - Charts with Recharts, graphs/DAG canvas with ReactFlow — no other chart or canvas libraries.
-- Texts shown to the user are in Italian unless the ticket says otherwise.
+- Texts shown to the user are in Italian unless the phase says otherwise.
 - Visual quality (from `cook` & `DESIGN.md`): follow `DESIGN.md` for palette, typography (`IBM Plex Sans` / `JetBrains Mono`), and shapes (`rounded-2xl` cards, `rounded-xl` sub-cards, `rounded-full` pills, Fit Sky `#0EA5E9` / Suite Cobalt `#2563EB`); treat reference mockups as the minimum bar; follow the slop ban list in `GEMINI.md`; visually verify every changed page/state at a fixed viewport with Playwright before PR.
 
 ## Anti-patterns
 
 - NEVER put business rules in the frontend that the backend does not also enforce.
-- NEVER call an endpoint that is not in a merged contract or the ticket's contract.
+- NEVER call an endpoint that is not in a merged contract or the phase's contract.
 - NEVER add a UI library when shadcn/ui or Tailwind can do it.

@@ -1,4 +1,4 @@
-"""Values the connector hands to the Snapshot Synchronization Job."""
+"""Values the Hugging Face connector returns."""
 
 from dataclasses import dataclass, field
 
