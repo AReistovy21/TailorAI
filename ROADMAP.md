@@ -35,7 +35,7 @@ Every phase is cut into **steps** `P<phase>.<n>` (for example `P1.4`). A step is
 1. Claude writes the **step brief**: goal, the one folder the step may touch, the `Protocol` or the contract, the failing tests (hand-computed cases for pure functions), the checks to run.
 2. Contract first when the step has HTTP endpoints: `contracts/P<phase>.<n>.openapi.json` (two-digit phase for older files, such as `P01.openapi.json` for P1.1). Steps without endpoints have the `Protocol` and the tests as their contract.
 3. The owner implements until ruff, mypy and pytest are green and reports the checks it ran.
-4. Claude reviews the diff against the brief and the rules. A step that touches files outside its folder is rejected.
+4. Claude reviews the diff against the brief and the rules. A step that touches files outside its folder is rejected. As reviewer, Claude may delete the code `agy` generated for the step or instruct `agy` on what to change (owner rule, 2026-11-18).
 5. Steps in different folders with no dependency between them can be built in parallel (separate git worktrees); steps in the same folder go one after the other.
 6. The frontend part of a phase starts only when the contracts of its backend steps are done and tested. The contract is the only handoff between backend and frontend.
 

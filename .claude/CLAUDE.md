@@ -14,6 +14,7 @@ A local-first lab to run, compress and evaluate language models (quantization, L
 
 - The backend-to-frontend handoff is `contracts/<step-id>.openapi.json` (for example `contracts/P01.4.openapi.json`; older files keep their name). Finish and test the backend steps and write their contracts before the frontend starts.
 - **Step protocol:** for each step you write the step brief (folder, `Protocol` or contract, test plan) and the failing tests; the owner of the step implements; you review the diff. Both agents write tests first, as `.claude/rules/testing.md` ("Test plan before code") says.
+- **Reviewer rule (owner, 2026-11-18):** as reviewer of an `agy` step you may delete the code `agy` generated for that step (its folder, tests and report) or send `agy` the exact changes to make, as you judge best. Rejected work is deleted, not patched silently. This covers only what `agy` produced, never the owner's or your own work.
 - **Step report:** every step ends with `docs/steps/<step-id>.md`, filled from `docs/templates/step-report.template.md`: test plan, red evidence, endpoints table, C3 component diagram, checks run, files touched.
 - Never edit `frontend/` yourself unless the owner asks. The frontend agent never edits `backend/` or a contract; the backend agent edits only the folder of its step and never a contract.
 - The frontend agent has its own skills in `.agents/skills/`; Claude's are in `.claude/skills/`. A skill that exists in both (`pr`, `tdd`, `diagnosing-bugs`, `web-design-guidelines`) must say the same thing: change both together.
@@ -30,7 +31,7 @@ agy --mode accept-edits -p "<task: phase id, the contract path, what screen to b
 - Always name the phase id and the contract file in the prompt; it reads `GEMINI.md` and `.agents/skills/`.
 - Use `--mode plan` first when the screen is not obvious. Never pass `--dangerously-skip-permissions`.
 - Review its diff and its report yourself. It must report the frontend checks it ran.
-- Untested: this hand-off has not been run end to end yet; check it on the first frontend phase.
+- Backend hand-off: a tiny trial step (2026-11-18) passed: tests first and committed alone, only its folder touched, checks run, report filled. Not yet run on a real step (pilot P1.7) or on a frontend phase.
 
 ## Environment
 
