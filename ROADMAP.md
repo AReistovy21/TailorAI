@@ -50,7 +50,7 @@ Resolve these in P0 before the phase that needs them.
 | Id | Decision | Needed by |
 |----|----------|-----------|
 | D1 | **Decided (2026-11-17):** new features live in a new section `lab` (`backend/app/lab/<feature>/`) with its own PostgreSQL database (Lab DB, Alembic env `migrations/lab`). `fit` and `suite` keep their databases. | P1 |
-| D2 | **Decided (2026-11-17):** Windows 11 and Linux, NVIDIA GPU with at least 6 GB VRAM (CPU-only with offload allowed). Engine set: llama.cpp only; vLLM, AWQ and GPTQ are out until a Linux-only phase asks for them. | P1 |
+| D2 | **Revised (2026-11-17):** no minimum OS or GPU and no fixed engine set. Inference engines are pluggable: llama.cpp is one adapter, and the user can add others (vLLM, AWQ, GPTQ, custom), downloaded from trusted sources or loaded from their own machine. The fit estimate says what the machine can run. | P1 |
 | D3 | Sandbox technology to run model-written code (container or restricted process). | P8 |
 | D4 | Minimum VRAM to offer LoRA / QLoRA training. | P6 |
 | D5 | Product name. | P1 (UI copy) |
@@ -72,9 +72,10 @@ Each phase lists what to build and what "done" means. A phase ends only with ruf
 - Two data groups decide whether a model is worth downloading: (1) the **machine components** (GPU, VRAM, RAM, disk, OS: `nvidia-smi`, system info), local only; (2) the **model requirements** read from Hugging Face.
 - Model catalog from Hugging Face (browse, filter, download, gated models with `HF_TOKEN`). The user first picks a **family** to search: LLM, BERT, embedding model, or a Model Decision Language (MDL): non-autoregressive "System 1" models that return a choice, score or probability instead of text (Laya, `convaiinnovations/laya`, ModernBERT-large, Apache 2.0, local; Jev is closed and commercial, so it cannot run locally). Only that family's models are fetched.
 - On first start, the setup shows only the models the machine can run, judged from each model's requirements on Hugging Face. Not every family or model at once: one family at a time, starting with the ones the user picks.
-- Inference engine manager: download and select engines allowed by D2; one `Protocol` for all engines.
+- Inference engine manager: download from trusted sources (SHA-256 checked) or load from the user's disk; one `Protocol` for all engines; each engine declares its own memory overhead (default 1 GB).
 - Long operations (downloads, installs) as jobs with live logs over SSE.
-- Done: on a clean machine the user downloads a model and gets an answer through llama.cpp.
+- Fit estimate per model (pure functions, tested by hand-computed cases): weights from real file size (parameters times bits only when unquantized; MoE uses total parameters for memory and active ones for speed), KV cache from `config.json` (`head_dim` if present), context 4096 and 16-bit KV by default (user can change the context), free VRAM of the local GPU, RAM and disk checks, hybrid offload, and tokens/s only (no TFLOPS). Verdict: all on GPU, hybrid, too big, or unknown when data is missing. Always labelled "estimated"; the measured tokens/s is shown next to it after the first run. Computed on the fly, nothing stored.
+- Done: on a clean machine the user downloads a model and gets an answer through an engine they selected.
 
 ### P2 Post-training quantization
 
