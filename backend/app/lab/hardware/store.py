@@ -14,8 +14,8 @@ from pydantic import ValidationError
 
 from app.lab.hardware.schemas import HardwareRead
 
-PROFILE_FILE = "hardware_profile.json"
-CALIBRATION_FILE = "bandwidth_calibration.json"
+PROFILE_FILE: str = "hardware_profile.json"
+CALIBRATION_FILE: str = "bandwidth_calibration.json"
 
 
 class ProfileStore:

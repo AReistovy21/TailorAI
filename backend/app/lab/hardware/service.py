@@ -7,7 +7,7 @@ from app.lab.hardware.profile import build_profile
 from app.lab.hardware.schemas import HardwareRead
 from app.lab.hardware.store import ProfileStore
 
-PROFILE_MAX_AGE_SECONDS = 30.0
+PROFILE_MAX_AGE_SECONDS: float = 30.0
 
 
 def get_hardware(

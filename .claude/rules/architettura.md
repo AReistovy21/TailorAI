@@ -4,10 +4,10 @@ Always loaded. `ROADMAP.md` is the source of truth for what to build and in whic
 
 ## Stack
 
-- **Backend:** Python 3.12+, Flask, Pydantic v2, SQLAlchemy 2.0 (async, `asyncpg`), Alembic, Redis.
+- **Backend:** Python 3.12+, Flask, Pydantic v2, SQLAlchemy 2.0 (async, `asyncpg`), Alembic, Redis; DuckDB (from P3, evaluation results over Parquet files).
 - **Frontend:** React 18, HTML, CSS, Tailwind CSS, TypeScript (strict), Vite, shadcn/ui, React Router, React Hook Form + Zod, Zustand, ReactFlow, Recharts.
 - **Contracts:** OpenAPI 3 in JSON, one file per work item: `contracts/<phase-id>.openapi.json` (a roadmap phase such as `P02`; older files keep their Jira key `<KEY>`).
-- **Model tooling:** llama.cpp (convert, quantize, imatrix, inference) is run as a subprocess behind an adapter. Other engines and libraries (vLLM, AWQ/GPTQ, LoRA training) are chosen in the phase that needs them, not before.
+- **Model tooling:** llama.cpp (convert, quantize, imatrix, inference) is run as a subprocess behind an adapter. Inference engines are pluggable (decision D2): llama.cpp is one adapter, the user can add others (vLLM, AWQ/GPTQ, custom). Other libraries (LoRA training) are chosen in the phase that needs them, not before.
 
 ## Sections and databases
 
@@ -17,7 +17,8 @@ The code is split into **sections**. !IMPORTANT: there is NEVER one shared datab
 |---------|----------|-------|
 | Tailor-Fit (`fit`) | Fit Database (PostgreSQL) | Fit auth stays. Hugging Face connector, llama.cpp adapter and GPU catalog are kept. |
 | Suite (`suite`) | Suite Database (PostgreSQL) | Users, roles, permissions, and the job runner with SSE. Stays. |
-| Lab (`lab`) | Lab Database (PostgreSQL) | New product features, `backend/app/lab/<feature>/`, Alembic env `migrations/lab` (decision D1). Created in P1. |
+| Lab (`lab`) | Lab Database (PostgreSQL) | New product features, `backend/app/lab/<feature>/`, Alembic env `migrations/lab` (decision D1). Created with the first table (P2 or P3). Holds metadata only: path, size and SHA-256 of files. |
+| Evaluation results | Parquet files + DuckDB | From P3. Parquet files in the data directory; DuckDB is an embedded query engine over them (`read_parquet`), not a server and not a second source of truth for metadata. |
 | Sessions / auth | Redis | Mandatory for sessions and auth rate limits. |
 
 - New product features go in `lab` (D1). Ask before adding a table that is not in the current phase.
@@ -42,6 +43,7 @@ backend/
 │   ├── core/                   # settings, logging, errors, security, redis
 │   ├── db/
 │   │   ├── fit.py              # engine + session dependency for the Fit DB
+│   │   ├── lab.py              # same for the Lab DB (with the first Lab table)
 │   │   └── suite.py            # engine + session dependency for the Suite DB
 │   ├── fit/<feature>/          # Tailor-Fit features
 │   │   ├── models.py           # SQLAlchemy models (Fit Base)
@@ -49,9 +51,11 @@ backend/
 │   │   ├── service.py          # business logic
 │   │   ├── router.py           # Flask blueprint routes
 │   │   └── tests/
+│   ├── lab/<feature>/          # new product features, same shape (Lab Base when it has tables)
 │   └── suite/<feature>/        # same shape, Suite Base
 ├── migrations/
 │   ├── fit/                    # Alembic environment of the Fit DB
+│   ├── lab/                    # Alembic environment of the Lab DB
 │   └── suite/                  # Alembic environment of the Suite DB
 └── tests/e2e/
 frontend/

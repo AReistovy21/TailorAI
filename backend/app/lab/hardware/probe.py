@@ -12,8 +12,8 @@ from typing import Protocol
 from app.core.settings import BACKEND_DIR
 from app.lab.hardware.schemas import GpuRead, HardwareRead
 
-NVIDIA_SMI_TIMEOUT_SECONDS = 10
-GPU_QUERY = [
+NVIDIA_SMI_TIMEOUT_SECONDS: int = 10
+GPU_QUERY: list[str] = [
     "--query-gpu=name,memory.total,memory.free",
     "--format=csv,noheader,nounits",
 ]

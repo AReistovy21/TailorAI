@@ -17,7 +17,7 @@ from app.lab.hardware.profile import Benchmark, build_profile
 from app.lab.hardware.schemas import HardwareRead
 from app.lab.hardware.store import ProfileStore
 
-REFRESH_SECONDS = 5.0
+REFRESH_SECONDS: float = 5.0
 logger = logging.getLogger(__name__)
 
 

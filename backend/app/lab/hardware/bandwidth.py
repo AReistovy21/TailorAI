@@ -11,12 +11,12 @@ from types import ModuleType
 from typing import Literal
 
 BandwidthSource = Literal["measured", "benchmark", "lookup"]
-GPU_BANDWIDTH_PATH = Path(__file__).with_name("gpu_bandwidth.json")
-BENCH_BUFFER_BYTES = 256 * 1024**2
-BENCH_COPIES = 50  # about 100 ms on a 300 GB/s card
-BYTES_PER_GB = 1e9
+GPU_BANDWIDTH_PATH: Path = Path(__file__).with_name("gpu_bandwidth.json")
+BENCH_BUFFER_BYTES: int = 256 * 1024**2
+BENCH_COPIES: int = 50  # about 100 ms on a 300 GB/s card
+BYTES_PER_GB: float = 1e9
 # Share of the peak bandwidth that decoding really reaches (roofline in ROADMAP P1).
-BANDWIDTH_EFFICIENCY = 0.80
+BANDWIDTH_EFFICIENCY: float = 0.80
 
 Importer = Callable[[str], ModuleType]
 
