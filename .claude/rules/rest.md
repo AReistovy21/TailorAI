@@ -8,7 +8,7 @@ paths:
 
 ## Shape of a route
 
-- One Flask `Blueprint` per feature, with `url_prefix`; registered in `app/main.py` under `/api/fit/...` or `/api/suite/...`.
+- One Flask `Blueprint` per feature, with `url_prefix`; registered in `app/main.py` under `/api/fit/...`, `/api/suite/...` or `/api/lab/...` (Lab routes carry `@require_fit_login`).
 - Validate request bodies with Pydantic schemas, serialize responses with the documented response schema, and return explicit status codes (`201` for create, `204` for delete).
 - Ensure routes and error handlers match the status codes and schemas declared in `contracts/<phase-id>.openapi.json`.
 - Path ids are parsed/validated as `uuid.UUID`; reject invalid ids before calling the service.

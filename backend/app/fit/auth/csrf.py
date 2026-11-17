@@ -13,7 +13,8 @@ from app.core.sessions import SESSION_TTL_SECONDS, SessionData, SessionStore
 FIT_SESSION_COOKIE = "fit_session"
 FIT_CSRF_COOKIE = "fit_csrf"
 ANONYMOUS_TTL_SECONDS = 2 * 60 * 60
-FIT_PREFIX = "/api/fit/"
+# Lab routes are used after the Fit login, so they share its session and CSRF token.
+FIT_PREFIXES: tuple[str, ...] = ("/api/fit/", "/api/lab/")
 CSRF_HEADER = "X-CSRF-Token"
 MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 GUARDED_FIT_ENDPOINTS = frozenset({"fit_auth.logout"})
@@ -90,7 +91,7 @@ def set_fit_anonymous_cookie(response: Response, anonymous_id: str) -> None:
 
 def verify_fit_csrf() -> None:
     if request.method not in MUTATING_METHODS or not request.path.startswith(
-        FIT_PREFIX
+        FIT_PREFIXES
     ):
         return
     store = _store()

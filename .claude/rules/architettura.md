@@ -112,7 +112,7 @@ The backend is the only source of data for the frontend; the frontend agent (see
 
 - Every endpoint the UI needs is described in `contracts/<phase-id>.openapi.json`, and the running app serves the full spec at `/api/openapi.json`.
 - If the contract of the phase exists, the routes MUST match it (paths, methods, status codes, schemas). If the code needs a different contract, update the JSON file in the same change and say why in the PR.
-- Base paths: `/api/fit/...` and `/api/suite/...`; auth endpoints under `/api/fit/auth/...` and `/api/suite/auth/...`.
+- Base paths: `/api/fit/...`, `/api/suite/...` and `/api/lab/...`; auth endpoints under `/api/fit/auth/...` and `/api/suite/auth/...`. Lab has no login: its routes use `@require_fit_login` (Fit session) and the Fit CSRF check, which covers `/api/fit/` and `/api/lab/`.
 - One error shape for domain errors: `{"detail": {"code": "<snake_case_code>", "message": "<human text>"}}`. Validation errors (422) use the standard Pydantic shape `{"detail": [{"loc": [...], "msg": "..."}]}`.
 - Lists that can grow take `?limit=&offset=` and return `{"items": [...], "total": <int>}`.
 - JSON field names in camelCase in the contract and the API (Pydantic alias generator); Python code stays snake_case.

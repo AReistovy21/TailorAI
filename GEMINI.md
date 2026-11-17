@@ -24,7 +24,7 @@ The backend is the only source of data. Before writing a screen, find its endpoi
 
 ### API conventions
 
-- Base paths: `/api/fit/...` (Tailor-Fit) and `/api/suite/...` (Suite). In development, Vite proxies `/api` to the backend (`server.proxy` in `vite.config.ts`); always call relative `/api/...` URLs.
+- Base paths: `/api/fit/...` (Tailor-Fit), `/api/suite/...` (Suite) and `/api/lab/...` (the product's own features: hardware, models, engines; available only after the Fit login). In development, Vite proxies `/api` to the backend (`server.proxy` in `vite.config.ts`); always call relative `/api/...` URLs.
 - JSON fields are camelCase; dates ISO 8601 UTC; ids are UUID strings; money is a decimal string with its currency.
 - Lists: `?limit=&offset=` → `{ "items": [...], "total": number }`.
 - Domain errors: `{ "detail": { "code": "snake_case_code", "message": "text" } }`. Validation errors (422): `{ "detail": [ { "loc": [...], "msg": "..." } ] }` — map them to the form fields.
@@ -36,6 +36,7 @@ The backend is the only source of data. Before writing a screen, find its endpoi
 - Sessions are server-side cookies: send every request with `credentials: 'include'` and the CSRF header on every POST/PUT/PATCH/DELETE. Suite: get the token from `GET /api/suite/auth/csrf` (`{"csrfToken": "..."}`, public, works before login) at startup and after login/logout, keep it in memory only, send it as `X-CSRF-Token`; on 403 `csrf_invalid` fetch a fresh token once and retry.
 - !IMPORTANT: never store tokens or user data in `localStorage` / `sessionStorage`.
 - **Fit:** single user, open sign-up, no roles. **Suite:** roles and permissions (`<resource>:<action>`, e.g. `users:manage`); hide actions the user lacks, but the backend is what enforces them.
+- **Lab** (`/api/lab/...`) has no login of its own: it uses the Fit session cookie and the Fit CSRF token (`GET /api/fit/auth/csrf`, same `X-CSRF-Token` rule); without a Fit session every Lab call returns 401.
 - Fit and Suite are separate sections with separate logins and data; never mix their API calls in one feature.
 
 ## Structure
