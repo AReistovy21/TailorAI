@@ -14,6 +14,8 @@ from app.fit.auth.csrf import verify_fit_csrf
 from app.fit.auth.router import blueprint as fit_auth_blueprint
 from app.fit.local_llm.client import LlamaCppClient
 from app.fit.recommend.gpu_catalog import GpuCatalog
+from app.lab.hardware.probe import SystemProbe
+from app.lab.hardware.router import blueprint as lab_hardware_blueprint
 from app.suite.access.csrf import verify_csrf
 from app.suite.access.router import blueprint as suite_access_blueprint
 from app.suite.auth.router import blueprint as suite_auth_blueprint
@@ -37,6 +39,7 @@ def create_app(
     )
     # Validated here so a malformed catalog stops the app at startup.
     app.extensions["fit_gpu_catalog"] = GpuCatalog.load(settings.fit_gpu_catalog_path)
+    app.extensions["lab_hardware_probe"] = SystemProbe()
     # Loads the GGUF model lazily, on the first inference call.
     app.extensions["fit_local_llm"] = LlamaCppClient(settings.fit_local_model_path)
     register_error_handlers(app)
@@ -49,6 +52,7 @@ def create_app(
     app.register_blueprint(suite_auth_blueprint)
     app.register_blueprint(suite_users_blueprint)
     app.register_blueprint(fit_auth_blueprint)
+    app.register_blueprint(lab_hardware_blueprint)
     app.cli.add_command(create_admin_command)
     asyncio.run(_seed(sessionmaker))
     return app
