@@ -1,10 +1,12 @@
 import uuid
+from pathlib import Path
 
 from flask import Flask
 from flask.testing import FlaskClient
 
 from app.fit.auth.csrf import FIT_SESSION_COOKIE, create_fit_session
 from app.lab.hardware.schemas import GpuRead, HardwareRead
+from app.lab.hardware.store import ProfileStore
 from conftest import FakeSessionStore
 
 HARDWARE = HardwareRead(
@@ -23,9 +25,11 @@ class FakeProbe:
 
 
 def test_get_hardware_given_fit_session_returns_200_and_camel_case_body(
-    app: Flask, client: FlaskClient, session_store: FakeSessionStore
+    app: Flask, client: FlaskClient, session_store: FakeSessionStore, tmp_path: Path
 ) -> None:
     app.extensions["lab_hardware_probe"] = FakeProbe()
+    app.extensions["lab_profile_store"] = ProfileStore(tmp_path)
+    app.extensions["lab_gpu_bandwidth"] = {"RTX 3060": 336.0}
     session_id = create_fit_session(session_store, uuid.uuid4())
     client.set_cookie(FIT_SESSION_COOKIE, session_id)
 
@@ -38,7 +42,15 @@ def test_get_hardware_given_fit_session_returns_200_and_camel_case_body(
         "cpuCount": 8,
         "ramTotalBytes": 16 * 1024**3,
         "diskFreeBytes": 100 * 1024**3,
-        "gpus": [{"name": "RTX 3060", "vramTotalMb": 6144, "vramFreeMb": 5900}],
+        "gpus": [
+            {
+                "name": "RTX 3060",
+                "vramTotalMb": 6144,
+                "vramFreeMb": 5900,
+                "memoryBandwidthGbs": 336.0,
+                "bandwidthSource": "lookup",
+            }
+        ],
     }
 
 

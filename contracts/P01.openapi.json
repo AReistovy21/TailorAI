@@ -27,7 +27,9 @@
         "properties": {
           "name": { "type": "string" },
           "vramTotalMb": { "type": "integer", "minimum": 0 },
-          "vramFreeMb": { "type": "integer", "minimum": 0 }
+          "vramFreeMb": { "type": "integer", "minimum": 0 },
+          "memoryBandwidthGbs": { "type": ["number", "null"], "minimum": 0, "description": "Peak memory bandwidth; null when no source can provide it yet" },
+          "bandwidthSource": { "type": ["string", "null"], "enum": ["measured", "benchmark", "lookup", null], "description": "measured (real inference) > benchmark (PyTorch, first start) > lookup (static table by GPU name)" }
         }
       },
       "Hardware": {
