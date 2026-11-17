@@ -7,7 +7,8 @@ Always loaded. `ROADMAP.md` is the source of truth for what to build and in whic
 - **Backend:** Python 3.12+, Flask, Pydantic v2, SQLAlchemy 2.0 (async, `asyncpg`), Alembic, Redis; DuckDB (from P3, evaluation results over Parquet files).
 - **Frontend:** React 18, HTML, CSS, Tailwind CSS, TypeScript (strict), Vite, shadcn/ui, React Router, React Hook Form + Zod, Zustand, ReactFlow, Recharts.
 - **Contracts:** OpenAPI 3 in JSON, one file per work item: `contracts/<phase-id>.openapi.json` (a roadmap phase such as `P02`; older files keep their Jira key `<KEY>`).
-- **Model tooling:** llama.cpp (convert, quantize, imatrix, inference) is run as a subprocess behind an adapter. Inference engines are pluggable (decision D2): llama.cpp is one adapter, the user can add others (vLLM, AWQ/GPTQ, custom). Other libraries (LoRA training) are chosen in the phase that needs them, not before.
+- **Model tooling:** llama.cpp (convert, quantize, imatrix, inference) is run as a subprocess behind an adapter. Inference engines are pluggable (decision D2): llama.cpp is one adapter, the user can add others (vLLM, AWQ/GPTQ, custom). **PyTorch** is optional: the P1 bandwidth benchmark uses it only if already installed (profiler daemon, with a table fallback); it becomes required only for training (P6) and kernel reference implementations. Other libraries (LoRA training) are chosen in the phase that needs them, not before.
+- **GPU kernels:** when a phase needs it (for example custom quantization, dequantization or KV cache kernels), the code may be written with the Python library **Triton**, or directly as **CUDA** kernels. Not before a phase asks for it; each kernel sits behind an adapter and has a reference implementation in plain PyTorch/NumPy to test it against.
 
 ## Sections and databases
 
@@ -122,7 +123,8 @@ The backend is the only source of data for the frontend; the frontend agent (see
 
 ## Local-first and long jobs
 
-- The product runs on the user's machine. No call to a paid or remote service unless the roadmap phase asks for it.
+- The product runs on machines the user owns: the local one, and remote ones connected in the Machines section (P11, decision D6). No call to a paid or remote service unless the roadmap phase asks for it.
+- Jobs, hardware reads and engines take a `machine_id` (default: local), so the same code can run on a remote machine through its agent. Never hardcode "this machine" in a service.
 - Anything slow (download, conversion, quantization, evaluation, training) is a **job**: started by a POST that returns a job id, with progress and logs streamed over SSE (reuse `app/suite/jobs`). A request never blocks on it.
 - Run external tools (llama.cpp binaries, converters) as subprocesses with an argument list, never a shell string; capture their output into the job log; allow cancel.
 - Large files (models, quantized artifacts, reference logits) live on disk under a configured data directory, never in a database; the database stores their path, size and SHA-256.

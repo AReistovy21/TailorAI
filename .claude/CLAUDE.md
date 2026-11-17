@@ -8,11 +8,14 @@ A local-first lab to run, compress and evaluate language models (quantization, L
 
 | Agent | Builds | Reads |
 |-------|--------|-------|
-| Claude Code (you) | `backend/`, ML jobs, adapters, contracts, backend tests | this file and `.claude/rules/` |
-| Gemini / Antigravity (`agy`) | `frontend/` only | `GEMINI.md` and `.agents/skills/` |
+| Claude Code (you) | Lead: contracts, step briefs, failing tests, core abstractions, every security-sensitive step, review; `backend/` steps marked `C` | this file and `.claude/rules/` |
+| Gemini / Antigravity (`agy`), backend | `backend/` steps marked `A-be` in `ROADMAP.md` (owner approved, decision D7), only inside the folder of the step brief | `GEMINI.md`, `.agents/skills/backend-step`, and the backend rules in `.claude/rules/` |
+| Gemini / Antigravity (`agy`), frontend | `frontend/` steps marked `A-fe` | `GEMINI.md` and `.agents/skills/` |
 
-- The handoff is `contracts/<phase-id>.openapi.json` (for example `contracts/P02.openapi.json`). Finish and test the backend of a phase and write its contract before the frontend starts.
-- Never edit `frontend/` yourself unless the owner asks. Never let the frontend agent edit `backend/` or a contract.
+- The backend-to-frontend handoff is `contracts/<step-id>.openapi.json` (for example `contracts/P01.4.openapi.json`; older files keep their name). Finish and test the backend steps and write their contracts before the frontend starts.
+- **Step protocol:** for each step you write the step brief (folder, `Protocol` or contract, test plan) and the failing tests; the owner of the step implements; you review the diff. Both agents write tests first, as `.claude/rules/testing.md` ("Test plan before code") says.
+- **Step report:** every step ends with `docs/steps/<step-id>.md`, filled from `docs/templates/step-report.template.md`: test plan, red evidence, endpoints table, C3 component diagram, checks run, files touched.
+- Never edit `frontend/` yourself unless the owner asks. The frontend agent never edits `backend/` or a contract; the backend agent edits only the folder of its step and never a contract.
 - The frontend agent has its own skills in `.agents/skills/`; Claude's are in `.claude/skills/`. A skill that exists in both (`pr`, `tdd`, `diagnosing-bugs`, `web-design-guidelines`) must say the same thing: change both together.
 - If you change an API convention, update `GEMINI.md` and `.claude/rules/frontend.md` in the same change.
 

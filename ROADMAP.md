@@ -2,30 +2,55 @@
 
 Source of truth for **what to build and in which order**. It replaces the Jira backlog and the old C4 model for the new scope: do not create Jira tickets for these phases. The raw idea notes are in `scope.md`; this file is the ordered, actionable version.
 
-If a request conflicts with this file, stop and ask. When a phase changes, edit this file in the same change.
+If a request conflicts with this file, stop and ask. When a phase or step changes, edit this file in the same change.
 
 ## Product
 
-A local-first lab to run, compress and evaluate language models on the user's own machine. The product has no name yet.
+A local-first lab to run, compress and evaluate language models on the user's own machine. The product has no name yet (D5 proposes TailorAI).
 
-- Everything runs **locally**. No cloud rental, no price scraping.
+- Everything runs on **machines the user owns**: this one, or remote ones they connect (section **Machines**). No cloud rental, no price scraping.
+- **Machines:** a section that lists the devices, local and remote. On a connected remote machine the user can do every operation the web app offers (download, quantize, evaluate, fine-tune, run the harness) on that machine's resources.
 - **Quantization** tailored to the user's domain, measured against the original model.
 - **LoRA / QLoRA** as an optional tool the user can use when needed (domain adaptation, recovery after compression), not as the core.
 - A **harness**: a mini software factory where the user's own setup (orchestrator + quantized agents) is tested and qualified.
 - **KV cache transfer** between models, first within one family.
 
-## Who builds what
+## How the work is split
 
-| Agent | Builds | Reads |
-|-------|--------|-------|
-| Claude Code | `backend/`, ML jobs, adapters, contracts, backend tests | `.claude/CLAUDE.md`, `.claude/rules/` |
-| Gemini / Antigravity (`agy`) | `frontend/` only | `GEMINI.md`, `.agents/skills/` |
+Every phase is cut into **steps** `P<phase>.<n>` (for example `P1.4`). A step is the unit of work: one folder, one owner, one commit (or a few), one set of tests, one contract.
 
-The backend phase is done when its endpoints are in `contracts/<phase-id>.openapi.json` and tested; the frontend part of the phase starts after that. The contract is the only handoff.
+### Agents
+
+| Agent | Role | Builds | Reads |
+|-------|------|--------|-------|
+| Claude Code | **Lead.** Writes the contract and the failing tests of each step, builds the core abstractions and every security-sensitive step, reviews what the others produce. | `backend/` (steps marked `C`), contracts, tests | `.claude/CLAUDE.md`, `.claude/rules/` |
+| Gemini / Antigravity (`agy`), backend worker | **Approved (D7).** Implements a step whose contract and failing tests already exist, until the tests pass. | `backend/` (steps marked `A-be`), only inside the folder named in the step brief | `GEMINI.md`, `.agents/skills/` (skill `backend-step`) |
+| Gemini / Antigravity (`agy`), frontend | Builds the screens of a phase from its contracts. | `frontend/` only (steps marked `A-fe`) | `GEMINI.md`, `.agents/skills/` |
+| `esploratore`, `test-runner` (Claude subagents in `.claude/agents/`) | Read-only search; running ruff, mypy, pytest and reporting only the failures. | nothing | the repo |
+
+**Owner mark in the step tables:** `C` Claude, `A-be` agy backend, `A-fe` agy frontend.
+
+### Step handoff
+
+1. Claude writes the **step brief**: goal, the one folder the step may touch, the `Protocol` or the contract, the failing tests (hand-computed cases for pure functions), the checks to run.
+2. Contract first when the step has HTTP endpoints: `contracts/P<phase>.<n>.openapi.json` (two-digit phase for older files, such as `P01.openapi.json` for P1.1). Steps without endpoints have the `Protocol` and the tests as their contract.
+3. The owner implements until ruff, mypy and pytest are green and reports the checks it ran.
+4. Claude reviews the diff against the brief and the rules. A step that touches files outside its folder is rejected.
+5. Steps in different folders with no dependency between them can be built in parallel (separate git worktrees); steps in the same folder go one after the other.
+6. The frontend part of a phase starts only when the contracts of its backend steps are done and tested. The contract is the only handoff between backend and frontend.
+
+### Tests and report first
+
+- Both agents write the **test plan and the failing tests before any implementation** (`.claude/rules/testing.md`, "Test plan before code"); tests are committed first, the implementation second.
+- Every step ends with `docs/steps/P<phase>.<n>.md`, filled from `docs/templates/step-report.template.md`: test plan, red evidence, endpoints created, C3 component diagram, checks run, files touched. `agy` fills it for its own steps; Claude fills it for the others.
+
+### Using `agy` for the backend: approved (D7, 2026-11-18)
+
+Backend work is large, so `agy` takes the steps that are easy to specify and check: pure functions, parsers, plain adapters with a ready `Protocol` and ready tests. Claude keeps the abstractions (`Protocol`s, registries), anything with security or integrity (downloads, tokens, sandbox, remote agent), auth and databases. The rules changed accordingly in `.claude/CLAUDE.md`, `GEMINI.md` and `.claude/rules/testing.md`, and `.agents/skills/backend-step` tells `agy` how to work. Start with a **pilot on P1.7** (pure fit estimate); extend to other `A-be` steps only if the pilot passes review without rework. The `agy` hand-off has not been run end to end yet: check it on the pilot.
 
 ## Status legend
 
-`todo` · `doing` · `done`. Update the table when a phase changes state.
+`todo` · `doing` · `done`. Update the tables when a phase or a step changes state.
 
 | Id | Phase | UI | Depends on | Status |
 |----|-------|----|-----------|--------|
@@ -40,28 +65,42 @@ The backend phase is done when its endpoints are in `contracts/<phase-id>.openap
 | P8 | Harness (mini software factory) | yes | P5, P6, P7 | todo |
 | P9 | Fit to this machine | partly | P1, P3 | todo |
 | P10 | KV cache transfer | partly | P2, P3 | todo |
+| P11 | Machines: remote devices | yes | P1, P2 | todo |
 
 Not scheduled (research): non-uniform quantization (AQLM, QuIP#), KV transfer across model families.
 
 ## Open decisions
 
-Resolve these in P0 before the phase that needs them.
+Resolve these before the phase that needs them.
 
 | Id | Decision | Needed by |
 |----|----------|-----------|
 | D1 | **Decided (2026-11-17):** new features live in a new section `lab` (`backend/app/lab/<feature>/`) with its own PostgreSQL database (Lab DB, Alembic env `migrations/lab`). `fit` and `suite` keep their databases. | P1 |
-| D2 | **Revised (2026-11-17):** no minimum OS or GPU and no fixed engine set. Inference engines are pluggable: llama.cpp is one adapter, and the user can add others (vLLM, AWQ, GPTQ, custom), downloaded from trusted sources or loaded from their own machine. The fit estimate says what the machine can run. | P1 |
-| D3 | Sandbox technology to run model-written code (container or restricted process). | P8 |
-| D4 | Minimum VRAM to offer LoRA / QLoRA training. | P6 |
-| D5 | Product name. | P1 (UI copy) |
+| D2 | **Revised and extended (2026-11-17):** no minimum OS or GPU and no fixed engine set. Inference engines and quantizers/exporters are fully pluggable through `Protocol` + registry, with zero lock-in on llama.cpp. Built-in adapters (llama.cpp, vLLM, Transformers, OpenAI-compatible endpoints) coexist with user-loaded binaries or scripts validated through a JSON capability manifest. The fit estimate says what the machine can run. | P1 |
+| D3 | **Proposed:** ephemeral rootless container (Docker / Podman) with `--network none`, read-only root filesystem (writable `/tmp` in RAM), CPU and RAM limits and a strict timeout. Automatic fallback to an OS-level restricted subprocess (rlimit/seccomp on Linux, Job Objects on Windows) when no container runtime exists. | P8 |
+| D4 | **Proposed:** QLoRA (4-bit NF4, gradient checkpointing, `paged_adamw_8bit`) needs at least 6 GB free VRAM (NVIDIA compute capability 7.5 or higher, or Apple Silicon with 16 GB unified memory or more); 16-bit LoRA needs 12 GB free VRAM. Below 6 GB, local training is blocked in the UI with a prompt to pick a connected remote machine (P11). | P6 |
+| D5 | **Proposed:** TailorAI, keeping the existing `TAILOR-*` contract prefixes and the idea of tailoring models to local hardware and user domains. | P1 (UI copy) |
+| D6 | **Proposed:** a lightweight Python agent on the remote device connects outbound to the main Lab server over a TLS WebSocket or gRPC channel, authenticated by a per-node token or mTLS (no inbound firewall or NAT setup). Heavy artifacts (weights, Parquet) move by chunked HTTP/2 with mandatory SHA-256 verification. `HF_TOKEN` stays in volatile memory on the remote and only when the user explicitly allows it. | P11 |
+| D8 | How later sections attach to the core: **microkernel** (plugins loaded in the same process, a `Protocol` + registry, as D2 already does for engines) or **microservices** (separate processes talking over HTTP, as D6 does for remote machines). Open; leaning microkernel first, with plugin boundaries clean enough to extract one later. | P2 |
+| D7 | **Decided (2026-11-18):** `agy` builds the backend steps marked `A-be`, tests first, with a pilot on P1.7. | P1.7 |
+
+## Architecture direction (decided 2026-11-18)
+
+- **Suite is gone.** There are no roles, permissions, groups, invitations, API keys or admin screens. Its endpoints are re-homed in the sections of the web app (below), not kept under `/api/suite`.
+- **The product starts from a core:** (1) login, signup and auth; (2) the **Setup** view with the model catalog; (3) the **Machines** view. Nothing else exists until these work.
+- **Every later section (quantization, evaluation, LoRA, harness, KV cache, remote machines) is a plugin of the core,** either in-process (microkernel) or a separate service (microservice). Which one is open decision D8, taken before P2. Patterns, contracts and owners for those sections are **not** designed now: each section is detailed when its phase starts.
+- **Where the code lives:** auth, sessions, CSRF and the job runner (with SSE) are in `backend/app/core/`; everything else is in `backend/app/lab/<feature>/`. `app/suite` and `app/fit` disappear (their useful parts, `hf_connector`, `local_llm` and the GPU catalog, move into `lab`).
+- **Databases:** **Core DB** (the old Suite database, renamed: users and jobs) and **Lab DB** (from P2, artifacts). Still no database shared between the two.
+- **API paths:** `/api/auth/...` (login, signup, logout, me, CSRF) and `/api/lab/...` (catalog, machines, engines, jobs). Frontend routes: `/login`, `/signup`, `/setup`, `/machines`. These replace `/api/suite/...`, `/api/fit/...` and `/fit/*`.
+- `.claude/CLAUDE.md`, `.claude/rules/` and `GEMINI.md` still describe `suite`/`fit`: step P1.0 updates them in the same change.
 
 ## Phases
 
-Each phase lists what to build and what "done" means. A phase ends only with ruff, mypy, pytest (and the frontend checks when it has UI) green.
+Each phase lists its steps and what "done" means. A phase ends only with ruff, mypy, pytest (and the frontend checks when it has UI) green.
 
-### P0 Foundations and cleanup
+### P0 Foundations and cleanup (done)
 
-- Rewrite `CLAUDE.md`, `.claude/rules/`, `GEMINI.md`, this file. (in progress)
+- Rewrite `CLAUDE.md`, `.claude/rules/`, `GEMINI.md`, this file.
 - Decide D1 to D5 with the owner.
 - **Keep:** auth (Suite and Fit login, signup, sessions, CSRF), `suite/jobs` with the SSE stream, `fit/hf_connector`, `fit/local_llm` (llama.cpp adapter), `fit/recommend/gpu_catalog` (GPU specs).
 - **Removed (owner approved 2026-11-17), PRs #24 and #25 closed:** recommend-preview endpoint, VRAM math and `FitPipelineConfig`, DuckDB snapshot store, `FIT_CLOUD_*` and the other `fit_config.json` parameters, contracts TAILOR-80 and TAILOR-81. The VRAM math comes back in P1 in a different form.
@@ -69,83 +108,166 @@ Each phase lists what to build and what "done" means. A phase ends only with ruf
 
 ### P1 Local setup
 
-- Two data groups decide whether a model is worth downloading: (1) the **machine components** (GPU, VRAM, RAM, disk, OS: `nvidia-smi`, system info), local only; (2) the **model requirements** read from Hugging Face.
-- Model catalog from Hugging Face (browse, filter, download, gated models with `HF_TOKEN`). The user first picks a **family** to search: LLM, BERT, embedding model, or a Model Decision Language (MDL): non-autoregressive "System 1" models that return a choice, score or probability instead of text (Laya, `convaiinnovations/laya`, ModernBERT-large, Apache 2.0, local; Jev is closed and commercial, so it cannot run locally). Only that family's models are fetched.
-- On first start, the setup shows only the models the machine can run, judged from each model's requirements on Hugging Face. Not every family or model at once: one family at a time, starting with the ones the user picks.
-- Inference engine manager: download from trusted sources (SHA-256 checked) or load from the user's disk; one `Protocol` for all engines; each engine declares its own memory overhead (default 1 GB).
-- Engine capability registry: each engine plugin declares per version the weight formats, KV cache types, minimum GPU architecture per format, token probabilities returned and tool-call support; every detection is stored as a snapshot with date and hash in a JSON file in the data directory (no database table in P1; the Lab database arrives with the first artifact table in P2), and a malformed declaration is rejected while the last valid snapshot stays (Jira TAILOR-170).
-- Long operations (downloads, installs) as jobs with live logs over SSE.
-- Fit estimate per model (pure functions, tested by hand-computed cases): weights from real file size (parameters times bits only when unquantized; MoE uses total parameters for memory and active ones for speed), KV cache from `config.json` (`head_dim` if present), context 4096 and 16-bit KV by default (user can change the context), free VRAM of the local GPU, RAM and disk checks, hybrid offload, and tokens/s only (no TFLOPS). Verdict: all on GPU, hybrid, too big, or unknown when data is missing. Always labelled "estimated"; the measured tokens/s is shown next to it after the first run. Computed on the fly, nothing stored.
-- Done: on a clean machine the user downloads a model and gets an answer through an engine they selected.
+Two data groups decide whether a model is worth downloading: (1) the **machine components** (GPU, VRAM, RAM, disk, OS: `nvidia-smi`, system info), local only; (2) the **model requirements** read from Hugging Face. The user first picks a **family** to search: LLM, BERT, embedding model, or a Model Decision Language (MDL): non-autoregressive "System 1" models that return a choice, score or probability instead of text (Laya, `convaiinnovations/laya`, ModernBERT-large, Apache 2.0, local; Jev is closed and commercial, so it cannot run locally). Only that family's models are fetched. Inference engines are pluggable (D2); the compatibility rule below applies to every option shown.
+
+| Step | What | Pattern | Contract | Owner | Needs | Status |
+|------|------|---------|----------|-------|-------|--------|
+| P1.0 | **Remove Suite and re-home auth and jobs.** Delete `app/suite`, `migrations/suite`, `contracts/suite-users`, the Suite settings and the Suite-to-Fit bridge. Move login, signup, sessions, CSRF and the `LoginStore` of Fit into `app/core/`; `FitUser` and the job table go to the Core DB (`app/db/core.py`, `migrations/core`, `CORE_DATABASE_URL`); move `hf_connector`, `local_llm` and the GPU catalog into `app/lab/`; delete the dead remains of `fit` (`cloud_prices`, `recommend`, `snapshot_sync`) after checking they are unused; endpoints become `/api/auth/...` and `/api/lab/jobs/...`; update `CLAUDE.md`, the rules, `GEMINI.md`, contracts and tests | Dependency Injection | `auth` and `jobs` contracts rewritten (`P01.0`) | C | P0 | todo |
+| P1.0f | **Frontend cleanup:** delete the Suite screens (Suite login, users, job dashboard of Suite, `SuiteProvider`, `suite-http`), keep one login and signup, new routes `/login`, `/signup`, `/setup`, `/machines`, jobs stream path `/api/lab/jobs/.../stream` | | uses `P01.0` | A-fe | P1.0 | todo |
+| P1.1 | Hardware inventory endpoint; profiler daemon with the bandwidth fallback chain (see below); Fit login guard on `/api/lab`; dev script starts server and profiler | Strategy (bandwidth sources), Adapter (`nvidia-smi`) | `P01.openapi.json` | C | P0 | done |
+| P1.2 | **Machines, local part:** the Machines section lists devices; in P1 one entry, this machine. Every job and hardware read takes a `machine_id` (default local) | Dependency Injection (`MachineTarget`) | `P01.2` list machines | C | P1.1 | todo |
+| P1.3 | **Lab jobs:** long operations (downloads, installs) as jobs with live logs over SSE, carrying `machine_id`; the runner already lives in `app/core/jobs` after P1.0 | Observer, Unit of Work | `P01.3` start job, stream | C | P1.0, P1.2 | todo |
+| P1.4 | **HF catalog by family:** browse and filter, one family at a time (LLM, BERT, embedding, MDL); gated models with `HF_TOKEN`. Reuse `fit/hf_connector` | Adapter (`HubClient`), Strategy (one per family: search filter and metadata parser) | `P01.4` | A-be | P0 | todo |
+| P1.5 | **Model requirements** from Hugging Face: real file sizes, `config.json` (layers, kv heads, `head_dim` if present), MoE total and active parameters | Adapter, pure parser | `P01.5` | A-be | P1.4 | todo |
+| P1.6 | **Model download** as a job, gated models, SHA-256 check | Adapter, Observer | `P01.6` | C | P1.3, P1.5 | todo |
+| P1.7 | **Fit estimate** (pure functions, tests on hand-computed cases): weights from real file size (parameters times bits only when unquantized; MoE uses total parameters for memory and active ones for speed), KV cache from `config.json`, context 4096 and 16-bit KV by default (the user can change the context), free VRAM of the local GPU, RAM and disk checks, hybrid offload, tokens/s only (no TFLOPS). Verdict: all on GPU, hybrid, too big, or unknown when data is missing. Always labelled "estimated"; the measured tokens/s is shown next to it after the first run. Computed on the fly, nothing stored | Pure functions; Strategy for weight size (real file / unquantized) and dense / MoE | `P01.7` | A-be (pilot) | P1.1, P1.5 | todo |
+| P1.8 | **First-start filter:** the setup shows only the models the machine can run, judged from each model's requirements; one family at a time, starting with the ones the user picks | Composition of P1.4 and P1.7 | `P01.8` | A-be | P1.4, P1.7 | todo |
+| P1.9 | **Engine contract and registry:** `InferenceEngine` `Protocol`; the orchestrator never imports an inference library directly; each engine declares its memory overhead (default 1 GB) and, per version, weight formats, KV cache types, minimum GPU architecture per format, token probabilities returned, tool-call support | Strategy + Registry | `P01.9` list engines | C | P1.2 | todo |
+| P1.10 | **Capability snapshots:** every detection stored as a snapshot with date and hash in a JSON file in the data directory (no database table in P1; the Lab database arrives with the first artifact table in P2); a malformed declaration is rejected and the last valid snapshot stays (TAILOR-170) | Immutable value object, validation at the boundary | internal (`Protocol` + tests) | A-be | P1.9 | todo |
+| P1.11 | **Engine manager:** download from trusted sources (SHA-256 checked) or load from the user's disk; custom engine: a binary or script with `engine_manifest.json` (supported formats, declared VRAM overhead, top-128 logprobs, grammar and tool-call support), validated and stored in the snapshot | Factory (adapter from a manifest), Adapter | `P01.11` | C | P1.3, P1.10 | todo |
+| P1.12 | **Compatibility rule** (extends TAILOR-172 to the whole pipeline, used in P1, P2 and P6): enabled options = engine capability snapshot ∩ target hardware architecture ∩ model source format. With vLLM only AWQ, GPTQ or FP8 recipes and exports; with llama.cpp the GGUF formats (Q4_K_M, Q5_K_S, Q8_0) and CPU/GPU hybrid offload; with a custom engine its manifest drives the VRAM fit and the allowed formats. A blocked option always shows the reason | Pure function | `blockedReason` field in P1.4, P1.7, P1.8 | A-be | P1.7, P1.10 | todo |
+| P1.13 | **`LlamaCppAdapter`** (GGUF): wraps `fit/local_llm`; subprocess with an argument list, output into the job log, cancel | Adapter | internal (`Protocol` + tests) | A-be | P1.9 | todo |
+| P1.14 | **`OpenAICompatibleAdapter`:** HTTP to a server already running on the machine the user works on (Ollama, LM Studio, SGLang, ExLlamaV2); the endpoint is always local to that machine, never a third-party service | Adapter | internal | A-be | P1.9 | todo |
+| P1.15 | **First answer:** the user picks an engine and gets a streamed reply; the measured tokens/s is recorded (`record_measurement`) and recalibrates the stored bandwidth | Observer (stream), Strategy (engine) | `P01.15` generate stream | C | P1.3, P1.13 or P1.14 | todo |
+| P1.16 | **UI: setup wizard and catalog** (family picker, model list with "estimated" fit, download progress) | | uses P1.4 to P1.8 | A-fe | contracts done | todo |
+| P1.17 | **UI: Machines and engines** (this machine, hardware, engine list, load custom engine, blocked options with reason) | | uses P1.2, P1.9, P1.11 | A-fe | contracts done | todo |
+| P1.18 | **UI: first answer** (engine choice, streamed reply, measured vs estimated tokens/s) | | uses P1.15 | A-fe | P1.15 | todo |
+| P1.19 | **`TransformersAdapter`** (PyTorch safetensors, universal fallback; needed by BERT and Laya). After "Done", not blocking it | Adapter | internal | A-be | P1.9 | todo |
+| P1.20 | **`VLLMAdapter`** (AWQ, GPTQ, FP8, KV cache transfer). After "Done", not blocking it | Adapter | internal | A-be | P1.9 | todo |
+
+**Bandwidth fallback chain (agreed):** (1) the benchmark runs only in the hardware profiler daemon, never in the Flask server, so a CUDA crash cannot take the backend down and the VRAM is freed when the process ends; (2) **PyTorch is optional**, never installed by the app: if `torch` with CUDA is present, a short tensor-copy test measures the real bandwidth (often far below the datasheet on laptop GPUs), otherwise the static `gpu_bandwidth.json` table matched by the `nvidia-smi` name is used; (3) after the first real inference the measured tokens/s recalibrate the stored bandwidth (P1.15). The result is cached in a JSON file in the data directory (DuckDB only starts in P3). Libraries for the P3 evaluation benchmarks are decided in P3.
+
+Done: on a clean machine the user signs up, downloads a model from the Setup catalog, sees it on the Machines view and gets an answer through an engine they selected (P1.0 to P1.18).
 
 ### P2 Post-training quantization
 
-- GGUF via llama.cpp: convert from the high-precision HF source, compute the importance matrix and quantize with a check (Q4_K_M, Q5_K_S, Q8_0); each method is a strategy (Jira TAILOR-174, 175).
-- Quantizer plugin contract `can_handle(recipe)`, `estimate(recipe)`, `execute(job)`, `verify(artifact)` plus declared metadata (formats, calibration none/optional/required, hardware, typical time) and a registry; registering a plugin that misses a method fails at once (TAILOR-171).
-- Immutable recipe schema with a canonical hash (TAILOR-169). A recipe is valid only inside the intersection engine capabilities (snapshot) ∩ the local GPU architecture ∩ the user's goal, and the reason is shown when it is not (TAILOR-172).
-- First vertical slice: a tiny model, a minimal GGUF recipe, a fake quantizer in the tests, the artifact registered with recipe hash, format, checksum, size and source (TAILOR-160).
-- AWQ, GPTQ, FP8/INT8 as separate adapters after GGUF, one at a time; calibration is mandatory for AWQ and GPTQ (TAILOR-176, 177).
-- Store each artifact with its metadata: source model, method, size, file hash. Later: reuse an already measured variant before quantizing again (TAILOR-173).
-- Done: a quantized file is produced from a downloaded model, with live logs and stored metadata.
+The target format is not fixed to GGUF: it follows the engine the user chose (GGUF for llama.cpp, AWQ/GPTQ/FP8 for vLLM, standard safetensors or a custom post-processing script for other engines). Quantizers and exporters are two plugin contracts (`QuantizerPlugin`, `ExporterPlugin`; the exporter is reused by P6 after the adapter merge).
+
+| Step | What | Needs | Status |
+|------|------|-------|--------|
+| P2.1 | Immutable recipe schema with a canonical hash (TAILOR-169) | P1.12 | todo |
+| P2.2 | Plugin contracts `can_handle(recipe)`, `estimate(recipe)`, `execute(job)`, `verify(artifact)` plus declared metadata (formats, calibration none/optional/required, hardware, typical time) and a registry; registering a plugin that misses a method fails at once (TAILOR-171) | P2.1 | todo |
+| P2.3 | Recipe validity: valid only inside engine capabilities (snapshot) ∩ local GPU architecture ∩ the user's goal; the reason is shown when it is not (TAILOR-172) | P2.1, P1.12 | todo |
+| P2.4 | **Lab database starts here** (the Core DB already exists from P1.0): `app/db/lab.py`, `migrations/lab`, artifact table (source model, method, size, file hash, recipe hash, format, checksum) | P2.1 | todo |
+| P2.5 | First vertical slice: a tiny model, a minimal GGUF recipe, a fake quantizer in the tests, the artifact registered (TAILOR-160) | P2.2, P2.4, P1.3 | todo |
+| P2.6 | GGUF via llama.cpp: convert from the high-precision HF source, importance matrix, quantize with a check (Q4_K_M, Q5_K_S, Q8_0); each method a strategy (TAILOR-174, 175) | P2.5 | todo |
+| P2.7 | AWQ, GPTQ, FP8/INT8 as separate adapters after GGUF, one at a time; calibration is mandatory for AWQ and GPTQ (TAILOR-176, 177) | P2.6 | todo |
+| P2.8 | Later: reuse an already measured variant before quantizing again (TAILOR-173) | P3 | todo |
+| P2.9 | **UI:** recipe form (blocked options with reason), live logs, artifact list | contracts done | todo |
+
+Done: a quantized file is produced from a downloaded model, with live logs and stored metadata.
 
 ### P3 Evaluation
 
-- Reference artifact: Parquet file with the top-128 token ids and probabilities per position plus the residual mass `R = 1 - sum(P of the top 128)`, never dense logits; stored once per model and dataset, with the tokenizer hash (TAILOR-136).
-- Metrics against the reference: KL divergence declared as a lower bound (`sum P log(P/Q)` over the top 128 plus the residual-mass term), mean, median and P99, Top-1 agreement, perplexity, retention. A different tokenizer hash blocks the comparison (TAILOR-137).
-- System metrics: TTFT, TPOT (inter-token latency), throughput with P50/P90/P95/P99; request lengths follow the user's own length distribution; optional capacity scan and soak test when the engine exposes its metrics (TAILOR-132, 133, 134).
-- Reproducibility: before each run capture an immutable `env_json` (driver, CUDA, engine version and flags, GPU model, commit) and its SHA-256; GPU telemetry (peak VRAM, utilisation, temperature, power) sampled in a non-blocking thread, with the hardware profiler daemon as the source and `pynvml` only if needed (TAILOR-128).
-- Standard benchmarks (HellaSwag, HumanEval, MMLU, plus lm-eval, BFCL, RULER) and reproducible LLM-as-a-Judge for user tasks (TAILOR-142).
-- Results stored per (model, quantization, dataset) as common measure records (`kpi_id`, value, unit, confidence interval, n, source, config/env/catalog hashes, time), so two artifacts can be compared (TAILOR-127).
-- Storage: Parquet files on disk in the data directory (one per model, quantization and dataset, written by DuckDB with `COPY ... TO`, so no `pyarrow`); DuckDB as the embedded query engine over them (`read_parquet`); the Lab PostgreSQL keeps only path, size and SHA-256 of each file.
-- Done: the user compares two quantized artifacts and sees the metric differences.
+| Step | What | Needs | Status |
+|------|------|-------|--------|
+| P3.1 | Reference artifact: Parquet with the top-128 token ids and probabilities per position plus the residual mass `R = 1 - sum(P of the top 128)`, never dense logits; stored once per model and dataset, with the tokenizer hash (TAILOR-136) | P2.5 | todo |
+| P3.2 | Metrics against the reference: KL divergence declared as a lower bound (`sum P log(P/Q)` over the top 128 plus the residual-mass term), mean, median and P99, Top-1 agreement, perplexity, retention; a different tokenizer hash blocks the comparison (TAILOR-137) | P3.1 | todo |
+| P3.3 | System metrics: TTFT, TPOT (inter-token latency), throughput with P50/P90/P95/P99; request lengths follow the user's own length distribution; optional capacity scan and soak test when the engine exposes its metrics (TAILOR-132, 133, 134) | P1.15 | todo |
+| P3.4 | Reproducibility: before each run an immutable `env_json` (driver, CUDA, engine version and flags, GPU model, commit) and its SHA-256; GPU telemetry (peak VRAM, utilisation, temperature, power) sampled in a non-blocking thread, with the hardware profiler daemon as the source and `pynvml` only if needed (TAILOR-128) | P1.1 | todo |
+| P3.5 | Standard benchmarks (HellaSwag, HumanEval, MMLU, plus lm-eval, BFCL, RULER) and reproducible LLM-as-a-Judge for user tasks (TAILOR-142); libraries chosen here | P3.1 | todo |
+| P3.6 | Results as common measure records (`kpi_id`, value, unit, confidence interval, n, source, config/env/catalog hashes, time) per (model, quantization, dataset). Parquet files in the data directory (written by DuckDB with `COPY ... TO`, no `pyarrow`), DuckDB as the embedded query engine (`read_parquet`), Lab PostgreSQL keeps only path, size and SHA-256 of each file (TAILOR-127) | P2.4, P3.2 | todo |
+| P3.7 | Comparison of two artifacts | P3.6 | todo |
+| P3.8 | **UI:** run an evaluation, compare two artifacts, metric differences | contracts done | todo |
+
+Done: the user compares two quantized artifacts and sees the metric differences.
 
 ### P4 Degradation analysis
 
-- Task battery run on FP16 and quantized models: valid JSON/XML against a schema, multi-step reasoning, long-context retrieval.
-- Report which capability breaks first at each quantization level.
-- Model Decision Language family (Laya): decision harness with constrained decoding to a closed set of classes, temperature scaling on the label log-probs, adaptive ECE (target 0.05, 10 quantile bins), risk-coverage curve and abstention below a per-class threshold, permutation stability with a flip-rate limit (TAILOR-146, 147, generalised: no HR-specific rules). Not taken from Jira: HR governance and fairness audit (148, 147 second part), Legal suite (144), workspace isolation (129), cloud and ILP tickets.
-- Done: a report per artifact, comparable across artifacts.
+| Step | What | Needs | Status |
+|------|------|-------|--------|
+| P4.1 | Task battery on FP16 and quantized models: valid JSON/XML against a schema, multi-step reasoning, long-context retrieval | P3.6 | todo |
+| P4.2 | Report which capability breaks first at each quantization level | P4.1 | todo |
+| P4.3 | Model Decision Language family (Laya): decision harness with constrained decoding to a closed set of classes, temperature scaling on the label log-probs, adaptive ECE (target 0.05, 10 quantile bins), risk-coverage curve and abstention below a per-class threshold, permutation stability with a flip-rate limit (TAILOR-146, 147, generalised: no HR-specific rules). Not taken from Jira: HR governance and fairness audit (148, 147 second part), Legal suite (144), workspace isolation (129), cloud and ILP tickets | P4.1, P7.1 | todo |
+| P4.4 | **UI:** report per artifact, comparable across artifacts | contracts done | todo |
+
+Done: a report per artifact, comparable across artifacts.
 
 ### P5 Domain-aware compression
 
-- Calibration sets per profile (programmer, finance, HR), imatrix generation.
-- **Layer contribution:** run the calibration set and measure, per layer, how much it changes the hidden state (input/output similarity). For MoE models, also expert routing frequency. In a dense transformer every layer runs on every token, so "unused" means low contribution, not skipped.
-- Mixed precision per tensor: sensitive tensors (embeddings, `lm_head`, first and last blocks, `v_proj`, `o_proj`) stay high precision; low-contribution layers get stronger compression.
-- Layer removal or compression: experimental, behind an explicit option, always followed by a P3 evaluation.
-- Done: at equal file size, the domain-aware result has lower KL divergence on the domain set than uniform quantization.
+| Step | What | Needs | Status |
+|------|------|-------|--------|
+| P5.1 | Calibration sets per profile (programmer, finance, HR), imatrix generation | P3.6 | todo |
+| P5.2 | **Layer contribution:** run the calibration set and measure, per layer, how much it changes the hidden state (input/output similarity). For MoE models, also expert routing frequency. In a dense transformer every layer runs on every token, so "unused" means low contribution, not skipped | P5.1 | todo |
+| P5.3 | Mixed precision per tensor: sensitive tensors (embeddings, `lm_head`, first and last blocks, `v_proj`, `o_proj`) stay high precision; low-contribution layers get stronger compression | P5.2, P2.2 | todo |
+| P5.4 | Layer removal or compression: experimental, behind an explicit option, always followed by a P3 evaluation | P5.3 | todo |
+| P5.5 | **UI** | contracts done | todo |
+
+Done: at equal file size, the domain-aware result has lower KL divergence on the domain set than uniform quantization.
 
 ### P6 LoRA / QLoRA tool
 
-- Optional. Fine-tune on user data (domain adaptation) or recover quality after P5 compression.
-- Local training with existing libraries; check hardware against D4 before starting.
-- Dataset import, adapter merge, export to GGUF, evaluation with P3.
-- Done: a fine-tuned and exported model whose metrics are compared with the base in P3.
+Optional. Fine-tune on user data (domain adaptation) or recover quality after P5 compression. Training uses existing libraries (PyTorch based) on the machine the user picks (local, or remote after P11). Stack: Python orchestrates the training loop (PyTorch/PEFT); bitsandbytes (precompiled CUDA kernels) speeds up QLoRA on NVIDIA; custom fused kernels, if ever needed, use Triton (portable to NVIDIA and AMD) behind an adapter.
+
+| Step | What | Needs | Status |
+|------|------|-------|--------|
+| P6.1 | Hardware gate from D4 on the chosen machine; below the minimum, offer a remote machine | D4 | todo |
+| P6.2 | Dataset import | P1.3 | todo |
+| P6.3 | LoRA / QLoRA training as a job with live logs | P6.1, P6.2 | todo |
+| P6.4 | Adapter merge and export in the format of the engine the user chose (`ExporterPlugin` from P2, GGUF is only one case) | P6.3, P2.2 | todo |
+| P6.5 | Evaluation with P3 | P6.4, P3.7 | todo |
+| P6.6 | **UI** | contracts done | todo |
+
+Done: a fine-tuned and exported model whose metrics are compared with the base in P3.
 
 ### P7 Constrained decoding and verification
 
-- Grammar / JSON Schema constrained decoding (GBNF in llama.cpp).
-- Verification gates: syntax parser, linter, sandboxed execution, retry with dynamic temperature.
-- Entropy monitoring of generated tokens.
-- Done: tool calls from a 4-bit model are always valid against the schema.
+| Step | What | Needs | Status |
+|------|------|-------|--------|
+| P7.1 | Grammar / JSON Schema constrained decoding (GBNF in llama.cpp) | P1.13 | todo |
+| P7.2 | Verification gates: syntax parser, linter, sandboxed execution (D3), retry with dynamic temperature | P7.1, D3 | todo |
+| P7.3 | Entropy monitoring of generated tokens | P7.1 | todo |
+| P7.4 | **UI** (the parts that need it) | contracts done | todo |
+
+Done: tool calls from a 4-bit model are always valid against the schema.
 
 ### P8 Harness (mini software factory)
 
-- Orchestrator model plus quantized agents running a task pipeline (implement, test, review) as a DAG.
-- Semantic routing with a small model or embeddings and cosine similarity.
-- ReAct loops with typed JSON state; context window management.
-- Qualification of a setup: deterministic gates (tests, linters) give a score per configuration.
-- Sandbox per D3: model-written code is never run outside it.
-- Done: the user runs a coding task on their own setup and gets a pass/fail score with logs.
+| Step | What | Needs | Status |
+|------|------|-------|--------|
+| P8.1 | Sandbox per D3: model-written code is never run outside it | D3 | todo |
+| P8.2 | Orchestrator model plus quantized agents running a task pipeline (implement, test, review) as a DAG | P8.1, P7.2 | todo |
+| P8.3 | Semantic routing with a small model or embeddings and cosine similarity | P8.2 | todo |
+| P8.4 | ReAct loops with typed JSON state; context window management | P8.2 | todo |
+| P8.5 | Qualification of a setup: deterministic gates (tests, linters) give a score per configuration | P8.2 | todo |
+| P8.6 | **UI** (DAG view with ReactFlow, scores, logs) | contracts done | todo |
+
+Done: the user runs a coding task on their own setup and gets a pass/fail score with logs.
 
 ### P9 Fit to this machine
 
-- Which model + quantization configurations fit this machine, from P1 and P3 data.
-- Constraint solver and Pareto front only if simple filtering is not enough.
-- Done: the user sees the configurations their machine can run, with speed and quality.
+| Step | What | Needs | Status |
+|------|------|-------|--------|
+| P9.1 | Which model + quantization configurations fit this machine, from P1 and P3 data | P3.6 | todo |
+| P9.2 | Constraint solver and Pareto front only if simple filtering is not enough | P9.1 | todo |
+| P9.3 | **UI** (partly) | contracts done | todo |
+
+Done: the user sees the configurations their machine can run, with speed and quality.
 
 ### P10 KV cache transfer
 
-- First: the same model in different precisions. Then: models of one family **with identical K/V shapes** (same layers, kv heads and head dim); a shared family name is not enough.
-- KV cache quantization (FP8 / INT8) and prefix caching.
-- Fidelity measured with P3 (KL divergence on outputs after transfer).
-- Done: a context prefilled on one model continues on another compatible model with measured fidelity.
+First: the same model in different precisions. Then: models of one family **with identical K/V shapes** (same layers, kv heads and head dim); a shared family name is not enough.
+
+| Step | What | Needs | Status |
+|------|------|-------|--------|
+| P10.1 | Same model, different precisions | P1.20 | todo |
+| P10.2 | Same family with identical K/V shapes; the check refuses anything else | P10.1 | todo |
+| P10.3 | KV cache quantization (FP8 / INT8) and prefix caching | P10.1 | todo |
+| P10.4 | Fidelity measured with P3 (KL divergence on outputs after transfer) | P10.1, P3.2 | todo |
+| P10.5 | **UI** (partly) | contracts done | todo |
+
+Done: a context prefilled on one model continues on another compatible model with measured fidelity.
+
+### P11 Machines: remote devices
+
+| Step | What | Needs | Status |
+|------|------|-------|--------|
+| P11.1 | Add, list, rename and remove remote machines next to the local one; status (online, busy) and hardware for each | P1.2, D6 | todo |
+| P11.2 | Remote agent and its channel (D6): authenticated, encrypted, accepts only the agent's job types | P11.1 | todo |
+| P11.3 | Remote job execution; logs streamed back and shown like local jobs | P11.2, P1.3 | todo |
+| P11.4 | Models and artifacts stay on the machine that produced them; moving them between machines is explicit and checked by SHA-256 | P11.2 | todo |
+| P11.5 | Parity: every operation of the web app can target a remote machine and uses its resources; fit estimate and engine registry are per machine | P11.3, P2.5 | todo |
+| P11.6 | Secrets (`HF_TOKEN`) never copied without the user's choice | P11.2 | todo |
+| P11.7 | **UI** | contracts done | todo |
+
+Done: the user connects a second machine and runs a quantization and an evaluation on it from the web app, with live logs.
