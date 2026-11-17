@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Protocol
 
 from app.core.settings import BACKEND_DIR
-from app.lab.hardware.schemas import GpuRead, HardwareRead
+from app.lab.hardware.domain import Gpu, Hardware
 
 NVIDIA_SMI_TIMEOUT_SECONDS: int = 10
 GPU_QUERY: list[str] = [
@@ -20,20 +20,18 @@ GPU_QUERY: list[str] = [
 
 
 class HardwareProbe(Protocol):
-    def read(self) -> HardwareRead: ...
+    def read(self) -> Hardware: ...
 
 
-def parse_nvidia_smi(output: str) -> list[GpuRead]:
+def parse_nvidia_smi(output: str) -> list[Gpu]:
     """One GPU per CSV line `name, total MiB, free MiB`; a malformed line is skipped."""
-    gpus: list[GpuRead] = []
+    gpus: list[Gpu] = []
     for line in output.splitlines():
         parts = [part.strip() for part in line.rsplit(",", 2)]
         if len(parts) != 3 or not (parts[1].isdigit() and parts[2].isdigit()):
             continue
         gpus.append(
-            GpuRead(
-                name=parts[0], vram_total_mb=int(parts[1]), vram_free_mb=int(parts[2])
-            )
+            Gpu(name=parts[0], vram_total_mb=int(parts[1]), vram_free_mb=int(parts[2]))
         )
     return gpus
 
@@ -69,8 +67,8 @@ class SystemProbe:
         # directory once P1 part 3 configures one.
         self._disk_path = disk_path
 
-    def read(self) -> HardwareRead:
-        return HardwareRead(
+    def read(self) -> Hardware:
+        return Hardware(
             os=platform.system(),
             os_version=platform.release(),
             cpu_count=os.cpu_count() or 1,
@@ -79,7 +77,7 @@ class SystemProbe:
             gpus=self._gpus(),
         )
 
-    def _gpus(self) -> list[GpuRead]:
+    def _gpus(self) -> list[Gpu]:
         try:
             result = subprocess.run(
                 ["nvidia-smi", *GPU_QUERY],

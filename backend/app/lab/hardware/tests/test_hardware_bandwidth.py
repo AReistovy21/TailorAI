@@ -2,17 +2,12 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
-from app.lab.hardware.bandwidth import (
+from app.lab.hardware.benchmark import (
     BENCH_BUFFER_BYTES,
     BENCH_COPIES,
-    bandwidth_from_throughput,
     benchmark_bandwidth_gbs,
-    lookup_bandwidth_gbs,
-    refine,
-    resolve_bandwidth,
 )
-
-TABLE = {"NVIDIA GeForce RTX 3060 Laptop GPU": 336.0}
+from app.lab.hardware.calibration import bandwidth_from_throughput, refine
 
 
 def _fake_torch(elapsed_ms: float, cuda: bool = True) -> ModuleType:
@@ -38,14 +33,6 @@ def _fake_torch(elapsed_ms: float, cuda: bool = True) -> ModuleType:
     torch.empty_like = lambda tensor: Tensor()  # type: ignore[attr-defined]
     torch.uint8 = object()  # type: ignore[attr-defined]
     return torch
-
-
-def test_lookup_given_known_name_in_other_case_returns_bandwidth() -> None:
-    assert lookup_bandwidth_gbs("nvidia geforce rtx 3060 laptop gpu ", TABLE) == 336.0
-
-
-def test_lookup_given_unknown_gpu_returns_none() -> None:
-    assert lookup_bandwidth_gbs("NVIDIA GeForce RTX 9999", TABLE) is None
 
 
 def test_benchmark_given_known_timing_returns_bytes_moved_over_time() -> None:
@@ -84,25 +71,3 @@ def test_refine_given_no_previous_value_returns_the_measurement() -> None:
 
 def test_refine_given_previous_value_returns_the_mean() -> None:
     assert refine(300.0, 340.0) == 320.0
-
-
-def test_resolve_given_all_sources_prefers_measured_then_benchmark_then_lookup() -> (
-    None
-):
-    name = "NVIDIA GeForce RTX 3060 Laptop GPU"
-
-    assert resolve_bandwidth(
-        name, measured=310.0, benchmark=lambda: 330.0, table=TABLE
-    ) == (310.0, "measured")
-    assert resolve_bandwidth(
-        name, measured=None, benchmark=lambda: 330.0, table=TABLE
-    ) == (330.0, "benchmark")
-    assert resolve_bandwidth(
-        name, measured=None, benchmark=lambda: None, table=TABLE
-    ) == (336.0, "lookup")
-
-
-def test_resolve_given_no_source_returns_none() -> None:
-    assert resolve_bandwidth(
-        "Unknown", measured=None, benchmark=lambda: None, table=TABLE
-    ) == (None, None)

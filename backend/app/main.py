@@ -14,7 +14,7 @@ from app.fit.auth.csrf import verify_fit_csrf
 from app.fit.auth.router import blueprint as fit_auth_blueprint
 from app.fit.local_llm.client import LlamaCppClient
 from app.fit.recommend.gpu_catalog import GpuCatalog
-from app.lab.hardware.bandwidth import load_bandwidth_table
+from app.lab.hardware.lookup import load_bandwidth_table
 from app.lab.hardware.probe import SystemProbe
 from app.lab.hardware.router import blueprint as lab_hardware_blueprint
 from app.lab.hardware.store import ProfileStore

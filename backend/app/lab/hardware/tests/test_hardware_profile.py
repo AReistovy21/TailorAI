@@ -4,32 +4,32 @@ from pathlib import Path
 
 import pytest
 
+from app.lab.hardware.domain import Gpu, Hardware
 from app.lab.hardware.profile import build_profile, record_measurement
 from app.lab.hardware.profiler import run
-from app.lab.hardware.schemas import GpuRead, HardwareRead
 from app.lab.hardware.store import PROFILE_FILE, ProfileStore
 
 GPU = "NVIDIA GeForce RTX 3060 Laptop GPU"
 TABLE = {GPU: 336.0}
 
 
-def _hardware(gpu_name: str = GPU) -> HardwareRead:
-    return HardwareRead(
+def _hardware(gpu_name: str = GPU) -> Hardware:
+    return Hardware(
         os="Windows",
         os_version="11",
         cpu_count=8,
         ram_total_bytes=16 * 1024**3,
         disk_free_bytes=100 * 1024**3,
-        gpus=[GpuRead(name=gpu_name, vram_total_mb=6144, vram_free_mb=5900)],
+        gpus=[Gpu(name=gpu_name, vram_total_mb=6144, vram_free_mb=5900)],
     )
 
 
 class FakeProbe:
-    def __init__(self, hardware: HardwareRead, on_read: threading.Event | None = None):
+    def __init__(self, hardware: Hardware, on_read: threading.Event | None = None):
         self._hardware = hardware
         self._on_read = on_read
 
-    def read(self) -> HardwareRead:
+    def read(self) -> Hardware:
         if self._on_read is not None:
             self._on_read.set()
         return self._hardware

@@ -10,30 +10,31 @@ import os
 import time
 from pathlib import Path
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
-from app.lab.hardware.schemas import HardwareRead
+from app.lab.hardware.domain import Hardware
 
 PROFILE_FILE: str = "hardware_profile.json"
 CALIBRATION_FILE: str = "bandwidth_calibration.json"
+_HARDWARE = TypeAdapter(Hardware)
 
 
 class ProfileStore:
     def __init__(self, directory: Path) -> None:
         self._directory = directory
 
-    def read_profile(self, max_age_seconds: float) -> HardwareRead | None:
+    def read_profile(self, max_age_seconds: float) -> Hardware | None:
         """The daemon's last profile, or None if missing, stale or unreadable."""
         path = self._directory / PROFILE_FILE
         try:
             if time.time() - path.stat().st_mtime > max_age_seconds:
                 return None
-            return HardwareRead.model_validate_json(path.read_text(encoding="utf-8"))
+            return _HARDWARE.validate_json(path.read_text(encoding="utf-8"))
         except (OSError, ValidationError):
             return None
 
-    def write_profile(self, profile: HardwareRead) -> None:
-        self._write(PROFILE_FILE, profile.model_dump_json(by_alias=True))
+    def write_profile(self, profile: Hardware) -> None:
+        self._write(PROFILE_FILE, _HARDWARE.dump_json(profile).decode())
 
     def read_calibration(self) -> dict[str, float]:
         """GPU name to measured peak bandwidth in GB/s."""

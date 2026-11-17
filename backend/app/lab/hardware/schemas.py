@@ -1,16 +1,18 @@
-"""Hardware inventory of the machine the app runs on."""
+"""API shape of the hardware inventory."""
+
+from dataclasses import asdict
+from typing import Self
 
 from app.core.schemas import ApiModel
-from app.lab.hardware.bandwidth import BandwidthSource
+from app.lab.hardware.domain import BandwidthSourceName, Hardware
 
 
 class GpuRead(ApiModel):
     name: str
     vram_total_mb: int
     vram_free_mb: int
-    # Peak memory bandwidth; None until a source can provide it.
-    memory_bandwidth_gbs: float | None = None
-    bandwidth_source: BandwidthSource | None = None
+    memory_bandwidth_gbs: float | None
+    bandwidth_source: BandwidthSourceName | None
 
 
 class HardwareRead(ApiModel):
@@ -19,5 +21,8 @@ class HardwareRead(ApiModel):
     cpu_count: int
     ram_total_bytes: int
     disk_free_bytes: int
-    # Empty when there is no NVIDIA GPU or its driver is missing (CPU-only).
     gpus: list[GpuRead]
+
+    @classmethod
+    def from_domain(cls, hardware: Hardware) -> Self:
+        return cls.model_validate(asdict(hardware))
