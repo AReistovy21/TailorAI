@@ -4,7 +4,6 @@ import json
 import urllib.request
 from collections.abc import Generator
 from http.client import HTTPResponse
-from typing import Any
 
 from app.lab.engines.adapters.openai_compatible.endpoint import validate_local_base_url
 from app.lab.engines.contract import GenerationRequest, TokenEvent, TokenLogprob
@@ -26,19 +25,41 @@ def _opener() -> urllib.request.OpenerDirector:
     return opener
 
 
-def _logprobs(choice: dict[str, Any], limit: int) -> tuple[TokenLogprob, ...]:
+def _as_dict(value: object) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise TypeError("expected a JSON object")
+    return value
+
+
+def _first(value: object) -> object:
+    if not isinstance(value, list):
+        raise TypeError("expected a JSON array")
+    return value[0]
+
+
+def _as_float(value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise TypeError("expected a JSON number")
+    return float(value)
+
+
+def _logprobs(choice: dict[str, object], limit: int) -> tuple[TokenLogprob, ...]:
     if limit <= 0 or not choice.get("logprobs"):
         return ()
-    top: dict[str, float] = choice["logprobs"]["top_logprobs"][0]
-    ranked = sorted(top.items(), key=lambda item: item[1], reverse=True)
-    return tuple(TokenLogprob(token, float(lp)) for token, lp in ranked[:limit])
+    top = _as_dict(_first(_as_dict(choice["logprobs"])["top_logprobs"]))
+    ranked = sorted(
+        ((token, _as_float(lp)) for token, lp in top.items()),
+        key=lambda item: item[1],
+        reverse=True,
+    )
+    return tuple(TokenLogprob(token, lp) for token, lp in ranked[:limit])
 
 
 def _event(payload: str, limit: int) -> TokenEvent:
     try:
-        choice = json.loads(payload)["choices"][0]
+        choice = _as_dict(_first(_as_dict(json.loads(payload))["choices"]))
         return TokenEvent(str(choice["text"]), _logprobs(choice, limit))
-    except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
+    except (ValueError, KeyError, IndexError, TypeError) as exc:
         raise OpenAICompatibleError("the server sent an unreadable chunk") from exc
 
 
