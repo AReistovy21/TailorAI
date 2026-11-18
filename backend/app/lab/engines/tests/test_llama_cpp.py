@@ -8,9 +8,9 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from app.lab.engines.adapters.llama_cpp.engine import LlamaCppEngine, LlamaCppError
 
 from app.lab.engines.adapters import llama_cpp
+from app.lab.engines.adapters.llama_cpp.engine import LlamaCppEngine, LlamaCppError
 from app.lab.engines.contract import GenerationRequest, TokenEvent, TokenLogprob
 from app.lab.engines.errors import EngineNotInstalledError
 from app.lab.engines.registry import EngineRegistry
