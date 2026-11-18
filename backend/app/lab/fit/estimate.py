@@ -139,4 +139,4 @@ def _tokens_per_second(
     seconds = (layers - gpu_layers) * per_layer / (machine.ram_bandwidth_gbs * 1e9)
     if gpu_bandwidth is not None:
         seconds += gpu_layers * per_layer / (gpu_bandwidth * 1e9)
-    return 1 / seconds
+    return 1 / seconds if seconds > 0 else None  # empty file: no speed to report
