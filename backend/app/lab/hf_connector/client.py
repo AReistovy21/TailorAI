@@ -4,13 +4,15 @@ import json
 import urllib.error
 import urllib.request
 from collections.abc import Sequence
-from typing import Protocol
-from urllib.parse import quote, urlencode
+from typing import IO, Protocol
+from urllib.parse import quote, urlencode, urljoin, urlsplit
 
 from app.lab.hf_connector.errors import HubAccessError, HubError, ModelNotFoundError
 
 HUB_URL = "https://huggingface.co"
 TIMEOUT_SECONDS = 30.0
+MAX_REDIRECTS = 5
+_REDIRECT_CODES = (301, 302, 303, 307, 308)
 
 type JsonObject = dict[str, object]
 
@@ -38,9 +40,59 @@ class HubSearchClient(Protocol):
         ...
 
 
+class HubFileSource(Protocol):
+    def open_file(self, model_id: str, file_name: str) -> IO[bytes]:
+        """The bytes of one repository file; the caller closes the stream."""
+        ...
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Redirects are followed by hand, so the token can be kept off other hosts."""
+
+    def redirect_request(self, *args: object, **kwargs: object) -> None:
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+def _origin(url: str) -> tuple[str, str]:
+    parts = urlsplit(url)
+    return parts.scheme, parts.netloc
+
+
 class UrllibHubClient:
-    def __init__(self, token: str | None) -> None:
+    def __init__(self, token: str | None, base_url: str = HUB_URL) -> None:
         self._token = token
+        self._base_url = base_url
+
+    def open_file(self, model_id: str, file_name: str) -> IO[bytes]:
+        url = f"{self._base_url}/{quote(model_id)}/resolve/main/{quote(file_name)}"
+        hub = _origin(self._base_url)
+        for _ in range(MAX_REDIRECTS + 1):
+            request = urllib.request.Request(url)
+            if self._token and _origin(url) == hub:  # the token stays on the Hub
+                request.add_header("Authorization", f"Bearer {self._token}")
+            try:
+                return _OPENER.open(request, timeout=TIMEOUT_SECONDS)  # type: ignore[no-any-return]  # urllib types the stream loosely
+            except urllib.error.HTTPError as error:
+                location = error.headers.get("Location")
+                error.close()
+                if error.code in _REDIRECT_CODES and location:
+                    url = urljoin(url, location)
+                    if urlsplit(url).scheme not in ("http", "https"):
+                        raise HubError(
+                            "Hub redirected to an unsupported address"
+                        ) from None
+                    continue
+                if error.code in (401, 403):
+                    raise HubAccessError(error.code) from None
+                if error.code == 404:
+                    raise ModelNotFoundError("File not found on the Hub") from None
+                raise HubError(f"Hub returned HTTP {error.code}") from None
+            except (OSError, ValueError):
+                raise HubError("Hub request failed") from None
+        raise HubError("Hub redirected too many times")
 
     def model_info(self, model_id: str) -> JsonObject:
         result = self._get_json(f"/api/models/{quote(model_id)}?blobs=true")
@@ -77,7 +129,7 @@ class UrllibHubClient:
         return hits
 
     def _get_json(self, path: str) -> JsonObject | list[JsonObject] | None:
-        request = urllib.request.Request(HUB_URL + path)
+        request = urllib.request.Request(self._base_url + path)
         if self._token:
             request.add_header("Authorization", f"Bearer {self._token}")
         try:
