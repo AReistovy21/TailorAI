@@ -16,6 +16,7 @@ from app.lab.hardware.probe import SystemProbe
 from app.lab.hardware.router import blueprint as lab_hardware_blueprint
 from app.lab.hardware.store import ProfileStore
 from app.lab.local_llm.client import LlamaCppClient
+from app.lab.machines.router import blueprint as lab_machines_blueprint
 
 
 def create_app(
@@ -43,4 +44,5 @@ def create_app(
     app.register_blueprint(auth_blueprint)
     app.register_blueprint(jobs_blueprint)
     app.register_blueprint(lab_hardware_blueprint)
+    app.register_blueprint(lab_machines_blueprint)
     return app
