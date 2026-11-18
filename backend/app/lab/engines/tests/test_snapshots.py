@@ -5,6 +5,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+
+from app.lab.engines.capabilities import DEFAULT_MEMORY_OVERHEAD_BYTES
 from app.lab.engines.snapshots import (
     InvalidDeclarationError,
     SnapshotStore,
@@ -12,8 +14,6 @@ from app.lab.engines.snapshots import (
     capabilities_hash,
     parse_declaration,
 )
-
-from app.lab.engines.capabilities import DEFAULT_MEMORY_OVERHEAD_BYTES
 
 T1 = datetime(2026, 11, 18, 10, 0, tzinfo=UTC)
 T2 = datetime(2026, 11, 18, 11, 0, tzinfo=UTC)
@@ -143,7 +143,10 @@ def test_record_given_two_engines_keeps_them_apart(tmp_path: Path) -> None:
     store = SnapshotStore(tmp_path)
     store.record("llama.cpp", "b4000", DECLARATION, now=T1)
     other = store.record(
-        "vllm", "0.6", {**DECLARATION, "weightFormats": ["awq"]}, now=T1
+        "vllm",
+        "0.6",
+        {**DECLARATION, "weightFormats": ["awq"], "minGpuArch": {}},
+        now=T1,
     )
 
     assert store.latest("vllm", "0.6") == other
