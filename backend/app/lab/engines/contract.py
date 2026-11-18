@@ -2,7 +2,10 @@
 
 from collections.abc import Callable, Generator
 from dataclasses import dataclass
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    from app.lab.engines.registry import EngineRegistry
 
 
 @dataclass(frozen=True)
@@ -32,6 +35,12 @@ class InferenceEngine(Protocol):
     def close(self) -> None:
         """Release the model, subprocess or connection."""
         ...
+
+
+class EngineRegistrar(Protocol):
+    """Each adapter sub-package exposes one of these as `register`."""
+
+    def __call__(self, registry: "EngineRegistry") -> None: ...
 
 
 # Arguments: model reference (a path or a served model name) and context length.

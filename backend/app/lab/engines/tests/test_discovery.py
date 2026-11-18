@@ -32,8 +32,10 @@ def register(registry):
 """
 
 
-def _package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **adapters: str) -> ModuleType:
-    """Build a throwaway adapters package: one sub-package per keyword, body as value."""
+def _package(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **adapters: str
+) -> ModuleType:
+    """Throwaway adapters package: one sub-package per keyword, body as value."""
     name = f"adapters_{uuid.uuid4().hex}"
     root = tmp_path / name
     root.mkdir()
