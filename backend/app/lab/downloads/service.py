@@ -42,23 +42,33 @@ class DownloadContext(Protocol):
     def is_cancelled(self) -> bool: ...
 
 
-class ActiveDownloads:
-    """Which (user, model, file) downloads run now in this process."""
+type Key = tuple[uuid.UUID, str, str]
 
-    def __init__(self) -> None:
-        self._keys: set[tuple[uuid.UUID, str, str]] = set()
+
+class ActiveDownloads:
+    """Which (user, model, file) downloads run now; liveness comes from the runner."""
+
+    def __init__(self, is_live: Callable[[uuid.UUID], bool]) -> None:
+        self._is_live = is_live
+        self._jobs: dict[Key, uuid.UUID | None] = {}  # None: job not submitted yet
         self._lock = threading.Lock()
 
-    def claim(self, key: tuple[uuid.UUID, str, str]) -> bool:
+    def claim(self, key: Key) -> bool:
         with self._lock:
-            if key in self._keys:
-                return False
-            self._keys.add(key)
+            if key in self._jobs:
+                job_id = self._jobs[key]
+                if job_id is None or self._is_live(job_id):
+                    return False
+            self._jobs[key] = None  # a finished or cancelled job leaves a stale entry
             return True
 
-    def release(self, key: tuple[uuid.UUID, str, str]) -> None:
+    def attach(self, key: Key, job_id: uuid.UUID) -> None:
         with self._lock:
-            self._keys.discard(key)
+            self._jobs[key] = job_id
+
+    def release(self, key: Key) -> None:
+        with self._lock:
+            self._jobs.pop(key, None)
 
 
 def _dict(value: object) -> JsonObject:
@@ -98,7 +108,7 @@ def plan_download(
         destination = safe_destination(models_root, model_id, file_name)
     except UnsafePathError:
         raise WeightFileNotFoundError() from None
-    return DownloadPlan(model_id, file_name, size, sha, destination)
+    return DownloadPlan(model_id, file_name, size, sha, destination, models_root)
 
 
 def run_download(
@@ -112,6 +122,13 @@ def run_download(
 ) -> None:
     """Stream into a `.part`, verify size and SHA-256, then move it into place."""
     plan.destination.parent.mkdir(parents=True, exist_ok=True)
+    root = plan.models_root
+    if root is not None and not plan.destination.parent.resolve().is_relative_to(
+        root.resolve()
+    ):
+        raise JobFailure(
+            "unsafe_path", "The file would be written outside the models folder."
+        )
     if disk_free(plan.destination.parent) < plan.size_bytes:
         raise JobFailure("disk_full", "Not enough free disk space for this file.")
     part = plan.destination.with_name(f"{plan.destination.name}.{ctx.job_id}.part")
@@ -119,6 +136,9 @@ def run_download(
     try:
         if not _stream_to(ctx, plan, source, part, chunk_size, check_interval_s):
             ctx.log("Cancelled; partial file removed")
+            return
+        if ctx.is_cancelled():  # a cancel that came after the last check
+            ctx.log("Cancelled; file not installed")
             return
         part.replace(plan.destination)
     finally:
@@ -175,18 +195,13 @@ def make_handler(
     source: HubFileSource,
     store: DownloadStore,
     owner_id: uuid.UUID,
-    active: ActiveDownloads,
 ) -> JobHandler:
     """The job handler of one checked download; writes the record on success."""
-    key = (owner_id, plan.model_id, plan.file_name)
 
     def handler(ctx: DownloadContext) -> None:
-        try:
-            run_download(ctx, plan, source)
-            if not ctx.is_cancelled():
-                store.write(_record(ctx.job_id, owner_id, plan, done=True))
-        finally:
-            active.release(key)
+        run_download(ctx, plan, source)
+        if not ctx.is_cancelled():
+            store.write(_record(ctx.job_id, owner_id, plan, done=True))
 
     return handler
 

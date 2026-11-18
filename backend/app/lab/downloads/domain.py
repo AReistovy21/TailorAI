@@ -13,6 +13,8 @@ class DownloadPlan:
     size_bytes: int
     sha256: str
     destination: Path
+    # Re-checked by the worker right before it writes (the path may change meanwhile).
+    models_root: Path | None = None
 
 
 @dataclass(frozen=True)

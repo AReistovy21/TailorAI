@@ -183,3 +183,33 @@ def test_run_download_logs_do_not_hold_absolute_paths(tmp_path: Path) -> None:
 
     assert ctx.logs
     assert all(str(tmp_path) not in line for line in ctx.logs)
+
+
+def test_run_download_given_cancel_after_the_last_check_does_not_install_the_file(
+    tmp_path: Path,
+) -> None:
+    ctx = FakeCtx(cancel_after_reads=11)  # true only once the stream hit EOF
+
+    _run(ctx, _plan(tmp_path), FakeSource(ctx=ctx))
+
+    assert _files(tmp_path) == []
+
+
+def test_run_download_given_a_destination_outside_the_models_root_fails(
+    tmp_path: Path,
+) -> None:
+    plan = DownloadPlan(
+        model_id="org/name",
+        file_name="model.gguf",
+        size_bytes=len(DATA),
+        sha256=SHA,
+        destination=tmp_path / "elsewhere" / "model.gguf",
+        models_root=tmp_path / "models",
+    )
+    source = FakeSource()
+
+    with pytest.raises(JobFailure) as caught:
+        _run(FakeCtx(), plan, source)
+
+    assert caught.value.code == "unsafe_path"
+    assert source.opened == []

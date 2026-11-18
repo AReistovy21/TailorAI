@@ -38,7 +38,7 @@ async def start_download() -> tuple[Response, int]:
         raise DownloadAlreadyRunningError()
     store = DownloadStore(data_dir)
     source: HubFileSource = current_app.extensions["lab_hub_client"]
-    handler = service.make_handler(plan, source, store, owner_id, active)
+    handler = service.make_handler(plan, source, store, owner_id)
     try:
         async with get_core_session() as session:
             job, handler = await jobs_service.create_job(
@@ -50,11 +50,12 @@ async def start_download() -> tuple[Response, int]:
                 resolve_machine_target,
             )
         store.write(service.start_record(job.id, owner_id, plan))
+        runner: JobRunner = current_app.extensions["jobs_runner"]
+        runner.submit(handler, job.id, job.machine_id)
+        active.attach(key, job.id)
     except BaseException:
         active.release(key)
         raise
-    runner: JobRunner = current_app.extensions["jobs_runner"]
-    runner.submit(handler, job.id, job.machine_id)
     return Response(
         JobRead.model_validate(job).model_dump_json(by_alias=True),
         mimetype="application/json",

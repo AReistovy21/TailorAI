@@ -253,3 +253,20 @@ def test_get_download_given_malformed_id_returns_422(
     client: FlaskClient, owner: Login
 ) -> None:
     assert client.get(f"{URL}/not-a-uuid").status_code == 422
+
+
+def test_start_download_given_the_previous_job_was_cancelled_while_queued_returns_202(
+    app: Flask, client: FlaskClient, owner: Login, data_dir: Path
+) -> None:
+    gate = threading.Event()
+    app.extensions["lab_hub_client"] = FakeHub(gate=gate)
+    try:
+        _, first = _start(client, owner)
+        # A queued job cancelled before a worker takes it never runs its handler.
+        runner = app.extensions["jobs_runner"]
+        runner._active.discard(uuid.UUID(str(first["id"])))  # worker gone
+        status, _ = _start(client, owner)
+    finally:
+        gate.set()
+
+    assert status == 202

@@ -52,7 +52,9 @@ def create_app(
     app.extensions["lab_engines"] = build_registry()
     app.extensions["lab_hub_client"] = UrllibHubClient(settings.hf_token)
     app.extensions["lab_data_dir"] = settings.lab_data_dir
-    app.extensions["lab_active_downloads"] = ActiveDownloads()
+    app.extensions["lab_active_downloads"] = ActiveDownloads(
+        app.extensions["jobs_runner"].is_active
+    )
     register_error_handlers(app)
     register_cors(app, settings.allowed_origin)
     app.before_request(verify_csrf)
