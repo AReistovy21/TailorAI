@@ -6,6 +6,8 @@ from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
+
+from app.lab.engines.adapters import openai_compatible
 from app.lab.engines.adapters.openai_compatible.endpoint import (
     EndpointNotLocalError,
     validate_local_base_url,
@@ -14,8 +16,6 @@ from app.lab.engines.adapters.openai_compatible.engine import (
     OpenAICompatibleEngine,
     OpenAICompatibleError,
 )
-
-from app.lab.engines.adapters import openai_compatible
 from app.lab.engines.contract import GenerationRequest, TokenEvent, TokenLogprob
 from app.lab.engines.errors import EngineNotInstalledError
 from app.lab.engines.registry import EngineRegistry
