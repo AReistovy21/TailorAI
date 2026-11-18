@@ -1,6 +1,7 @@
 """Hand-computed cases of the fit estimate (P1.7). Numbers are in the comments."""
 
 import pytest
+
 from app.lab.fit.estimate import (
     FitOptions,
     MachineShape,
