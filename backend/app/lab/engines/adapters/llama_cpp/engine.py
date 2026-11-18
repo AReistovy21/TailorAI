@@ -11,7 +11,7 @@ import threading
 import time
 from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
-from typing import IO, Any
+from typing import IO
 
 from app.lab.engines.contract import GenerationRequest, TokenEvent, TokenLogprob
 
@@ -42,13 +42,43 @@ def _pump(stream: IO[str], log: Callable[[str], None]) -> None:
         log(line.rstrip("\r\n"))
 
 
-def _event(chunk: dict[str, Any]) -> TokenEvent:
+def _malformed() -> LlamaCppError:
+    return LlamaCppError("malformed llama-server chunk")
+
+
+def _as_dict(value: object) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise _malformed()
+    return value
+
+
+def _as_list(value: object) -> list[object]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise _malformed()
+    return value
+
+
+def _as_str(value: object) -> str:
+    if not isinstance(value, str):
+        raise _malformed()
+    return value
+
+
+def _as_float(value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise _malformed()
+    return float(value)
+
+
+def _event(chunk: dict[str, object]) -> TokenEvent:
     logprobs = tuple(
-        TokenLogprob(str(top["token"]), float(top["logprob"]))
-        for position in chunk.get("completion_probabilities") or ()
-        for top in position.get("top_logprobs") or ()
+        TokenLogprob(_as_str(top.get("token")), _as_float(top.get("logprob")))
+        for position in _as_list(chunk.get("completion_probabilities"))
+        for top in map(_as_dict, _as_list(_as_dict(position).get("top_logprobs")))
     )
-    return TokenEvent(str(chunk.get("content", "")), logprobs)
+    return TokenEvent(_as_str(chunk.get("content", "")), logprobs)
 
 
 class LlamaCppEngine:
@@ -116,7 +146,7 @@ class LlamaCppEngine:
     def stream(self, request: GenerationRequest) -> Generator[TokenEvent, None, None]:
         if self._closed:
             raise LlamaCppError("engine is closed")
-        body: dict[str, Any] = {
+        body: dict[str, object] = {
             "prompt": request.prompt,
             "n_predict": request.max_tokens,
             "stream": True,
@@ -132,7 +162,7 @@ class LlamaCppEngine:
             conn.close()  # closing the generator lands here: drops the request
 
     def _completion(
-        self, conn: http.client.HTTPConnection, body: dict[str, Any]
+        self, conn: http.client.HTTPConnection, body: dict[str, object]
     ) -> Generator[TokenEvent, None, None]:
         conn.request(
             "POST",
@@ -147,7 +177,7 @@ class LlamaCppEngine:
             line = raw.decode("utf-8").strip()
             if not line.startswith("data:"):
                 continue
-            chunk = json.loads(line.removeprefix("data:"))
+            chunk = _as_dict(json.loads(line.removeprefix("data:")))
             if "error" in chunk:
                 raise LlamaCppError(f"llama-server error: {chunk['error']}")
             event = _event(chunk)
