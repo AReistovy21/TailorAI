@@ -1,11 +1,16 @@
 import subprocess
 import sys
 import uuid
-from collections.abc import Iterator
+from collections.abc import Generator
 from dataclasses import FrozenInstanceError
 from pathlib import Path
 
 import pytest
+from flask import Flask
+from flask.testing import FlaskClient
+
+from app.core.errors import NotFoundError
+from app.core.sessions import SESSION_COOKIE, create_session
 from app.lab.engines.builtin import build_registry
 from app.lab.engines.capabilities import EngineCapabilities, EngineSpec
 from app.lab.engines.contract import (
@@ -16,11 +21,6 @@ from app.lab.engines.contract import (
 )
 from app.lab.engines.errors import EngineNotInstalledError
 from app.lab.engines.registry import EngineRegistry
-from flask import Flask
-from flask.testing import FlaskClient
-
-from app.core.errors import NotFoundError
-from app.core.sessions import SESSION_COOKIE, create_session
 from conftest import FakeSessionStore
 
 BACKEND = Path(__file__).resolve().parents[4]
@@ -46,7 +46,7 @@ class FakeEngine:
         self.context = context
         self.closed = False
 
-    def stream(self, request: GenerationRequest) -> Iterator[TokenEvent]:
+    def stream(self, request: GenerationRequest) -> Generator[TokenEvent, None, None]:
         for word in request.prompt.split()[: request.max_tokens]:
             yield TokenEvent(text=word, logprobs=(TokenLogprob(word, -0.5),))
 
@@ -154,7 +154,9 @@ def test_stream_closed_early_runs_the_adapter_cleanup() -> None:
     cleaned: list[bool] = []
 
     class Streaming:
-        def stream(self, request: GenerationRequest) -> Iterator[TokenEvent]:
+        def stream(
+            self, request: GenerationRequest
+        ) -> Generator[TokenEvent, None, None]:
             try:
                 while True:
                     yield TokenEvent("x")
