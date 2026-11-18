@@ -53,9 +53,7 @@ def owner(login: LoginFactory) -> Login:
     return login()
 
 
-def _start(
-    client: FlaskClient, owner: Login, body: dict[str, object]
-) -> TestResponse:
+def _start(client: FlaskClient, owner: Login, body: dict[str, object]) -> TestResponse:
     return client.post("/api/lab/jobs", json=body, headers=owner.headers)
 
 
@@ -247,9 +245,7 @@ def test_cancel_given_other_users_job_returns_404(
     assert client.get(f"/api/lab/jobs/{job_id}/stream").status_code == 404
 
 
-def test_cancel_given_invalid_id_returns_422(
-    client: FlaskClient, owner: Login
-) -> None:
+def test_cancel_given_invalid_id_returns_422(client: FlaskClient, owner: Login) -> None:
     response = client.post("/api/lab/jobs/not-a-uuid/cancel", headers=owner.headers)
 
     assert response.status_code == 422
