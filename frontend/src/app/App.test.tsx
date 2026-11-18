@@ -1,21 +1,15 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SuiteRoutes } from '@/app/App';
-import { AuthProvider } from '@/features/auth/AuthContext';
-import { RequireAuth } from '@/features/auth/components/RequireAuth';
-import { clearCsrfToken } from '@/lib/suite-http';
+import { AppRoutes } from '@/app/App';
+import { clearCsrfToken } from '@/lib/http';
 
 const USER_FIXTURE = {
   id: '11111111-1111-4111-8111-111111111111',
-  email: 'admin@quantlab.io',
-  role: 'admin',
-  groups: [],
-  permissions: ['users:manage'],
-  isActive: true,
-  createdAt: '2026-11-15T12:00:00Z',
-  updatedAt: '2026-11-15T12:00:00Z',
+  email: 'user@tailorai.local',
+  createdAt: '2026-11-18T12:00:00Z',
+  updatedAt: '2026-11-18T12:00:00Z',
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -25,7 +19,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-describe('Suite auth routing', () => {
+describe('App routing (P1.0f)', () => {
   let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
 
   beforeEach(() => {
@@ -38,7 +32,7 @@ describe('Suite auth routing', () => {
     vi.unstubAllGlobals();
   });
 
-  it('redirects unauthenticated users from / to /login', async () => {
+  it('redirects unauthenticated users from /setup to /login', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ csrfToken: 'startup-csrf' }))
       .mockResolvedValueOnce(
@@ -46,17 +40,32 @@ describe('Suite auth routing', () => {
       );
 
     render(
-      <MemoryRouter initialEntries={['/']}>
-        <SuiteRoutes />
+      <MemoryRouter initialEntries={['/setup']}>
+        <AppRoutes />
       </MemoryRouter>,
     );
 
-    expect(
-      await screen.findByRole('heading', { name: 'Accedi alla Suite' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Accedi' })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\b(Suite|Fit)\b/);
   });
 
-  it('renders protected dashboard when authenticated and logs out back to /login', async () => {
+  it('redirects unauthenticated users from /machines to /login', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ csrfToken: 'startup-csrf' }))
+      .mockResolvedValueOnce(
+        jsonResponse({ detail: { code: 'not_authenticated', message: 'Sign in first' } }, 401),
+      );
+
+    render(
+      <MemoryRouter initialEntries={['/machines']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Accedi' })).toBeInTheDocument();
+  });
+
+  it('renders /setup when authenticated, navigates to /machines, and logs out to /login', async () => {
     const user = userEvent.setup();
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ csrfToken: 'startup-csrf' }))
@@ -65,40 +74,19 @@ describe('Suite auth routing', () => {
       .mockResolvedValueOnce(jsonResponse({ csrfToken: 'anon-csrf' }));
 
     render(
-      <MemoryRouter initialEntries={['/']}>
-        <SuiteRoutes />
+      <MemoryRouter initialEntries={['/setup']}>
+        <AppRoutes />
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('admin@quantlab.io')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Stato esecuzione job' })).toBeInTheDocument();
+    expect(await screen.findByText('user@tailorai.local')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Setup' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Macchine' }));
+    expect(await screen.findByRole('heading', { name: 'Macchine' })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\b(Suite|Fit)\b/);
 
     await user.click(screen.getByRole('button', { name: 'Esci' }));
-
-    expect(
-      await screen.findByRole('heading', { name: 'Accedi alla Suite' }),
-    ).toBeInTheDocument();
-  });
-
-  it('shows 403 forbidden message when user lacks requiredPermission', async () => {
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse({ ...USER_FIXTURE, permissions: [] }, 200),
-    );
-
-    render(
-      <MemoryRouter initialEntries={['/users']}>
-        <AuthProvider>
-          <Routes>
-            <Route element={<RequireAuth requiredPermission="users:manage" />}>
-              <Route path="/users" element={<div>Gestione utenti</div>} />
-            </Route>
-          </Routes>
-        </AuthProvider>
-      </MemoryRouter>,
-    );
-
-    expect(
-      await screen.findByText('Non hai i permessi per accedere a questa sezione.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Accedi' })).toBeInTheDocument();
   });
 });

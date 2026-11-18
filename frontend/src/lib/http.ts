@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const CSRF_SESSION_ERROR_MESSAGE = 'Sessione non valida, ricarica la pagina';
 
-const CSRF_ENDPOINT = '/api/suite/auth/csrf';
+const CSRF_ENDPOINT = '/api/auth/csrf';
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 const csrfTokenReadSchema = z.object({
@@ -26,9 +26,8 @@ export const validationErrorSchema = z.object({
 });
 
 export type ValidationErrorItem = z.infer<typeof validationErrorItemSchema>;
-export type CsrfErrorListener = (message: string) => void;
 
-export class SuiteApiError extends Error {
+export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly validationErrors?: ValidationErrorItem[];
@@ -42,7 +41,7 @@ export class SuiteApiError extends Error {
     retryAfterSeconds?: number;
   }) {
     super(params.message);
-    this.name = 'SuiteApiError';
+    this.name = 'ApiError';
     this.status = params.status;
     this.code = params.code;
     this.validationErrors = params.validationErrors;
@@ -53,7 +52,6 @@ export class SuiteApiError extends Error {
 // Kept strictly in memory; never persisted to localStorage or sessionStorage.
 let csrfToken: string | null = null;
 let inFlightCsrfPromise: Promise<string> | null = null;
-const csrfErrorListeners = new Set<CsrfErrorListener>();
 
 export function getCsrfToken(): string | null {
   return csrfToken;
@@ -61,19 +59,6 @@ export function getCsrfToken(): string | null {
 
 export function clearCsrfToken(): void {
   csrfToken = null;
-}
-
-export function subscribeCsrfError(listener: CsrfErrorListener): () => void {
-  csrfErrorListeners.add(listener);
-  return () => {
-    csrfErrorListeners.delete(listener);
-  };
-}
-
-function notifyCsrfError(message: string): void {
-  for (const listener of csrfErrorListeners) {
-    listener(message);
-  }
 }
 
 async function safeReadJson(response: Response): Promise<unknown> {
@@ -103,13 +88,13 @@ function parseRetryAfterSeconds(response: Response): number | undefined {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
-export async function parseSuiteErrorResponse(response: Response): Promise<SuiteApiError> {
+export async function parseErrorResponse(response: Response): Promise<ApiError> {
   const body = await safeReadJson(response);
   const retryAfterSeconds = parseRetryAfterSeconds(response);
 
   const domainParsed = domainErrorSchema.safeParse(body);
   if (domainParsed.success) {
-    return new SuiteApiError({
+    return new ApiError({
       status: response.status,
       code: domainParsed.data.detail.code,
       message: domainParsed.data.detail.message,
@@ -119,7 +104,7 @@ export async function parseSuiteErrorResponse(response: Response): Promise<Suite
 
   const validationParsed = validationErrorSchema.safeParse(body);
   if (validationParsed.success) {
-    return new SuiteApiError({
+    return new ApiError({
       status: response.status,
       code: 'validation_error',
       message: 'Controlla i campi inseriti e riprova.',
@@ -127,7 +112,7 @@ export async function parseSuiteErrorResponse(response: Response): Promise<Suite
     });
   }
 
-  return new SuiteApiError({
+  return new ApiError({
     status: response.status,
     code: 'http_error',
     message: `Errore di rete (${response.status}).`,
@@ -135,7 +120,7 @@ export async function parseSuiteErrorResponse(response: Response): Promise<Suite
 }
 
 /**
- * Fetches a fresh CSRF token from GET /api/suite/auth/csrf with credentials included
+ * Fetches a fresh CSRF token from GET /api/auth/csrf with credentials included
  * and stores it in memory. Concurrent callers share the same in-flight request.
  */
 export async function refreshCsrfToken(): Promise<string> {
@@ -147,21 +132,19 @@ export async function refreshCsrfToken(): Promise<string> {
     const response = await fetch(CSRF_ENDPOINT, {
       method: 'GET',
       credentials: 'include',
-      headers: {
-        Accept: 'application/json',
-      },
+      headers: { Accept: 'application/json' },
     });
 
     if (!response.ok) {
       csrfToken = null;
-      throw await parseSuiteErrorResponse(response);
+      throw await parseErrorResponse(response);
     }
 
     const body = await safeReadJson(response);
     const parsed = csrfTokenReadSchema.safeParse(body);
     if (!parsed.success) {
       csrfToken = null;
-      throw new SuiteApiError({
+      throw new ApiError({
         status: response.status,
         code: 'invalid_csrf_payload',
         message: CSRF_SESSION_ERROR_MESSAGE,
@@ -196,11 +179,11 @@ function buildRequestInit(init: RequestInit | undefined, token: string | null): 
 }
 
 /**
- * Shared HTTP client for Suite endpoints.
+ * Shared HTTP client.
  * Sends credentials on every request and X-CSRF-Token on POST/PUT/PATCH/DELETE.
  * Retries once on 403 csrf_invalid after refreshing the CSRF token.
  */
-export async function suiteFetch(input: string, init?: RequestInit): Promise<Response> {
+export async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
   const method = (init?.method ?? 'GET').toUpperCase();
   const isMutating = MUTATING_METHODS.has(method);
 
@@ -209,8 +192,7 @@ export async function suiteFetch(input: string, init?: RequestInit): Promise<Res
     try {
       token = await refreshCsrfToken();
     } catch {
-      notifyCsrfError(CSRF_SESSION_ERROR_MESSAGE);
-      throw new SuiteApiError({
+      throw new ApiError({
         status: 403,
         code: 'csrf_invalid',
         message: CSRF_SESSION_ERROR_MESSAGE,
@@ -228,8 +210,7 @@ export async function suiteFetch(input: string, init?: RequestInit): Promise<Res
   try {
     freshToken = await refreshCsrfToken();
   } catch {
-    notifyCsrfError(CSRF_SESSION_ERROR_MESSAGE);
-    throw new SuiteApiError({
+    throw new ApiError({
       status: 403,
       code: 'csrf_invalid',
       message: CSRF_SESSION_ERROR_MESSAGE,
@@ -239,8 +220,7 @@ export async function suiteFetch(input: string, init?: RequestInit): Promise<Res
   const retryResponse = await fetch(input, buildRequestInit(init, freshToken));
 
   if (await isCsrfInvalidResponse(retryResponse)) {
-    notifyCsrfError(CSRF_SESSION_ERROR_MESSAGE);
-    throw new SuiteApiError({
+    throw new ApiError({
       status: 403,
       code: 'csrf_invalid',
       message: CSRF_SESSION_ERROR_MESSAGE,
@@ -250,22 +230,22 @@ export async function suiteFetch(input: string, init?: RequestInit): Promise<Res
   return retryResponse;
 }
 
-export async function suiteRequest<T>(
+export async function apiRequest<T>(
   input: string,
   schema: z.ZodType<T>,
   init?: RequestInit,
 ): Promise<T> {
-  const response = await suiteFetch(input, init);
+  const response = await apiFetch(input, init);
   if (!response.ok) {
-    throw await parseSuiteErrorResponse(response);
+    throw await parseErrorResponse(response);
   }
   const body = await safeReadJson(response);
   return schema.parse(body);
 }
 
-export async function suiteRequestVoid(input: string, init?: RequestInit): Promise<void> {
-  const response = await suiteFetch(input, init);
+export async function apiRequestVoid(input: string, init?: RequestInit): Promise<void> {
+  const response = await apiFetch(input, init);
   if (!response.ok) {
-    throw await parseSuiteErrorResponse(response);
+    throw await parseErrorResponse(response);
   }
 }

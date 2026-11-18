@@ -1,16 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
+  ApiError,
   CSRF_SESSION_ERROR_MESSAGE,
-  SuiteApiError,
+  apiFetch,
+  apiRequest,
+  apiRequestVoid,
   clearCsrfToken,
   getCsrfToken,
   refreshCsrfToken,
-  subscribeCsrfError,
-  suiteFetch,
-  suiteRequest,
-  suiteRequestVoid,
-} from '@/lib/suite-http';
+} from '@/lib/http';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -19,7 +18,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-describe('suite-http CSRF client', () => {
+describe('http CSRF client', () => {
   let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
 
   beforeEach(() => {
@@ -34,7 +33,7 @@ describe('suite-http CSRF client', () => {
     vi.unstubAllGlobals();
   });
 
-  it('fetches CSRF token with credentials included and stores it in memory only', async () => {
+  it('fetches CSRF token from /api/auth/csrf with credentials included and stores it in memory only', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ csrfToken: 'csrf-initial-123' }));
 
     const token = await refreshCsrfToken();
@@ -46,7 +45,7 @@ describe('suite-http CSRF client', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];
-    expect(url).toBe('/api/suite/auth/csrf');
+    expect(url).toBe('/api/auth/csrf');
     expect(init?.method).toBe('GET');
     expect(init?.credentials).toBe('include');
   });
@@ -64,10 +63,10 @@ describe('suite-http CSRF client', () => {
   it('does not attach X-CSRF-Token on GET requests but sends credentials', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ csrfToken: 'csrf-1' }))
-      .mockResolvedValueOnce(jsonResponse({ items: [], total: 0 }));
+      .mockResolvedValueOnce(jsonResponse({ ok: true }));
 
     await refreshCsrfToken();
-    const res = await suiteFetch('/api/suite/roles');
+    const res = await apiFetch('/api/lab/hardware');
 
     expect(res.ok).toBe(true);
     const [, init] = fetchMock.mock.calls[1] ?? [];
@@ -84,7 +83,7 @@ describe('suite-http CSRF client', () => {
         .mockResolvedValueOnce(new Response(null, { status: 204 }));
 
       await refreshCsrfToken();
-      await suiteRequestVoid('/api/suite/roles/role-1', { method });
+      await apiRequestVoid('/api/auth/logout', { method });
 
       const [, init] = fetchMock.mock.calls[1] ?? [];
       expect(init?.method).toBe(method);
@@ -95,7 +94,7 @@ describe('suite-http CSRF client', () => {
   );
 
   it('refreshes CSRF token once and retries on 403 csrf_invalid', async () => {
-    const roleSchema = z.object({ id: z.string(), name: z.string() });
+    const itemSchema = z.object({ id: z.string(), name: z.string() });
 
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ csrfToken: 'stale-token' }))
@@ -103,17 +102,17 @@ describe('suite-http CSRF client', () => {
         jsonResponse({ detail: { code: 'csrf_invalid', message: 'Invalid CSRF' } }, 403),
       )
       .mockResolvedValueOnce(jsonResponse({ csrfToken: 'fresh-token' }))
-      .mockResolvedValueOnce(jsonResponse({ id: 'r-1', name: 'analyst' }, 201));
+      .mockResolvedValueOnce(jsonResponse({ id: 'r-1', name: 'ok' }, 201));
 
     await refreshCsrfToken();
 
-    const created = await suiteRequest('/api/suite/roles', roleSchema, {
+    const created = await apiRequest('/api/lab/items', itemSchema, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'analyst', permissions: [] }),
+      body: JSON.stringify({ name: 'ok' }),
     });
 
-    expect(created).toEqual({ id: 'r-1', name: 'analyst' });
+    expect(created).toEqual({ id: 'r-1', name: 'ok' });
     expect(getCsrfToken()).toBe('fresh-token');
     expect(fetchMock).toHaveBeenCalledTimes(4);
 
@@ -123,10 +122,7 @@ describe('suite-http CSRF client', () => {
     expect(retryMutationHeaders.get('X-CSRF-Token')).toBe('fresh-token');
   });
 
-  it('notifies subscribers with Italian error message when 403 csrf_invalid persists after retry', async () => {
-    const listener = vi.fn();
-    const unsubscribe = subscribeCsrfError(listener);
-
+  it('throws ApiError when 403 csrf_invalid persists after retry', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ csrfToken: 'token-1' }))
       .mockResolvedValueOnce(
@@ -140,52 +136,23 @@ describe('suite-http CSRF client', () => {
     await refreshCsrfToken();
 
     await expect(
-      suiteFetch('/api/suite/roles', {
-        method: 'POST',
-        body: JSON.stringify({ name: 'test', permissions: [] }),
-      }),
+      apiFetch('/api/auth/logout', { method: 'POST' }),
     ).rejects.toMatchObject({
       status: 403,
       code: 'csrf_invalid',
       message: CSRF_SESSION_ERROR_MESSAGE,
     });
 
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(listener).toHaveBeenCalledWith(CSRF_SESSION_ERROR_MESSAGE);
     expect(fetchMock).toHaveBeenCalledTimes(4);
-
-    unsubscribe();
   });
 
-  it('does not retry CSRF on 403 permission_denied', async () => {
-    const listener = vi.fn();
-    const unsubscribe = subscribeCsrfError(listener);
-
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({ csrfToken: 'token-1' }))
-      .mockResolvedValueOnce(
-        jsonResponse({ detail: { code: 'permission_denied', message: 'Forbidden' } }, 403),
-      );
-
-    await refreshCsrfToken();
-
-    await expect(
-      suiteRequestVoid('/api/suite/roles/role-1', { method: 'DELETE' }),
-    ).rejects.toBeInstanceOf(SuiteApiError);
-
-    expect(listener).not.toHaveBeenCalled();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-
-    unsubscribe();
-  });
-
-  it('parses 422 validation errors into SuiteApiError', async () => {
+  it('parses 422 validation errors into ApiError', async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ csrfToken: 'token-1' }))
       .mockResolvedValueOnce(
         jsonResponse(
           {
-            detail: [{ loc: ['body', 'name'], msg: 'String should have at least 2 characters' }],
+            detail: [{ loc: ['body', 'email'], msg: 'Invalid email' }],
           },
           422,
         ),
@@ -194,15 +161,15 @@ describe('suite-http CSRF client', () => {
     await refreshCsrfToken();
 
     try {
-      await suiteRequestVoid('/api/suite/roles', { method: 'POST', body: '{}' });
-      expect.unreachable('Expected SuiteApiError');
+      await apiRequestVoid('/api/auth/login', { method: 'POST', body: '{}' });
+      expect.unreachable('Expected ApiError');
     } catch (error) {
-      expect(error).toBeInstanceOf(SuiteApiError);
-      if (error instanceof SuiteApiError) {
+      expect(error).toBeInstanceOf(ApiError);
+      if (error instanceof ApiError) {
         expect(error.status).toBe(422);
         expect(error.code).toBe('validation_error');
         expect(error.validationErrors).toEqual([
-          { loc: ['body', 'name'], msg: 'String should have at least 2 characters' },
+          { loc: ['body', 'email'], msg: 'Invalid email' },
         ]);
       }
     }

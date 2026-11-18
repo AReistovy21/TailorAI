@@ -1,85 +1,33 @@
-import { BrowserRouter, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
-import { SuiteProvider } from '@/app/SuiteProvider';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '@/features/auth/AuthContext';
-import { LoginPage } from '@/features/auth/components/LoginPage';
+import { AppShell } from '@/features/auth/components/AppShell';
+import { AuthPage } from '@/features/auth/components/AuthPage';
 import { RequireAuth } from '@/features/auth/components/RequireAuth';
-import { SuiteShell } from '@/features/auth/components/SuiteShell';
-import { FitAuthProvider } from '@/features/fit-auth/FitAuthContext';
-import { FitAuthPage } from '@/features/fit-auth/components/FitAuthPage';
-import { FitDashboardPage } from '@/features/fit-auth/components/FitDashboardPage';
-import { RequireFitAuth } from '@/features/fit-auth/components/RequireFitAuth';
-import { JobProgressTracker } from '@/features/jobs/components/JobProgressTracker';
-import { UsersPage } from '@/features/users/components/UsersPage';
+import { MachinesPage } from '@/features/machines/components/MachinesPage';
+import { SetupPage } from '@/features/setup/components/SetupPage';
 
-function JobDashboardPage() {
-  const [searchParams] = useSearchParams();
-  const rawJobId = searchParams.get('jobId');
-  const jobId = rawJobId && rawJobId.trim().length > 0 ? rawJobId.trim() : null;
-
+export function AppRoutes() {
   return (
-    <SuiteShell>
-      <main className="mx-auto max-w-2xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-        <header>
-          <h1 className="text-balance text-2xl font-semibold tracking-tight text-[#F8FAFC]">
-            Stato esecuzione job
-          </h1>
-          <p className="mt-1 text-sm text-[#94A3B8]">
-            Monitoraggio in tempo reale tramite stream Suite.
-          </p>
-        </header>
-        <JobProgressTracker jobId={jobId} />
-      </main>
-    </SuiteShell>
-  );
-}
-
-function SuiteSectionRoutes() {
-  return (
-    <SuiteProvider>
-      <AuthProvider>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route element={<RequireAuth />}>
-            <Route path="/" element={<JobDashboardPage />} />
-          </Route>
-          <Route element={<RequireAuth requiredPermission="users:manage" />}>
-            <Route path="/users" element={<UsersPage />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </AuthProvider>
-    </SuiteProvider>
-  );
-}
-
-function FitSectionRoutes() {
-  return (
-    <FitAuthProvider>
+    <AuthProvider>
       <Routes>
-        <Route path="login" element={<FitAuthPage initialMode="login" />} />
-        <Route path="signup" element={<FitAuthPage initialMode="signup" />} />
-        <Route element={<RequireFitAuth />}>
-          <Route index element={<FitDashboardPage />} />
+        <Route path="/login" element={<AuthPage initialMode="login" />} />
+        <Route path="/signup" element={<AuthPage initialMode="signup" />} />
+        <Route element={<RequireAuth />}>
+          <Route element={<AppShell />}>
+            <Route path="/setup" element={<SetupPage />} />
+            <Route path="/machines" element={<MachinesPage />} />
+          </Route>
         </Route>
-        <Route path="*" element={<Navigate to="/fit" replace />} />
+        <Route path="*" element={<Navigate to="/setup" replace />} />
       </Routes>
-    </FitAuthProvider>
-  );
-}
-
-export function SuiteRoutes() {
-  return (
-    <Routes>
-      <Route path="/fit/*" element={<FitSectionRoutes />} />
-      <Route path="/*" element={<SuiteSectionRoutes />} />
-    </Routes>
+    </AuthProvider>
   );
 }
 
 export function App() {
   return (
     <BrowserRouter>
-      <SuiteRoutes />
+      <AppRoutes />
     </BrowserRouter>
   );
 }
