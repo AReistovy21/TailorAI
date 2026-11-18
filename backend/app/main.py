@@ -12,6 +12,8 @@ from app.core.sessions import RedisSessionStore, SessionStore
 from app.core.settings import Settings
 from app.db.core import build_core_sessionmaker
 from app.lab.catalog.router import blueprint as lab_catalog_blueprint
+from app.lab.downloads.router import blueprint as lab_downloads_blueprint
+from app.lab.downloads.service import ActiveDownloads
 from app.lab.engines.builtin import build_registry
 from app.lab.engines.router import blueprint as lab_engines_blueprint
 from app.lab.gpu_catalog.catalog import GpuCatalog
@@ -35,7 +37,7 @@ def create_app(
         settings.core_database_url
     )
     app.extensions["jobs_runner"] = JobRunner(app.extensions["core_sessionmaker"])
-    app.extensions["lab_job_handlers"] = {}  # P1.6 registers model_download
+    app.extensions["lab_job_handlers"] = {}  # downloads build their handler per request
     app.extensions["jobs_machine_resolver"] = resolve_machine_target
     app.extensions["session_store"] = session_store or RedisSessionStore.from_url(
         settings.redis_url
@@ -49,6 +51,8 @@ def create_app(
     app.extensions["lab_local_llm"] = LlamaCppClient(settings.local_model_path)
     app.extensions["lab_engines"] = build_registry()
     app.extensions["lab_hub_client"] = UrllibHubClient(settings.hf_token)
+    app.extensions["lab_data_dir"] = settings.lab_data_dir
+    app.extensions["lab_active_downloads"] = ActiveDownloads()
     register_error_handlers(app)
     register_cors(app, settings.allowed_origin)
     app.before_request(verify_csrf)
@@ -57,5 +61,6 @@ def create_app(
     app.register_blueprint(lab_hardware_blueprint)
     app.register_blueprint(lab_machines_blueprint)
     app.register_blueprint(lab_catalog_blueprint)
+    app.register_blueprint(lab_downloads_blueprint)
     app.register_blueprint(lab_engines_blueprint)
     return app

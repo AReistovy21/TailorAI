@@ -7,10 +7,10 @@ from pathlib import Path
 from typing import IO
 
 import pytest
-from app.lab.downloads.domain import DownloadPlan
-from app.lab.downloads.service import run_download
 
 from app.core.jobs.runner import JobFailure
+from app.lab.downloads.domain import DownloadPlan
+from app.lab.downloads.service import run_download
 
 DATA = b"0123456789" * 100  # 1000 bytes
 SHA = hashlib.sha256(DATA).hexdigest()

@@ -77,7 +77,7 @@ def _start(
 def _wait_final(client: FlaskClient, job_id: str) -> dict[str, object]:
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
-        body = client.get(f"{URL}/{job_id}").get_json()
+        body: dict[str, object] = client.get(f"{URL}/{job_id}").get_json()
         if body["status"] in ("succeeded", "failed", "cancelled"):
             return body
         time.sleep(0.05)

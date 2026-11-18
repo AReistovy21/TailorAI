@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+
 from app.lab.downloads.paths import UnsafePathError, safe_destination
 
 
