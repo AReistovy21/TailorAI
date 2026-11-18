@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 
 from app.core.settings import Settings
-from app.fit.hf_connector.client import JsonObject, UrllibHubClient
-from app.fit.hf_connector.errors import HubAccessError, HubError
-from app.fit.hf_connector.service import sync_shortlist
+from app.lab.hf_connector.client import JsonObject, UrllibHubClient
+from app.lab.hf_connector.errors import HubAccessError, HubError
+from app.lab.hf_connector.service import sync_shortlist
 
 FIXTURES = Path(__file__).parent / "fixtures"
 TOKEN = "hf_SECRET_company_token_123"

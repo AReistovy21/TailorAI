@@ -4,15 +4,14 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from conftest import alembic_config, run
 
-SUITE_TABLES = {
+CORE_TABLES = {"users", "jobs"}
+REMOVED_TABLES = {
     "fit_users",
-    "users",
     "groups",
     "user_groups",
     "roles",
     "permissions",
     "role_permissions",
-    "jobs",
 }
 
 
@@ -26,10 +25,14 @@ async def _tables(url: str) -> set[str]:
     return names
 
 
-def test_suite_migration_given_downgrade_then_upgrade_drops_and_restores_tables(
-    suite_database_url: str,
+def test_core_migration_given_downgrade_then_upgrade_drops_and_restores_tables(
+    core_database_url: str,
 ) -> None:
     command.downgrade(alembic_config(), "base")
-    assert not SUITE_TABLES & run(_tables(suite_database_url))
+    assert not CORE_TABLES & run(_tables(core_database_url))
     command.upgrade(alembic_config(), "head")
-    assert SUITE_TABLES <= run(_tables(suite_database_url))
+    assert CORE_TABLES <= run(_tables(core_database_url))
+
+
+def test_core_migration_given_head_has_no_suite_tables(core_database_url: str) -> None:
+    assert not REMOVED_TABLES & run(_tables(core_database_url))

@@ -8,22 +8,19 @@ from flask.testing import FlaskClient
 from sqlalchemy import update
 from werkzeug.test import TestResponse
 
-from app.suite.jobs import router
-from app.suite.jobs.models import Job
+from app.core.jobs import router
+from app.core.jobs.models import Job
 from conftest import (
     ALLOWED_ORIGIN,
     Login,
     LoginFactory,
-    assign_role,
+    create_user,
     run,
     sessionmaker_of,
 )
 
-JOBS_READ = "jobs:read"
-
-
 def _stream_url(job_id: uuid.UUID | str) -> str:
-    return f"/api/suite/jobs/{job_id}/stream"
+    return f"/api/lab/jobs/{job_id}/stream"
 
 
 def _add_job(app: Flask, owner_id: uuid.UUID, **fields: object) -> uuid.UUID:
@@ -57,10 +54,10 @@ def _events(response: TestResponse) -> list[tuple[str, dict[str, object]]]:
 
 @pytest.fixture
 def reader(login: LoginFactory) -> Login:
-    return login([JOBS_READ])
+    return login()
 
 
-# --- guard order: 401, 403, 422, 404 ----------------------------------------
+# --- guard order: 401, 422, 404 ----------------------------------------
 
 
 def test_stream_given_no_session_returns_401_json(client: FlaskClient) -> None:
@@ -73,15 +70,6 @@ def test_stream_given_no_session_and_bad_id_returns_401_before_422(
     client: FlaskClient,
 ) -> None:
     assert client.get(_stream_url("not-a-uuid")).status_code == 401
-
-
-def test_stream_given_missing_permission_returns_403(
-    client: FlaskClient, login: LoginFactory
-) -> None:
-    login(["suites:read"])
-    response = client.get(_stream_url("not-a-uuid"))
-    assert response.status_code == 403
-    assert response.get_json()["detail"]["code"] == "permission_denied"
 
 
 def test_stream_given_non_uuid_id_returns_422(
@@ -106,7 +94,7 @@ def test_stream_given_unknown_job_returns_404(
 def test_stream_given_other_users_job_returns_404(
     app: Flask, client: FlaskClient, reader: Login
 ) -> None:
-    other = assign_role(app, reader.role_id)
+    other = create_user(app, "other@example.com", "x" * 12)
     job_id = _add_job(app, other, status="running", progress=10)
     response = client.get(_stream_url(job_id))
     assert response.status_code == 404
@@ -231,14 +219,12 @@ def test_stream_given_allowed_origin_sets_credentialed_cors_headers(
     assert "Origin" in response.headers["Vary"]
 
 
-@pytest.mark.parametrize("status", [401, 403, 404, 422])
+@pytest.mark.parametrize("status", [401, 404, 422])
 def test_stream_errors_given_allowed_origin_carry_cors_headers(
     client: FlaskClient, login: LoginFactory, status: int
 ) -> None:
-    if status == 403:
-        login(["suites:read"])
-    elif status != 401:
-        login([JOBS_READ])
+    if status != 401:
+        login()
     job_id = "not-a-uuid" if status == 422 else str(uuid.uuid4())
     response = client.get(_stream_url(job_id), headers={"Origin": ALLOWED_ORIGIN})
     assert response.status_code == status
@@ -253,14 +239,3 @@ def test_stream_given_other_origin_sends_no_cors_headers(
     response = client.get(_stream_url(uuid.uuid4()), headers={"Origin": origin})
     assert "Access-Control-Allow-Origin" not in response.headers
     assert "Access-Control-Allow-Credentials" not in response.headers
-
-
-# --- catalogue ---------------------------------------------------------------
-
-
-def test_permissions_catalogue_given_admin_lists_jobs_read(
-    client: FlaskClient, login: LoginFactory
-) -> None:
-    login(role_name="admin")
-    body = client.get("/api/suite/permissions", query_string={"limit": 100}).get_json()
-    assert JOBS_READ in {p["name"] for p in body["items"]}

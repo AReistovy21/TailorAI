@@ -4,8 +4,8 @@ from pathlib import Path
 from flask import Flask
 from flask.testing import FlaskClient
 
-from app.fit.auth.csrf import FIT_SESSION_COOKIE, create_fit_session
-from app.fit.auth.guard import FIT_GUARD_ATTRIBUTE
+from app.core.auth.guard import GUARD_ATTRIBUTE
+from app.core.sessions import SESSION_COOKIE, create_session
 from app.lab.hardware.domain import Gpu, Hardware
 from app.lab.hardware.store import ProfileStore
 from conftest import FakeSessionStore
@@ -25,14 +25,14 @@ class FakeProbe:
         return HARDWARE
 
 
-def test_get_hardware_given_fit_session_returns_200_and_camel_case_body(
+def test_get_hardware_given_session_returns_200_and_camel_case_body(
     app: Flask, client: FlaskClient, session_store: FakeSessionStore, tmp_path: Path
 ) -> None:
     app.extensions["lab_hardware_probe"] = FakeProbe()
     app.extensions["lab_profile_store"] = ProfileStore(tmp_path)
     app.extensions["lab_gpu_bandwidth"] = {"RTX 3060": 336.0}
-    session_id = create_fit_session(session_store, uuid.uuid4())
-    client.set_cookie(FIT_SESSION_COOKIE, session_id)
+    session_id = create_session(session_store, uuid.uuid4())
+    client.set_cookie(SESSION_COOKIE, session_id)
 
     response = client.get("/api/lab/hardware")
 
@@ -66,7 +66,7 @@ def test_get_hardware_given_no_session_returns_401(
     assert response.get_json()["detail"]["code"] == "not_authenticated"
 
 
-def test_every_lab_route_given_url_map_is_guarded_by_fit_login(app: Flask) -> None:
+def test_every_lab_route_given_url_map_is_guarded_by_login(app: Flask) -> None:
     lab_endpoints = {
         rule.endpoint
         for rule in app.url_map.iter_rules()
@@ -76,6 +76,6 @@ def test_every_lab_route_given_url_map_is_guarded_by_fit_login(app: Flask) -> No
     unguarded = [
         endpoint
         for endpoint in lab_endpoints
-        if not getattr(app.view_functions[endpoint], FIT_GUARD_ATTRIBUTE, False)
+        if not getattr(app.view_functions[endpoint], GUARD_ATTRIBUTE, False)
     ]
     assert unguarded == []

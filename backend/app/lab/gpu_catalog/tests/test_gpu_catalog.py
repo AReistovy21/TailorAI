@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.settings import DEFAULT_FIT_GPU_CATALOG_PATH
-from app.fit.recommend.gpu_catalog import GpuCatalog
+from app.lab.gpu_catalog.catalog import GpuCatalog
 
 GPU = {
     "gpu_id": "x",

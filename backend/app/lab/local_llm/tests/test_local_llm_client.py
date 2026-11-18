@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from app.fit.local_llm.capabilities import ENGINE_NAME, declare_capabilities
-from app.fit.local_llm.client import (
+from app.lab.local_llm.capabilities import ENGINE_NAME, declare_capabilities
+from app.lab.local_llm.client import (
     LlamaCppClient,
     LocalLlm,
     LocalModelUnavailableError,

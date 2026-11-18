@@ -4,12 +4,12 @@ import pytest
 from flask import Flask
 from flask.testing import FlaskClient
 
-from app.fit.auth.csrf import FIT_SESSION_COOKIE, create_fit_session
-from app.fit.auth.guard import require_fit_login
+from app.core.auth.guard import require_login
+from app.core.sessions import SESSION_COOKIE, create_session
 from conftest import FakeSessionStore
 
 
-@require_fit_login
+@require_login
 async def _change() -> dict[str, bool]:
     return {"ok": True}
 
@@ -21,9 +21,9 @@ def lab_client(app: Flask, client: FlaskClient) -> FlaskClient:
 
 
 def _sign_in(client: FlaskClient, store: FakeSessionStore) -> str:
-    session_id = create_fit_session(store, uuid.uuid4())
-    client.set_cookie(FIT_SESSION_COOKIE, session_id)
-    token: str = client.get("/api/fit/auth/csrf").get_json()["csrfToken"]
+    session_id = create_session(store, uuid.uuid4())
+    client.set_cookie(SESSION_COOKIE, session_id)
+    token: str = client.get("/api/auth/csrf").get_json()["csrfToken"]
     return token
 
 

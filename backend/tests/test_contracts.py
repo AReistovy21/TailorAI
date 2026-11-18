@@ -5,8 +5,8 @@ import pytest
 
 from app.main import create_app
 
-# create_app() reads SUITE_DATABASE_URL and seeds the system roles at startup.
-pytestmark = pytest.mark.usefixtures("suite_database_url")
+# create_app() reads CORE_DATABASE_URL at startup.
+pytestmark = pytest.mark.usefixtures("core_database_url")
 
 HTTP_METHODS = {"get", "put", "post", "delete", "options", "head", "patch", "trace"}
 CONTRACTS_DIR = Path(__file__).resolve().parents[2] / "contracts"
