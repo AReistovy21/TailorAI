@@ -7,6 +7,7 @@ from app.core.auth.router import blueprint as auth_blueprint
 from app.core.cors import register_cors
 from app.core.errors import register_error_handlers
 from app.core.jobs.router import blueprint as jobs_blueprint
+from app.core.jobs.runner import JobRunner
 from app.core.sessions import RedisSessionStore, SessionStore
 from app.core.settings import Settings
 from app.db.core import build_core_sessionmaker
@@ -17,6 +18,7 @@ from app.lab.hardware.router import blueprint as lab_hardware_blueprint
 from app.lab.hardware.store import ProfileStore
 from app.lab.local_llm.client import LlamaCppClient
 from app.lab.machines.router import blueprint as lab_machines_blueprint
+from app.lab.machines.target import resolve_machine_target
 
 
 def create_app(
@@ -28,6 +30,9 @@ def create_app(
     app.extensions["core_sessionmaker"] = build_core_sessionmaker(
         settings.core_database_url
     )
+    app.extensions["jobs_runner"] = JobRunner(app.extensions["core_sessionmaker"])
+    app.extensions["lab_job_handlers"] = {}  # P1.6 registers model_download
+    app.extensions["jobs_machine_resolver"] = resolve_machine_target
     app.extensions["session_store"] = session_store or RedisSessionStore.from_url(
         settings.redis_url
     )

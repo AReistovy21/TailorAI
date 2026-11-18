@@ -3,19 +3,24 @@
 import uuid
 from enum import StrEnum
 
-from sqlalchemy import ForeignKey, Integer, String
+from sqlalchemy import ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.core import CoreBase, Timestamps
 
 
 class JobStatus(StrEnum):
-    """Lifecycle of a job; succeeded and failed are final."""
+    """Lifecycle of a job; succeeded, failed and cancelled are final."""
 
     QUEUED = "queued"
     RUNNING = "running"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+# The local machine; a plain literal because app/core never imports app/lab.
+LOCAL_MACHINE_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
 
 
 class Job(Timestamps, CoreBase):
@@ -27,7 +32,25 @@ class Job(Timestamps, CoreBase):
     owner_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
+    kind: Mapped[str] = mapped_column(
+        String(100), default="unknown", server_default="unknown"
+    )
+    machine_id: Mapped[uuid.UUID] = mapped_column(
+        default=LOCAL_MACHINE_ID, server_default=str(LOCAL_MACHINE_ID)
+    )
     status: Mapped[str] = mapped_column(String(20), default=JobStatus.QUEUED)
     progress: Mapped[int] = mapped_column(Integer, default=0)
     message: Mapped[str | None] = mapped_column(String(500))
     error_code: Mapped[str | None] = mapped_column(String(100))
+
+
+class JobLog(CoreBase):
+    """One log line of a job; `seq` counts from 0 without gaps."""
+
+    __tablename__ = "job_logs"
+    __table_args__ = (UniqueConstraint("job_id", "seq"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
+    seq: Mapped[int] = mapped_column(Integer)
+    line: Mapped[str] = mapped_column(String(2000))

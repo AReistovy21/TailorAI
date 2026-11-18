@@ -31,6 +31,10 @@ class ConflictError(DomainError):
     status = 409
 
 
+class UnprocessableError(DomainError):
+    status = 422
+
+
 class TooManyRequestsError(DomainError):
     """Rate limit hit; the client may retry after `retry_after` seconds."""
 
