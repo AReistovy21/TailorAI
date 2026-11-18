@@ -24,6 +24,7 @@ Every phase is cut into **steps** `P<phase>.<n>` (for example `P1.4`). A step is
 | Agent | Role | Builds | Reads |
 |-------|------|--------|-------|
 | Claude Code | **Lead.** Writes the contract and the failing tests of each step, builds the core abstractions and every security-sensitive step, reviews what the others produce. | `backend/` (steps marked `C`), contracts, tests | `.claude/CLAUDE.md`, `.claude/rules/` |
+| Claude subagents `implementatore` (Sonnet) and `revisore` (Opus) | **Decided 2026-11-18.** Sonnet implementers build `A-be` steps by default, in parallel worktrees; Opus reviews every security-sensitive step and the end of each phase. Gemini Hydrogen (`agy`) writes the endpoint tables and C3 diagrams of every step report. | `backend/`, `frontend/`, `docs/steps/` | `.claude/CLAUDE.md` (Model roles) |
 | Gemini / Antigravity (`agy`), backend worker | **Approved (D7).** Implements a step whose contract and failing tests already exist, until the tests pass. | `backend/` (steps marked `A-be`), only inside the folder named in the step brief | `GEMINI.md`, `.agents/skills/` (skill `backend-step`) |
 | Gemini / Antigravity (`agy`), frontend | Builds the screens of a phase from its contracts. | `frontend/` only (steps marked `A-fe`) | `GEMINI.md`, `.agents/skills/` |
 | `esploratore`, `test-runner` (Claude subagents in `.claude/agents/`) | Read-only search; running ruff, mypy, pytest and reporting only the failures. | nothing | the repo |

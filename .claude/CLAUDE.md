@@ -9,7 +9,8 @@ A local-first lab to run, compress and evaluate language models (quantization, L
 | Agent | Builds | Reads |
 |-------|--------|-------|
 | Claude Code (you) | Lead: contracts, step briefs, failing tests, core abstractions, every security-sensitive step, review; `backend/` steps marked `C` | this file and `.claude/rules/` |
-| Gemini / Antigravity (`agy`), backend | `backend/` steps marked `A-be` in `ROADMAP.md` (owner approved, decision D7), only inside the folder of the step brief | `GEMINI.md`, `.agents/skills/backend-step`, and the backend rules in `.claude/rules/` |
+| Claude subagent `implementatore` (Sonnet) | `backend/` steps marked `A-be` and, when the owner asks, `frontend/` code; parallel, one worktree each (see Model roles) | this file, `.claude/rules/`, the step brief |
+| Gemini / Antigravity (`agy`), backend | `backend/` steps marked `A-be` only when the owner asks for `agy` (decision D7 stays valid, but Sonnet implementers are the default) | `GEMINI.md`, `.agents/skills/backend-step`, and the backend rules in `.claude/rules/` |
 | Gemini / Antigravity (`agy`), frontend | `frontend/` steps marked `A-fe` | `GEMINI.md` and `.agents/skills/` |
 
 - The backend-to-frontend handoff is `contracts/<step-id>.openapi.json` (for example `contracts/P01.4.openapi.json`; older files keep their name). Finish and test the backend steps and write their contracts before the frontend starts.
@@ -19,6 +20,21 @@ A local-first lab to run, compress and evaluate language models (quantization, L
 - Never edit `frontend/` yourself unless the owner asks. The frontend agent never edits `backend/` or a contract; the backend agent edits only the folder of its step and never a contract.
 - The frontend agent has its own skills in `.agents/skills/`; Claude's are in `.claude/skills/`. A skill that exists in both (`pr`, `tdd`, `diagnosing-bugs`, `web-design-guidelines`) must say the same thing: change both together.
 - If you change an API convention, update `GEMINI.md` and `.claude/rules/frontend.md` in the same change.
+
+## Model roles (owner, 2026-11-18)
+
+| Role | Model | Does |
+|------|-------|------|
+| Lead and dispatcher | this session (Sonnet 5.5) | reads the `todo` rows of `ROADMAP.md`, writes briefs, contracts and failing tests, picks who builds, reviews, commits |
+| Implementers | Claude subagents `implementatore` (`model: sonnet`), several in parallel, each in its own git worktree and its own test database | build backend and frontend code of a step, tests first; preferred over `agy` for code (owner trusts them more) |
+| Diagrams and endpoint docs | `agy --model gemini-4-hydrogen-high` | always writes sections 3 (endpoints table) and 4 (C3 diagram) of every step report, and the Mermaid diagrams in `docs/` |
+| Frontend (`A-fe`) | `agy` with Gemini Hydrogen, as before | screens from the contracts |
+| Final reviewer | Claude subagent `revisore` (`model: opus`) | at the end of every phase, and on every security-sensitive step (downloads, tokens, hashes, sandbox, sessions) before it is marked done |
+
+- **Unclear spec:** an implementer that does not understand a section does not guess: it stops and returns its questions to the lead, who asks the owner (skill `grilling`, the owner calls it "grill-me") and then restarts it with the answers in the brief.
+- **Parallel work:** only steps in different folders with no dependency; one worktree and one database (`core_test_<n>`, `TEST_CORE_DATABASE_URL`) per implementer, never the shared one.
+- **Tokens:** keep the prefix of every call stable (`CLAUDE.md`, rules, brief first; diff and logs last); hand work over through the brief and the step report, not through chat; skip checks whose git tree hash already passed; one subagent per step, not per small task.
+- The loop stops and asks the owner when: a step touches an open decision (D3-D8); checks fail twice in a row; the context gets long (ask for `/clear`). It never pushes and never merges into `main`.
 
 ### Calling `agy` from here
 
