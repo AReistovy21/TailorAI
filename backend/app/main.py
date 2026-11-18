@@ -16,6 +16,7 @@ from app.lab.downloads.router import blueprint as lab_downloads_blueprint
 from app.lab.downloads.service import ActiveDownloads
 from app.lab.engines.builtin import build_registry
 from app.lab.engines.router import blueprint as lab_engines_blueprint
+from app.lab.fit.router import blueprint as lab_fit_blueprint
 from app.lab.gpu_catalog.catalog import GpuCatalog
 from app.lab.hardware.lookup import load_bandwidth_table
 from app.lab.hardware.probe import SystemProbe
@@ -65,4 +66,5 @@ def create_app(
     app.register_blueprint(lab_catalog_blueprint)
     app.register_blueprint(lab_downloads_blueprint)
     app.register_blueprint(lab_engines_blueprint)
+    app.register_blueprint(lab_fit_blueprint)
     return app
