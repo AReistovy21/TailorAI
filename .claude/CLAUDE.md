@@ -33,6 +33,9 @@ A local-first lab to run, compress and evaluate language models (quantization, L
 
 - **Unclear spec:** an implementer that does not understand a section does not guess: it stops and returns its questions to the lead, who asks the owner (skill `grilling`, the owner calls it "grill-me") and then restarts it with the answers in the brief.
 - **Parallel work:** only steps in different folders with no dependency; one worktree and one database (`core_test_<n>`, `TEST_CORE_DATABASE_URL`) per implementer, never the shared one.
+- **Effort (owner, 2026-11-18):** low for mechanical turns (running a command already decided, formatting, tables); medium for implementers; high for planning, debugging and the Opus reviewer. For `agy`: `--model gemini-4-hydrogen-low` or `-medium` for diagrams and endpoint tables, `-high` for frontend code (`--effort` also works).
+- **Context pruning:** Claude Code compacts the lead's context by itself, and a subagent starts fresh, so the levers we control are: one subagent per step, handoff through the brief and the step report, `/clear` between phases, and never feeding a subagent the lead's chat.
+- **Tool output shaping:** read file ranges (Grep, then Read with `offset` and `limit`), pipe logs through `tail`, `head_limit` on searches, only failures from `test-runner`; the rules are in `.claude/agents/implementatore.md` and `revisore.md` ("Token discipline").
 - **Tokens:** keep the prefix of every call stable (`CLAUDE.md`, rules, brief first; diff and logs last); hand work over through the brief and the step report, not through chat; skip checks whose git tree hash already passed; one subagent per step, not per small task.
 - The loop stops and asks the owner when: a step touches an open decision (D3-D8); checks fail twice in a row; the context gets long (ask for `/clear`). It never pushes and never merges into `main`.
 
