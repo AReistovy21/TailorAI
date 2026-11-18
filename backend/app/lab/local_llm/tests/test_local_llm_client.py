@@ -122,7 +122,7 @@ def test_client_given_missing_or_unreadable_file_raises_domain_error_without_hos
     assert raised.value.code == "local_model_unavailable"
     assert "gemma-2-2b-it-q4_k_m.gguf" in raised.value.message
     assert str(tmp_path) not in raised.value.message
-    assert "FIT_LOCAL_MODEL_PATH" in raised.value.message
+    assert "LOCAL_MODEL_PATH" in raised.value.message
     assert FakeLlama.instances == []
 
 

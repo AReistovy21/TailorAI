@@ -41,9 +41,7 @@ def test_require_login_given_session_runs_the_view_with_that_user(
     guarded_client: FlaskClient, session_store: FakeSessionStore
 ) -> None:
     user_id = uuid.uuid4()
-    guarded_client.set_cookie(
-        SESSION_COOKIE, create_session(session_store, user_id)
-    )
+    guarded_client.set_cookie(SESSION_COOKIE, create_session(session_store, user_id))
 
     response = guarded_client.get("/api/lab/_whoami")
 

@@ -68,9 +68,7 @@ def test_settings_from_env_given_no_model_path_uses_default_gemma_2b(
 ) -> None:
     _env(monkeypatch, "http://localhost:5173")
     monkeypatch.delenv("LOCAL_MODEL_PATH", raising=False)
-    assert (
-        Settings.from_env().local_model_path == "models/gemma-2-2b-it-q4_k_m.gguf"
-    )
+    assert Settings.from_env().local_model_path == "models/gemma-2-2b-it-q4_k_m.gguf"
 
 
 def test_settings_from_env_given_model_path_uses_it(
@@ -78,6 +76,4 @@ def test_settings_from_env_given_model_path_uses_it(
 ) -> None:
     _env(monkeypatch, "http://localhost:5173")
     monkeypatch.setenv("LOCAL_MODEL_PATH", "models/gemma-2-9b-it-q4_k_m.gguf")
-    assert (
-        Settings.from_env().local_model_path == "models/gemma-2-9b-it-q4_k_m.gguf"
-    )
+    assert Settings.from_env().local_model_path == "models/gemma-2-9b-it-q4_k_m.gguf"

@@ -1,4 +1,4 @@
-"""Server-side Suite sessions stored in Redis, read through a small adapter."""
+"""Server-side sessions stored in Redis, read through a small adapter."""
 
 import secrets
 import uuid
@@ -14,7 +14,7 @@ SESSION_TTL_SECONDS = 8 * 60 * 60
 
 
 class SessionData(ApiModel):
-    """What a Suite session holds: who is signed in and their CSRF token."""
+    """What a session holds: who is signed in and their CSRF token."""
 
     user_id: uuid.UUID
     csrf_token: str
@@ -82,13 +82,13 @@ class RedisSessionStore:
 
 
 def session_key(session_id: str) -> str:
-    """Redis key of a Suite session id."""
-    return f"suite:session:{session_id}"
+    """Redis key of a session id."""
+    return f"session:{session_id}"
 
 
 def user_sessions_key(user_id: uuid.UUID) -> str:
     """Redis key of the set of session ids of one user."""
-    return f"suite:user_sessions:{user_id}"
+    return f"user_sessions:{user_id}"
 
 
 def create_session(store: SessionStore, user_id: uuid.UUID) -> str:

@@ -6,7 +6,6 @@ from flask.testing import FlaskClient
 from sqlalchemy import text
 
 from app.core.sessions import SESSION_COOKIE
-
 from conftest import run, sessionmaker_of
 
 CSRF_URL = "/api/auth/csrf"

@@ -19,6 +19,7 @@ from conftest import (
     sessionmaker_of,
 )
 
+
 def _stream_url(job_id: uuid.UUID | str) -> str:
     return f"/api/lab/jobs/{job_id}/stream"
 

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from app.core.settings import DEFAULT_FIT_GPU_CATALOG_PATH
+from app.core.settings import DEFAULT_GPU_CATALOG_PATH
 from app.lab.gpu_catalog.catalog import GpuCatalog
 
 GPU = {
@@ -27,7 +27,7 @@ def _write(tmp_path: Path, catalog: dict[str, object]) -> Path:
 
 
 def test_repository_catalog_is_valid_and_every_gpu_cites_a_vendor_page() -> None:
-    catalog = GpuCatalog.load(DEFAULT_FIT_GPU_CATALOG_PATH)
+    catalog = GpuCatalog.load(DEFAULT_GPU_CATALOG_PATH)
 
     assert catalog.version
     assert all(

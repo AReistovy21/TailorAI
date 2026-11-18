@@ -4,7 +4,7 @@ from collections.abc import Mapping
 
 from flask import Blueprint, Response, current_app, jsonify
 
-from app.fit.auth.guard import require_fit_login
+from app.core.auth.guard import require_login
 from app.lab.hardware import service
 from app.lab.hardware.probe import HardwareProbe
 from app.lab.hardware.schemas import HardwareRead
@@ -14,7 +14,7 @@ blueprint = Blueprint("lab_hardware", __name__, url_prefix="/api/lab")
 
 
 @blueprint.get("/hardware")
-@require_fit_login
+@require_login
 async def get_hardware() -> Response:
     probe: HardwareProbe = current_app.extensions["lab_hardware_probe"]
     store: ProfileStore = current_app.extensions["lab_profile_store"]
