@@ -3,8 +3,9 @@
 import json
 import urllib.error
 import urllib.request
+from collections.abc import Sequence
 from typing import Protocol
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from app.lab.hf_connector.errors import HubAccessError, HubError
 
@@ -24,6 +25,19 @@ class HubClient(Protocol):
         ...
 
 
+class HubSearchClient(Protocol):
+    def search_models(
+        self,
+        *,
+        pipeline_tag: str | None,
+        tags: Sequence[str],
+        search: str | None,
+        limit: int,
+    ) -> list[JsonObject]:
+        """Most downloaded models matching the filters."""
+        ...
+
+
 class UrllibHubClient:
     def __init__(self, token: str | None) -> None:
         self._token = token
@@ -32,12 +46,37 @@ class UrllibHubClient:
         result = self._get_json(f"/api/models/{quote(model_id)}?blobs=true")
         if result is None:
             raise HubError("Model not found on the Hub")
+        if not isinstance(result, dict):
+            raise HubError("Hub returned an unexpected payload")
         return result
 
     def get_json_file(self, model_id: str, filename: str) -> JsonObject | None:
-        return self._get_json(f"/{quote(model_id)}/resolve/main/{filename}")
+        result = self._get_json(f"/{quote(model_id)}/resolve/main/{filename}")
+        if result is not None and not isinstance(result, dict):
+            raise HubError("Hub returned an unexpected payload")
+        return result
 
-    def _get_json(self, path: str) -> JsonObject | None:
+    def search_models(
+        self,
+        *,
+        pipeline_tag: str | None,
+        tags: Sequence[str],
+        search: str | None,
+        limit: int,
+    ) -> list[JsonObject]:
+        params = [("sort", "downloads"), ("direction", "-1"), ("full", "false")]
+        params.append(("limit", str(limit)))
+        if pipeline_tag:
+            params.append(("pipeline_tag", pipeline_tag))
+        params.extend(("filter", tag) for tag in tags)
+        if search:
+            params.append(("search", search))
+        hits = self._get_json("/api/models?" + urlencode(params))
+        if not isinstance(hits, list):
+            raise HubError("Hub returned an unexpected payload")
+        return hits
+
+    def _get_json(self, path: str) -> JsonObject | list[JsonObject] | None:
         request = urllib.request.Request(HUB_URL + path)
         if self._token:
             request.add_header("Authorization", f"Bearer {self._token}")
@@ -52,6 +91,6 @@ class UrllibHubClient:
             raise HubError(f"Hub returned HTTP {error.code}") from None
         except (OSError, ValueError):
             raise HubError("Hub request failed") from None
-        if not isinstance(data, dict):
+        if not isinstance(data, dict | list):
             raise HubError("Hub returned an unexpected payload")
         return data

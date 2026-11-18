@@ -4,11 +4,11 @@ import uuid
 from collections.abc import Sequence
 
 import pytest
-from app.lab.catalog.families import FAMILIES
 from flask import Flask
 from flask.testing import FlaskClient
 
 from app.core.sessions import SESSION_COOKIE, create_session
+from app.lab.catalog.families import FAMILIES
 from app.lab.hf_connector.client import JsonObject, UrllibHubClient
 from app.lab.hf_connector.errors import HubAccessError, HubError
 from conftest import FakeSessionStore
