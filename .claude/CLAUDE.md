@@ -51,11 +51,10 @@ agy --mode accept-edits -p "<task: phase id, the contract path, what screen to b
 # Backend (from backend/)
 uv run python -m scripts.dev                    # dev server + hardware profiler daemon
 uv run flask --app app.main run --debug       # dev server only
-uv run pytest                                   # tests (DB tests need TEST_SUITE_DATABASE_URL)
+uv run pytest                                   # tests (DB tests need TEST_CORE_DATABASE_URL)
 uv run ruff check . && uv run ruff format --check .
 uv run mypy --strict app
-uv run alembic -n fit upgrade head              # Fit DB migrations
-uv run alembic -n suite upgrade head            # Suite DB migrations
+uv run alembic -n core upgrade head             # Core DB migrations
 
 # Frontend (from frontend/)
 pnpm dev

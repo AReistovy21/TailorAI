@@ -8,16 +8,15 @@ paths:
 
 ## Shape of a route
 
-- One Flask `Blueprint` per feature, with `url_prefix`; registered in `app/main.py` under `/api/fit/...`, `/api/suite/...` or `/api/lab/...` (Lab routes carry `@require_fit_login`).
+- One Flask `Blueprint` per feature, with `url_prefix`; registered in `app/main.py` under `/api/auth/...` or `/api/lab/...` (Lab routes carry `@require_login`).
 - Validate request bodies with Pydantic schemas, serialize responses with the documented response schema, and return explicit status codes (`201` for create, `204` for delete).
 - Ensure routes and error handlers match the status codes and schemas declared in `contracts/<phase-id>.openapi.json`.
 - Path ids are parsed/validated as `uuid.UUID`; reject invalid ids before calling the service.
 
 ## Dependencies
 
-- Database session: `get_fit_session()` or `get_suite_session()` — never both in one route.
-- Current user: `current_fit_user()` / `current_suite_user()` (via decorator or request context).
-- Suite permissions: `@require_permission("<resource>:<action>")` on every Suite route that reads or changes protected data.
+- Database session: `get_core_session()` or `get_lab_session()` — never both in one route.
+- Current user: `current_user()` (after `@require_login`).
 - !IMPORTANT: every route is authenticated unless the roadmap phase explicitly says it is public (sign-up, login, health).
 
 ## Status codes
@@ -25,12 +24,12 @@ paths:
 | Situation                          | Status |
 |------------------------------------|--------|
 | Not authenticated                  | 401    |
-| Authenticated but no permission    | 403    |
+| CSRF token missing or wrong        | 403    |
 | Resource missing or not the user's | 404    |
 | Body / query validation failed     | 422    |
 | Business rule violated (conflict)  | 409    |
 
-- Return 404 (not 403) for another user's Fit resource, so ids cannot be probed.
+- Return 404 (not 403) for another user's resource, so ids cannot be probed.
 
 ## What a route does
 

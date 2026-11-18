@@ -16,23 +16,20 @@ The code is split into **sections**. !IMPORTANT: there is NEVER one shared datab
 
 | Section | Database | Notes |
 |---------|----------|-------|
-| Tailor-Fit (`fit`) | Fit Database (PostgreSQL) | Fit auth stays. Hugging Face connector, llama.cpp adapter and GPU catalog are kept. |
-| Suite (`suite`) | Suite Database (PostgreSQL) | Users, roles, permissions, and the job runner with SSE. Stays. |
-| Lab (`lab`) | Lab Database (PostgreSQL) | New product features, `backend/app/lab/<feature>/`, Alembic env `migrations/lab` (decision D1). Created with the first table (P2 or P3). Holds metadata only: path, size and SHA-256 of files. |
+| Core (`app/core`) | Core Database (PostgreSQL) | Users, sessions' owners and jobs; auth, CSRF and the job runner with SSE. |
+| Lab (`lab`) | Lab Database (PostgreSQL) | Product features, `backend/app/lab/<feature>/`, Alembic env `migrations/lab` (decision D1). Created with the first table (P2 or P3). Holds metadata only: path, size and SHA-256 of files. |
 | Evaluation results | Parquet files + DuckDB | From P3. Parquet files in the data directory; DuckDB is an embedded query engine over them (`read_parquet`), not a server and not a second source of truth for metadata. |
 | Sessions / auth | Redis | Mandatory for sessions and auth rate limits. |
 
 - New product features go in `lab` (D1). Ask before adding a table that is not in the current phase.
 - A new section gets its own database only when the roadmap asks for it.
-- Code of one section NEVER opens the other section's database. Cross-section data goes through that section's API or the auth bridge below.
+- Code of one section NEVER opens the other section's database. Cross-section data goes through that section's service or API.
 
 ## Authentication
 
-- **Fit:** single user per account, open sign-up (no admin approval), NO roles, NO RBAC.
-- **Suite:** RBAC. Permissions live in the Suite DB as `<resource>:<action>` strings (e.g. `users:manage`); roles are customizable sets of permissions.
-- **Both:** server-side session cookies stored in Redis, CSRF protection, Argon2 password hashing, brute-force limits. Never put sessions in JWTs stored in `localStorage`.
-- **Bridge Suite → Fit:** a short-lived, signed, one-time token. No new sign-up, no roles copied into Fit.
-- **Bridge Fit → Suite:** only a Suite admin with `users:manage` invites the Fit user by email, with a required role. Fit itself never sends invites.
+- One account type: single user per account, open sign-up (no admin approval), NO roles, NO RBAC.
+- Server-side session cookie (`session`) stored in Redis, CSRF protection (`X-CSRF-Token`, `GET /api/auth/csrf`), Argon2 password hashing, brute-force limits. Never put sessions in JWTs stored in `localStorage`.
+- `@require_login` (in `app/core/auth/guard.py`) guards every route outside `/api/auth`; `current_user()` gives the session's user id.
 
 ## Directory layout
 
@@ -41,23 +38,20 @@ backend/
 ├── pyproject.toml
 ├── app/
 │   ├── main.py                 # app factory, mounts the routers
-│   ├── core/                   # settings, logging, errors, security, redis
+│   ├── core/                   # settings, errors, security, sessions, redis
 │   ├── db/
-│   │   ├── fit.py              # engine + session dependency for the Fit DB
-│   │   ├── lab.py              # same for the Lab DB (with the first Lab table)
-│   │   └── suite.py            # engine + session dependency for the Suite DB
-│   ├── fit/<feature>/          # Tailor-Fit features
-│   │   ├── models.py           # SQLAlchemy models (Fit Base)
+│   │   ├── core.py             # engine + session dependency for the Core DB
+│   │   └── lab.py              # same for the Lab DB (with the first Lab table)
+│   ├── core/<feature>/         # auth, jobs (Core DB), same shape as below
+│   │   ├── models.py           # SQLAlchemy models (Core Base)
 │   │   ├── schemas.py          # Pydantic request/response schemas
 │   │   ├── service.py          # business logic
 │   │   ├── router.py           # Flask blueprint routes
 │   │   └── tests/
-│   ├── lab/<feature>/          # new product features, same shape (Lab Base when it has tables)
-│   └── suite/<feature>/        # same shape, Suite Base
+│   └── lab/<feature>/          # new product features, same shape (Lab Base when it has tables)
 ├── migrations/
-│   ├── fit/                    # Alembic environment of the Fit DB
-│   ├── lab/                    # Alembic environment of the Lab DB
-│   └── suite/                  # Alembic environment of the Suite DB
+│   ├── core/                   # Alembic environment of the Core DB
+│   └── lab/                    # Alembic environment of the Lab DB
 └── tests/e2e/
 frontend/
 └── src/
@@ -74,13 +68,13 @@ contracts/
 - **Router:** parses the request with a schema, calls the service, returns a response schema. Nothing else.
 - **Service:** the only place with business logic and database access.
 - **Models:** database shape only. **Schemas:** API shape only. Never return an ORM object from a route.
-- `app/core` never imports from `app/fit` or `app/suite`.
+- `app/core` never imports from `app/lab`.
 - A feature may use another feature of the **same section** only through its service.
 - !IMPORTANT: no circular imports between features.
 
 ## Architectural style
 
-- **Modular monolith per section**: one Flask app; each section (`fit`, `suite`) is a set of independent feature modules with its own database. A feature can be extracted into its own service later without rewriting it, because it talks to others only through services or APIs.
+- **Modular monolith per section**: one Flask app; each section (`core`, `lab`) is a set of independent feature modules with its own database. A feature can be extracted into its own service later without rewriting it, because it talks to others only through services or APIs.
 - **Layered inside each feature**: router (HTTP) → service (business rules) → models (storage). Dependencies point inward only: the service knows nothing about HTTP, the models nothing about the service.
 - **External systems behind adapters**: inference engines, quantization tools, the Hugging Face Hub, email are wrapped in a small client module in `app/core` or the feature. The service depends on that client, never on the raw library or binary, so tests can swap it.
 
@@ -113,7 +107,7 @@ The backend is the only source of data for the frontend; the frontend agent (see
 
 - Every endpoint the UI needs is described in `contracts/<phase-id>.openapi.json`, and the running app serves the full spec at `/api/openapi.json`.
 - If the contract of the phase exists, the routes MUST match it (paths, methods, status codes, schemas). If the code needs a different contract, update the JSON file in the same change and say why in the PR.
-- Base paths: `/api/fit/...`, `/api/suite/...` and `/api/lab/...`; auth endpoints under `/api/fit/auth/...` and `/api/suite/auth/...`. Lab has no login: its routes use `@require_fit_login` (Fit session) and the Fit CSRF check, which covers `/api/fit/` and `/api/lab/`.
+- Base paths: `/api/auth/...` (login, signup, logout, me, CSRF) and `/api/lab/...` (everything else, including the job stream). Lab routes use `@require_login`; the CSRF check covers `/api/auth/` and `/api/lab/`.
 - One error shape for domain errors: `{"detail": {"code": "<snake_case_code>", "message": "<human text>"}}`. Validation errors (422) use the standard Pydantic shape `{"detail": [{"loc": [...], "msg": "..."}]}`.
 - Lists that can grow take `?limit=&offset=` and return `{"items": [...], "total": <int>}`.
 - JSON field names in camelCase in the contract and the API (Pydantic alias generator); Python code stays snake_case.

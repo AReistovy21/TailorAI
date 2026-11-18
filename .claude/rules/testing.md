@@ -40,7 +40,7 @@ Applies to every step of `ROADMAP.md`, whoever builds it (Claude Code or `agy`).
 ## Backend (pytest)
 
 - `pytest` (with `pytest-asyncio` where async code is used); API tests use Flask's `test_client()` against the app.
-- Database tests run against a real PostgreSQL test database per section (`TEST_FIT_DATABASE_URL`, `TEST_SUITE_DATABASE_URL`). Never against a production or shared database.
+- Database tests run against a real PostgreSQL test database per section (`TEST_CORE_DATABASE_URL`, `TEST_LAB_DATABASE_URL`). Never against a production or shared database.
 - Each test creates its own data through factory helpers in the feature's `tests/` folder and cleans up (transaction rollback per test).
 - NEVER mock the database or the service under test. Mock only network services (Hugging Face Hub, email) and external binaries that are not Python libraries (`nvidia-smi`, llama.cpp executables) at their client boundary.
 - !IMPORTANT: code that uses an LLM or ML library (PyTorch, transformers, llama-cpp-python, and so on) and its tests use the **real library**, declared as a dependency (an extra in `pyproject.toml` when it is heavy). Never write a fake module such as `ModuleType("torch")`, and never an "if available" fallback in the code just to keep tests light. Use tiny inputs (small tensors, a tiny model) so the test stays fast; skip only what truly needs hardware (CUDA), with an explicit skip reason, and run it on a machine that has the hardware before declaring done.
@@ -51,8 +51,7 @@ Applies to every step of `ROADMAP.md`, whoever builds it (Claude Code or `agy`).
 - invalid body / query → 422;
 - unknown id → 404;
 - not authenticated → 401;
-- **another user's data → 404 (Fit) / 403 without the permission (Suite)**;
-- Suite: a role without the permission is refused, a role with it is allowed.
+- **another user's data → 404**;
 
 ## Frontend (Vitest + Testing Library)
 
