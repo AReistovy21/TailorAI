@@ -11,11 +11,13 @@ from app.core.jobs.runner import JobRunner
 from app.core.sessions import RedisSessionStore, SessionStore
 from app.core.settings import Settings
 from app.db.core import build_core_sessionmaker
+from app.lab.catalog.router import blueprint as lab_catalog_blueprint
 from app.lab.gpu_catalog.catalog import GpuCatalog
 from app.lab.hardware.lookup import load_bandwidth_table
 from app.lab.hardware.probe import SystemProbe
 from app.lab.hardware.router import blueprint as lab_hardware_blueprint
 from app.lab.hardware.store import ProfileStore
+from app.lab.hf_connector.client import UrllibHubClient
 from app.lab.local_llm.client import LlamaCppClient
 from app.lab.machines.router import blueprint as lab_machines_blueprint
 from app.lab.machines.target import resolve_machine_target
@@ -43,6 +45,7 @@ def create_app(
     app.extensions["lab_gpu_bandwidth"] = load_bandwidth_table()
     # Loads the GGUF model lazily, on the first inference call.
     app.extensions["lab_local_llm"] = LlamaCppClient(settings.local_model_path)
+    app.extensions["lab_hub_client"] = UrllibHubClient(settings.hf_token)
     register_error_handlers(app)
     register_cors(app, settings.allowed_origin)
     app.before_request(verify_csrf)
@@ -50,4 +53,5 @@ def create_app(
     app.register_blueprint(jobs_blueprint)
     app.register_blueprint(lab_hardware_blueprint)
     app.register_blueprint(lab_machines_blueprint)
+    app.register_blueprint(lab_catalog_blueprint)
     return app

@@ -1,0 +1,102 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "P01.4 HF catalog by family", "version": "1.0.0" },
+  "paths": {
+    "/api/lab/catalog/families": {
+      "get": {
+        "operationId": "listCatalogFamilies",
+        "summary": "Model families the user can browse, in display order.",
+        "responses": {
+          "200": {
+            "description": "Families",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/FamilyList" } } }
+          },
+          "401": {
+            "description": "No session",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
+          }
+        }
+      }
+    },
+    "/api/lab/catalog/models": {
+      "get": {
+        "operationId": "searchCatalogModels",
+        "summary": "Models of one family from the Hugging Face Hub, most downloaded first. One family per request.",
+        "parameters": [
+          { "name": "family", "in": "query", "required": true, "schema": { "type": "string", "enum": ["llm", "bert", "embedding", "mdl"] } },
+          { "name": "q", "in": "query", "required": false, "schema": { "type": "string", "maxLength": 100 } },
+          { "name": "gated", "in": "query", "required": false, "schema": { "type": "boolean" }, "description": "true: only gated models; false: only open ones" },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } },
+          { "name": "offset", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 0, "maximum": 100, "default": 0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of models. total is the number of matches the Hub returned for this query (at most offset + limit), not the size of the whole Hub.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CatalogModelList" } } }
+          },
+          "401": {
+            "description": "No session",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
+          },
+          "422": { "description": "Unknown family, missing family, or limit/offset out of range" },
+          "502": {
+            "description": "code hub_unavailable (Hub unreachable or bad answer) or hub_access_denied (Hub refused the configured token)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Family": {
+        "type": "object",
+        "required": ["id", "label"],
+        "properties": {
+          "id": { "type": "string", "enum": ["llm", "bert", "embedding", "mdl"] },
+          "label": { "type": "string" }
+        }
+      },
+      "FamilyList": {
+        "type": "object",
+        "required": ["items", "total"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/Family" } },
+          "total": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "CatalogModel": {
+        "type": "object",
+        "required": ["id", "family", "downloads", "likes", "gated", "license", "lastModified"],
+        "properties": {
+          "id": { "type": "string", "description": "Hub repository id, for example org/name" },
+          "family": { "type": "string", "enum": ["llm", "bert", "embedding", "mdl"] },
+          "downloads": { "type": "integer", "minimum": 0 },
+          "likes": { "type": "integer", "minimum": 0 },
+          "gated": { "type": "boolean", "description": "true when the Hub asks for accepted terms; needs HF_TOKEN to download" },
+          "license": { "type": ["string", "null"] },
+          "lastModified": { "type": ["string", "null"], "format": "date-time" }
+        }
+      },
+      "CatalogModelList": {
+        "type": "object",
+        "required": ["items", "total"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/CatalogModel" } },
+          "total": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "DomainError": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": { "code": { "type": "string" }, "message": { "type": "string" } }
+          }
+        }
+      }
+    }
+  }
+}
