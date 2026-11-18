@@ -1,8 +1,7 @@
 """P1.8: which weights the first-start estimate assumes for a repository."""
 
-from app.lab.first_start.weights import choose_weights
-
 from app.lab.catalog.domain import ModelRequirements, WeightFile
+from app.lab.first_start.weights import choose_weights
 
 
 def _requirements(

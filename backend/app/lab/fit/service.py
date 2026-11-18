@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from uuid import UUID
 
 from app.core.errors import NotFoundError
+from app.lab.catalog.domain import ModelRequirements
 from app.lab.catalog.service import read_requirements
 from app.lab.fit.estimate import (
     FitEstimate,
@@ -45,6 +46,16 @@ def estimate_for_model(
                 "weight_file_not_found", "The model has no such weight file."
             )
         weights = FileSize(sizes[weight_file])
+    machine = machine_shape(get_hardware(probe, store, table))
+    return estimate_requirements(requirements, machine, weights, options)
+
+
+def estimate_requirements(
+    requirements: ModelRequirements,
+    machine: MachineShape,
+    weights: WeightSizer,
+    options: FitOptions,
+) -> FitEstimate:
     model = ModelShape(
         num_hidden_layers=requirements.num_hidden_layers,
         num_key_value_heads=requirements.num_key_value_heads,
@@ -53,11 +64,10 @@ def estimate_for_model(
         total_parameters=requirements.total_parameters,
         active_parameters=requirements.active_parameters,
     )
-    machine = _machine_shape(get_hardware(probe, store, table))
     return estimate_fit(model, machine, options)
 
 
-def _machine_shape(hardware: Hardware) -> MachineShape:
+def machine_shape(hardware: Hardware) -> MachineShape:
     gpu = max(hardware.gpus, key=lambda g: g.vram_free_mb, default=None)
     return MachineShape(
         gpu_free_bytes=gpu.vram_free_mb * 1024**2 if gpu else 0,
