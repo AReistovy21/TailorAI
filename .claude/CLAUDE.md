@@ -27,10 +27,12 @@ A local-first lab to run, compress and evaluate language models (quantization, L
 |------|-------|------|
 | Lead and dispatcher | this session (Sonnet 5.5) | reads the `todo` rows of `ROADMAP.md`, writes briefs, contracts and failing tests, picks who builds, reviews, commits |
 | Implementers | Claude subagents `implementatore` (`model: sonnet`), several in parallel, each in its own git worktree and its own test database | build backend and frontend code of a step, tests first; preferred over `agy` for code (owner trusts them more) |
+| ML and GenAI implementers | Claude subagent `implementatore` started with `model: opus` (Opus 5.5) | the parts that need ML or GenAI inside the web app: inference and engine adapters, quantization, evaluation and metrics, LoRA and training, GenAI sections (chat, generation streams, decision harness), kernels; same worktree and test database rules as the Sonnet implementers |
 | Diagrams and endpoint docs | `agy --model gemini-4-hydrogen-high` | always writes sections 3 (endpoints table) and 4 (C3 diagram) of every step report, and the Mermaid diagrams in `docs/` |
 | Frontend (`A-fe`) | `agy` with Gemini Hydrogen, as before | screens from the contracts |
 | Final reviewer | Claude subagent `revisore` (`model: opus`) | at the end of every phase, and on every security-sensitive step (downloads, tokens, hashes, sandbox, sessions) before it is marked done |
 
+- **Assignment preview (owner, 2026-11-18):** when the lead reads the `todo` rows of `ROADMAP.md`, it prints a table before starting anything: step, what it is, who builds it (Sonnet implementer, Opus 5.5 implementer, Claude Code lead, `agy`) and the reviewer. It then waits for the owner to confirm or change it. Default: steps marked `C` stay with the lead; ML and GenAI steps go to Opus 5.5; the rest of `A-be` to Sonnet; `A-fe` to `agy`. Does not apply to a step the owner already named in the same message.
 - **Unclear spec:** an implementer that does not understand a section does not guess: it stops and returns its questions to the lead, who asks the owner (skill `grilling`, the owner calls it "grill-me") and then restarts it with the answers in the brief.
 - **Parallel work:** only steps in different folders with no dependency; one worktree and one database (`core_test_<n>`, `TEST_CORE_DATABASE_URL`) per implementer, never the shared one.
 - **Effort (owner, 2026-11-18):** low for mechanical turns (running a command already decided, formatting, tables); medium for implementers; high for planning, debugging and the Opus reviewer. For `agy`: `--model gemini-4-hydrogen-low` or `-medium` for diagrams and endpoint tables, `-high` for frontend code (`--effort` also works).
@@ -41,16 +43,7 @@ A local-first lab to run, compress and evaluate language models (quantization, L
 
 ### Calling `agy` from here
 
-`agy` (Antigravity CLI) is installed on this machine. To hand a frontend task to it, run from the repo root:
-
-```bash
-agy --mode accept-edits -p "<task: phase id, the contract path, what screen to build>"
-```
-
-- Always name the phase id and the contract file in the prompt; it reads `GEMINI.md` and `.agents/skills/`.
-- Use `--mode plan` first when the screen is not obvious. Never pass `--dangerously-skip-permissions`.
-- Review its diff and its report yourself. It must report the frontend checks it ran.
-- Backend hand-off: a tiny trial step (2026-11-18) passed: tests first and committed alone, only its folder touched, checks run, report filled. Not yet run on a real step (pilot P1.7) or on a frontend phase.
+Use the skill `call-agy` before running `agy` (command, flags, review duties).
 
 ## Environment
 

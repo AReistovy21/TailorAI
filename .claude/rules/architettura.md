@@ -31,38 +31,6 @@ The code is split into **sections**. !IMPORTANT: there is NEVER one shared datab
 - Server-side session cookie (`session`) stored in Redis, CSRF protection (`X-CSRF-Token`, `GET /api/auth/csrf`), Argon2 password hashing, brute-force limits. Never put sessions in JWTs stored in `localStorage`.
 - `@require_login` (in `app/core/auth/guard.py`) guards every route outside `/api/auth`; `current_user()` gives the session's user id.
 
-## Directory layout
-
-```
-backend/
-├── pyproject.toml
-├── app/
-│   ├── main.py                 # app factory, mounts the routers
-│   ├── core/                   # settings, errors, security, sessions, redis
-│   ├── db/
-│   │   ├── core.py             # engine + session dependency for the Core DB
-│   │   └── lab.py              # same for the Lab DB (with the first Lab table)
-│   ├── core/<feature>/         # auth, jobs (Core DB), same shape as below
-│   │   ├── models.py           # SQLAlchemy models (Core Base)
-│   │   ├── schemas.py          # Pydantic request/response schemas
-│   │   ├── service.py          # business logic
-│   │   ├── router.py           # Flask blueprint routes
-│   │   └── tests/
-│   └── lab/<feature>/          # new product features, same shape (Lab Base when it has tables)
-├── migrations/
-│   ├── core/                   # Alembic environment of the Core DB
-│   └── lab/                    # Alembic environment of the Lab DB
-└── tests/e2e/
-frontend/
-└── src/
-    ├── app/                    # router, providers, layout
-    ├── features/<feature>/     # components, hooks, api.ts, tests
-    ├── components/ui/          # shadcn/ui components
-    └── lib/                    # shared helpers
-contracts/
-└── <phase-id>.openapi.json
-```
-
 ## Layering
 
 - **Router:** parses the request with a schema, calls the service, returns a response schema. Nothing else.
