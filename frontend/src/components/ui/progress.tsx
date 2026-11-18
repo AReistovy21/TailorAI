@@ -24,7 +24,7 @@ export function Progress({ value, label, indicatorClassName, className }: Progre
     >
       <div
         className={cn(
-          'h-full w-full origin-left bg-suitePrimary transition-transform duration-300 ease-out motion-reduce:transition-none',
+          'h-full w-full origin-left bg-primary transition-transform duration-300 ease-out motion-reduce:transition-none',
           indicatorClassName,
         )}
         style={{ transform: `scaleX(${clamped / 100})` }}

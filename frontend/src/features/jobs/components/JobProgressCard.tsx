@@ -80,7 +80,7 @@ export function JobProgressCard({
     ? 'bg-statusDanger'
     : isComplete
       ? 'bg-statusSuccess'
-      : 'bg-suitePrimary';
+      : 'bg-primary';
 
   return (
     <section

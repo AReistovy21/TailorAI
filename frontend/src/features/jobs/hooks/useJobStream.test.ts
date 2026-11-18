@@ -65,12 +65,12 @@ describe('useJobStream', () => {
     expect(result.current.isError).toBe(false);
   });
 
-  it('opens EventSource with credentials on the Suite job stream endpoint', () => {
+  it('opens EventSource with credentials on the Lab job stream endpoint', () => {
     const jobId = '550e8400-e29b-41d4-a716-446655440000';
     const { result } = renderHook(() => useJobStream(jobId));
 
     expect(MockEventSource.instances).toHaveLength(1);
-    expect(MockEventSource.instances[0].url).toBe(`/api/suite/jobs/${jobId}/stream`);
+    expect(MockEventSource.instances[0].url).toBe(`/api/lab/jobs/${jobId}/stream`);
     expect(MockEventSource.instances[0].init).toEqual({ withCredentials: true });
     expect(result.current.isLoading).toBe(true);
     expect(result.current.isEmpty).toBe(false);
@@ -203,7 +203,7 @@ describe('useJobStream', () => {
     rerender({ id: secondId });
     expect(firstSource.close).toHaveBeenCalledTimes(1);
     expect(MockEventSource.instances).toHaveLength(2);
-    expect(MockEventSource.instances[1].url).toBe(`/api/suite/jobs/${secondId}/stream`);
+    expect(MockEventSource.instances[1].url).toBe(`/api/lab/jobs/${secondId}/stream`);
 
     unmount();
     expect(MockEventSource.instances[1].close).toHaveBeenCalledTimes(1);

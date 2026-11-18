@@ -2,6 +2,10 @@
 
 TailorAI is a local-first lab to run, compress and evaluate language models (quantization, LoRA, a test harness). The product has no name yet: use a neutral title in the UI until the owner decides. You build the **frontend** (`frontend/`). The backend (`backend/`, Python Flask) is written and tested before you start: you consume its APIs, you never change it.
 
+## Backend steps (when your prompt names a step marked `A-be`)
+
+The owner approved that you also build some backend steps (decision D7 in `ROADMAP.md`). Then your task is **one step**, not a phase, and you follow the skill `.agents/skills/backend-step`: read the step brief and the backend rules in `.claude/rules/`, write the test plan and the failing tests first (keep the red output), commit them alone, implement, run ruff, mypy and pytest from `backend/`, and fill `docs/steps/<step-id>.md` from `docs/templates/step-report.template.md` (endpoints table and C3 component diagram included). Touch only the folder of the step; never edit `frontend/`, a contract, `.claude/` or `ROADMAP.md`. The rest of this file is about frontend steps.
+
 ## Your task and skills
 
 - `ROADMAP.md` (repo root) lists the phases in order. You build the UI of **one phase at a time**, the one named in your prompt, and only after its backend contract exists. Read that phase's section for scope; do not start a later phase.
@@ -24,7 +28,7 @@ The backend is the only source of data. Before writing a screen, find its endpoi
 
 ### API conventions
 
-- Base paths: `/api/fit/...` (Tailor-Fit) and `/api/suite/...` (Suite). In development, Vite proxies `/api` to the backend (`server.proxy` in `vite.config.ts`); always call relative `/api/...` URLs.
+- Base paths: `/api/auth/...` (login, signup, logout, me, CSRF) and `/api/lab/...` (the product's own features: hardware, models, engines, jobs; available only after login). In development, Vite proxies `/api` to the backend (`server.proxy` in `vite.config.ts`); always call relative `/api/...` URLs.
 - JSON fields are camelCase; dates ISO 8601 UTC; ids are UUID strings; money is a decimal string with its currency.
 - Lists: `?limit=&offset=` → `{ "items": [...], "total": number }`.
 - Domain errors: `{ "detail": { "code": "snake_case_code", "message": "text" } }`. Validation errors (422): `{ "detail": [ { "loc": [...], "msg": "..." } ] }` — map them to the form fields.
@@ -33,10 +37,10 @@ The backend is the only source of data. Before writing a screen, find its endpoi
 
 ### Authentication
 
-- Sessions are server-side cookies: send every request with `credentials: 'include'` and the CSRF header on every POST/PUT/PATCH/DELETE. Suite: get the token from `GET /api/suite/auth/csrf` (`{"csrfToken": "..."}`, public, works before login) at startup and after login/logout, keep it in memory only, send it as `X-CSRF-Token`; on 403 `csrf_invalid` fetch a fresh token once and retry.
+- Sessions are server-side cookies: send every request with `credentials: 'include'` and the CSRF header on every POST/PUT/PATCH/DELETE. Get the token from `GET /api/auth/csrf` (`{"csrfToken": "..."}`, public, works before login) at startup and after login/logout, keep it in memory only, send it as `X-CSRF-Token`; on 403 `csrf_invalid` fetch a fresh token once and retry.
 - !IMPORTANT: never store tokens or user data in `localStorage` / `sessionStorage`.
-- **Fit:** single user, open sign-up, no roles. **Suite:** roles and permissions (`<resource>:<action>`, e.g. `users:manage`); hide actions the user lacks, but the backend is what enforces them.
-- Fit and Suite are separate sections with separate logins and data; never mix their API calls in one feature.
+- Single user, open sign-up, no roles.
+- **Lab** (`/api/lab/...`) has no login of its own: it uses the same session cookie and CSRF token; without a session every Lab call returns 401.
 
 ## Structure
 
@@ -87,7 +91,7 @@ frontend/src/
 
 ## Tests
 
-- Write the test first, see it fail, then make it pass. Never weaken or skip a test to make it pass.
+- Write the test plan and the tests first, see them fail, keep the red output, then make them pass. Never weaken or skip a test to make it pass. A frontend step also ends with `docs/steps/<step-id>.md` (template in `docs/templates/step-report.template.md`: the endpoints the screen uses and a C3 diagram of its components).
 - Vitest + Testing Library: test what the user sees and does (`getByRole`, `userEvent`), not internals.
 - Mock the network at the `fetch` boundary with responses taken from the contract (including 401/403/404/422 cases).
 - Forms: test validation messages and that submit sends the contract's payload.

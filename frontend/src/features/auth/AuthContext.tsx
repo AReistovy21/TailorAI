@@ -1,14 +1,17 @@
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { ApiError, refreshCsrfToken } from '@/lib/http';
 import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
-import { SuiteApiError } from '@/lib/suite-http';
-import { getMe, login as loginApi, logout as logoutApi } from './api';
-import { AuthContext, type AuthContextValue, type AuthStatus } from './auth-context';
-import type { LoginRequest, UserRead } from './schemas';
+  getMe,
+  login as loginApi,
+  logout as logoutApi,
+  signup as signupApi,
+} from './api';
+import {
+  AuthContext,
+  type AuthContextValue,
+  type AuthStatus,
+} from './auth-context';
+import type { LoginRequest, SignupRequest, UserRead } from './schemas';
 
 export interface AuthProviderProps {
   children: ReactNode;
@@ -23,24 +26,33 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setStatus('loading');
     setErrorMessage(null);
     try {
+      await refreshCsrfToken();
       const currentUser = await getMe();
       setUser(currentUser);
       setStatus('authenticated');
     } catch (error) {
-      if (error instanceof SuiteApiError && error.status === 401) {
+      if (error instanceof ApiError && error.status === 401) {
         setUser(null);
         setStatus('unauthenticated');
         return;
       }
       setUser(null);
       setStatus('error');
-      setErrorMessage('Impossibile verificare la sessione utente.');
+      setErrorMessage('Impossibile verificare la sessione.');
     }
   }, []);
 
   useEffect(() => {
     void loadSession();
   }, [loadSession]);
+
+  const signup = useCallback(async (payload: SignupRequest): Promise<UserRead> => {
+    const createdUser = await signupApi(payload);
+    setUser(createdUser);
+    setErrorMessage(null);
+    setStatus('authenticated');
+    return createdUser;
+  }, []);
 
   const login = useCallback(async (payload: LoginRequest): Promise<UserRead> => {
     const signedInUser = await loginApi(payload);
@@ -54,8 +66,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     try {
       await logoutApi();
     } catch (error) {
-      // If the session was already revoked or expired on the server, still clear local state.
-      if (!(error instanceof SuiteApiError && error.status === 401)) {
+      if (!(error instanceof ApiError && error.status === 401)) {
         throw error;
       }
     }
@@ -64,24 +75,17 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setStatus('unauthenticated');
   }, []);
 
-  const hasPermission = useCallback(
-    (permission: string): boolean => {
-      return user?.permissions.includes(permission) ?? false;
-    },
-    [user],
-  );
-
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       status,
       errorMessage,
+      signup,
       login,
       logout,
       refreshUser: loadSession,
-      hasPermission,
     }),
-    [user, status, errorMessage, login, logout, loadSession, hasPermission],
+    [user, status, errorMessage, signup, login, logout, loadSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

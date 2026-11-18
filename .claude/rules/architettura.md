@@ -7,7 +7,8 @@ Always loaded. `ROADMAP.md` is the source of truth for what to build and in whic
 - **Backend:** Python 3.12+, Flask, Pydantic v2, SQLAlchemy 2.0 (async, `asyncpg`), Alembic, Redis; DuckDB (from P3, evaluation results over Parquet files).
 - **Frontend:** React 18, HTML, CSS, Tailwind CSS, TypeScript (strict), Vite, shadcn/ui, React Router, React Hook Form + Zod, Zustand, ReactFlow, Recharts.
 - **Contracts:** OpenAPI 3 in JSON, one file per work item: `contracts/<phase-id>.openapi.json` (a roadmap phase such as `P02`; older files keep their Jira key `<KEY>`).
-- **Model tooling:** llama.cpp (convert, quantize, imatrix, inference) is run as a subprocess behind an adapter. Inference engines are pluggable (decision D2): llama.cpp is one adapter, the user can add others (vLLM, AWQ/GPTQ, custom). Other libraries (LoRA training) are chosen in the phase that needs them, not before.
+- **Model tooling:** llama.cpp (convert, quantize, imatrix, inference) is run as a subprocess behind an adapter. Inference engines are pluggable (decision D2): llama.cpp is one adapter, the user can add others (vLLM, AWQ/GPTQ, custom). **PyTorch** is optional: the P1 bandwidth benchmark uses it only if already installed (profiler daemon, with a table fallback); it becomes required only for training (P6) and kernel reference implementations. Other libraries (LoRA training) are chosen in the phase that needs them, not before.
+- **GPU kernels:** when a phase needs it (for example custom quantization, dequantization or KV cache kernels), the code may be written with the Python library **Triton**, or directly as **CUDA** kernels. Not before a phase asks for it; each kernel sits behind an adapter and has a reference implementation in plain PyTorch/NumPy to test it against.
 
 ## Sections and databases
 
@@ -15,23 +16,20 @@ The code is split into **sections**. !IMPORTANT: there is NEVER one shared datab
 
 | Section | Database | Notes |
 |---------|----------|-------|
-| Tailor-Fit (`fit`) | Fit Database (PostgreSQL) | Fit auth stays. Hugging Face connector, llama.cpp adapter and GPU catalog are kept. |
-| Suite (`suite`) | Suite Database (PostgreSQL) | Users, roles, permissions, and the job runner with SSE. Stays. |
-| Lab (`lab`) | Lab Database (PostgreSQL) | New product features, `backend/app/lab/<feature>/`, Alembic env `migrations/lab` (decision D1). Created with the first table (P2 or P3). Holds metadata only: path, size and SHA-256 of files. |
+| Core (`app/core`) | Core Database (PostgreSQL) | Users, sessions' owners and jobs; auth, CSRF and the job runner with SSE. |
+| Lab (`lab`) | Lab Database (PostgreSQL) | Product features, `backend/app/lab/<feature>/`, Alembic env `migrations/lab` (decision D1). Created with the first table (P2 or P3). Holds metadata only: path, size and SHA-256 of files. |
 | Evaluation results | Parquet files + DuckDB | From P3. Parquet files in the data directory; DuckDB is an embedded query engine over them (`read_parquet`), not a server and not a second source of truth for metadata. |
 | Sessions / auth | Redis | Mandatory for sessions and auth rate limits. |
 
 - New product features go in `lab` (D1). Ask before adding a table that is not in the current phase.
 - A new section gets its own database only when the roadmap asks for it.
-- Code of one section NEVER opens the other section's database. Cross-section data goes through that section's API or the auth bridge below.
+- Code of one section NEVER opens the other section's database. Cross-section data goes through that section's service or API.
 
 ## Authentication
 
-- **Fit:** single user per account, open sign-up (no admin approval), NO roles, NO RBAC.
-- **Suite:** RBAC. Permissions live in the Suite DB as `<resource>:<action>` strings (e.g. `users:manage`); roles are customizable sets of permissions.
-- **Both:** server-side session cookies stored in Redis, CSRF protection, Argon2 password hashing, brute-force limits. Never put sessions in JWTs stored in `localStorage`.
-- **Bridge Suite → Fit:** a short-lived, signed, one-time token. No new sign-up, no roles copied into Fit.
-- **Bridge Fit → Suite:** only a Suite admin with `users:manage` invites the Fit user by email, with a required role. Fit itself never sends invites.
+- One account type: single user per account, open sign-up (no admin approval), NO roles, NO RBAC.
+- Server-side session cookie (`session`) stored in Redis, CSRF protection (`X-CSRF-Token`, `GET /api/auth/csrf`), Argon2 password hashing, brute-force limits. Never put sessions in JWTs stored in `localStorage`.
+- `@require_login` (in `app/core/auth/guard.py`) guards every route outside `/api/auth`; `current_user()` gives the session's user id.
 
 ## Directory layout
 
@@ -40,23 +38,20 @@ backend/
 ├── pyproject.toml
 ├── app/
 │   ├── main.py                 # app factory, mounts the routers
-│   ├── core/                   # settings, logging, errors, security, redis
+│   ├── core/                   # settings, errors, security, sessions, redis
 │   ├── db/
-│   │   ├── fit.py              # engine + session dependency for the Fit DB
-│   │   ├── lab.py              # same for the Lab DB (with the first Lab table)
-│   │   └── suite.py            # engine + session dependency for the Suite DB
-│   ├── fit/<feature>/          # Tailor-Fit features
-│   │   ├── models.py           # SQLAlchemy models (Fit Base)
+│   │   ├── core.py             # engine + session dependency for the Core DB
+│   │   └── lab.py              # same for the Lab DB (with the first Lab table)
+│   ├── core/<feature>/         # auth, jobs (Core DB), same shape as below
+│   │   ├── models.py           # SQLAlchemy models (Core Base)
 │   │   ├── schemas.py          # Pydantic request/response schemas
 │   │   ├── service.py          # business logic
 │   │   ├── router.py           # Flask blueprint routes
 │   │   └── tests/
-│   ├── lab/<feature>/          # new product features, same shape (Lab Base when it has tables)
-│   └── suite/<feature>/        # same shape, Suite Base
+│   └── lab/<feature>/          # new product features, same shape (Lab Base when it has tables)
 ├── migrations/
-│   ├── fit/                    # Alembic environment of the Fit DB
-│   ├── lab/                    # Alembic environment of the Lab DB
-│   └── suite/                  # Alembic environment of the Suite DB
+│   ├── core/                   # Alembic environment of the Core DB
+│   └── lab/                    # Alembic environment of the Lab DB
 └── tests/e2e/
 frontend/
 └── src/
@@ -73,13 +68,13 @@ contracts/
 - **Router:** parses the request with a schema, calls the service, returns a response schema. Nothing else.
 - **Service:** the only place with business logic and database access.
 - **Models:** database shape only. **Schemas:** API shape only. Never return an ORM object from a route.
-- `app/core` never imports from `app/fit` or `app/suite`.
+- `app/core` never imports from `app/lab`.
 - A feature may use another feature of the **same section** only through its service.
 - !IMPORTANT: no circular imports between features.
 
 ## Architectural style
 
-- **Modular monolith per section**: one Flask app; each section (`fit`, `suite`) is a set of independent feature modules with its own database. A feature can be extracted into its own service later without rewriting it, because it talks to others only through services or APIs.
+- **Modular monolith per section**: one Flask app; each section (`core`, `lab`) is a set of independent feature modules with its own database. A feature can be extracted into its own service later without rewriting it, because it talks to others only through services or APIs.
 - **Layered inside each feature**: router (HTTP) → service (business rules) → models (storage). Dependencies point inward only: the service knows nothing about HTTP, the models nothing about the service.
 - **External systems behind adapters**: inference engines, quantization tools, the Hugging Face Hub, email are wrapped in a small client module in `app/core` or the feature. The service depends on that client, never on the raw library or binary, so tests can swap it.
 
@@ -112,7 +107,7 @@ The backend is the only source of data for the frontend; the frontend agent (see
 
 - Every endpoint the UI needs is described in `contracts/<phase-id>.openapi.json`, and the running app serves the full spec at `/api/openapi.json`.
 - If the contract of the phase exists, the routes MUST match it (paths, methods, status codes, schemas). If the code needs a different contract, update the JSON file in the same change and say why in the PR.
-- Base paths: `/api/fit/...` and `/api/suite/...`; auth endpoints under `/api/fit/auth/...` and `/api/suite/auth/...`.
+- Base paths: `/api/auth/...` (login, signup, logout, me, CSRF) and `/api/lab/...` (everything else, including the job stream). Lab routes use `@require_login`; the CSRF check covers `/api/auth/` and `/api/lab/`.
 - One error shape for domain errors: `{"detail": {"code": "<snake_case_code>", "message": "<human text>"}}`. Validation errors (422) use the standard Pydantic shape `{"detail": [{"loc": [...], "msg": "..."}]}`.
 - Lists that can grow take `?limit=&offset=` and return `{"items": [...], "total": <int>}`.
 - JSON field names in camelCase in the contract and the API (Pydantic alias generator); Python code stays snake_case.
@@ -122,7 +117,8 @@ The backend is the only source of data for the frontend; the frontend agent (see
 
 ## Local-first and long jobs
 
-- The product runs on the user's machine. No call to a paid or remote service unless the roadmap phase asks for it.
+- The product runs on machines the user owns: the local one, and remote ones connected in the Machines section (P11, decision D6). No call to a paid or remote service unless the roadmap phase asks for it.
+- Jobs, hardware reads and engines take a `machine_id` (default: local), so the same code can run on a remote machine through its agent. Never hardcode "this machine" in a service.
 - Anything slow (download, conversion, quantization, evaluation, training) is a **job**: started by a POST that returns a job id, with progress and logs streamed over SSE (reuse `app/suite/jobs`). A request never blocks on it.
 - Run external tools (llama.cpp binaries, converters) as subprocesses with an argument list, never a shell string; capture their output into the job log; allow cancel.
 - Large files (models, quantized artifacts, reference logits) live on disk under a configured data directory, never in a database; the database stores their path, size and SHA-256.

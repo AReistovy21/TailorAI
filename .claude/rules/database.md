@@ -9,9 +9,9 @@ paths:
 
 ## One database per section
 
-- Fit models inherit from the Fit `Base`, Suite models from the Suite `Base`. A model never belongs to both.
-- Each database has its own engine, session dependency (`get_fit_session`, `get_suite_session`) and Alembic environment.
-- !IMPORTANT: a migration touches one database only. Never create a foreign key or a join across the two databases.
+- Core models inherit from `CoreBase`, Lab models from the Lab `Base`. A model never belongs to both.
+- Each database has its own engine, session dependency (`get_core_session`, `get_lab_session`) and Alembic environment.
+- !IMPORTANT: a migration touches one database only. Never create a foreign key or a join across the Core and Lab databases.
 - New product features use the Lab `Base`, `get_lab_session` and the `migrations/lab` environment (decision D1, created in P1). Ask before adding a table that is not in the current phase.
 - Model and quantized files are never stored in a database: keep the path, size and SHA-256 only.
 

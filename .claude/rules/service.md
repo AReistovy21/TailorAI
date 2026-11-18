@@ -20,7 +20,6 @@ Plain async functions are fine; use a class only when it holds real state.
 ## Owner isolation
 
 - !IMPORTANT: every query on user-owned data filters by `owner_id`. Never read or change a row by id alone.
-- Suite services receive the permission check already done by the router; they still filter by what the caller may see.
 
 ## Errors
 
@@ -40,4 +39,4 @@ Plain async functions are fine; use a class only when it holds real state.
 ## Security-sensitive code
 
 - Passwords: Argon2 via the helper in `app/core/security`; never compare secrets with `==` (use `hmac.compare_digest`).
-- One-time tokens (Suite → Fit bridge, invites): signed, short-lived, single use; mark them used in the same transaction that consumes them.
+- One-time tokens (invites, password reset): signed, short-lived, single use; mark them used in the same transaction that consumes them.

@@ -26,7 +26,7 @@ export type JobDoneEvent = z.infer<typeof jobDoneEventSchema>;
 export type JobErrorEvent = z.infer<typeof jobErrorEventSchema>;
 
 export function getJobStreamUrl(jobId: string): string {
-  return `/api/suite/jobs/${encodeURIComponent(jobId)}/stream`;
+  return `/api/lab/jobs/${encodeURIComponent(jobId)}/stream`;
 }
 
 export function openJobStream(jobId: string): EventSource {
