@@ -266,3 +266,11 @@ def test_get_requirements_given_hub_problem_returns_documented_error(
 
     assert response.status_code == status
     assert response.get_json()["detail"]["code"] == code
+
+
+def test_read_requirements_given_tiny_total_active_is_unknown() -> None:
+    result = read_requirements(
+        FakeHub(info=_info(total=1_000_000), config=MIXTRAL), "org/mixtral"
+    )
+
+    assert result.active_parameters is None

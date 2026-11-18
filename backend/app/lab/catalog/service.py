@@ -144,4 +144,5 @@ def _active(
         return None
     # shortcut: shared experts and dense first layers are not subtracted
     # separately; upgrade when a family needs it
-    return total - (experts - per_token) * layers * 3 * hidden * inter
+    active = total - (experts - per_token) * layers * 3 * hidden * inter
+    return active if active > 0 else None  # a config that contradicts the Hub total
