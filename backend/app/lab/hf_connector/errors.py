@@ -5,6 +5,10 @@ class HubError(Exception):
     """The Hub could not be reached or answered with an unusable response."""
 
 
+class ModelNotFoundError(HubError):
+    """The Hub has no such model (HTTP 404)."""
+
+
 class HubAccessError(HubError):
     """The Hub refused access (401/403), typically a gated model without access."""
 

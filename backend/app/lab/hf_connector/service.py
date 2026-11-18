@@ -23,7 +23,7 @@ def sync_shortlist(client: HubClient, shortlist: Sequence[str]) -> SyncResult:
     failures: list[SyncFailure] = []
     for model_id in shortlist:
         try:
-            models.append(_read_model(client, model_id))
+            models.append(read_model(client, model_id))
         except HubAccessError:
             failures.append(_fail(model_id, "access_denied", "Hub refused access"))
         except HubError as error:
@@ -38,9 +38,18 @@ def _fail(model_id: str, code: str, message: str) -> SyncFailure:
     return SyncFailure(model_id=model_id, code=code, message=message)
 
 
-def _read_model(client: HubClient, model_id: str) -> ModelMetadata:
-    info = client.model_info(model_id)
-    config = client.get_json_file(model_id, "config.json")
+def read_model(
+    client: HubClient,
+    model_id: str,
+    *,
+    info: JsonObject | None = None,
+    config: JsonObject | None = None,
+) -> ModelMetadata:
+    """Pass `info` and `config` when the caller already fetched them."""
+    if info is None:
+        info = client.model_info(model_id)
+    if config is None:
+        config = client.get_json_file(model_id, "config.json")
     if config is None:
         raise InvalidConfigError("config.json not found")
     tokenizer = client.get_json_file(model_id, "tokenizer_config.json") or {}

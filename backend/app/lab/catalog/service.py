@@ -1,10 +1,20 @@
 """Browse the Hub by model family."""
 
-from app.lab.catalog.domain import CatalogModel, CatalogPage
-from app.lab.catalog.errors import HubAccessDeniedError, HubUnavailableError
+from app.core.errors import NotFoundError
+from app.lab.catalog.domain import (
+    CatalogModel,
+    CatalogPage,
+    ModelRequirements,
+    WeightFile,
+)
+from app.lab.catalog.errors import (
+    HubAccessDeniedError,
+    HubUnavailableError,
+)
 from app.lab.catalog.families import FAMILIES
-from app.lab.hf_connector.client import HubSearchClient, JsonObject
-from app.lab.hf_connector.errors import HubAccessError, HubError
+from app.lab.hf_connector.client import HubClient, HubSearchClient, JsonObject
+from app.lab.hf_connector.errors import HubAccessError, HubError, ModelNotFoundError
+from app.lab.hf_connector.service import WEIGHT_EXTENSIONS, read_model
 
 LICENSE_PREFIX = "license:"
 
@@ -56,3 +66,82 @@ def search_catalog(
     # shortcut: the Hub list API has no total count, so total is a lower bound;
     # upgrade with cursor paging if the UI needs real pages.
     return CatalogPage(items=models[offset : offset + limit], total=len(models))
+
+
+def read_requirements(client: HubClient, model_id: str) -> ModelRequirements:
+    try:
+        info = client.model_info(model_id)
+        config = client.get_json_file(model_id, "config.json")
+        model = read_model(client, model_id, info=info, config=config)
+    except ModelNotFoundError:
+        raise NotFoundError("model_not_found", "Model not found on the Hub") from None
+    except HubAccessError:
+        raise HubAccessDeniedError() from None
+    except HubError:
+        raise HubUnavailableError() from None
+    config = config or {}
+    total = _positive(_dict(info.get("safetensors")).get("total"))
+    experts = (
+        _positive(config.get("num_local_experts"))
+        or _positive(config.get("num_experts"))
+        or _positive(config.get("n_routed_experts"))
+    )
+    per_token = _positive(config.get("num_experts_per_tok"))
+    return ModelRequirements(
+        model_id=model_id,
+        num_hidden_layers=model.num_hidden_layers,
+        num_key_value_heads=model.num_key_value_heads,
+        head_dim=model.head_dim,
+        max_position_embeddings=model.max_position_embeddings,
+        gated=model.gated,
+        license=model.license,
+        weight_files=_weight_files(info),
+        total_parameters=total,
+        active_parameters=(
+            total if experts is None else _active(config, total, experts, per_token)
+        ),
+        num_experts=experts,
+        experts_per_token=per_token if experts is not None else None,
+    )
+
+
+def _dict(value: object) -> JsonObject:
+    return value if isinstance(value, dict) else {}
+
+
+def _positive(value: object) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    return None
+
+
+def _weight_files(info: JsonObject) -> list[WeightFile]:
+    siblings = info.get("siblings")
+    files: list[WeightFile] = []
+    for sibling in siblings if isinstance(siblings, list) else []:
+        name, size = _dict(sibling).get("rfilename"), _dict(sibling).get("size")
+        ext = next((e for e in WEIGHT_EXTENSIONS if str(name).endswith(e)), None)
+        if ext and isinstance(size, int) and not isinstance(size, bool):
+            files.append(WeightFile(str(name), size, ext.removeprefix(".")))
+    return files
+
+
+def _active(
+    config: JsonObject, total: int | None, experts: int, per_token: int | None
+) -> int | None:
+    """Parameters used per token, or None when the layout cannot be trusted."""
+    step = config.get("decoder_sparse_step")
+    if config.get("mlp_only_layers") or (step is not None and step != 1):
+        return None
+    hidden = _positive(config.get("hidden_size"))
+    inter = _positive(config.get("moe_intermediate_size")) or _positive(
+        config.get("intermediate_size")
+    )
+    layers = _positive(config.get("num_hidden_layers"))
+    if total is None or hidden is None or inter is None or per_token is None:
+        return None
+    if layers is None:
+        return None
+    # shortcut: shared experts and dense first layers are not subtracted
+    # separately; upgrade when a family needs it
+    return total - (experts - per_token) * layers * 3 * hidden * inter
