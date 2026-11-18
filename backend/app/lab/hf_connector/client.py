@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from typing import Protocol
 from urllib.parse import quote, urlencode
 
-from app.lab.hf_connector.errors import HubAccessError, HubError
+from app.lab.hf_connector.errors import HubAccessError, HubError, ModelNotFoundError
 
 HUB_URL = "https://huggingface.co"
 TIMEOUT_SECONDS = 30.0
@@ -45,7 +45,7 @@ class UrllibHubClient:
     def model_info(self, model_id: str) -> JsonObject:
         result = self._get_json(f"/api/models/{quote(model_id)}?blobs=true")
         if result is None:
-            raise HubError("Model not found on the Hub")
+            raise ModelNotFoundError("Model not found on the Hub")
         if not isinstance(result, dict):
             raise HubError("Hub returned an unexpected payload")
         return result

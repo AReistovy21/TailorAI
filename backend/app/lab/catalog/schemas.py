@@ -5,7 +5,12 @@ from typing import Literal, Self
 from pydantic import Field
 
 from app.core.schemas import ApiModel, PageQuery
-from app.lab.catalog.domain import CatalogModel, CatalogPage
+from app.lab.catalog.domain import (
+    CatalogModel,
+    CatalogPage,
+    ModelRequirements,
+    WeightFile,
+)
 from app.lab.catalog.families import Family
 
 type FamilyId = Literal["llm", "bert", "embedding", "mdl"]
@@ -56,4 +61,41 @@ class CatalogModelList(ApiModel):
         return cls(
             items=[CatalogModelRead.from_domain(m) for m in page.items],
             total=page.total,
+        )
+
+
+class RequirementsQuery(ApiModel):
+    model_id: str = Field(pattern=r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", max_length=200)
+
+
+class WeightFileRead(ApiModel):
+    name: str
+    size_bytes: int
+    format: Literal["safetensors", "gguf", "bin"]
+
+    @classmethod
+    def from_domain(cls, file: WeightFile) -> Self:
+        return cls.model_validate(file.__dict__)
+
+
+class ModelRequirementsRead(ApiModel):
+    model_id: str
+    num_hidden_layers: int
+    num_key_value_heads: int
+    head_dim: int
+    max_position_embeddings: int
+    gated: bool
+    license: str | None
+    weight_files: list[WeightFileRead]
+    total_parameters: int | None
+    active_parameters: int | None
+    is_moe: bool
+    num_experts: int | None
+    experts_per_token: int | None
+
+    @classmethod
+    def from_domain(cls, r: ModelRequirements) -> Self:
+        files = [WeightFileRead.from_domain(f) for f in r.weight_files]
+        return cls.model_validate(
+            r.__dict__ | {"is_moe": r.is_moe, "weight_files": files}
         )
