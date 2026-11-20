@@ -15,6 +15,9 @@ from app.lab.catalog.router import blueprint as lab_catalog_blueprint
 from app.lab.downloads.router import blueprint as lab_downloads_blueprint
 from app.lab.downloads.service import ActiveDownloads
 from app.lab.engines.builtin import build_registry
+from app.lab.engines.custom.router import blueprint as lab_custom_engines_blueprint
+from app.lab.engines.custom.service import load_custom_engines
+from app.lab.engines.custom.store import CustomEngineStore
 from app.lab.engines.router import blueprint as lab_engines_blueprint
 from app.lab.first_start.router import blueprint as lab_first_start_blueprint
 from app.lab.fit.router import blueprint as lab_fit_blueprint
@@ -52,6 +55,9 @@ def create_app(
     # Loads the GGUF model lazily, on the first inference call.
     app.extensions["lab_local_llm"] = LlamaCppClient(settings.local_model_path)
     app.extensions["lab_engines"] = build_registry()
+    load_custom_engines(
+        app.extensions["lab_engines"], CustomEngineStore(settings.lab_data_dir)
+    )
     app.extensions["lab_hub_client"] = UrllibHubClient(settings.hf_token)
     app.extensions["lab_data_dir"] = settings.lab_data_dir
     app.extensions["lab_active_downloads"] = ActiveDownloads(
@@ -67,6 +73,7 @@ def create_app(
     app.register_blueprint(lab_catalog_blueprint)
     app.register_blueprint(lab_downloads_blueprint)
     app.register_blueprint(lab_engines_blueprint)
+    app.register_blueprint(lab_custom_engines_blueprint)
     app.register_blueprint(lab_fit_blueprint)
     app.register_blueprint(lab_first_start_blueprint)
     return app

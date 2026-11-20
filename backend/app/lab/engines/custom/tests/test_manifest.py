@@ -104,7 +104,9 @@ def test_read_manifest_given_a_huge_manifest_raises_invalid_manifest(
         read_manifest(tmp_path)
 
 
-@pytest.mark.parametrize("entry", ["../outside.sh", "/etc/passwd", "bin/missing.sh", "bin"])
+@pytest.mark.parametrize(
+    "entry", ["../outside.sh", "/etc/passwd", "bin/missing.sh", "bin"]
+)
 def test_read_manifest_given_an_unsafe_or_missing_entry_raises(
     tmp_path: Path, entry: str
 ) -> None:

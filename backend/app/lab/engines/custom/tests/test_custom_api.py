@@ -49,7 +49,9 @@ def owner(login: LoginFactory) -> Login:
     return login()
 
 
-def _post(client: FlaskClient, owner: Login, folder: Path | str) -> tuple[int, dict[str, object]]:
+def _post(
+    client: FlaskClient, owner: Login, folder: Path | str
+) -> tuple[int, dict[str, object]]:
     response = client.post(URL, json={"directory": str(folder)}, headers=owner.headers)
     return response.status_code, response.get_json()
 
@@ -134,7 +136,9 @@ def test_register_given_a_folder_without_a_manifest_returns_404(
 def test_register_given_an_invalid_manifest_returns_422_without_the_value(
     client: FlaskClient, owner: Login, data_dir: Path
 ) -> None:
-    folder = _engine_folder(data_dir, capabilities={**CAPS, "supportsToolCalls": "SECRET"})
+    folder = _engine_folder(
+        data_dir, capabilities={**CAPS, "supportsToolCalls": "SECRET"}
+    )
 
     status, body = _post(client, owner, folder)
 
