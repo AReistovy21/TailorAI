@@ -1,4 +1,4 @@
-"""The catalog is the only source of what can be downloaded: it is validated strictly."""
+"""The catalog is the only source of downloads: it is validated strictly."""
 
 import copy
 
@@ -12,7 +12,7 @@ SHA = "a" * 64
 URL = "https://github.com/ggml-org/llama.cpp/releases/download/b1/llama-b1-linux.zip"
 TEMPLATE = ["--model", "{model_path}", "--port", "{port}"]
 
-GITHUB = {
+GITHUB: dict[str, object] = {
     "id": "llama.cpp",
     "name": "llama.cpp",
     "provider": "github",
@@ -23,7 +23,7 @@ GITHUB = {
     "apiStyle": "llama_cpp",
     "assets": {"linux-x86_64": {"url": URL, "sha256": SHA, "executable": "bin/srv"}},
 }
-UV = {
+UV: dict[str, object] = {
     "id": "vllm",
     "name": "vLLM",
     "provider": "uv",
@@ -35,7 +35,7 @@ UV = {
     "packages": ["vllm==0.6.3"],
     "executable": "vllm",
 }
-DOCKER = {
+DOCKER: dict[str, object] = {
     "id": "llama-docker",
     "name": "llama.cpp Docker",
     "provider": "docker",
@@ -89,7 +89,11 @@ def _with(entry: dict[str, object], **changes: object) -> dict[str, object]:
             _with(
                 GITHUB,
                 assets={
-                    "linux-x86_64": {"url": "http://github.com/a/b/releases/download/x/y.zip", "sha256": SHA, "executable": "x"}
+                    "linux-x86_64": {
+                        "url": "http://github.com/a/b/releases/download/x/y.zip",
+                        "sha256": SHA,
+                        "executable": "x",
+                    }
                 },
             )
         ),
@@ -97,20 +101,28 @@ def _with(entry: dict[str, object], **changes: object) -> dict[str, object]:
             _with(
                 GITHUB,
                 assets={
-                    "linux-x86_64": {"url": "https://evil.example.com/a/b/releases/download/x/y.zip", "sha256": SHA, "executable": "x"}
+                    "linux-x86_64": {
+                        "url": "https://evil.example.com/a/b/releases/download/x/y.zip",
+                        "sha256": SHA,
+                        "executable": "x",
+                    }
                 },
             )
         ),
         _catalog(
             _with(
                 GITHUB,
-                assets={"linux-x86_64": {"url": URL, "sha256": "xyz", "executable": "x"}},
+                assets={
+                    "linux-x86_64": {"url": URL, "sha256": "xyz", "executable": "x"}
+                },
             )
         ),
         _catalog(
             _with(
                 GITHUB,
-                assets={"linux-x86_64": {"url": URL, "sha256": SHA, "executable": "../x"}},
+                assets={
+                    "linux-x86_64": {"url": URL, "sha256": SHA, "executable": "../x"}
+                },
             )
         ),
         _catalog(_with(UV, packages=["vllm"])),  # not pinned

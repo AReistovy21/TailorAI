@@ -6,7 +6,7 @@ import pytest
 
 from app.lab.engines.manager.errors import NotExecutableError
 from app.lab.engines.manager.permissions import ensure_executable_permissions
-from engine_manager_fakes import FakeHost
+from app.lab.engines.manager.tests.engine_manager_fakes import FakeHost
 
 
 def _engine(tmp_path: Path, exe: str = "bin/srv") -> Path:
@@ -41,7 +41,9 @@ def test_ensure_given_macos_also_removes_the_quarantine_attribute(
 
     ensure_executable_permissions(tmp_path, exe, fake.host)
 
-    assert fake.runner.calls == [["xattr", "-dr", "com.apple.quarantine", str(tmp_path)]]
+    assert fake.runner.calls == [
+        ["xattr", "-dr", "com.apple.quarantine", str(tmp_path)]
+    ]
     assert ("srv", 0o755) in fake.chmods
 
 

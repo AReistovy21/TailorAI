@@ -1,12 +1,11 @@
 """Installing an engine: one fixed sequence, four ways to fill it in."""
 
 import hashlib
-import sys
 from pathlib import Path
 
 import pytest
 
-from app.lab.engines.manager.domain import CatalogEntry, Provider
+from app.lab.engines.manager.domain import CatalogEntry, InstalledEngine, Provider
 from app.lab.engines.manager.errors import (
     ChecksumMismatchError,
     EngineAlreadyInstalledError,
@@ -25,7 +24,7 @@ from app.lab.engines.manager.strategies import (
     LocalBinaryStrategy,
     UvVenvStrategy,
 )
-from engine_manager_fakes import (
+from app.lab.engines.manager.tests.engine_manager_fakes import (
     FakeDownloader,
     FakeHost,
     FakeRunner,
@@ -39,18 +38,18 @@ ARCHIVE = zip_bytes({"bin/llama-server": b"binary", "bin/libggml.so": b"lib"})
 SHA = hashlib.sha256(ARCHIVE).hexdigest()
 
 
-def _logs() -> tuple[list[str], "object"]:
-    lines: list[str] = []
-    return lines, lines.append
-
-
 def _github(
     tmp_path: Path, data: bytes = ARCHIVE, system: str = "linux"
 ) -> tuple[GitHubReleaseStrategy, FakeHost, FakeDownloader, Path]:
     engines = tmp_path / "engines"
     fake = FakeHost(system)
     downloader = FakeDownloader(data)
-    return GitHubReleaseStrategy(engines, fake.host, downloader), fake, downloader, engines
+    return (
+        GitHubReleaseStrategy(engines, fake.host, downloader),
+        fake,
+        downloader,
+        engines,
+    )
 
 
 def test_install_given_a_github_release_unpacks_it_and_writes_engine_json(
@@ -170,9 +169,11 @@ def test_install_runs_the_fixed_sequence_of_steps(tmp_path: Path) -> None:
         ) -> None:
             steps.append("ensure_executable_permissions")
 
-        def write_engine_manifest(self, *args: object, **kwargs: object):  # type: ignore[no-untyped-def]
+        def write_engine_manifest(
+            self, entry: CatalogEntry, work: Path, final: Path, executable: str
+        ) -> InstalledEngine:
             steps.append("write_engine_manifest")
-            return super().write_engine_manifest(*args, **kwargs)
+            return super().write_engine_manifest(entry, work, final, executable)
 
     Spy(tmp_path / "engines", FakeHost().host).install(
         github_entry(SHA), lambda _: None
@@ -188,7 +189,9 @@ def test_install_runs_the_fixed_sequence_of_steps(tmp_path: Path) -> None:
     ]
 
 
-def _uv(tmp_path: Path, system: str = "linux", returncode: int = 0, create: bool = True):  # type: ignore[no-untyped-def]
+def _uv(
+    tmp_path: Path, system: str = "linux", returncode: int = 0, create: bool = True
+) -> tuple[UvVenvStrategy, FakeRunner, Path]:
     engines = tmp_path / "engines"
     scripts = "Scripts" if system == "windows" else "bin"
     suffix = ".exe" if system == "windows" else ""
@@ -226,7 +229,9 @@ def test_install_given_uv_on_windows_looks_for_the_script_in_scripts(
 
     installed = strategy.install(uv_entry(), lambda _: None)
 
-    assert installed.executable_path.endswith("Scripts\\vllm.exe") or installed.executable_path.endswith("Scripts/vllm.exe")
+    assert installed.executable_path.endswith(
+        "Scripts\\vllm.exe"
+    ) or installed.executable_path.endswith("Scripts/vllm.exe")
 
 
 def test_install_given_a_failing_uv_raises_and_leaves_nothing(tmp_path: Path) -> None:
@@ -326,6 +331,3 @@ def test_provider_factory_returns_the_strategy_of_each_provider(tmp_path: Path) 
     assert isinstance(factory.for_provider(Provider.UV), UvVenvStrategy)
     assert isinstance(factory.for_provider(Provider.DOCKER), DockerStrategy)
     assert isinstance(factory.for_provider(Provider.LOCAL), LocalBinaryStrategy)
-
-
-_ = sys  # the module is part of the platform checks of other tests

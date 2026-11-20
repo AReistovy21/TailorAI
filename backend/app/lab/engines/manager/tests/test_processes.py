@@ -58,9 +58,7 @@ def test_wait_healthy_given_a_server_that_never_answers_raises_and_stops_it() ->
     )
 
     with pytest.raises(EngineStartError):
-        wait_healthy(
-            f"http://127.0.0.1:{free_port()}/health", process, timeout=1.0
-        )
+        wait_healthy(f"http://127.0.0.1:{free_port()}/health", process, timeout=1.0)
 
     assert not process.is_alive()
 
@@ -80,7 +78,9 @@ def test_launch_given_a_missing_binary_raises_engine_start_error() -> None:
 
 
 def test_wait_healthy_refuses_a_url_that_is_not_loopback() -> None:
-    process = launch([sys.executable, "-c", "import time; time.sleep(5)"], lambda line: None)
+    process = launch(
+        [sys.executable, "-c", "import time; time.sleep(5)"], lambda line: None
+    )
     try:
         with pytest.raises(EngineStartError):
             wait_healthy("http://example.com/health", process, timeout=1.0)

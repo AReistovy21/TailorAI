@@ -80,3 +80,8 @@ class ModelFormatUnsupportedError(UnprocessableError):
         super().__init__(
             "model_format_unsupported", "This engine cannot load that kind of model."
         )
+
+
+class ModelFileMissingError(NotFoundError):
+    def __init__(self) -> None:
+        super().__init__("model_file_not_found", "The model file does not exist.")

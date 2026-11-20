@@ -9,7 +9,7 @@ import pytest
 
 from app.lab.engines.manager.archive import safe_extract
 from app.lab.engines.manager.errors import UnsafeArchiveError
-from engine_manager_fakes import tar_gz_bytes, zip_bytes
+from app.lab.engines.manager.tests.engine_manager_fakes import tar_gz_bytes, zip_bytes
 
 
 def _write(tmp_path: Path, name: str, data: bytes) -> Path:
@@ -19,7 +19,9 @@ def _write(tmp_path: Path, name: str, data: bytes) -> Path:
 
 
 def test_safe_extract_given_a_zip_extracts_the_files(tmp_path: Path) -> None:
-    archive = _write(tmp_path, "e.zip", zip_bytes({"bin/srv": b"abc", "lib/a.so": b"x"}))
+    archive = _write(
+        tmp_path, "e.zip", zip_bytes({"bin/srv": b"abc", "lib/a.so": b"x"})
+    )
     target = tmp_path / "out"
 
     safe_extract(archive, target)
@@ -78,7 +80,7 @@ def test_safe_extract_given_a_zip_symlink_member_raises(tmp_path: Path) -> None:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         info = zipfile.ZipInfo("link")
-        info.external_attr = (0o120777 << 16)  # a symlink in the unix mode bits
+        info.external_attr = 0o120777 << 16  # a symlink in the unix mode bits
         archive.writestr(info, "/etc/passwd")
     path = _write(tmp_path, "e.zip", buffer.getvalue())
 

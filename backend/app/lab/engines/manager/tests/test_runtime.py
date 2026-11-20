@@ -47,7 +47,9 @@ TEMPLATE = (
 )
 
 
-def test_llama_cpp_adapter_fills_the_template_binds_to_loopback_and_appends_flags() -> None:
+def test_llama_cpp_adapter_fills_the_template_binds_to_loopback_and_appends_flags() -> (
+    None
+):
     args = LlamaCppAdapter().build_args(_engine(TEMPLATE), CONFIG)
 
     assert args == [
@@ -92,7 +94,11 @@ def test_custom_adapter_uses_the_template_exactly() -> None:
 
 @pytest.mark.parametrize(
     ("style", "cls"),
-    [("llama_cpp", LlamaCppAdapter), ("openai", VllmAdapter), ("custom", CustomCliAdapter)],
+    [
+        ("llama_cpp", LlamaCppAdapter),
+        ("openai", VllmAdapter),
+        ("custom", CustomCliAdapter),
+    ],
 )
 def test_adapter_for_returns_the_adapter_of_the_api_style(
     style: str, cls: type

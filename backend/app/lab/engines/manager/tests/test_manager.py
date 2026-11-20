@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from app.lab.engines.manager.catalog import parse_catalog
-from app.lab.engines.manager.domain import CatalogEntry
+from app.lab.engines.manager.domain import CatalogEntry, InferenceConfig
 from app.lab.engines.manager.errors import (
     EngineNotInCatalogError,
     EngineNotInstalledYetError,
@@ -18,10 +18,10 @@ from app.lab.engines.manager.errors import (
     ModelOutsideFolderError,
     SessionNotFoundError,
 )
-from app.lab.engines.manager.domain import InferenceConfig
 from app.lab.engines.manager.factory import ProviderFactory
 from app.lab.engines.manager.manager import EngineManager
-from engine_manager_fakes import (
+from app.lab.engines.manager.processes import Process
+from app.lab.engines.manager.tests.engine_manager_fakes import (
     FakeDownloader,
     FakeHost,
     FakeRunner,
@@ -76,7 +76,7 @@ class Rig:
         self.processes.append(process)
         return process
 
-    def _health(self, url: str, process: FakeProcess, timeout: float) -> None:
+    def _health(self, url: str, process: Process, timeout: float) -> None:
         self.health_urls.append(url)
         if self.health_error:
             process.stop()

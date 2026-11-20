@@ -1,4 +1,4 @@
-"""Values of the engine manager: what the catalog offers, what is installed, what runs."""
+"""Values of the engine manager: catalog, installed engines, sessions."""
 
 import uuid
 from collections.abc import Mapping
