@@ -12,6 +12,7 @@ from app.core.sessions import RedisSessionStore, SessionStore
 from app.core.settings import Settings
 from app.db.core import build_core_sessionmaker
 from app.lab.catalog.router import blueprint as lab_catalog_blueprint
+from app.lab.compatibility.router import blueprint as lab_compatibility_blueprint
 from app.lab.downloads.router import blueprint as lab_downloads_blueprint
 from app.lab.downloads.service import ActiveDownloads
 from app.lab.engines.builtin import build_registry
@@ -67,6 +68,7 @@ def create_app(
     app.register_blueprint(lab_catalog_blueprint)
     app.register_blueprint(lab_downloads_blueprint)
     app.register_blueprint(lab_engines_blueprint)
+    app.register_blueprint(lab_compatibility_blueprint)
     app.register_blueprint(lab_fit_blueprint)
     app.register_blueprint(lab_first_start_blueprint)
     return app
