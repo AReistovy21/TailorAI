@@ -123,7 +123,7 @@ class FakeProbe:
 
 
 GPU = Gpu(name="RTX 3090", vram_total_mb=24576, vram_free_mb=24000)
-# 5_000_000_000 bytes = 4768 MiB of weights; 5100 MiB less free VRAM = it ran on the GPU.
+# 5e9 bytes = 4768 MiB of weights; 5100 MiB less free VRAM: it ran on the GPU.
 GPU_LOADED = Gpu(name="RTX 3090", vram_total_mb=24576, vram_free_mb=18900)
 
 

@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 
 from app.core.errors import NotFoundError, UnprocessableError
-from app.lab.generation.domain import ResolvedModel
 from app.lab.engines.capabilities import EngineCapabilities, EngineSpec
+from app.lab.generation.domain import ResolvedModel
 from app.lab.generation.service import check_model_kind, resolve_model
 
 

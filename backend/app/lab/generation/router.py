@@ -26,7 +26,8 @@ async def start_generation() -> tuple[Response, int]:
     owner_id = current_user().user_id
     target = resolve_machine_target(data.machine_id)
     registry: EngineRegistry = current_app.extensions["lab_engines"]
-    service.require_engine(registry, data.engine)
+    spec = service.require_engine(registry, data.engine)
+    service.check_model_kind(spec, data.model_file, data.model_name)
     data_dir: Path = current_app.extensions["lab_data_dir"]
     model = service.resolve_model(data_dir / "models", data.model_file, data.model_name)
     handler = service.make_handler(
@@ -38,7 +39,9 @@ async def start_generation() -> tuple[Response, int]:
         current_app.extensions["lab_hardware_probe"],
         current_app.extensions["lab_profile_store"],
     )
+    runner: JobRunner = current_app.extensions["jobs_runner"]
     async with get_core_session() as session:
+        await service.require_no_live_generation(session, runner, owner_id)
         job, handler = await jobs_service.create_job(
             session,
             owner_id,
@@ -47,7 +50,6 @@ async def start_generation() -> tuple[Response, int]:
             {service.KIND: handler},
             resolve_machine_target,
         )
-    runner: JobRunner = current_app.extensions["jobs_runner"]
     runner.submit(handler, job.id, job.machine_id)
     return Response(
         JobRead.model_validate(job).model_dump_json(by_alias=True),
