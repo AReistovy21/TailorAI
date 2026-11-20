@@ -1,6 +1,7 @@
 """P1.11: HTTP layer of the engine manager (catalog, install, import, start, stop)."""
 
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -17,10 +18,21 @@ from conftest import Login, LoginFactory
 
 BASE = "/api/lab/engine-manager"
 MODEL_FILE = "org/name/m.gguf"
+TEMPLATE = (
+    "--model",
+    "{model_path}",
+    "--port",
+    "{port}",
+    "-ngl",
+    "{gpu_layers}",
+    "-c",
+    "{ctx_size}",
+)
 
 
 def _rig(app: Flask, tmp_path: Path, sha: str = SHA) -> Rig:
-    rig = Rig(tmp_path, [github_entry(sha), docker_entry()])
+    entry = replace(github_entry(sha), launch_args_template=TEMPLATE)
+    rig = Rig(tmp_path, [entry, docker_entry()])
     model = rig.models / "org" / "name" / "m.gguf"
     model.parent.mkdir(parents=True)
     model.write_bytes(b"x")

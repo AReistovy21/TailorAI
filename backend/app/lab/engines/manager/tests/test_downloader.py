@@ -3,7 +3,7 @@
 import io
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -31,7 +31,7 @@ class _Opener:
         self._respond = respond
 
     @contextmanager
-    def open(self, url: str, timeout: float) -> object:
+    def open(self, url: str, timeout: float) -> Iterator[_Response]:
         yield self._respond()
 
 
@@ -58,7 +58,11 @@ def test_check_download_url_given_an_untrusted_url_raises(url: str) -> None:
 
 @pytest.mark.parametrize(
     "host",
-    ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"],
+    [
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+    ],
 )
 def test_check_download_url_given_a_trusted_https_host_passes(host: str) -> None:
     check_download_url(f"https://{host}/x")
@@ -69,7 +73,7 @@ def test_redirect_given_a_target_off_the_trusted_hosts_raises() -> None:
     request = urllib.request.Request(GOOD)
 
     with pytest.raises(DownloadRefusedError):
-        handler.redirect_request(
+        handler.redirect_request(  # type: ignore[no-untyped-call]  # stdlib hook is untyped
             request, io.BytesIO(), 302, "Found", {}, "https://evil.example.com/f"
         )
 
@@ -78,7 +82,7 @@ def test_redirect_given_a_trusted_target_is_followed() -> None:
     handler = _TrustedRedirects()
     request = urllib.request.Request(GOOD)
 
-    follow = handler.redirect_request(
+    follow = handler.redirect_request(  # type: ignore[no-untyped-call]  # stdlib hook is untyped
         request,
         io.BytesIO(),
         302,

@@ -1,0 +1,53 @@
+"""Builds the manager for the app and lets `/generate` use a started engine."""
+
+from pathlib import Path
+
+from app.lab.engines.adapters.openai_compatible.engine import OpenAICompatibleEngine
+from app.lab.engines.capabilities import EngineCapabilities, EngineSpec
+from app.lab.engines.contract import InferenceEngine
+from app.lab.engines.errors import EngineNotInstalledError
+from app.lab.engines.manager.catalog import load_catalog
+from app.lab.engines.manager.downloader import UrllibDownloader
+from app.lab.engines.manager.factory import ProviderFactory
+from app.lab.engines.manager.host import real_host
+from app.lab.engines.manager.manager import EngineManager
+from app.lab.engines.registry import EngineRegistry
+
+MANAGED_ENGINE = "managed"
+_SPEC = EngineSpec(
+    name=MANAGED_ENGINE,
+    version="unversioned",
+    capabilities=EngineCapabilities(
+        weight_formats=frozenset({"server-defined"}),
+        kv_cache_types=frozenset(),
+        min_gpu_arch={},
+        max_token_probabilities=5,  # the OpenAI completions API limit
+        supports_tool_calls=False,
+    ),
+)
+
+
+def build_manager(data_dir: Path) -> EngineManager:
+    host = real_host()
+    engines_dir = data_dir / "engines"
+    return EngineManager(
+        engines_dir,
+        data_dir / "models",
+        load_catalog(),
+        ProviderFactory(engines_dir, host, UrllibDownloader()),
+        host,
+    )
+
+
+def register_managed_engine(registry: EngineRegistry, manager: EngineManager) -> None:
+    """/generate uses the engine the manager started; none running = not installed."""
+    registry.register(_SPEC)
+
+    def factory(model: str, context: int) -> InferenceEngine:
+        sessions = manager.list_sessions()
+        if not sessions:
+            raise EngineNotInstalledError(MANAGED_ENGINE)
+        # shortcut: the manager runs one engine at a time; the server owns its context
+        return OpenAICompatibleEngine(sessions[-1].base_url, model)
+
+    registry.register_factory(MANAGED_ENGINE, factory)

@@ -1,6 +1,9 @@
 {
   "openapi": "3.1.0",
-  "info": { "title": "P01.11 Custom engine from disk", "version": "1.0.0" },
+  "info": {
+    "title": "P01.11 Engines: custom engine from disk, engine manager",
+    "version": "1.0.0"
+  },
   "paths": {
     "/api/lab/engines/custom": {
       "post": {
@@ -8,15 +11,433 @@
         "summary": "Register an engine the user keeps on this machine: a folder holding engine_manifest.json and the entry file it names. The manifest is validated, the entry file's SHA-256 is recorded, the declaration is stored as a capability snapshot (P01.10) and the engine appears in GET /api/lab/engines with installed false: running a custom engine needs a run protocol that is not decided yet.",
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CustomEngineCreate" } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomEngineCreate"
+              }
+            }
+          }
         },
         "responses": {
-          "201": { "description": "Registered", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Engine" } } } },
-          "401": { "description": "No session", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
-          "403": { "description": "CSRF token missing or wrong", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
-          "404": { "description": "code manifest_not_found: no engine_manifest.json in the folder", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
-          "409": { "description": "code engine_name_taken: an engine with this name is already registered", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
-          "422": { "description": "Body malformed (validation shape), or code invalid_manifest (the message names the field, never the value) or unsafe_entry (the entry file is missing or leaves the folder)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } }
+          "201": {
+            "description": "Registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Engine"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF token missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code manifest_not_found: no engine_manifest.json in the folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code engine_name_taken: an engine with this name is already registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Body malformed (validation shape), or code invalid_manifest (the message names the field, never the value) or unsafe_entry (the entry file is missing or leaves the folder)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/engine-manager/catalog": {
+      "get": {
+        "operationId": "listEngineCatalog",
+        "summary": "Engines the app may install (the catalog file in the repository).",
+        "responses": {
+          "200": {
+            "description": "Catalog",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineCatalogList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/engine-manager/installs": {
+      "post": {
+        "operationId": "installEngine",
+        "summary": "Install a catalog engine as a job (kind engine_install). Job error codes: checksum_mismatch, download_refused, unsafe_archive, unsupported_platform, not_executable, executable_not_found, install_command_failed, engine_already_installed, engine_install_failed.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngineInstallCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Job started; progress and logs stream on GET /api/lab/jobs/{jobId}/stream",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF token missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code engine_not_in_catalog",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Body or path malformed (validation shape)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/engine-manager/local": {
+      "post": {
+        "operationId": "importLocalEngine",
+        "summary": "Register a binary or script already on this machine.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalEngineCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstalledEngine"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF token missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code engine_already_installed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Body malformed, or code invalid_local_engine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/engine-manager/installed": {
+      "get": {
+        "operationId": "listInstalledEngines",
+        "summary": "Installed engines, optionally only those that can load a model format.",
+        "parameters": [
+          {
+            "name": "modelFormat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Installed engines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstalledEngineList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/engine-manager/sessions": {
+      "get": {
+        "operationId": "listEngineSessions",
+        "summary": "Engines running now (one at a time).",
+        "responses": {
+          "200": {
+            "description": "Sessions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineSessionList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "startEngine",
+        "summary": "Start an installed engine on a downloaded model as a job (kind engine_start); a running engine is stopped first. Job error codes: engine_start_failed, model_format_unsupported. The started engine is used by POST /api/lab/generate with engine managed and a modelName.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Job started; progress and logs stream on GET /api/lab/jobs/{jobId}/stream",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF token missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code engine_not_found or model_file_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Body malformed, or code invalid_model_file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/engine-manager/sessions/{sessionId}": {
+      "delete": {
+        "operationId": "stopEngine",
+        "summary": "Stop a running engine.",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Stopped"
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF token missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Body or path malformed (validation shape)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -25,34 +446,95 @@
     "schemas": {
       "CustomEngineCreate": {
         "type": "object",
-        "required": ["directory"],
+        "required": [
+          "directory"
+        ],
         "properties": {
-          "directory": { "type": "string", "minLength": 1, "maxLength": 1000, "description": "Absolute path of the folder on this machine" }
+          "directory": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Absolute path of the folder on this machine"
+          }
         }
       },
       "Engine": {
         "type": "object",
-        "required": ["name", "version", "installed", "memoryOverheadBytes", "weightFormats", "kvCacheTypes", "minGpuArch", "maxTokenProbabilities", "supportsToolCalls"],
+        "required": [
+          "name",
+          "version",
+          "installed",
+          "memoryOverheadBytes",
+          "weightFormats",
+          "kvCacheTypes",
+          "minGpuArch",
+          "maxTokenProbabilities",
+          "supportsToolCalls"
+        ],
         "properties": {
-          "name": { "type": "string" },
-          "version": { "type": "string" },
-          "installed": { "type": "boolean" },
-          "memoryOverheadBytes": { "type": "integer", "minimum": 0 },
-          "weightFormats": { "type": "array", "items": { "type": "string" } },
-          "kvCacheTypes": { "type": "array", "items": { "type": "string" } },
-          "minGpuArch": { "type": "object", "additionalProperties": { "type": "string" } },
-          "maxTokenProbabilities": { "type": "integer", "minimum": 0 },
-          "supportsToolCalls": { "type": "boolean" }
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "memoryOverheadBytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "weightFormats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "kvCacheTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minGpuArch": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "maxTokenProbabilities": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "supportsToolCalls": {
+            "type": "boolean"
+          }
         }
       },
       "EngineManifest": {
         "type": "object",
         "description": "Content of engine_manifest.json (documentation of the file format, not an API body)",
-        "required": ["name", "version", "entry", "capabilities"],
+        "required": [
+          "name",
+          "version",
+          "entry",
+          "capabilities"
+        ],
         "properties": {
-          "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
-          "version": { "type": "string", "minLength": 1, "maxLength": 50 },
-          "entry": { "type": "string", "description": "Relative path of the executable or script inside the folder" },
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "entry": {
+            "type": "string",
+            "description": "Relative path of the executable or script inside the folder"
+          },
           "capabilities": {
             "type": "object",
             "description": "Same declaration as the capability snapshots (P01.10): weightFormats, kvCacheTypes, maxTokenProbabilities, supportsToolCalls, optional minGpuArch and memoryOverheadBytes"
@@ -61,12 +543,276 @@
       },
       "DomainError": {
         "type": "object",
-        "required": ["detail"],
+        "required": [
+          "detail"
+        ],
         "properties": {
           "detail": {
             "type": "object",
-            "required": ["code", "message"],
-            "properties": { "code": { "type": "string" }, "message": { "type": "string" } }
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Job": {
+        "type": "object",
+        "description": "Same shape as the job returned by POST /api/lab/jobs"
+      },
+      "EngineCatalogEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "provider",
+          "version",
+          "supportedFormats",
+          "installed"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "github",
+              "uv",
+              "docker",
+              "local"
+            ]
+          },
+          "version": {
+            "type": "string"
+          },
+          "supportedFormats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "installed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EngineCatalogList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngineCatalogEntry"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "InstalledEngine": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "provider",
+          "version",
+          "supportedFormats",
+          "apiStyle"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "github",
+              "uv",
+              "docker",
+              "local"
+            ]
+          },
+          "version": {
+            "type": "string"
+          },
+          "supportedFormats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "apiStyle": {
+            "enum": [
+              "llama_cpp",
+              "openai",
+              "custom"
+            ]
+          }
+        }
+      },
+      "InstalledEngineList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstalledEngine"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "EngineSession": {
+        "type": "object",
+        "required": [
+          "id",
+          "engineId",
+          "baseUrl"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "engineId": {
+            "type": "string"
+          },
+          "baseUrl": {
+            "type": "string",
+            "description": "OpenAI-compatible, http://127.0.0.1:<port>/v1"
+          }
+        }
+      },
+      "EngineSessionList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngineSession"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "EngineInstallCreate": {
+        "type": "object",
+        "required": [
+          "engineId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "engineId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "LocalEngineCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "binaryPath",
+          "name",
+          "supportedFormats",
+          "presetType"
+        ],
+        "properties": {
+          "binaryPath": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Absolute path of an existing file"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "supportedFormats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 10
+          },
+          "presetType": {
+            "enum": [
+              "llama_cpp",
+              "openai",
+              "custom"
+            ]
+          },
+          "customArgs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "description": "Launch arguments with {model_path} {port} {gpu_layers} {ctx_size}; used by the custom preset"
+          }
+        }
+      },
+      "SessionCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "engineId",
+          "modelFile"
+        ],
+        "properties": {
+          "engineId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "modelFile": {
+            "type": "string",
+            "description": "org/name/file of a downloaded model"
+          },
+          "gpuLayers": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999,
+            "default": 0
+          },
+          "contextSize": {
+            "type": "integer",
+            "minimum": 256,
+            "maximum": 131072,
+            "default": 4096
           }
         }
       }
