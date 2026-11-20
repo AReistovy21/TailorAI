@@ -1,0 +1,75 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "P01.11 Custom engine from disk", "version": "1.0.0" },
+  "paths": {
+    "/api/lab/engines/custom": {
+      "post": {
+        "operationId": "registerCustomEngine",
+        "summary": "Register an engine the user keeps on this machine: a folder holding engine_manifest.json and the entry file it names. The manifest is validated, the entry file's SHA-256 is recorded, the declaration is stored as a capability snapshot (P01.10) and the engine appears in GET /api/lab/engines with installed false: running a custom engine needs a run protocol that is not decided yet.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CustomEngineCreate" } } }
+        },
+        "responses": {
+          "201": { "description": "Registered", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Engine" } } } },
+          "401": { "description": "No session", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "403": { "description": "CSRF token missing or wrong", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "404": { "description": "code manifest_not_found: no engine_manifest.json in the folder", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "409": { "description": "code engine_name_taken: an engine with this name is already registered", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "422": { "description": "Body malformed (validation shape), or code invalid_manifest (the message names the field, never the value) or unsafe_entry (the entry file is missing or leaves the folder)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CustomEngineCreate": {
+        "type": "object",
+        "required": ["directory"],
+        "properties": {
+          "directory": { "type": "string", "minLength": 1, "maxLength": 1000, "description": "Absolute path of the folder on this machine" }
+        }
+      },
+      "Engine": {
+        "type": "object",
+        "required": ["name", "version", "installed", "memoryOverheadBytes", "weightFormats", "kvCacheTypes", "minGpuArch", "maxTokenProbabilities", "supportsToolCalls"],
+        "properties": {
+          "name": { "type": "string" },
+          "version": { "type": "string" },
+          "installed": { "type": "boolean" },
+          "memoryOverheadBytes": { "type": "integer", "minimum": 0 },
+          "weightFormats": { "type": "array", "items": { "type": "string" } },
+          "kvCacheTypes": { "type": "array", "items": { "type": "string" } },
+          "minGpuArch": { "type": "object", "additionalProperties": { "type": "string" } },
+          "maxTokenProbabilities": { "type": "integer", "minimum": 0 },
+          "supportsToolCalls": { "type": "boolean" }
+        }
+      },
+      "EngineManifest": {
+        "type": "object",
+        "description": "Content of engine_manifest.json (documentation of the file format, not an API body)",
+        "required": ["name", "version", "entry", "capabilities"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$" },
+          "version": { "type": "string", "minLength": 1, "maxLength": 50 },
+          "entry": { "type": "string", "description": "Relative path of the executable or script inside the folder" },
+          "capabilities": {
+            "type": "object",
+            "description": "Same declaration as the capability snapshots (P01.10): weightFormats, kvCacheTypes, maxTokenProbabilities, supportsToolCalls, optional minGpuArch and memoryOverheadBytes"
+          }
+        }
+      },
+      "DomainError": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": { "code": { "type": "string" }, "message": { "type": "string" } }
+          }
+        }
+      }
+    }
+  }
+}
