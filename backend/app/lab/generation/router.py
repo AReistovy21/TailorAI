@@ -1,0 +1,55 @@
+"""HTTP route that starts a generation job."""
+
+from pathlib import Path
+
+from flask import Blueprint, Response, current_app, request
+
+from app.core.auth.guard import current_user, require_login
+from app.core.jobs import service as jobs_service
+from app.core.jobs.runner import JobRunner
+from app.core.jobs.schemas import JobRead
+from app.core.schemas import parse
+from app.db.core import get_core_session
+from app.lab.engines.contract import GenerationRequest
+from app.lab.engines.registry import EngineRegistry
+from app.lab.generation import service
+from app.lab.generation.schemas import GenerationCreate
+from app.lab.machines.target import resolve_machine_target
+
+blueprint = Blueprint("lab_generation", __name__, url_prefix="/api/lab")
+
+
+@blueprint.post("/generate")
+@require_login
+async def start_generation() -> tuple[Response, int]:
+    data = parse(GenerationCreate, request.get_json(silent=True), "body")
+    owner_id = current_user().user_id
+    target = resolve_machine_target(data.machine_id)
+    registry: EngineRegistry = current_app.extensions["lab_engines"]
+    service.require_engine(registry, data.engine)
+    data_dir: Path = current_app.extensions["lab_data_dir"]
+    model = service.resolve_model(data_dir / "models", data.model_file, data.model_name)
+    handler = service.make_handler(
+        registry,
+        data.engine,
+        data.context,
+        GenerationRequest(prompt=data.prompt, max_tokens=data.max_tokens),
+        model,
+        current_app.extensions["lab_hardware_probe"],
+        current_app.extensions["lab_profile_store"],
+    )
+    async with get_core_session() as session:
+        job, handler = await jobs_service.create_job(
+            session,
+            owner_id,
+            service.KIND,
+            target.id,
+            {service.KIND: handler},
+            resolve_machine_target,
+        )
+    runner: JobRunner = current_app.extensions["jobs_runner"]
+    runner.submit(handler, job.id, job.machine_id)
+    return Response(
+        JobRead.model_validate(job).model_dump_json(by_alias=True),
+        mimetype="application/json",
+    ), 202

@@ -33,7 +33,13 @@ def test_resolve_model_given_a_served_name_returns_it_without_a_size(
 
 @pytest.mark.parametrize(
     "bad",
-    ["../org/name/m.gguf", "/etc/passwd", "org\\name\\m.gguf", "org/name/../../x", "m.gguf"],
+    [
+        "../org/name/m.gguf",
+        "/etc/passwd",
+        "org\\name\\m.gguf",
+        "org/name/../../x",
+        "m.gguf",
+    ],
 )
 def test_resolve_model_given_an_unsafe_path_raises_invalid_model_file(
     models: Path, bad: str

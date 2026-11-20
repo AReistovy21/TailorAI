@@ -57,7 +57,9 @@ def owner(login: LoginFactory) -> Login:
     return login()
 
 
-def _post(client: FlaskClient, owner: Login, **body: object) -> tuple[int, dict[str, object]]:
+def _post(
+    client: FlaskClient, owner: Login, **body: object
+) -> tuple[int, dict[str, object]]:
     payload = {
         "engine": "fake",
         "modelFile": "org/name/m.gguf",
@@ -162,7 +164,9 @@ def test_generate_given_neither_model_field_returns_422(
 def test_generate_given_unknown_machine_returns_404(
     client: FlaskClient, owner: Login, data_dir: Path
 ) -> None:
-    status, body = _post(client, owner, machineId="11111111-1111-1111-1111-111111111111")
+    status, body = _post(
+        client, owner, machineId="11111111-1111-1111-1111-111111111111"
+    )
 
     assert status == 404
     assert body["detail"]["code"] == "machine_not_found"  # type: ignore[index]

@@ -59,7 +59,9 @@ def _clock(*times: float) -> Iterator[float]:
 def test_stream_reply_given_tokens_logs_one_json_line_each() -> None:
     ctx = FakeCtx()
 
-    stream_reply(ctx, FakeEngine(["He", "llo", "\n"]), REQUEST, _clock(1, 2, 3).__next__)
+    stream_reply(
+        ctx, FakeEngine(["He", "llo", "\n"]), REQUEST, _clock(1, 2, 3).__next__
+    )
 
     assert [json.loads(line) for line in ctx.logs] == [
         {"text": "He"},
