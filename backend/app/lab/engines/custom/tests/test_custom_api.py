@@ -1,6 +1,7 @@
 """P1.11: registering a custom engine from a folder, over HTTP and across restarts."""
 
 import json
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -10,7 +11,9 @@ from flask.testing import FlaskClient
 
 from app.lab.engines.builtin import build_registry
 from app.lab.engines.custom.service import load_custom_engines
-from app.lab.engines.custom.store import CustomEngineStore
+from app.core.errors import ConflictError
+from app.lab.engines.custom.service import register_custom_engine
+from app.lab.engines.custom.store import CustomEngineRecord, CustomEngineStore
 from app.lab.engines.snapshots import SnapshotStore
 from conftest import Login, LoginFactory
 
@@ -184,3 +187,55 @@ def test_snapshot_date_is_utc(
     assert snapshot is not None
     assert snapshot.detected_at.tzinfo is not None
     assert abs((datetime.now(UTC) - snapshot.detected_at).total_seconds()) < 60
+
+
+def test_load_custom_engines_given_a_stored_built_in_name_skips_it(
+    data_dir: Path,
+) -> None:
+    store = CustomEngineStore(data_dir / "data")
+    store.add(CustomEngineRecord("llama.cpp", "99", "/x", "bin/run.sh", "0" * 64, CAPS))
+    registry = build_registry()
+
+    load_custom_engines(registry, store)
+
+    versions = [s.version for s in registry.specs() if s.name == "llama.cpp"]
+    assert "99" not in versions
+
+
+def test_load_custom_engines_given_a_corrupt_file_starts_without_them(
+    data_dir: Path,
+) -> None:
+    (data_dir / "data").mkdir()
+    (data_dir / "data" / "custom_engines.json").write_text("{nope", encoding="utf-8")
+    registry = build_registry()
+    before = len(registry.specs())
+
+    load_custom_engines(registry, CustomEngineStore(data_dir / "data"))
+
+    assert len(registry.specs()) == before
+
+
+def test_register_given_two_simultaneous_requests_for_one_name_only_one_wins(
+    data_dir: Path,
+) -> None:
+    folder = _engine_folder(data_dir)
+    registry = build_registry()
+    store = CustomEngineStore(data_dir / "data")
+    snapshots = SnapshotStore(data_dir / "data")
+    outcomes: list[str] = []
+
+    def attempt() -> None:
+        try:
+            register_custom_engine(registry, store, snapshots, folder)
+            outcomes.append("ok")
+        except ConflictError:
+            outcomes.append("conflict")
+
+    threads = [threading.Thread(target=attempt) for _ in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert sorted(outcomes) == ["conflict"] * 5 + ["ok"]
+    assert len(store.all()) == 1

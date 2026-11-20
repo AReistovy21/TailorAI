@@ -117,3 +117,38 @@ def test_read_manifest_given_an_unsafe_or_missing_entry_raises(
 
     with pytest.raises(UnsafeEntryError):
         read_manifest(folder)
+
+
+def test_read_manifest_given_a_symlink_leaving_the_folder_raises(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "engine"
+    root.mkdir()
+    (tmp_path / "outside.sh").write_bytes(b"x")
+    folder = _folder(root, _manifest(entry="bin/link"))
+    try:
+        (root / "bin" / "link").symlink_to(tmp_path / "outside.sh")
+    except (OSError, NotImplementedError):
+        pytest.skip("symlinks are not available here")
+
+    with pytest.raises(UnsafeEntryError):
+        read_manifest(folder)
+
+
+def test_parse_manifest_given_an_unknown_field_does_not_echo_it() -> None:
+    with pytest.raises(InvalidManifestError) as top:
+        parse_manifest(_manifest(**{"SECRETKEY": 1}))
+    with pytest.raises(InvalidManifestError) as nested:
+        parse_manifest(_manifest(capabilities={**CAPS, "SECRETKEY": 1}))
+
+    assert "SECRETKEY" not in str(top.value)
+    assert "SECRETKEY" not in str(nested.value)
+
+
+def test_read_manifest_given_a_huge_entry_file_raises_invalid_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.lab.engines.custom.manifest.MAX_ENTRY_BYTES", 5)
+
+    with pytest.raises(InvalidManifestError):
+        read_manifest(_folder(tmp_path))  # the entry has 10 bytes
