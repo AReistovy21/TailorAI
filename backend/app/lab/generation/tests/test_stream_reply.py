@@ -109,14 +109,27 @@ def test_stream_reply_progress_never_reaches_100_before_the_job_ends() -> None:
 
 
 class FakeProbe:
-    def __init__(self, gpus: list[Gpu]) -> None:
+    """First read: before the engine starts; later reads: while it is loaded."""
+
+    def __init__(self, gpus: list[Gpu], loaded: list[Gpu] | None = None) -> None:
         self.gpus = gpus
+        self.loaded = gpus if loaded is None else loaded
+        self.reads = 0
 
     def read(self) -> Hardware:
-        return Hardware("Windows", "11", 8, 2**36, 2**40, self.gpus)
+        self.reads += 1
+        gpus = self.gpus if self.reads == 1 else self.loaded
+        return Hardware("Windows", "11", 8, 2**36, 2**40, gpus)
 
 
 GPU = Gpu(name="RTX 3090", vram_total_mb=24576, vram_free_mb=24000)
+# 5_000_000_000 bytes = 4768 MiB of weights; 5100 MiB less free VRAM = it ran on the GPU.
+GPU_LOADED = Gpu(name="RTX 3090", vram_total_mb=24576, vram_free_mb=18900)
+
+
+class BrokenStore(ProfileStore):
+    def write_calibration(self, values: dict[str, float]) -> None:
+        raise OSError("disk full")
 
 
 def _run(
@@ -124,26 +137,30 @@ def _run(
     model: ResolvedModel,
     gpus: list[Gpu],
     engine: FakeEngine | None = None,
+    loaded: list[Gpu] | None = None,
+    store: ProfileStore | None = None,
 ) -> tuple[FakeCtx, ProfileStore, FakeEngine]:
     engine = engine or FakeEngine(list("abcde"))
-    store = ProfileStore(tmp_path)
+    store = store or ProfileStore(tmp_path)
     ctx = FakeCtx()
     run_generation(
         ctx,
         lambda: engine,
         REQUEST,
         model,
-        FakeProbe(gpus),
+        FakeProbe(gpus, loaded),
         store,
         _clock(10.0, 10.5, 11.0, 11.5, 12.0).__next__,
     )
     return ctx, store, engine
 
 
-def test_run_generation_given_a_model_file_recalibrates_the_bandwidth(
+def test_run_generation_given_the_weights_in_vram_recalibrates_the_bandwidth(
     tmp_path: Path,
 ) -> None:
-    ctx, store, engine = _run(tmp_path, ResolvedModel("/m.gguf", 5_000_000_000), [GPU])
+    ctx, store, engine = _run(
+        tmp_path, ResolvedModel("/m.gguf", 5_000_000_000), [GPU], loaded=[GPU_LOADED]
+    )
 
     # 2 tokens/s * 5e9 bytes / 1e9 / 0.8 = 12.5 GB/s
     assert store.read_calibration() == {"RTX 3090": 12.5}
@@ -168,6 +185,50 @@ def test_run_generation_given_no_reliable_measurement_does_not_calibrate(
 
     assert store.read_calibration() == {}
     assert json.loads(ctx.logs[-1])["done"]["calibrated"] is False
+
+
+def test_run_generation_given_no_vram_change_the_model_ran_on_the_cpu_and_is_not_used(
+    tmp_path: Path,
+) -> None:
+    ctx, store, _ = _run(tmp_path, ResolvedModel("/m.gguf", 5_000_000_000), [GPU])
+
+    assert store.read_calibration() == {}
+    assert json.loads(ctx.logs[-1])["done"]["calibrated"] is False
+
+
+def test_run_generation_given_a_store_that_cannot_write_still_finishes_the_reply(
+    tmp_path: Path,
+) -> None:
+    ctx, _, _ = _run(
+        tmp_path,
+        ResolvedModel("/m.gguf", 5_000_000_000),
+        [GPU],
+        loaded=[GPU_LOADED],
+        store=BrokenStore(tmp_path),
+    )
+
+    assert json.loads(ctx.logs[-1])["done"]["calibrated"] is False
+
+
+def test_run_generation_given_an_engine_that_cannot_start_fails_without_the_text(
+    tmp_path: Path,
+) -> None:
+    def broken() -> FakeEngine:
+        raise RuntimeError("cannot open C:\\secret\\m.gguf")
+
+    with pytest.raises(JobFailure) as failure:
+        run_generation(
+            FakeCtx(),
+            broken,
+            REQUEST,
+            ResolvedModel("served", None),
+            FakeProbe([]),
+            ProfileStore(tmp_path),
+            lambda: 0.0,
+        )
+
+    assert failure.value.code == "engine_start_failed"
+    assert "secret" not in failure.value.message
 
 
 def test_run_generation_given_an_engine_not_installed_fails_the_job(

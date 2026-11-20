@@ -1,7 +1,8 @@
 """P1.15: POST /api/lab/generate with a fake engine in the real registry."""
 
+import threading
 import time
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
 from pathlib import Path
 
 import pytest
@@ -26,16 +27,24 @@ class FakeEngine:
         return
 
 
-def _spec(name: str) -> EngineSpec:
-    return EngineSpec(
-        name,
-        "1",
-        EngineCapabilities(frozenset({"Q4_K_M"}), frozenset(), {}, 0, False),
-    )
+GATE = threading.Event()
+
+
+class SlowEngine:
+    def stream(self, request: GenerationRequest) -> Generator[TokenEvent, None, None]:
+        GATE.wait(10)
+        yield TokenEvent("late")
+
+    def close(self) -> None:
+        return
+
+
+def _spec(name: str, formats: frozenset[str] = frozenset({"Q4_K_M"})) -> EngineSpec:
+    return EngineSpec(name, "1", EngineCapabilities(formats, frozenset(), {}, 0, False))
 
 
 @pytest.fixture
-def data_dir(app: Flask, tmp_path: Path) -> Path:
+def data_dir(app: Flask, tmp_path: Path) -> Iterator[Path]:
     file = tmp_path / "models" / "org" / "name" / "m.gguf"
     file.parent.mkdir(parents=True)
     file.write_bytes(b"x" * 10)
@@ -44,8 +53,15 @@ def data_dir(app: Flask, tmp_path: Path) -> Path:
     registry.register(_spec("fake"))
     registry.register_factory("fake", lambda model, context: _engine())
     registry.register(_spec("missing"))  # declared, no factory: not installed
+    registry.register(_spec("served", frozenset({"server-defined"})))
+    registry.register_factory("served", lambda model, context: _engine())
+    registry.register(_spec("slow"))
+    registry.register_factory("slow", lambda model, context: SlowEngine())
     app.extensions["lab_engines"] = registry
-    return tmp_path
+    GATE.clear()
+    yield tmp_path
+    GATE.set()  # let a blocked job end before the database goes away
+    time.sleep(0.3)
 
 
 def _engine() -> InferenceEngine:
@@ -90,7 +106,7 @@ def test_generate_given_valid_body_returns_202_and_the_tokens_stream(
 def test_generate_given_a_served_model_name_returns_202(
     client: FlaskClient, owner: Login, data_dir: Path
 ) -> None:
-    payload = {"engine": "fake", "modelName": "llama3:8b", "prompt": "hi"}
+    payload = {"engine": "served", "modelName": "llama3:8b", "prompt": "hi"}
 
     response = client.post(URL, json=payload, headers=owner.headers)
 
@@ -182,3 +198,35 @@ def test_generate_given_no_csrf_token_returns_403(
     payload = {"engine": "fake", "modelName": "x", "prompt": "hi"}
 
     assert client.post(URL, json=payload).status_code == 403
+
+
+def test_generate_given_a_free_name_for_a_file_engine_returns_422(
+    client: FlaskClient, owner: Login, data_dir: Path
+) -> None:
+    payload = {"engine": "fake", "modelName": "/etc/passwd", "prompt": "hi"}
+
+    response = client.post(URL, json=payload, headers=owner.headers)
+
+    assert response.status_code == 422
+    assert response.get_json()["detail"]["code"] == "invalid_model_kind"
+
+
+def test_generate_given_a_file_for_a_server_engine_returns_422(
+    client: FlaskClient, owner: Login, data_dir: Path
+) -> None:
+    status, body = _post(client, owner, engine="served")
+
+    assert status == 422
+    assert body["detail"]["code"] == "invalid_model_kind"  # type: ignore[index]
+
+
+def test_generate_given_a_live_generation_of_the_same_user_returns_409(
+    client: FlaskClient, owner: Login, data_dir: Path
+) -> None:
+    first, _ = _post(client, owner, engine="slow")
+
+    status, body = _post(client, owner, engine="slow")
+
+    assert first == 202
+    assert status == 409
+    assert body["detail"]["code"] == "generation_running"  # type: ignore[index]

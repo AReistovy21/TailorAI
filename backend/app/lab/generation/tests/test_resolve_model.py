@@ -6,7 +6,8 @@ import pytest
 
 from app.core.errors import NotFoundError, UnprocessableError
 from app.lab.generation.domain import ResolvedModel
-from app.lab.generation.service import resolve_model
+from app.lab.engines.capabilities import EngineCapabilities, EngineSpec
+from app.lab.generation.service import check_model_kind, resolve_model
 
 
 @pytest.fixture
@@ -39,6 +40,7 @@ def test_resolve_model_given_a_served_name_returns_it_without_a_size(
         "org\\name\\m.gguf",
         "org/name/../../x",
         "m.gguf",
+        "C:/x/y/z.gguf",
     ],
 )
 def test_resolve_model_given_an_unsafe_path_raises_invalid_model_file(
@@ -57,3 +59,34 @@ def test_resolve_model_given_a_missing_file_raises_model_file_not_found(
         resolve_model(models, "org/name/other.gguf", None)
 
     assert error.value.code == "model_file_not_found"
+
+
+def _spec(formats: set[str]) -> EngineSpec:
+    return EngineSpec(
+        "e", "1", EngineCapabilities(frozenset(formats), frozenset(), {}, 0, False)
+    )
+
+
+FILE_ENGINE = _spec({"Q4_K_M"})
+SERVER_ENGINE = _spec({"server-defined"})
+
+
+def test_check_model_kind_given_a_matching_kind_passes() -> None:
+    check_model_kind(FILE_ENGINE, "org/name/m.gguf", None)
+    check_model_kind(SERVER_ENGINE, None, "llama3:8b")
+
+
+@pytest.mark.parametrize(
+    ("spec", "model_file", "model_name"),
+    [
+        (FILE_ENGINE, None, "/etc/passwd"),  # a file engine never takes a free name
+        (SERVER_ENGINE, "org/name/m.gguf", None),  # a server never gets a host path
+    ],
+)
+def test_check_model_kind_given_the_wrong_kind_raises(
+    spec: EngineSpec, model_file: str | None, model_name: str | None
+) -> None:
+    with pytest.raises(UnprocessableError) as error:
+        check_model_kind(spec, model_file, model_name)
+
+    assert error.value.code == "invalid_model_kind"
