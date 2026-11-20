@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import shutil
+import threading
 import uuid
 from abc import ABC, abstractmethod
 from collections.abc import Callable
@@ -37,8 +38,17 @@ class BaseEngineStrategy(ABC):
     def __init__(self, engines_dir: Path, host: Host) -> None:
         self.engines_dir = engines_dir
         self.host = host
+        self._locks: dict[str, threading.Lock] = {}
+        self._locks_guard = threading.Lock()
 
     def install(self, entry: CatalogEntry, log: Log) -> InstalledEngine:
+        """One install per engine id at a time; a second one finds it installed."""
+        with self._locks_guard:
+            lock = self._locks.setdefault(entry.id, threading.Lock())
+        with lock:
+            return self._install(entry, log)
+
+    def _install(self, entry: CatalogEntry, log: Log) -> InstalledEngine:
         self.validate_spec(entry)
         final = self.engines_dir / entry.id
         if final.exists():
