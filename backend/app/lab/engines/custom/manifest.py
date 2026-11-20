@@ -11,6 +11,9 @@ from app.lab.engines.snapshots import InvalidDeclarationError, parse_declaration
 
 MANIFEST_FILE = "engine_manifest.json"
 MAX_MANIFEST_BYTES = 64 * 1024
+# shortcut: hashing runs inside the request, so the entry file is capped;
+# upgrade to a job (P1.3) when engines are bigger than this.
+MAX_ENTRY_BYTES = 256 * 1024 * 1024
 _NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 _FIELDS = {"name", "version", "entry", "capabilities"}
 _HASH_CHUNK = 1024 * 1024
@@ -48,8 +51,8 @@ def parse_manifest(raw: object) -> CustomEngineManifest:
     """The only door from untrusted JSON to a manifest."""
     if not isinstance(raw, dict):
         raise InvalidManifestError("manifest must be an object")
-    if unknown := set(raw) - _FIELDS:
-        raise InvalidManifestError(f"unknown field: {sorted(unknown)[0]}")
+    if set(raw) - _FIELDS:
+        raise InvalidManifestError("manifest has an unknown field")
     if missing := _FIELDS - set(raw):
         raise InvalidManifestError(f"missing field: {sorted(missing)[0]}")
     name = _text(raw, "name", 64)
@@ -59,7 +62,11 @@ def parse_manifest(raw: object) -> CustomEngineManifest:
     try:
         capabilities = parse_declaration(declaration)
     except InvalidDeclarationError as error:
-        raise InvalidManifestError(f"capabilities: {error}") from None
+        # The message may repeat a key of the untrusted file: say it in fixed words.
+        reason = (
+            "has an unknown field" if str(error).startswith("unknown field") else error
+        )
+        raise InvalidManifestError(f"capabilities {reason}") from None
     assert isinstance(declaration, dict)  # parse_declaration accepted it
     return CustomEngineManifest(
         name,
@@ -75,10 +82,12 @@ def read_manifest(directory: Path) -> tuple[CustomEngineManifest, str]:
     path = directory / MANIFEST_FILE
     if not path.is_file():
         raise ManifestNotFoundError
-    if path.stat().st_size > MAX_MANIFEST_BYTES:
-        raise InvalidManifestError("manifest is too large")
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        with path.open("rb") as stream:
+            data = stream.read(MAX_MANIFEST_BYTES + 1)  # bounded even if it grows
+        if len(data) > MAX_MANIFEST_BYTES:
+            raise InvalidManifestError("manifest is too large")
+        raw = json.loads(data.decode("utf-8"))
     except (OSError, ValueError):
         raise InvalidManifestError("manifest is not valid JSON") from None
     manifest = parse_manifest(raw)
@@ -92,6 +101,8 @@ def _hash_entry(directory: Path, entry: str) -> str:
         raise UnsafeEntryError
     if not target.is_file():
         raise UnsafeEntryError
+    if target.stat().st_size > MAX_ENTRY_BYTES:
+        raise InvalidManifestError("entry file is too large")
     digest = hashlib.sha256()
     with target.open("rb") as stream:
         while chunk := stream.read(_HASH_CHUNK):

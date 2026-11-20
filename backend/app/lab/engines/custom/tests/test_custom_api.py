@@ -9,10 +9,9 @@ import pytest
 from flask import Flask
 from flask.testing import FlaskClient
 
-from app.lab.engines.builtin import build_registry
-from app.lab.engines.custom.service import load_custom_engines
 from app.core.errors import ConflictError
-from app.lab.engines.custom.service import register_custom_engine
+from app.lab.engines.builtin import build_registry
+from app.lab.engines.custom.service import load_custom_engines, register_custom_engine
 from app.lab.engines.custom.store import CustomEngineRecord, CustomEngineStore
 from app.lab.engines.snapshots import SnapshotStore
 from conftest import Login, LoginFactory
