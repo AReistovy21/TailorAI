@@ -51,7 +51,7 @@
             }
           },
           "404": {
-            "description": "code model_not_found, weight_file_not_found (no such file, an unsafe path, or a folder without config.json and .safetensors weights) or machine_not_found",
+            "description": "code model_not_found, weight_file_not_found (no such file, an unsafe path, a folder without config.json and .safetensors weights, a folder of more than 1000 files, two names that differ only by case, or a Windows device name such as CON or NUL) or machine_not_found",
             "content": {
               "application/json": {
                 "schema": {
