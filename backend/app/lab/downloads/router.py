@@ -70,30 +70,22 @@ async def start_download() -> tuple[Response, int]:
 @require_login
 async def list_downloads() -> Response:
     query = parse_query(PageQuery, request.args)
-    async with get_core_session() as session:
-        jobs, total = await jobs_service.list_jobs(
-            session,
-            current_user().user_id,
-            service.KIND,
-            JobStatus.SUCCEEDED,
-            query.limit,
-            query.offset,
-        )
     store = DownloadStore(current_app.extensions["lab_data_dir"])
-    items = []
-    for job in jobs:
-        record = store.read(job.id)
-        if record is not None:
-            items.append(
-                ModelDownloadRead(
-                    id=job.id,
-                    model_id=record.model_id,
-                    file_name=record.file_name,
-                    size_bytes=record.size_bytes,
-                    sha256=record.sha256,
-                    status="succeeded",
-                )
-            )
+    async with get_core_session() as session:
+        page, total = await service.list_finished(
+            session, store, current_user().user_id, query.limit, query.offset
+        )
+    items = [
+        ModelDownloadRead(
+            id=job_id,
+            model_id=record.model_id,
+            file_name=record.file_name,
+            size_bytes=record.size_bytes,
+            sha256=record.sha256,
+            status="succeeded",
+        )
+        for job_id, record in page
+    ]
     body = ModelDownloadList(items=items, total=total)
     return jsonify(body.model_dump(by_alias=True, mode="json"))
 

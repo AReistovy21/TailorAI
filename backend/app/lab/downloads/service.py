@@ -12,7 +12,11 @@ from contextlib import closing
 from pathlib import Path
 from typing import Protocol
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.errors import NotFoundError
+from app.core.jobs import service as jobs_service
+from app.core.jobs.models import JobStatus
 from app.core.jobs.runner import JobFailure, JobHandler
 from app.lab.catalog.errors import HubAccessDeniedError, HubUnavailableError
 from app.lab.downloads.domain import DownloadPlan, DownloadRecord
@@ -223,3 +227,21 @@ def _record(
         size_bytes=plan.size_bytes,
         sha256=plan.sha256 if done else None,
     )
+
+
+async def list_finished(
+    session: AsyncSession,
+    store: DownloadStore,
+    owner_id: uuid.UUID,
+    limit: int,
+    offset: int,
+) -> tuple[list[tuple[uuid.UUID, DownloadRecord]], int]:
+    """The owner's succeeded downloads, newest first, and how many jobs there are.
+
+    A job whose record file is gone is left out of the page but still counted.
+    """
+    jobs, total = await jobs_service.list_jobs(
+        session, owner_id, KIND, JobStatus.SUCCEEDED, limit, offset
+    )
+    page = [(job.id, record) for job in jobs if (record := store.read(job.id))]
+    return page, total
