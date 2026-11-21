@@ -2,24 +2,18 @@
 
 import http.client
 import json
-import os
-import signal
-import socket
-import subprocess
-import sys
 import threading
 import time
 from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
-from typing import IO
 
 from app.lab.engines.contract import GenerationRequest, TokenEvent, TokenLogprob
+from app.lab.engines.process import STOP_GRACE_S, ProcessTree, free_port, pump
 
 HOST = "127.0.0.1"
 HEALTH_TIMEOUT_S = 1.0
 # Seconds without a byte before a stream is declared dead (long prompts are slow).
 READ_TIMEOUT_S = 300.0
-STOP_GRACE_S = 5.0
 
 
 class LlamaCppError(Exception):
@@ -28,18 +22,6 @@ class LlamaCppError(Exception):
 
 def _no_log(line: str) -> None:
     return
-
-
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.bind((HOST, 0))
-        port: int = probe.getsockname()[1]
-        return port
-
-
-def _pump(stream: IO[str], log: Callable[[str], None]) -> None:
-    for line in stream:
-        log(line.rstrip("\r\n"))
 
 
 def _malformed() -> LlamaCppError:
@@ -94,26 +76,17 @@ class LlamaCppEngine:
         path = Path(model_path)
         if not path.is_file():
             raise LlamaCppError(f"model file not found: {path.name}")
-        self._port = _free_port()
+        self._port = free_port(HOST)
         argv = [
             *command,
             *("--model", str(path), "--ctx-size", str(context)),
             *("--host", HOST, "--port", str(self._port)),
         ]
         self._closed = False
-        self._process = subprocess.Popen(
-            argv,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            start_new_session=True,  # own process group, so close() reaches children
-        )
-        assert self._process.stdout is not None  # set by stdout=PIPE
+        self._tree = ProcessTree(argv)
+        assert self._tree.process.stdout is not None  # set by stdout=PIPE
         self._reader = threading.Thread(
-            target=_pump, args=(self._process.stdout, log), daemon=True
+            target=pump, args=(self._tree.process.stdout, log), daemon=True
         )
         self._reader.start()
         try:
@@ -125,7 +98,7 @@ class LlamaCppEngine:
     def _wait_healthy(self, timeout_s: float) -> None:
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
-            code = self._process.poll()
+            code = self._tree.process.poll()
             if code is not None:
                 raise LlamaCppError(f"llama-server exited with code {code}")
             if self._health_ok():
@@ -189,26 +162,5 @@ class LlamaCppEngine:
 
     def close(self) -> None:
         self._closed = True
-        if self._process.poll() is None:
-            _stop_tree(self._process)
+        self._tree.stop()  # also when the server died: its children may live on
         self._reader.join(STOP_GRACE_S)
-
-
-def _stop_tree(process: subprocess.Popen[str]) -> None:
-    """Stop the server and its children: a wrapper script must not leave orphans."""
-    if sys.platform == "win32":
-        subprocess.run(
-            ["taskkill", "/T", "/F", "/PID", str(process.pid)],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
-    else:
-        os.killpg(process.pid, signal.SIGTERM)
-    try:
-        process.wait(STOP_GRACE_S)
-    except subprocess.TimeoutExpired:
-        if sys.platform != "win32":
-            os.killpg(process.pid, signal.SIGKILL)
-        process.kill()
-        process.wait()

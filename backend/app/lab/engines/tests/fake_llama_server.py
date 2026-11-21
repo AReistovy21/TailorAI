@@ -1,12 +1,15 @@
 """Stand-in for the llama.cpp `llama-server` binary: same arguments, same wire format.
 
 Run as a subprocess by the P1.13 tests. Env: FAKE_LLAMA_ARGV_FILE (write argv there),
-FAKE_LLAMA_EXIT_EARLY=1 (exit with code 3 before serving).
+FAKE_LLAMA_EXIT_EARLY=1 (exit with code 3 before serving), FAKE_LLAMA_HANG=1 (never
+serves), FAKE_LLAMA_PIDS_FILE (write own pid and a sleeping child's).
 """
 
 import json
 import os
+import subprocess
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
@@ -63,9 +66,16 @@ def main() -> None:
     if argv_file:
         with open(argv_file, "w", encoding="utf-8") as handle:
             json.dump(sys.argv[1:], handle)
+    pids_file = os.environ.get("FAKE_LLAMA_PIDS_FILE")
+    if pids_file:
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        with open(pids_file, "w", encoding="utf-8") as handle:
+            json.dump([os.getpid(), child.pid], handle)
     if os.environ.get("FAKE_LLAMA_EXIT_EARLY"):
         print("fake-llama: cannot load model", file=sys.stderr, flush=True)
         sys.exit(3)
+    if os.environ.get("FAKE_LLAMA_HANG"):
+        time.sleep(60)
     server = ThreadingHTTPServer((_arg("--host"), int(_arg("--port"))), Handler)
     print("fake-llama ready", file=sys.stderr, flush=True)
     server.serve_forever()

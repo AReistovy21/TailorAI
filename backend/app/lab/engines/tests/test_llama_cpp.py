@@ -14,6 +14,7 @@ from app.lab.engines.adapters.llama_cpp.engine import LlamaCppEngine, LlamaCppEr
 from app.lab.engines.contract import GenerationRequest, TokenEvent, TokenLogprob
 from app.lab.engines.errors import EngineNotInstalledError
 from app.lab.engines.registry import EngineRegistry
+from app.lab.engines.tests.pids import assert_pids_gone
 
 FAKE = Path(__file__).with_name("fake_llama_server.py")
 COMMAND = [sys.executable, str(FAKE)]
@@ -24,6 +25,13 @@ ENV = "LLAMA_SERVER_PATH"
 def model(tmp_path: Path) -> Path:
     path = tmp_path / "tiny.gguf"
     path.write_bytes(b"GGUF")
+    return path
+
+
+@pytest.fixture
+def pids_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "pids.json"
+    monkeypatch.setenv("FAKE_LLAMA_PIDS_FILE", str(path))
     return path
 
 
@@ -168,6 +176,36 @@ def test_close_stops_the_process_and_is_idempotent(
 
     with pytest.raises(LlamaCppError):
         list(engine.stream(GenerationRequest("Say", max_tokens=1)))
+
+
+def test_close_stops_the_server_and_its_child(model: Path, pids_file: Path) -> None:
+    engine = LlamaCppEngine(model, 4096, command=COMMAND)
+
+    engine.close()
+
+    assert_pids_gone(pids_file)
+
+
+def test_startup_timeout_leaves_no_process(
+    model: Path, pids_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_LLAMA_HANG", "1")
+
+    with pytest.raises(LlamaCppError):
+        LlamaCppEngine(model, 4096, command=COMMAND, startup_timeout_s=2)
+
+    assert_pids_gone(pids_file)
+
+
+def test_early_exit_leaves_no_process(
+    model: Path, pids_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_LLAMA_EXIT_EARLY", "1")
+
+    with pytest.raises(LlamaCppError):
+        LlamaCppEngine(model, 4096, command=COMMAND, startup_timeout_s=10)
+
+    assert_pids_gone(pids_file)
 
 
 def test_register_given_binary_in_env_installs_a_factory(
