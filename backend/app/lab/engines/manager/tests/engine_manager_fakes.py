@@ -60,7 +60,13 @@ class FakeDownloader:
         self.data = data
         self.urls: list[str] = []
 
-    def fetch(self, url: str, dest: Path, max_bytes: int) -> None:
+    def fetch(
+        self,
+        url: str,
+        dest: Path,
+        max_bytes: int,
+        should_stop: Callable[[], bool] = lambda: False,
+    ) -> None:
         self.urls.append(url)
         dest.write_bytes(self.data)
 

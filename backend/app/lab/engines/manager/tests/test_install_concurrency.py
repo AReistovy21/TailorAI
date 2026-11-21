@@ -2,6 +2,7 @@
 
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from app.lab.engines.manager.errors import EngineAlreadyInstalledError
@@ -16,9 +17,15 @@ from app.lab.engines.manager.tests.test_manager import ARCHIVE, SHA
 
 
 class _SlowDownloader(FakeDownloader):
-    def fetch(self, url: str, dest: Path, max_bytes: int) -> None:
+    def fetch(
+        self,
+        url: str,
+        dest: Path,
+        max_bytes: int,
+        should_stop: Callable[[], bool] = lambda: False,
+    ) -> None:
         time.sleep(0.3)  # long enough for the second request to arrive meanwhile
-        super().fetch(url, dest, max_bytes)
+        super().fetch(url, dest, max_bytes, should_stop)
 
 
 def test_install_given_two_simultaneous_requests_installs_once_and_refuses_the_other(
@@ -31,7 +38,7 @@ def test_install_given_two_simultaneous_requests_installs_once_and_refuses_the_o
         engines,
         tmp_path,
         {"llama.cpp": github_entry(SHA)},
-        ProviderFactory(engines, host, downloader),
+        ProviderFactory(engines, host, downloader, tmp_path),
         host,
     )
     outcomes: list[str] = []

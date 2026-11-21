@@ -1,6 +1,7 @@
 """The facade: install, import, list, start and stop engines."""
 
 import hashlib
+import time
 import uuid
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -51,6 +52,13 @@ class FakeProcess:
 class Rig:
     def __init__(self, tmp_path: Path, entries: list[CatalogEntry]) -> None:
         self.models = tmp_path.resolve() / "models"  # resolved: the manager compares
+        self.local = (
+            tmp_path.resolve() / "local"
+        )  # the only folder /local may import from
+        self.local.mkdir()
+        self.logs: list[Callable[[str], None]] = []
+        self.health_delay = 0.0
+        self.should_stops: list[Callable[[], bool]] = []
         self.models.mkdir()
         (self.models / "m.gguf").write_bytes(b"x")
         self.processes: list[FakeProcess] = []
@@ -64,7 +72,9 @@ class Rig:
             engines,
             self.models,
             catalog,
-            ProviderFactory(engines, self.fake.host, FakeDownloader(ARCHIVE)),
+            ProviderFactory(
+                engines, self.fake.host, FakeDownloader(ARCHIVE), self.local
+            ),
             self.fake.host,
             launch_fn=self._launch,
             health_fn=self._health,
@@ -72,12 +82,22 @@ class Rig:
         )
 
     def _launch(self, argv: Sequence[str], log: Callable[[str], None]) -> FakeProcess:
+        self.logs.append(log)
         process = FakeProcess(argv)
         self.processes.append(process)
         return process
 
-    def _health(self, url: str, process: Process, timeout: float) -> None:
+    def _health(
+        self,
+        url: str,
+        process: Process,
+        timeout: float,
+        should_stop: Callable[[], bool],
+    ) -> None:
         self.health_urls.append(url)
+        self.should_stops.append(should_stop)
+        self.logs[-1]("booting")
+        time.sleep(self.health_delay)
         if self.health_error:
             process.stop()
             raise self.health_error
@@ -251,9 +271,10 @@ def test_start_engine_given_docker_maps_the_loopback_port_and_stops_the_containe
 def test_import_local_engine_registers_a_binary_with_a_preset(
     rig: Rig, tmp_path: Path
 ) -> None:
-    binary = tmp_path / "mine" / "server"
+    binary = rig.local / "mine" / "server"
     binary.parent.mkdir()
     binary.write_bytes(b"x")
+    binary.chmod(0o755)
 
     engine = rig.manager.import_local_engine(
         str(binary), "My Server", ["gguf"], "llama_cpp"
@@ -271,8 +292,9 @@ def test_import_local_engine_registers_a_binary_with_a_preset(
 def test_import_local_engine_given_the_custom_preset_uses_the_custom_args(
     rig: Rig, tmp_path: Path
 ) -> None:
-    binary = tmp_path / "server"
+    binary = rig.local / "server"
     binary.write_bytes(b"x")
+    binary.chmod(0o755)
 
     engine = rig.manager.import_local_engine(
         str(binary), "x", ["gguf"], "custom", ["serve", "{model_path}", "{port}"]
@@ -299,8 +321,9 @@ def test_import_local_engine_given_invalid_input_raises(
     preset: str,
     custom: list[str] | None,
 ) -> None:
-    binary = tmp_path / "server"
+    binary = rig.local / "server"
     binary.write_bytes(b"x")
+    binary.chmod(0o755)
 
     with pytest.raises(InvalidLocalEngineError):
         rig.manager.import_local_engine(str(binary), name, formats, preset, custom)

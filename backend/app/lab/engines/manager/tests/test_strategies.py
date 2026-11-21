@@ -150,7 +150,13 @@ def test_install_runs_the_fixed_sequence_of_steps(tmp_path: Path) -> None:
         def validate_spec(self, entry: CatalogEntry) -> None:
             steps.append("validate_spec")
 
-        def fetch(self, entry: CatalogEntry, work: Path, log: object) -> Path | None:
+        def fetch(
+            self,
+            entry: CatalogEntry,
+            work: Path,
+            log: object,
+            should_stop: object,
+        ) -> Path | None:
             steps.append("fetch")
             return None
 
@@ -288,20 +294,21 @@ def _local_entry(path: Path | str) -> CatalogEntry:
     )
 
 
-def test_install_given_a_local_binary_registers_it_in_place_and_fixes_permissions(
+def test_install_given_a_local_binary_registers_it_in_place_and_never_changes_permissions(
     tmp_path: Path,
 ) -> None:
     binary = tmp_path / "mine" / "server"
     binary.parent.mkdir()
     binary.write_bytes(b"x")
+    binary.chmod(0o755)
     fake = FakeHost("linux")
-    strategy = LocalBinaryStrategy(tmp_path / "engines", fake.host)
+    strategy = LocalBinaryStrategy(tmp_path / "engines", fake.host, tmp_path)
 
     installed = strategy.install(_local_entry(binary), lambda _: None)
 
     assert installed.executable_path == str(binary)
     assert installed.provider is Provider.LOCAL
-    assert ("server", 0o755) in fake.chmods
+    assert fake.chmods == []  # a user's file is never chmodded (could be a key)
     assert (tmp_path / "engines" / "local-mybin" / "engine.json").is_file()
     assert [p.name for p in (tmp_path / "mine").iterdir()] == ["server"]  # not copied
 
@@ -309,14 +316,14 @@ def test_install_given_a_local_binary_registers_it_in_place_and_fixes_permission
 @pytest.mark.parametrize("bad", ["relative/server", "", "missing-absolute"])
 def test_install_given_an_invalid_local_path_raises(tmp_path: Path, bad: str) -> None:
     path = str(tmp_path / "nope") if bad == "missing-absolute" else bad
-    strategy = LocalBinaryStrategy(tmp_path / "engines", FakeHost().host)
+    strategy = LocalBinaryStrategy(tmp_path / "engines", FakeHost().host, tmp_path)
 
     with pytest.raises(InvalidLocalEngineError):
         strategy.install(_local_entry(path), lambda _: None)
 
 
 def test_install_given_a_local_directory_raises(tmp_path: Path) -> None:
-    strategy = LocalBinaryStrategy(tmp_path / "engines", FakeHost().host)
+    strategy = LocalBinaryStrategy(tmp_path / "engines", FakeHost().host, tmp_path)
 
     with pytest.raises(InvalidLocalEngineError):
         strategy.install(_local_entry(tmp_path), lambda _: None)
@@ -324,7 +331,7 @@ def test_install_given_a_local_directory_raises(tmp_path: Path) -> None:
 
 def test_provider_factory_returns_the_strategy_of_each_provider(tmp_path: Path) -> None:
     factory = ProviderFactory(
-        tmp_path / "engines", FakeHost().host, FakeDownloader(b"")
+        tmp_path / "engines", FakeHost().host, FakeDownloader(b""), tmp_path
     )
 
     assert isinstance(factory.for_provider(Provider.GITHUB), GitHubReleaseStrategy)

@@ -150,8 +150,9 @@ def test_install_given_an_engine_already_installed_ends_the_job_with_a_code(
 def test_import_local_registers_the_binary_and_returns_201(
     client: FlaskClient, owner: Login, rig: Rig, tmp_path: Path
 ) -> None:
-    binary = tmp_path / "my-server"
+    binary = rig.local / "my-server"
     binary.write_bytes(b"binary")
+    binary.chmod(0o755)
     body = {
         "binaryPath": str(binary),
         "name": "My Server",
@@ -182,6 +183,82 @@ def test_import_local_given_a_relative_path_returns_422(
 
     assert response.status_code == 422
     assert response.get_json()["detail"]["code"] == "invalid_local_engine"
+
+
+def test_import_local_given_a_file_outside_the_local_folder_returns_422(
+    client: FlaskClient, owner: Login, rig: Rig, tmp_path: Path
+) -> None:
+    outside = tmp_path / "id_rsa"
+    outside.write_bytes(b"secret")
+    body = {
+        "binaryPath": str(outside),
+        "name": "x",
+        "supportedFormats": ["gguf"],
+        "presetType": "custom",
+        "customArgs": ["-c", "{port}"],
+    }
+
+    response = client.post(f"{BASE}/local", json=body, headers=owner.headers)
+
+    assert response.status_code == 422
+    assert response.get_json()["detail"]["code"] == "invalid_local_engine"
+
+
+def test_import_local_given_an_unknown_preset_returns_the_validation_shape(
+    client: FlaskClient, owner: Login, rig: Rig
+) -> None:
+    body = {
+        "binaryPath": "/x",
+        "name": "x",
+        "supportedFormats": ["gguf"],
+        "presetType": "soap",
+    }
+
+    response = client.post(f"{BASE}/local", json=body, headers=owner.headers)
+
+    assert response.status_code == 422
+    assert isinstance(response.get_json()["detail"], list)
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("post", "/installs", {"engineId": "llama.cpp"}),
+        ("post", "/local", {"name": "x"}),
+        ("post", "/sessions", {"engineId": "llama.cpp", "modelFile": MODEL_FILE}),
+        ("delete", "/sessions/00000000-0000-0000-0000-0000000000aa", None),
+    ],
+)
+def test_every_write_route_given_no_csrf_token_returns_403(
+    client: FlaskClient,
+    owner: Login,
+    rig: Rig,
+    method: str,
+    path: str,
+    body: dict[str, object] | None,
+) -> None:
+    response = getattr(client, method)(f"{BASE}{path}", json=body)
+
+    assert response.status_code == 403
+
+
+def test_start_given_a_model_symlinked_out_of_the_models_folder_fails_the_job(
+    client: FlaskClient, owner: Login, rig: Rig, tmp_path: Path
+) -> None:
+    _install(client, owner)
+    secret = tmp_path / "secret.gguf"
+    secret.write_bytes(b"x")
+    link = rig.models / "org" / "name" / "link.gguf"
+    try:
+        link.symlink_to(secret)
+    except OSError:
+        pytest.skip("symlinks need a privilege on this machine")
+
+    response = _start(client, owner, modelFile="org/name/link.gguf")
+
+    job = response.get_json()  # type: ignore[attr-defined]
+    assert "invalid_model_file" in _final_stream(client, job["id"])
+    assert rig.processes == []
 
 
 def test_import_local_given_a_malformed_body_returns_422(

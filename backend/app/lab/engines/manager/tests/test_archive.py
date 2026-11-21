@@ -39,7 +39,17 @@ def test_safe_extract_given_a_tar_gz_extracts_the_files(tmp_path: Path) -> None:
     assert (target / "bin" / "srv").read_bytes() == b"abc"
 
 
-@pytest.mark.parametrize("name", ["../evil.txt", "a/../../evil.txt", "/abs/evil.txt"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "../evil.txt",
+        "a/../../evil.txt",
+        "/abs/evil.txt",
+        "C:/evil.txt",
+        "a:b/evil.txt",
+        "C:\\evil.txt",
+    ],
+)
 def test_safe_extract_given_a_zip_slip_member_raises_and_writes_nothing_outside(
     tmp_path: Path, name: str
 ) -> None:

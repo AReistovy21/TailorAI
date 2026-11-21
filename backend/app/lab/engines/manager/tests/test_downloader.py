@@ -136,6 +136,15 @@ def test_fetch_given_a_body_over_the_limit_without_length_raises(
         UrllibDownloader().fetch(GOOD, tmp_path / "f", 10)
 
 
+def test_fetch_given_a_cancel_raises_and_stops_reading(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _use(monkeypatch, lambda: _Response(b"x" * 50))
+
+    with pytest.raises(DownloadRefusedError):
+        UrllibDownloader().fetch(GOOD, tmp_path / "f", 1000, lambda: True)
+
+
 def test_fetch_given_a_network_error_raises_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
