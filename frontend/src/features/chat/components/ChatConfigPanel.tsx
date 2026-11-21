@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { buildModelFilePath, type ModelDownloadRead } from '@/features/downloads/schemas';
-import { engineTakesFolder } from '@/features/engines/format';
+import { engineTakesFolder, installedEngineTakesFile } from '@/features/engines/format';
 import type { InstalledEngine, RegisteredEngine } from '@/features/engines/schemas';
 import {
   describeFitVerdict,
@@ -22,6 +22,8 @@ export interface ChatConfigPanelProps {
   /** Downloads loaded from the server, of any kind, and the server total. */
   loadedDownloadsCount: number;
   downloadsTotal: number;
+  /** Every loaded download: the session panel filters it per installed engine. */
+  sessionDownloads: ModelDownloadRead[];
   selectedEngineName: string;
   onSelectEngine: (name: string) => void;
   selectedEngine: RegisteredEngine | null;
@@ -48,6 +50,7 @@ export function ChatConfigPanel({
   downloads,
   loadedDownloadsCount,
   downloadsTotal,
+  sessionDownloads,
   selectedEngineName,
   onSelectEngine,
   selectedEngine,
@@ -71,6 +74,19 @@ export function ChatConfigPanel({
     sessionEngineId && installedEngines.some((item) => item.id === sessionEngineId)
       ? sessionEngineId
       : (installedEngines[0]?.id ?? '');
+  const sessionEngine = installedEngines.find((item) => item.id === effectiveSessionEngineId);
+  const sessionModels = sessionEngine
+    ? sessionDownloads
+        .filter(
+          (download) =>
+            download.kind === 'file' && installedEngineTakesFile(sessionEngine, download.fileName),
+        )
+        .map(buildModelFilePath)
+    : [];
+  const [sessionModelFile, setSessionModelFile] = useState<string>('');
+  const effectiveSessionModelFile = sessionModels.includes(sessionModelFile)
+    ? sessionModelFile
+    : (sessionModels[0] ?? '');
 
   const takesFolder = selectedEngine ? engineTakesFolder(selectedEngine) : false;
   const emptyTitle =
@@ -339,7 +355,7 @@ export function ChatConfigPanel({
             <p className="text-xs text-[#94A3B8]">
               Nessuna sessione gestita avviata al momento.
             </p>
-            {installedEngines.length > 0 && selectedModelFile ? (
+            {installedEngines.length > 0 ? (
               <div className="flex flex-wrap items-end gap-2">
                 <div className="min-w-0 flex-1">
                   <label
@@ -363,11 +379,42 @@ export function ChatConfigPanel({
                     ))}
                   </select>
                 </div>
+                {sessionModels.length > 0 ? (
+                  <div className="min-w-0 flex-1">
+                    <label
+                      htmlFor="chat-session-model"
+                      className="block text-xs font-medium text-[#94A3B8]"
+                    >
+                      Modello della sessione
+                    </label>
+                    <select
+                      id="chat-session-model"
+                      name="sessionModel"
+                      disabled={sessionActionPending}
+                      value={effectiveSessionModelFile}
+                      onChange={(event) => setSessionModelFile(event.target.value)}
+                      className="mt-1 w-full rounded-lg border border-borderSubtle bg-elevated px-2.5 py-1.5 font-mono text-xs text-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"
+                    >
+                      {sessionModels.map((path) => (
+                        <option key={path} value={path}>
+                          {path}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <p className="w-full text-xs text-statusWarning">
+                    Nessun file scaricato adatto a questo motore
+                    {sessionEngine ? ` (formati: ${sessionEngine.supportedFormats.join(', ')})` : ''}.
+                  </p>
+                )}
                 <button
                   type="button"
-                  disabled={sessionActionPending || !effectiveSessionEngineId}
+                  disabled={
+                    sessionActionPending || !effectiveSessionEngineId || !effectiveSessionModelFile
+                  }
                   onClick={() =>
-                    void onStartSession(effectiveSessionEngineId, selectedModelFile)
+                    void onStartSession(effectiveSessionEngineId, effectiveSessionModelFile)
                   }
                   className="inline-flex items-center gap-1.5 rounded-lg border border-borderSubtle bg-elevated px-3 py-1.5 text-xs font-medium text-[#F8FAFC] transition-colors hover:border-borderHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright disabled:opacity-50"
                 >

@@ -2,16 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getModelDownload, startModelDownload } from '@/features/downloads/api';
 import type { ModelDownloadCreate, ModelDownloadRead } from '@/features/downloads/schemas';
-import { cancelJob, openJobStream, parseJobEventPayload } from '@/features/jobs/api';
+import {
+  cancelJob,
+  jobDoneEventSchema,
+  jobErrorEventSchema,
+  jobLogEventSchema,
+  jobStatusEventSchema,
+  type JobStatus,
+  openJobStream,
+  parseJobEventPayload,
+} from '@/features/jobs/api';
 import { ApiError } from '@/lib/http';
 import { mapSetupErrorMessage } from '../format';
-import {
-  type DownloadJobStatus,
-  jobStreamDoneEventSchema,
-  jobStreamErrorEventSchema,
-  jobStreamLogEventSchema,
-  jobStreamStatusEventSchema,
-} from '../schemas';
 
 export type DownloadPhase =
   | 'idle'
@@ -29,7 +31,7 @@ export interface DownloadLogEntry {
 export interface UseModelDownloadResult {
   phase: DownloadPhase;
   jobId: string | null;
-  status: DownloadJobStatus | null;
+  status: JobStatus | null;
   progress: number;
   message: string | null;
   logs: DownloadLogEntry[];
@@ -68,7 +70,7 @@ export function useModelDownload(): UseModelDownloadResult {
 
   const [phase, setPhase] = useState<DownloadPhase>('idle');
   const [jobId, setJobId] = useState<string | null>(null);
-  const [status, setStatus] = useState<DownloadJobStatus | null>(null);
+  const [status, setStatus] = useState<JobStatus | null>(null);
   const [progress, setProgress] = useState<number>(0);
   const [message, setMessage] = useState<string | null>(null);
   const [logs, setLogs] = useState<DownloadLogEntry[]>([]);
@@ -115,7 +117,7 @@ export function useModelDownload(): UseModelDownloadResult {
       if (closedByTerminalEvent || raw === null) {
         return;
       }
-      const payload = parseJobEventPayload(raw, jobStreamStatusEventSchema);
+      const payload = parseJobEventPayload(raw, jobStatusEventSchema);
       if (!payload) {
         return;
       }
@@ -129,7 +131,7 @@ export function useModelDownload(): UseModelDownloadResult {
       if (closedByTerminalEvent || raw === null) {
         return;
       }
-      const payload = parseJobEventPayload(raw, jobStreamLogEventSchema);
+      const payload = parseJobEventPayload(raw, jobLogEventSchema);
       if (!payload) {
         return;
       }
@@ -146,7 +148,7 @@ export function useModelDownload(): UseModelDownloadResult {
       if (closedByTerminalEvent || raw === null) {
         return;
       }
-      const payload = parseJobEventPayload(raw, jobStreamDoneEventSchema);
+      const payload = parseJobEventPayload(raw, jobDoneEventSchema);
       closeStream();
 
       if (!payload) {
@@ -180,7 +182,7 @@ export function useModelDownload(): UseModelDownloadResult {
       closeStream();
 
       if (raw !== null && raw.length > 0) {
-        const payload = parseJobEventPayload(raw, jobStreamErrorEventSchema);
+        const payload = parseJobEventPayload(raw, jobErrorEventSchema);
         if (payload?.code === 'job_cancelled') {
           setPhase('cancelled');
           setStatus('cancelled');

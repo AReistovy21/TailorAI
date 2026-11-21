@@ -1,4 +1,4 @@
-import type { RegisteredEngine } from './schemas';
+import type { InstalledEngine, RegisteredEngine } from './schemas';
 
 // Same rule as the backend (generation service `check_model_kind`), case-sensitive like it.
 const SERVER_FORMAT = 'server-defined';
@@ -16,4 +16,17 @@ export function engineTakesFile(engine: RegisteredEngine): boolean {
   return engine.weightFormats.some(
     (format) => format !== SERVER_FORMAT && !FOLDER_FORMATS.has(format),
   );
+}
+
+/**
+ * Same rule as the backend engine manager for sessions: a single file whose extension is one
+ * of the installed engine's formats (case-insensitive); a session never loads a folder.
+ */
+export function installedEngineTakesFile(engine: InstalledEngine, fileName: string): boolean {
+  const dot = fileName.lastIndexOf('.');
+  if (dot < 0) {
+    return false;
+  }
+  const extension = fileName.slice(dot + 1).toLowerCase();
+  return engine.supportedFormats.some((format) => format.trim().toLowerCase() === extension);
 }

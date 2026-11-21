@@ -695,4 +695,72 @@ describe('FirstAnswerPage (P1.18)', () => {
     expect(screen.queryByLabelText('Modello scaricato')).not.toBeInTheDocument();
     expect(screen.getByText(/Nessuna cartella modello scaricata/i)).toBeInTheDocument();
   });
+
+  it('offers each installed engine only the downloaded files it can load in the session panel (P1.25)', async () => {
+    const user = userEvent.setup();
+    let capturedSessionBody: unknown = null;
+    const safetensorsFile = {
+      id: '77777777-7777-4777-8777-777777777777',
+      modelId: 'Org/Small',
+      fileName: 'model.safetensors',
+      kind: 'file' as const,
+      sizeBytes: 1000,
+      sha256: 'd'.repeat(64),
+      status: 'succeeded' as const,
+    };
+    const folder = { ...safetensorsFile, id: '88888888-8888-4888-8888-888888888888', fileName: '', kind: 'folder' as const };
+    const installed = (id: string, supportedFormats: string[]) => ({
+      ...INSTALLED_ENGINES_FIXTURE.items[0]!,
+      id,
+      name: id,
+      supportedFormats,
+    });
+    setupChatFetchMock(fetchMock, {
+      '/api/lab/engine-manager/installed': () =>
+        jsonResponse({
+          items: [
+            INSTALLED_ENGINES_FIXTURE.items[0]!,
+            installed('st-server', ['safetensors']),
+            installed('awq-server', ['awq']),
+          ],
+          total: 3,
+        }),
+      '/api/lab/models/downloads?limit=100&offset=0': () =>
+        jsonResponse({ items: [DOWNLOADS_FIXTURE.items[0]!, safetensorsFile, folder], total: 3 }),
+      '/api/lab/engine-manager/sessions': async (_url, init) => {
+        if (init?.method === 'POST') {
+          capturedSessionBody = JSON.parse(String(init.body ?? '{}'));
+          return jsonResponse({ ...JOB_FIXTURE, kind: 'engine_start' }, 202);
+        }
+        return jsonResponse(SESSIONS_EMPTY_FIXTURE);
+      },
+    });
+
+    renderFirstAnswerPage();
+
+    const sessionModel = await screen.findByLabelText('Modello della sessione');
+    const values = () =>
+      within(screen.getByLabelText('Modello della sessione'))
+        .getAllByRole('option')
+        .map((option) => option.getAttribute('value'));
+    expect(sessionModel).toBeInTheDocument();
+    expect(values()).toEqual(['Qwen/Qwen3-0.6B/qwen3-0.6b-Q4_K_M.gguf']);
+
+    await user.selectOptions(screen.getByLabelText('Motore installato'), 'st-server');
+    expect(values()).toEqual(['Org/Small/model.safetensors']);
+
+    await user.selectOptions(screen.getByLabelText('Motore installato'), 'awq-server');
+    expect(screen.queryByLabelText('Modello della sessione')).not.toBeInTheDocument();
+    expect(screen.getByText(/Nessun file scaricato adatto a questo motore/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Avvia sessione' })).toBeDisabled();
+
+    await user.selectOptions(screen.getByLabelText('Motore installato'), 'st-server');
+    await user.click(screen.getByRole('button', { name: 'Avvia sessione' }));
+    await waitFor(() => {
+      expect(capturedSessionBody).toEqual({
+        engineId: 'st-server',
+        modelFile: 'Org/Small/model.safetensors',
+      });
+    });
+  });
 });

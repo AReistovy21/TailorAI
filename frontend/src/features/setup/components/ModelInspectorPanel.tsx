@@ -12,6 +12,7 @@ import { useState, type FormEvent } from 'react';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import type { ModelDownloadCreate, ModelDownloadRead } from '@/features/downloads/schemas';
+import type { JobStatus } from '@/features/jobs/api';
 import {
   describeVerdict,
   formatBytes,
@@ -21,7 +22,7 @@ import {
 } from '../format';
 import type { DownloadLogEntry, DownloadPhase } from '../hooks/useModelDownload';
 import type { InspectorStatus } from '../hooks/useModelInspector';
-import type { DownloadJobStatus, FitEstimate, KvBits, ModelRequirements } from '../schemas';
+import type { FitEstimate, KvBits, ModelRequirements } from '../schemas';
 
 export interface ModelInspectorPanelProps {
   selectedModelId: string | null;
@@ -48,7 +49,7 @@ export interface ModelInspectorPanelProps {
   onClose: () => void;
 
   downloadPhase: DownloadPhase;
-  downloadStatus: DownloadJobStatus | null;
+  downloadStatus: JobStatus | null;
   downloadProgress: number;
   downloadMessage: string | null;
   downloadLogs: DownloadLogEntry[];
@@ -63,7 +64,7 @@ const KV_BITS_OPTIONS: KvBits[] = [4, 8, 16, 32];
 
 function resolveDownloadBadge(
   phase: DownloadPhase,
-  status: DownloadJobStatus | null,
+  status: JobStatus | null,
 ): { label: string; variant: BadgeVariant } {
   if (phase === 'cancelled' || status === 'cancelled') {
     return { label: 'Download annullato', variant: 'warning' };
