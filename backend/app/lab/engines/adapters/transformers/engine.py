@@ -7,7 +7,7 @@ generator is closed.
 
 from collections.abc import Generator
 from pathlib import Path
-from typing import Any
+from typing import Protocol
 
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -19,6 +19,65 @@ class TransformersError(Exception):
     pass
 
 
+class _Encoding(Protocol):
+    input_ids: torch.Tensor
+
+
+class _Tokenizer(Protocol):
+    @property
+    def eos_token_id(self) -> int | None: ...
+
+    def __call__(self, text: str, *, return_tensors: str) -> _Encoding: ...
+
+    def decode(self, token_ids: list[int]) -> str | list[str]: ...
+
+
+class _Output(Protocol):
+    logits: torch.Tensor
+    cache: object
+
+
+class _Model(Protocol):
+    def __call__(
+        self, input_ids: torch.Tensor, *, cache: object, use_cache: bool
+    ) -> _Output: ...
+
+
+def _decode(tokenizer: _Tokenizer, token_ids: list[int]) -> str:
+    text = tokenizer.decode(token_ids)
+    if not isinstance(text, str):
+        raise TransformersError("tokenizer returned a batch for one sequence")
+    return text
+
+
+class TextStream:
+    """Turns generated token ids into text pieces by decoding the whole answer.
+
+    Decoding one token at a time drops SentencePiece spaces and splits multi-byte
+    characters into U+FFFD; the text is held back while it ends in U+FFFD.
+    """
+
+    def __init__(self, tokenizer: _Tokenizer) -> None:
+        self._tokenizer = tokenizer
+        self._ids: list[int] = []
+        self._sent = 0
+
+    def push(self, token_id: int) -> str:
+        self._ids.append(token_id)
+        text = _decode(self._tokenizer, self._ids)
+        return "" if text.endswith("�") else self._take(text)
+
+    def flush(self) -> str:
+        return self._take(_decode(self._tokenizer, self._ids))
+
+    # shortcut: assumes the decoded prefix never changes; true for byte-level BPE
+    # and SentencePiece, recheck if a tokenizer rewrites earlier text on decode.
+    def _take(self, text: str) -> str:
+        piece = text[self._sent :]
+        self._sent = len(text)
+        return piece
+
+
 class TransformersEngine:
     def __init__(self, model_dir: Path | str, context: int) -> None:
         path = Path(model_dir)
@@ -26,13 +85,17 @@ class TransformersEngine:
             raise TransformersError(f"model folder {path.name} not found")
         self._context = context
         self._device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        dtype: Any = "auto" if self._device.type == "cuda" else torch.float32
+        dtype: str | torch.dtype = (
+            "auto" if self._device.type == "cuda" else torch.float32
+        )
         try:
-            self._tokenizer: Any = AutoTokenizer.from_pretrained(path)
-            model: Any = AutoModelForCausalLM.from_pretrained(path, dtype=dtype)
+            self._tokenizer: _Tokenizer = AutoTokenizer.from_pretrained(path)
+            loaded: object = AutoModelForCausalLM.from_pretrained(path, dtype=dtype)
         except Exception:
             raise TransformersError(f"cannot load model {path.name}") from None
-        self._model: Any = model.to(self._device).eval()
+        if not isinstance(loaded, torch.nn.Module):
+            raise TransformersError(f"model {path.name} is not a PyTorch model")
+        self._model: _Model | None = loaded.to(self._device).eval()
 
     def stream(self, request: GenerationRequest) -> Generator[TokenEvent, None, None]:
         if self._model is None:
@@ -44,28 +107,33 @@ class TransformersEngine:
                 f"{self._context}"
             )
         next_input = ids.to(self._device)
-        cache: Any = None
+        cache: object = None
         length = ids.shape[1]
+        text = TextStream(self._tokenizer)
         for _ in range(request.max_tokens):
             if length >= self._context:
-                return
+                break
             token_id, logprobs, cache = self._step(
-                next_input, cache, request.top_logprobs
+                self._model, next_input, cache, request.top_logprobs
             )
             if token_id == self._tokenizer.eos_token_id:
-                return
-            yield TokenEvent(self._decode(token_id), logprobs)
+                break
+            yield TokenEvent(text.push(token_id), logprobs)
             next_input = torch.tensor([[token_id]], device=self._device)
             length += 1
+        # only text that is still invalid UTF-8 at the end is left: one extra event
+        held = text.flush()
+        if held:
+            yield TokenEvent(held)
 
     # no_grad on the step, not around the generator: grad mode is thread state and
     # must not stay switched off while the generator is suspended.
     @torch.no_grad()
     def _step(
-        self, input_ids: torch.Tensor, cache: Any, top_k: int
-    ) -> tuple[int, tuple[TokenLogprob, ...], Any]:
+        self, model: _Model, input_ids: torch.Tensor, cache: object, top_k: int
+    ) -> tuple[int, tuple[TokenLogprob, ...], object]:
         try:
-            output = self._model(input_ids, cache=cache, use_cache=True)
+            output = model(input_ids, cache=cache, use_cache=True)
             logits = output.logits[0, -1].float()
         except Exception:
             raise TransformersError("decoding failed") from None
@@ -80,8 +148,7 @@ class TransformersEngine:
         return token_id, logprobs, output.cache
 
     def _decode(self, token_id: int) -> str:
-        text: str = self._tokenizer.decode([token_id])
-        return text
+        return _decode(self._tokenizer, [token_id])
 
     def close(self) -> None:
         if self._model is None:

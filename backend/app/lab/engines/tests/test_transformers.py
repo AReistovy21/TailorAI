@@ -8,11 +8,13 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from tokenizers import Tokenizer, models, pre_tokenizers
+import torch
+from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
 from transformers import GPT2Config, GPT2LMHeadModel, PreTrainedTokenizerFast
 
 from app.lab.engines.adapters import transformers as adapter
 from app.lab.engines.adapters.transformers.engine import (
+    TextStream,
     TransformersEngine,
     TransformersError,
 )
@@ -20,6 +22,7 @@ from app.lab.engines.contract import GenerationRequest
 from app.lab.engines.registry import EngineRegistry
 
 WORDS = ["<unk>", "<eos>", "the", "cat", "sat", "on", "mat", "a", "dog", "ran"]
+BPE_LINES = ["the cat sat on the mat", "a dog ran to the cat", "the dog sat"]
 
 
 @pytest.fixture(scope="module")
@@ -28,15 +31,44 @@ def model_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
     vocab = {word: index for index, word in enumerate(WORDS)}
     tokenizer = Tokenizer(models.WordLevel(vocab, unk_token="<unk>"))
     tokenizer.pre_tokenizer = pre_tokenizers.WhitespaceSplit()
-    fast = PreTrainedTokenizerFast(  # type: ignore[no-untyped-call]
+    fast = PreTrainedTokenizerFast(  # type: ignore[no-untyped-call]  # transformers leaves __init__ untyped
         tokenizer_object=tokenizer, unk_token="<unk>", eos_token="<eos>"
     )
+    return _save_tiny_gpt2(path, fast)
+
+
+def _save_tiny_gpt2(path: Path, fast: PreTrainedTokenizerFast) -> Path:
     fast.save_pretrained(path)
+    torch.manual_seed(6)  # the same random weights on every run
     config = GPT2Config(
-        vocab_size=len(WORDS), n_positions=64, n_embd=16, n_layer=1, n_head=2
+        vocab_size=len(fast), n_positions=64, n_embd=16, n_layer=1, n_head=2
     )
     GPT2LMHeadModel(config).save_pretrained(path, safe_serialization=True)
     return path
+
+
+@pytest.fixture(scope="module")
+def bpe_tokenizer() -> PreTrainedTokenizerFast:
+    """A tiny byte-level BPE trained in memory: unmerged characters split into bytes."""
+    tokenizer = Tokenizer(models.BPE())
+    tokenizer.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    tokenizer.decoder = decoders.ByteLevel()
+    trainer = trainers.BpeTrainer(
+        vocab_size=300,
+        special_tokens=["<eos>"],
+        initial_alphabet=pre_tokenizers.ByteLevel.alphabet(),
+    )
+    tokenizer.train_from_iterator(BPE_LINES, trainer)
+    return PreTrainedTokenizerFast(  # type: ignore[no-untyped-call]  # transformers leaves __init__ untyped
+        tokenizer_object=tokenizer, eos_token="<eos>"
+    )
+
+
+@pytest.fixture(scope="module")
+def bpe_model_dir(
+    tmp_path_factory: pytest.TempPathFactory, bpe_tokenizer: PreTrainedTokenizerFast
+) -> Path:
+    return _save_tiny_gpt2(tmp_path_factory.mktemp("tiny-bpe-gpt2"), bpe_tokenizer)
 
 
 @pytest.fixture
@@ -139,3 +171,56 @@ def test_register_lists_the_spec_with_safetensors_only_and_installs_the_factory(
         assert list(created.stream(GenerationRequest("the cat", max_tokens=1)))
     finally:
         created.close()
+
+
+def _push_all(stream: TextStream, token_ids: list[int]) -> list[str]:
+    return [stream.push(token_id) for token_id in token_ids] + [stream.flush()]
+
+
+def test_text_stream_keeps_the_spaces_between_words(
+    bpe_tokenizer: PreTrainedTokenizerFast,
+) -> None:
+    token_ids = bpe_tokenizer("the cat sat on the mat").input_ids
+
+    pieces = _push_all(TextStream(bpe_tokenizer), token_ids)
+
+    assert "".join(pieces) == "the cat sat on the mat"
+
+
+def test_text_stream_never_emits_half_of_a_multi_byte_character(
+    bpe_tokenizer: PreTrainedTokenizerFast,
+) -> None:
+    token_ids = bpe_tokenizer("the cat €").input_ids
+    # the trainer never saw "€": its three UTF-8 bytes are three tokens
+    assert len(bpe_tokenizer(" €").input_ids) > 1
+
+    pieces = _push_all(TextStream(bpe_tokenizer), token_ids)
+
+    assert all("\ufffd" not in piece for piece in pieces)
+    assert "".join(pieces) == "the cat €"
+
+
+def test_stream_text_equals_the_decode_of_the_whole_greedy_answer(
+    bpe_model_dir: Path, bpe_tokenizer: PreTrainedTokenizerFast
+) -> None:
+    prompt_ids = bpe_tokenizer("the cat", return_tensors="pt").input_ids
+    reference = GPT2LMHeadModel.from_pretrained(bpe_model_dir)  # loads in eval mode
+    with torch.no_grad():
+        output = reference.generate(
+            prompt_ids,
+            attention_mask=torch.ones_like(prompt_ids),
+            max_new_tokens=16,
+            do_sample=False,
+            eos_token_id=bpe_tokenizer.eos_token_id,
+            pad_token_id=bpe_tokenizer.eos_token_id,
+        )
+    expected = bpe_tokenizer.decode(
+        output[0, prompt_ids.shape[1] :].tolist(), skip_special_tokens=True
+    )
+    created = TransformersEngine(bpe_model_dir, 64)
+    try:
+        events = list(created.stream(GenerationRequest("the cat", max_tokens=16)))
+    finally:
+        created.close()
+
+    assert "".join(event.text for event in events) == expected
