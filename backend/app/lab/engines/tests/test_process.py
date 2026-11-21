@@ -74,12 +74,13 @@ def test_the_server_output_reaches_the_pipe() -> None:
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX process group path")
 def test_posix_server_leads_its_own_process_group(tmp_path: Path) -> None:
-    pids_file = tmp_path / "pids.json"
-    tree = ProcessTree([sys.executable, "-c", ORPHAN_MAKER, str(pids_file)])
-    _wait_for(pids_file)
-    child = json.loads(pids_file.read_text(encoding="utf-8"))[1]
+    if sys.platform != "win32":  # tells mypy os.getpgid exists
+        pids_file = tmp_path / "pids.json"
+        tree = ProcessTree([sys.executable, "-c", ORPHAN_MAKER, str(pids_file)])
+        _wait_for(pids_file)
+        child = json.loads(pids_file.read_text(encoding="utf-8"))[1]
 
-    assert os.getpgid(tree.process.pid) == tree.process.pid
-    assert os.getpgid(child) == tree.process.pid
-    tree.stop()
-    assert_pids_gone(pids_file)
+        assert os.getpgid(tree.process.pid) == tree.process.pid
+        assert os.getpgid(child) == tree.process.pid
+        tree.stop()
+        assert_pids_gone(pids_file)
