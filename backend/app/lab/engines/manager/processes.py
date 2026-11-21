@@ -1,19 +1,17 @@
 """Child processes of the engines: free port, launch with logs, health, clean stop."""
 
-import os
-import signal
-import socket
-import subprocess
-import sys
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Sequence
-from typing import Any, Protocol
+from typing import Protocol
 
 from app.lab.engines.manager.errors import EngineStartError
+from app.lab.engines.process import ProcessTree, free_port, pump
+
+__all__ = ["ManagedProcess", "Process", "free_port", "launch", "wait_healthy"]
 
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost"}
 _POLL_SECONDS = 0.25
@@ -30,14 +28,6 @@ class _NoRedirects(urllib.request.HTTPRedirectHandler):
 _NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirects())
 
 
-def free_port() -> int:
-    """A TCP port nobody listens on, on the loopback interface."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.bind(("127.0.0.1", 0))
-        port: int = probe.getsockname()[1]
-        return port
-
-
 class Process(Protocol):
     def is_alive(self) -> bool: ...
 
@@ -45,74 +35,28 @@ class Process(Protocol):
 
 
 class ManagedProcess:
-    def __init__(self, popen: "subprocess.Popen[str]") -> None:
-        self._popen = popen
+    def __init__(self, tree: ProcessTree) -> None:
+        self._tree = tree
 
     def is_alive(self) -> bool:
-        return self._popen.poll() is None
+        return self._tree.process.poll() is None
 
     def stop(self, grace: float = 5.0) -> None:
-        """SIGTERM, then SIGKILL after `grace` seconds (terminate/kill on Windows)."""
-        if self.is_alive():
-            self._signal(kill=False)
-            try:
-                self._popen.wait(grace)
-            except subprocess.TimeoutExpired:
-                self._signal(kill=True)
-                self._popen.wait()
-        if self._popen.stdout is not None:
-            self._popen.stdout.close()
-
-    def _signal(self, *, kill: bool) -> None:
-        try:
-            if sys.platform == "win32":
-                self._popen.kill() if kill else self._popen.terminate()
-            else:  # the whole group: an engine may have started helpers
-                os.killpg(self._popen.pid, signal.SIGKILL if kill else signal.SIGTERM)
-        except (ProcessLookupError, PermissionError, OSError):
-            return  # it ended between the check and the signal
-
-
-def _spawn(argv: Sequence[str]) -> "subprocess.Popen[str]":
-    common: dict[str, Any] = {
-        "stdin": subprocess.DEVNULL,
-        "stdout": subprocess.PIPE,
-        "stderr": subprocess.STDOUT,
-        "text": True,
-        "encoding": "utf-8",
-        "errors": "replace",
-    }
-    if sys.platform == "win32":
-        common["creationflags"] = (
-            subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
-        )
-    else:
-        common["start_new_session"] = True  # so stop() can signal the whole group
-    popen: subprocess.Popen[str] = subprocess.Popen(list(argv), **common)  # noqa: S603  # list, no shell
-    return popen
+        """End the engine and every process it started, also after it died."""
+        self._tree.stop(grace)
+        if self._tree.process.stdout is not None:
+            self._tree.process.stdout.close()
 
 
 def launch(argv: Sequence[str], log: Callable[[str], None]) -> ManagedProcess:
     """Start `argv` (a list, never a shell string); its output goes to `log`."""
     try:
-        popen = _spawn(argv)
+        tree = ProcessTree(argv)
     except OSError:
         raise EngineStartError("The engine could not be started.") from None
-    threading.Thread(target=_pump, args=(popen, log), daemon=True).start()
-    return ManagedProcess(popen)
-
-
-def _pump(popen: "subprocess.Popen[str]", log: Callable[[str], None]) -> None:
-    if popen.stdout is None:
-        return
-    try:
-        for line in popen.stdout:
-            try:
-                log(line.rstrip("\r\n"))
-            except Exception:  # noqa: BLE001, S112  # a failing log must not stop reading
-                continue  # an unread pipe fills up and freezes the engine
-    except (ValueError, OSError):
-        return  # the pipe was closed by stop()
+    assert tree.process.stdout is not None  # set by stdout=PIPE
+    threading.Thread(target=pump, args=(tree.process.stdout, log), daemon=True).start()
+    return ManagedProcess(tree)
 
 
 def _status(url: str) -> int | None:

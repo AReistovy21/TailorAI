@@ -24,7 +24,7 @@ from app.lab.engines.manager.errors import (
     InvalidCatalogError,
     InvalidLocalEngineError,
 )
-from app.lab.engines.manager.processes import _pump, _status, launch, wait_healthy
+from app.lab.engines.manager.processes import _status, launch, wait_healthy
 from app.lab.engines.manager.strategies import LocalBinaryStrategy
 from app.lab.engines.manager.tests.engine_manager_fakes import (
     FakeHost,
@@ -32,6 +32,7 @@ from app.lab.engines.manager.tests.engine_manager_fakes import (
 )
 from app.lab.engines.manager.tests.test_engine_catalog import GITHUB, _catalog, _with
 from app.lab.engines.manager.tests.test_manager import SHA, Rig
+from app.lab.engines.process import pump
 
 
 @pytest.fixture
@@ -54,11 +55,6 @@ def _start(rig: Rig, **kwargs: object) -> object:
 # --- finding 1: the output pump must never stop reading the pipe ----------------
 
 
-class _Popen:
-    def __init__(self, text: str) -> None:
-        self.stdout = io.StringIO(text)
-
-
 def test_pump_given_a_log_that_fails_keeps_reading_the_pipe() -> None:
     seen: list[str] = []
 
@@ -66,7 +62,7 @@ def test_pump_given_a_log_that_fails_keeps_reading_the_pipe() -> None:
         seen.append(line)
         raise RuntimeError("the database went away")
 
-    _pump(_Popen("a\nb\nc\n"), log)  # type: ignore[arg-type]  # a stand-in for Popen
+    pump(io.StringIO("a\nb\nc\n"), log)
 
     assert seen == ["a", "b", "c"]
 
