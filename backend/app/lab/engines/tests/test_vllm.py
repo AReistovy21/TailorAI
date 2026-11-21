@@ -2,9 +2,7 @@
 
 import json
 import os
-import subprocess
 import sys
-import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -15,36 +13,10 @@ from app.lab.engines.adapters.vllm.engine import VLLMEngine, VLLMError
 from app.lab.engines.contract import GenerationRequest, TokenEvent, TokenLogprob
 from app.lab.engines.errors import EngineNotInstalledError
 from app.lab.engines.registry import EngineRegistry
+from app.lab.engines.tests.pids import assert_pids_gone
 
 FAKE = Path(__file__).with_name("fake_vllm_server.py")
 COMMAND = [sys.executable, str(FAKE)]
-
-
-def _alive(pid: int) -> bool:
-    if sys.platform == "win32":  # os.kill(pid, 0) would terminate the process here
-        out = subprocess.run(
-            ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
-            capture_output=True,
-            text=True,
-            check=False,
-        ).stdout
-        return str(pid) in out.split()
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
-
-
-def _assert_pids_gone(pids_file: Path, *, server_only: bool = False) -> None:
-    pids: list[int] = json.loads(pids_file.read_text(encoding="utf-8"))
-    assert len(pids) == 2
-    if server_only:
-        pids = pids[:1]
-    deadline = time.monotonic() + 5
-    while any(_alive(pid) for pid in pids) and time.monotonic() < deadline:
-        time.sleep(0.1)
-    assert [pid for pid in pids if _alive(pid)] == []
 
 
 @pytest.fixture
@@ -147,7 +119,7 @@ def test_close_stops_the_server_and_its_child(model: Path, pids_file: Path) -> N
 
     engine.close()
 
-    _assert_pids_gone(pids_file)
+    assert_pids_gone(pids_file)
 
 
 def test_startup_timeout_leaves_no_process(
@@ -158,7 +130,7 @@ def test_startup_timeout_leaves_no_process(
     with pytest.raises(VLLMError):
         VLLMEngine(model, 4096, command=COMMAND, startup_timeout_s=2)
 
-    _assert_pids_gone(pids_file)
+    assert_pids_gone(pids_file)
 
 
 def test_early_exit_leaves_no_process(
@@ -169,8 +141,7 @@ def test_early_exit_leaves_no_process(
     with pytest.raises(VLLMError):
         VLLMEngine(model, 4096, command=COMMAND, startup_timeout_s=10)
 
-    # Windows has no process group: taskkill /T cannot find the child of a dead parent.
-    _assert_pids_gone(pids_file, server_only=sys.platform == "win32")
+    assert_pids_gone(pids_file)
 
 
 def test_each_engine_gets_its_own_port(started: list[VLLMEngine], model: Path) -> None:
