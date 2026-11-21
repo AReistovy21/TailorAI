@@ -698,8 +698,8 @@ def test_finished_folder_size_given_corrupt_records_skips_them_and_logs_no_path(
 ) -> None:
     store = DownloadStore(tmp_path)
     _finished_record(store)
-    (tmp_path / "downloads" / "broken.json").write_text("{not json", encoding="utf-8")
-    (tmp_path / "downloads" / "alien.json").write_text('{"x": 1}', encoding="utf-8")
+    (tmp_path / "downloads" / "0-broken.json").write_text("{not json", encoding="utf-8")
+    (tmp_path / "downloads" / "0-alien.json").write_text('{"x": 1}', encoding="utf-8")
 
     with caplog.at_level(logging.WARNING):
         size = service.finished_folder_size(store, OWNER, "org/name")

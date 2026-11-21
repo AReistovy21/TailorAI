@@ -36,7 +36,7 @@ class DownloadStore:
 
     def records(self) -> Iterator[DownloadRecord]:
         """Every readable record; a corrupt one is skipped, not fatal for the rest."""
-        for path in self._dir.glob("*.json"):
+        for path in sorted(self._dir.glob("*.json")):  # stable order, any OS
             try:
                 yield DownloadRecord(**json.loads(path.read_text(encoding="utf-8")))
             except (OSError, ValueError, TypeError):
