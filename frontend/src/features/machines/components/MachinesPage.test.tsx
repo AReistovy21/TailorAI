@@ -634,6 +634,7 @@ const DOWNLOADED_MODELS_FIXTURE = [
     modelId: 'meta-llama/Llama-3.2-1B-Instruct',
     fileName: 'Llama-3.2-1B-Instruct-Q4_K_M.gguf',
     sizeBytes: 2147483648,
+    kind: 'file' as const,
     sha256: 'a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff00',
     status: 'succeeded' as const,
   },
@@ -642,6 +643,7 @@ const DOWNLOADED_MODELS_FIXTURE = [
     modelId: 'Qwen/Qwen2.5-0.5B-Instruct',
     fileName: 'qwen2.5-0.5b-instruct-q8_0.gguf',
     sizeBytes: 536870912,
+    kind: 'file' as const,
     sha256: '00112233445566778899aabbccddeeff0123456789abcdef0123456789abcdef',
     status: 'succeeded' as const,
   },
@@ -737,5 +739,33 @@ describe('MachinesPage - Modelli scaricati', () => {
 
     await user.click(screen.getByRole('button', { name: 'Aggiorna' }));
     expect(await screen.findByText('Login page')).toBeInTheDocument();
+  });
+
+  it('shows file and folder downloads distinctly (P1.25)', async () => {
+    const folder = {
+      id: '33333333-3333-4333-8333-333333333333',
+      modelId: 'Qwen/Qwen3-0.6B-AWQ',
+      fileName: '',
+      kind: 'folder' as const,
+      sizeBytes: 734003200,
+      sha256: 'f'.repeat(64),
+      status: 'succeeded' as const,
+    };
+    setupImportFetchMock(fetchMock, {
+      '/api/lab/models/downloads?limit=50&offset=0': () =>
+        jsonResponse({ items: [DOWNLOADED_MODELS_FIXTURE[0], folder], total: 2 }, 200),
+    });
+
+    renderMachinesPage();
+
+    const folderCard = (await screen.findByText('Qwen/Qwen3-0.6B-AWQ')).closest('li')!;
+    expect(within(folderCard).getByText('Cartella')).toBeInTheDocument();
+    expect(within(folderCard).getByText(/Cartella completa del modello/i)).toBeInTheDocument();
+    expect(within(folderCard).getByText('SHA-256 del manifest')).toBeInTheDocument();
+
+    const fileCard = screen.getByText('meta-llama/Llama-3.2-1B-Instruct').closest('li')!;
+    expect(within(fileCard).getByText('File')).toBeInTheDocument();
+    expect(within(fileCard).getByText('Llama-3.2-1B-Instruct-Q4_K_M.gguf')).toBeInTheDocument();
+    expect(within(fileCard).queryByText('Cartella')).not.toBeInTheDocument();
   });
 });
