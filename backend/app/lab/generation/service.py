@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.jobs.models import Job, JobStatus
 from app.core.jobs.runner import JobFailure, JobHandler, JobRunner
-from app.lab.downloads.paths import UnsafePathError, safe_destination
+from app.lab.downloads.paths import UnsafePathError, safe_destination, safe_folder
 from app.lab.engines.capabilities import EngineSpec
 from app.lab.engines.contract import GenerationRequest, InferenceEngine
 from app.lab.engines.errors import EngineNotInstalledError
@@ -28,8 +28,11 @@ KIND = "generation"
 # Reading the job status is a database call: ask every few tokens, not every token.
 CANCEL_CHECK_EVERY_TOKENS = 8
 MIN_PATH_PARTS = 3  # org/name/file
+FOLDER_PATH_PARTS = 2  # org/name: a downloaded model folder
 # Engines that talk to a server declare this format: they take a served name.
 SERVER_FORMAT = "server-defined"
+# Formats loaded from a model folder (weights, config, tokenizer), not one file.
+FOLDER_FORMATS = frozenset({"safetensors", "awq", "gptq", "fp8"})
 # Share of the model file that must appear as used VRAM to say it ran on the GPU.
 MIN_VRAM_SHARE = 0.5
 
@@ -53,16 +56,26 @@ def require_engine(registry: EngineRegistry, name: str) -> EngineSpec:
     return specs[-1]
 
 
+def _is_folder(model_file: str) -> bool:
+    return len(model_file.split("/")) == FOLDER_PATH_PARTS
+
+
 def check_model_kind(
     spec: EngineSpec, model_file: str | None, model_name: str | None
 ) -> None:
-    """A file engine takes only a downloaded file; a server engine only a name.
+    """A server engine takes only a name, a file engine a file, a folder one a folder.
 
-    Otherwise a free name would reach `--model` as a host path, or a host path
-    would be sent to a server.
+    Otherwise a free name would reach `--model` as a host path, a host path would be
+    sent to a server, or an engine would be started on weights it cannot read.
     """
-    takes_name = SERVER_FORMAT in spec.capabilities.weight_formats
-    if takes_name != (model_name is not None):
+    formats = spec.capabilities.weight_formats
+    if model_file is None:
+        allowed = SERVER_FORMAT in formats
+    elif _is_folder(model_file):
+        allowed = bool(formats & FOLDER_FORMATS)
+    else:
+        allowed = bool(formats - FOLDER_FORMATS - {SERVER_FORMAT})
+    if not allowed:
         raise UnprocessableError(
             "invalid_model_kind", "This engine does not take that kind of model."
         )
@@ -87,23 +100,52 @@ async def require_no_live_generation(
 
 
 def resolve_model(
-    models_root: Path, model_file: str | None, model_name: str | None
+    models_root: Path,
+    model_file: str | None,
+    model_name: str | None,
+    finished_folder_size: Callable[[str], int | None],
 ) -> ResolvedModel:
-    """A downloaded file under the models folder, or the name a local server serves."""
+    """A downloaded file or folder under the models folder, or a served name.
+
+    `finished_folder_size(model_id)` gives the size of the user's finished download
+    of that folder, None when there is none: a folder half downloaded never loads.
+    """
     if model_name is not None:
         return ResolvedModel(model_name, None)
-    parts = (model_file or "").split("/")
+    model_file = model_file or ""
+    if _is_folder(model_file):
+        return _resolve_folder(models_root, model_file, finished_folder_size)
+    parts = model_file.split("/")
     try:
         if len(parts) < MIN_PATH_PARTS:
             raise UnsafePathError("model file needs org/name/file")
         path = safe_destination(models_root, "/".join(parts[:2]), "/".join(parts[2:]))
     except UnsafePathError:
-        raise UnprocessableError(
-            "invalid_model_file", "The model file path is not valid."
-        ) from None
+        raise _invalid_model_file() from None
     if not path.is_file():
-        raise NotFoundError("model_file_not_found", "The model file is not downloaded.")
+        raise _not_downloaded()
     return ResolvedModel(str(path), path.stat().st_size)
+
+
+def _resolve_folder(
+    models_root: Path, model_id: str, finished_size: Callable[[str], int | None]
+) -> ResolvedModel:
+    try:
+        path = safe_folder(models_root, model_id)
+    except UnsafePathError:
+        raise _invalid_model_file() from None
+    size = finished_size(model_id)
+    if size is None or not path.is_dir():
+        raise _not_downloaded()
+    return ResolvedModel(str(path), size)
+
+
+def _invalid_model_file() -> UnprocessableError:
+    return UnprocessableError("invalid_model_file", "The model file path is not valid.")
+
+
+def _not_downloaded() -> NotFoundError:
+    return NotFoundError("model_file_not_found", "The model file is not downloaded.")
 
 
 def stream_reply(

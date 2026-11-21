@@ -21,15 +21,24 @@ def _checked_parts(value: str, label: str, *, min_parts: int) -> tuple[str, ...]
     return parts
 
 
-def safe_destination(models_root: Path, model_id: str, file_name: str) -> Path:
-    """`<root>/<org>/<name>/<file>`, never outside `models_root` (symlinks included)."""
+def safe_folder(models_root: Path, model_id: str) -> Path:
+    """`<root>/<org>/<name>`, never outside `models_root` (symlinks included)."""
     id_parts = _checked_parts(model_id, "model id", min_parts=2)
     if len(id_parts) != 2:
         raise UnsafePathError("unsafe model id")
-    org, name = id_parts
+    return _inside(models_root, models_root.joinpath(*id_parts))
+
+
+def safe_destination(models_root: Path, model_id: str, file_name: str) -> Path:
+    """`<root>/<org>/<name>/<file>`, never outside `models_root` (symlinks included)."""
+    folder = safe_folder(models_root, model_id)
     file_parts = _checked_parts(file_name, "file name", min_parts=1)
+    return _inside(models_root, folder.joinpath(*file_parts))
+
+
+def _inside(models_root: Path, path: Path) -> Path:
     root = models_root.resolve()
-    destination = (root / org / name).joinpath(*file_parts).resolve()
-    if not destination.is_relative_to(root):
+    resolved = path.resolve()
+    if not resolved.is_relative_to(root):
         raise UnsafePathError("path leaves the models folder")
-    return destination
+    return resolved

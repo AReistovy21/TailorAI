@@ -2,6 +2,7 @@
 
 import json
 import os
+from collections.abc import Iterator
 from pathlib import Path
 from uuid import UUID
 
@@ -24,3 +25,7 @@ class DownloadStore:
         if not path.is_file():
             return None
         return DownloadRecord(**json.loads(path.read_text(encoding="utf-8")))
+
+    def records(self) -> Iterator[DownloadRecord]:
+        for path in self._dir.glob("*.json"):
+            yield DownloadRecord(**json.loads(path.read_text(encoding="utf-8")))

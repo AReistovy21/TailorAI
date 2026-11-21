@@ -1,8 +1,11 @@
 """Transformers: in-process PyTorch inference over a safetensors model folder.
 
 `torch` and `transformers` are imported only when an engine is created, so the
-discovery of the other adapters never pays for them.
+discovery of the other adapters never pays for them; without them the engine is
+listed but not installed.
 """
+
+from importlib.util import find_spec
 
 from app.lab.engines.capabilities import EngineCapabilities, EngineSpec
 from app.lab.engines.contract import InferenceEngine
@@ -35,4 +38,7 @@ def factory(model: str, context: int) -> InferenceEngine:
 
 def register(registry: EngineRegistry) -> None:
     registry.register(transformers_spec())
+    # Not a test fallback: production machines may lack the optional extra.
+    if find_spec("torch") is None or find_spec("transformers") is None:
+        return
     registry.register_factory(ENGINE_NAME, factory)

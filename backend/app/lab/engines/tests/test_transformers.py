@@ -3,6 +3,7 @@
 The model is a tiny random GPT-2 built in a temp folder (no download, CPU only).
 """
 
+import importlib.util
 import math
 from collections.abc import Iterator
 from pathlib import Path
@@ -224,3 +225,19 @@ def test_stream_text_equals_the_decode_of_the_whole_greedy_answer(
         created.close()
 
     assert "".join(event.text for event in events) == expected
+
+
+@pytest.mark.parametrize("missing", ["torch", "transformers"])
+def test_register_given_an_optional_library_missing_lists_but_does_not_install(
+    monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    monkeypatch.setattr(
+        "app.lab.engines.adapters.transformers.find_spec",
+        lambda name: None if name == missing else importlib.util.find_spec(name),
+    )
+    registry = EngineRegistry()
+
+    adapter.register(registry)
+
+    assert [spec.name for spec in registry.specs()] == ["transformers"]
+    assert not registry.is_installed("transformers")
