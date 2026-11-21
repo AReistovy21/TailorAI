@@ -52,9 +52,8 @@ class FakeProcess:
 class Rig:
     def __init__(self, tmp_path: Path, entries: list[CatalogEntry]) -> None:
         self.models = tmp_path.resolve() / "models"  # resolved: the manager compares
-        self.local = (
-            tmp_path.resolve() / "local"
-        )  # the only folder /local may import from
+        # the only folder /local may import from (the app's data/engines-local)
+        self.local = tmp_path.resolve() / "engines-local"
         self.local.mkdir()
         self.logs: list[Callable[[str], None]] = []
         self.health_delay = 0.0

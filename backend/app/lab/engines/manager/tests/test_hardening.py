@@ -361,3 +361,22 @@ def test_build_manager_stops_the_engines_at_exit_and_makes_the_local_folder(
 
     assert manager.stop_engine in registered
     assert (tmp_path / "engines-local").is_dir()
+
+
+def test_start_engine_given_a_cancel_while_waiting_for_the_lock_leaves_the_running_engine(
+    rig: Rig,
+) -> None:
+    rig.health_delay = 0.4
+    first = threading.Thread(target=_start, args=(rig,))
+    first.start()
+    deadline = time.monotonic() + 5
+    while not rig.processes and time.monotonic() < deadline:
+        time.sleep(0.01)
+
+    with pytest.raises(EngineStartError):
+        _start(rig, should_stop=lambda: True)  # cancelled while queued behind `first`
+    first.join(10)
+
+    assert len(rig.processes) == 1  # the cancelled start never launched anything
+    assert rig.processes[0].alive
+    assert len(rig.manager.list_sessions()) == 1
