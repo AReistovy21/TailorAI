@@ -59,12 +59,18 @@ def _stop_tree(process: subprocess.Popen[str]) -> None:
             check=False,
         )
     else:
-        os.killpg(process.pid, signal.SIGTERM)
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass  # group already gone: the server exited between poll and kill
     try:
         process.wait(STOP_GRACE_S)
     except subprocess.TimeoutExpired:
         if sys.platform != "win32":
-            os.killpg(process.pid, signal.SIGKILL)
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass  # group already gone
         process.kill()
         process.wait()
 
@@ -148,6 +154,5 @@ class VLLMEngine:
     def close(self) -> None:
         self._closed = True
         self._client.close()
-        if self._process.poll() is None:
-            _stop_tree(self._process)
+        _stop_tree(self._process)  # also when the server died: its children may live on
         self._reader.join(STOP_GRACE_S)
