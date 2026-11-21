@@ -18,20 +18,6 @@ export const sessionCreateSchema = z.object({
   contextSize: z.number().int().min(256).max(131072).optional(),
 });
 
-export const modelDownloadReadSchema = z.object({
-  id: z.string().uuid(),
-  modelId: z.string(),
-  fileName: z.string(),
-  sizeBytes: z.number().int().nullable(),
-  sha256: z.string().nullable(),
-  status: z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']),
-});
-
-export const modelDownloadListSchema = z.object({
-  items: z.array(modelDownloadReadSchema),
-  total: z.number().int().min(0),
-});
-
 export const fitVerdictSchema = z.enum(['all_gpu', 'hybrid', 'too_big', 'unknown']);
 
 export const fitEstimateSchema = z.object({
@@ -66,16 +52,6 @@ export const generationCreateSchema = z
   );
 
 export const jobStatusSchema = z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']);
-
-export const jobReadSchema = z.object({
-  id: z.string().uuid(),
-  kind: z.string(),
-  machineId: z.string().uuid(),
-  status: jobStatusSchema,
-  progress: z.number().int().min(0).max(100),
-  message: z.string().nullable(),
-  createdAt: z.string(),
-});
 
 export const jobStreamStatusEventSchema = z.object({
   status: jobStatusSchema,
@@ -133,12 +109,9 @@ export const promptFormSchema = z.object({
 export type EngineSession = z.infer<typeof engineSessionSchema>;
 export type EngineSessionList = z.infer<typeof engineSessionListSchema>;
 export type SessionCreateInput = z.infer<typeof sessionCreateSchema>;
-export type ModelDownloadRead = z.infer<typeof modelDownloadReadSchema>;
-export type ModelDownloadList = z.infer<typeof modelDownloadListSchema>;
 export type FitVerdict = z.infer<typeof fitVerdictSchema>;
 export type FitEstimate = z.infer<typeof fitEstimateSchema>;
 export type GenerationCreateInput = z.infer<typeof generationCreateSchema>;
 export type JobStatus = z.infer<typeof jobStatusSchema>;
-export type JobRead = z.infer<typeof jobReadSchema>;
 export type GenerationMeasurement = z.infer<typeof generationDoneLineSchema>['done'];
 export type PromptFormValues = z.infer<typeof promptFormSchema>;

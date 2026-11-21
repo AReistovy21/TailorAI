@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { openJobStream } from '@/features/jobs/api';
+import { cancelJob, openJobStream, parseJobEventPayload } from '@/features/jobs/api';
 import { ApiError, type ValidationErrorItem } from '@/lib/http';
-import { cancelGenerationJob, parseJsonPayload, startGeneration } from '../api';
+import { startGeneration } from '../api';
 import { mapChatErrorMessage, mapStreamErrorMessage } from '../format';
 import {
   type GenerationCreateInput,
@@ -102,7 +102,7 @@ export function useGenerationStream(): UseGenerationStreamResult {
       if (closedByTerminalEvent || raw === null) {
         return;
       }
-      const payload = parseJsonPayload(raw, jobStreamStatusEventSchema);
+      const payload = parseJobEventPayload(raw, jobStreamStatusEventSchema);
       if (!payload) {
         return;
       }
@@ -116,19 +116,19 @@ export function useGenerationStream(): UseGenerationStreamResult {
       if (closedByTerminalEvent || raw === null) {
         return;
       }
-      const payload = parseJsonPayload(raw, jobStreamLogEventSchema);
+      const payload = parseJobEventPayload(raw, jobStreamLogEventSchema);
       if (!payload || seenSeqsRef.current.has(payload.seq)) {
         return;
       }
       seenSeqsRef.current.add(payload.seq);
 
-      const tokenLine = parseJsonPayload(payload.line, generationTokenLineSchema);
+      const tokenLine = parseJobEventPayload(payload.line, generationTokenLineSchema);
       if (tokenLine) {
         setReplyText((prev) => prev + tokenLine.text);
         return;
       }
 
-      const doneLine = parseJsonPayload(payload.line, generationDoneLineSchema);
+      const doneLine = parseJobEventPayload(payload.line, generationDoneLineSchema);
       if (doneLine) {
         setMeasurement(doneLine.done);
       }
@@ -139,7 +139,7 @@ export function useGenerationStream(): UseGenerationStreamResult {
       if (closedByTerminalEvent || raw === null) {
         return;
       }
-      const payload = parseJsonPayload(raw, jobStreamDoneEventSchema);
+      const payload = parseJobEventPayload(raw, jobStreamDoneEventSchema);
       closeStream();
 
       if (!payload) {
@@ -163,7 +163,7 @@ export function useGenerationStream(): UseGenerationStreamResult {
       closeStream();
 
       if (raw !== null && raw.length > 0) {
-        const payload = parseJsonPayload(raw, jobStreamErrorEventSchema);
+        const payload = parseJobEventPayload(raw, jobStreamErrorEventSchema);
         const code = payload?.code ?? null;
         if (code === 'job_cancelled') {
           setPhase('cancelled');
@@ -247,7 +247,7 @@ export function useGenerationStream(): UseGenerationStreamResult {
     }
     setIsCancelling(true);
     try {
-      const updated = await cancelGenerationJob(jobId);
+      const updated = await cancelJob(jobId);
       setJobStatus(updated.status);
       setStatusMessage('Annullamento richiesto…');
     } catch (error) {

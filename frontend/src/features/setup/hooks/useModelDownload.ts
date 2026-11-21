@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { openJobStream } from '@/features/jobs/api';
+import { getModelDownload, startModelDownload } from '@/features/downloads/api';
+import type { ModelDownloadCreate, ModelDownloadRead } from '@/features/downloads/schemas';
+import { cancelJob, openJobStream, parseJobEventPayload } from '@/features/jobs/api';
 import { ApiError } from '@/lib/http';
-import {
-  cancelDownloadJob,
-  getModelDownload,
-  parseJobStreamPayload,
-  startModelDownload,
-} from '../api';
 import { mapSetupErrorMessage } from '../format';
 import {
   type DownloadJobStatus,
@@ -15,7 +11,6 @@ import {
   jobStreamErrorEventSchema,
   jobStreamLogEventSchema,
   jobStreamStatusEventSchema,
-  type ModelDownloadRead,
 } from '../schemas';
 
 export type DownloadPhase =
@@ -42,7 +37,7 @@ export interface UseModelDownloadResult {
   errorCode: string | null;
   downloadResult: ModelDownloadRead | null;
   isCancelling: boolean;
-  startDownload: (modelId: string, fileName: string) => Promise<void>;
+  startDownload: (request: ModelDownloadCreate) => Promise<void>;
   cancelDownload: () => Promise<void>;
   resetDownload: () => void;
 }
@@ -56,6 +51,9 @@ const STREAM_ERROR_MESSAGES_IT: Partial<Record<string, string>> = {
   hub_unavailable: 'Connessione a Hugging Face Hub interrotta durante il download.',
   disk_full: 'Spazio su disco insufficiente per completare il download.',
 };
+
+const FOLDER_NOT_FOUND_MESSAGE =
+  'Il repository non contiene una cartella modello scaricabile: servono config.json e almeno un file .safetensors.';
 
 function extractEventData(event: Event): string | null {
   if ('data' in event) {
@@ -117,7 +115,7 @@ export function useModelDownload(): UseModelDownloadResult {
       if (closedByTerminalEvent || raw === null) {
         return;
       }
-      const payload = parseJobStreamPayload(raw, jobStreamStatusEventSchema);
+      const payload = parseJobEventPayload(raw, jobStreamStatusEventSchema);
       if (!payload) {
         return;
       }
@@ -131,7 +129,7 @@ export function useModelDownload(): UseModelDownloadResult {
       if (closedByTerminalEvent || raw === null) {
         return;
       }
-      const payload = parseJobStreamPayload(raw, jobStreamLogEventSchema);
+      const payload = parseJobEventPayload(raw, jobStreamLogEventSchema);
       if (!payload) {
         return;
       }
@@ -148,7 +146,7 @@ export function useModelDownload(): UseModelDownloadResult {
       if (closedByTerminalEvent || raw === null) {
         return;
       }
-      const payload = parseJobStreamPayload(raw, jobStreamDoneEventSchema);
+      const payload = parseJobEventPayload(raw, jobStreamDoneEventSchema);
       closeStream();
 
       if (!payload) {
@@ -182,7 +180,7 @@ export function useModelDownload(): UseModelDownloadResult {
       closeStream();
 
       if (raw !== null && raw.length > 0) {
-        const payload = parseJobStreamPayload(raw, jobStreamErrorEventSchema);
+        const payload = parseJobEventPayload(raw, jobStreamErrorEventSchema);
         if (payload?.code === 'job_cancelled') {
           setPhase('cancelled');
           setStatus('cancelled');
@@ -226,7 +224,7 @@ export function useModelDownload(): UseModelDownloadResult {
   }, [jobId, closeActiveSource, navigate]);
 
   const startDownload = useCallback(
-    async (modelId: string, fileName: string) => {
+    async (request: ModelDownloadCreate) => {
       closeActiveSource();
       setPhase('starting');
       setJobId(null);
@@ -240,7 +238,7 @@ export function useModelDownload(): UseModelDownloadResult {
       setIsCancelling(false);
 
       try {
-        const job = await startModelDownload({ modelId, fileName });
+        const job = await startModelDownload(request);
         setJobId(job.id);
         setStatus(job.status);
         setProgress(job.progress);
@@ -254,8 +252,14 @@ export function useModelDownload(): UseModelDownloadResult {
         setPhase('error');
         setStatus('failed');
         setErrorCode(error instanceof ApiError ? error.code : null);
+        const isMissingFolder =
+          request.kind === 'folder' &&
+          error instanceof ApiError &&
+          error.code === 'weight_file_not_found';
         setErrorMessage(
-          mapSetupErrorMessage(error, 'Impossibile avviare il download del modello.'),
+          isMissingFolder
+            ? FOLDER_NOT_FOUND_MESSAGE
+            : mapSetupErrorMessage(error, 'Impossibile avviare il download del modello.'),
         );
       }
     },
@@ -268,7 +272,7 @@ export function useModelDownload(): UseModelDownloadResult {
     }
     setIsCancelling(true);
     try {
-      const updated = await cancelDownloadJob(jobId);
+      const updated = await cancelJob(jobId);
       setStatus(updated.status);
       setMessage('Annullamento richiesto…');
     } catch (error) {

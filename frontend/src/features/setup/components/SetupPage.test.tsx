@@ -216,6 +216,7 @@ const DOWNLOAD_RESULT_READ = {
   id: DOWNLOAD_JOB_ID,
   modelId: 'Qwen/Qwen3-0.6B',
   fileName: 'qwen3-0.6b-Q4_K_M.gguf',
+  kind: 'file',
   sizeBytes: 450000000,
   sha256: 'a'.repeat(64),
   status: 'succeeded',
@@ -682,5 +683,111 @@ describe('SetupPage (P1.16)', () => {
 
     await user.click(within(inspector).getByRole('button', { name: 'Scarica modello' }));
     expect(await within(inspector).findByRole('alert')).toHaveTextContent(/già in corso/i);
+  });
+
+  function folderFetchHandlers(
+    postHandler: FetchHandler,
+    requirements: unknown = REQUIREMENTS_FIXTURE,
+  ): Array<[string | ((url: string, init?: RequestInit) => boolean), FetchHandler]> {
+    return [
+      ['/api/auth/csrf', () => jsonResponse({ csrfToken: 'folder-csrf-token' })],
+      ['/api/lab/catalog/families', () => jsonResponse(FAMILIES_FIXTURE)],
+      [
+        (url) => url.startsWith('/api/lab/first-start/models'),
+        () => jsonResponse(RUNNABLE_LLM_FIXTURE),
+      ],
+      [(url) => url.startsWith('/api/lab/catalog/requirements'), () => jsonResponse(requirements)],
+      [
+        (url) => url.startsWith('/api/lab/fit'),
+        () => jsonResponse(RUNNABLE_LLM_FIXTURE.items[0].fit),
+      ],
+      [(url, init) => url === '/api/lab/models/downloads' && init?.method === 'POST', postHandler],
+      [
+        `/api/lab/models/downloads/${DOWNLOAD_JOB_ID}`,
+        () =>
+          jsonResponse({
+            ...DOWNLOAD_RESULT_READ,
+            fileName: '',
+            kind: 'folder',
+            sizeBytes: 1503400000,
+            sha256: 'e'.repeat(64),
+          }),
+      ],
+    ];
+  }
+
+  async function openQwenInspector(user: ReturnType<typeof userEvent.setup>) {
+    const qwenCard = (await screen.findByText('Qwen/Qwen3-0.6B')).closest('article');
+    await user.click(within(qwenCard!).getByRole('button', { name: /Dettagli e download/i }));
+    return screen.findByRole('region', { name: /Requisiti e download/i });
+  }
+
+  it('downloads the whole model folder with kind folder, streams progress and shows the manifest hash (P1.25)', async () => {
+    const user = userEvent.setup();
+    let downloadBody: unknown;
+    setupFetchMock(
+      fetchMock,
+      folderFetchHandlers((_url, init) => {
+        downloadBody = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+        return jsonResponse(DOWNLOAD_JOB_READ, 202);
+      }),
+    );
+
+    renderSetupPage();
+    const inspector = await openQwenInspector(user);
+    await user.click(within(inspector).getByRole('button', { name: 'Scarica cartella' }));
+
+    await waitFor(() => {
+      expect(downloadBody).toEqual({ modelId: 'Qwen/Qwen3-0.6B', kind: 'folder' });
+    });
+    const stream = MockEventSource.instances[0]!;
+    expect(stream.url).toBe(`/api/lab/jobs/${DOWNLOAD_JOB_ID}/stream`);
+
+    act(() => {
+      stream.emit('status', JSON.stringify({ status: 'running', progress: 40, message: null }));
+    });
+    expect(await screen.findByText('40%')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Annulla download' })).toBeInTheDocument();
+
+    act(() => {
+      stream.emit('done', JSON.stringify({ status: 'succeeded', progress: 100, message: null }));
+    });
+
+    expect(await screen.findByText('e'.repeat(64))).toBeInTheDocument();
+    expect(screen.getByText(/Cartella scaricata e verificata/i)).toBeInTheDocument();
+    expect(screen.getByText(/SHA-256 del manifest/i)).toBeInTheDocument();
+  });
+
+  it('offers no folder download when the repository has no safetensors weights (P1.25)', async () => {
+    const user = userEvent.setup();
+    setupFetchMock(
+      fetchMock,
+      folderFetchHandlers(() => jsonResponse(DOWNLOAD_JOB_READ, 202), {
+        ...REQUIREMENTS_FIXTURE,
+        weightFiles: REQUIREMENTS_FIXTURE.weightFiles.filter((file) => file.format === 'gguf'),
+      }),
+    );
+
+    renderSetupPage();
+    const inspector = await openQwenInspector(user);
+
+    expect(within(inspector).getByRole('button', { name: 'Scarica modello' })).toBeEnabled();
+    expect(within(inspector).queryByRole('button', { name: 'Scarica cartella' })).toBeNull();
+  });
+
+  it('explains a 404 weight_file_not_found on a folder as a missing config.json or safetensors (P1.25)', async () => {
+    const user = userEvent.setup();
+    setupFetchMock(
+      fetchMock,
+      folderFetchHandlers(() =>
+        jsonResponse({ detail: { code: 'weight_file_not_found', message: 'No folder' } }, 404),
+      ),
+    );
+
+    renderSetupPage();
+    const inspector = await openQwenInspector(user);
+    await user.click(within(inspector).getByRole('button', { name: 'Scarica cartella' }));
+
+    expect(await within(inspector).findByRole('alert')).toHaveTextContent(/config\.json/);
   });
 });

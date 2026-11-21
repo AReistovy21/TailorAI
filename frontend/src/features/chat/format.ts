@@ -1,7 +1,6 @@
 import type { BadgeVariant } from '@/components/ui/badge';
-import type { RegisteredEngine } from '@/features/engines/schemas';
 import { ApiError } from '@/lib/http';
-import type { FitVerdict, ModelDownloadRead } from './schemas';
+import type { FitVerdict } from './schemas';
 
 const BYTES_PER_GIB = 1024 ** 3;
 const BYTES_PER_MIB = 1024 ** 2;
@@ -15,14 +14,6 @@ const decimalFormatter = new Intl.NumberFormat('it-IT', {
 const integerFormatter = new Intl.NumberFormat('it-IT', {
   maximumFractionDigits: 0,
 });
-
-export function isServerDefinedEngine(engine: RegisteredEngine | null | undefined): boolean {
-  return Boolean(engine?.weightFormats.includes('server-defined'));
-}
-
-export function buildModelFilePath(download: Pick<ModelDownloadRead, 'modelId' | 'fileName'>): string {
-  return `${download.modelId}/${download.fileName}`;
-}
 
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined) {

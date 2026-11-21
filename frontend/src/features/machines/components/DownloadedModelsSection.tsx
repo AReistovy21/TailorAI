@@ -1,9 +1,9 @@
 import { AlertCircle, CheckCircle2, HardDriveDownload, MessageSquare, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
+import type { ModelDownloadRead } from '@/features/downloads/schemas';
 import { formatBytes, shortenSha256 } from '../format';
 import type { DownloadedModelsStatus } from '../hooks/useDownloadedModels';
-import type { ModelDownloadRead } from '../schemas';
 
 export interface DownloadedModelsSectionProps {
   downloads: ModelDownloadRead[];
@@ -17,6 +17,7 @@ export interface DownloadedModelsSectionProps {
 }
 
 function DownloadedModelCard({ download }: { download: ModelDownloadRead }) {
+  const isFolder = download.kind === 'folder';
   return (
     <li className="rounded-2xl border border-borderSubtle bg-surface p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -29,14 +30,21 @@ function DownloadedModelCard({ download }: { download: ModelDownloadRead }) {
             <h3 translate="no" className="truncate text-sm font-semibold text-[#F8FAFC]">
               {download.modelId}
             </h3>
+            <Badge variant="neutral">{isFolder ? 'Cartella' : 'File'}</Badge>
           </div>
-          <p
-            translate="no"
-            className="mt-1 truncate font-mono text-xs text-[#94A3B8]"
-            title={download.fileName}
-          >
-            {download.fileName}
-          </p>
+          {isFolder ? (
+            <p className="mt-1 truncate text-xs text-[#94A3B8]">
+              Cartella completa del modello (config, tokenizer, pesi safetensors)
+            </p>
+          ) : (
+            <p
+              translate="no"
+              className="mt-1 truncate font-mono text-xs text-[#94A3B8]"
+              title={download.fileName}
+            >
+              {download.fileName}
+            </p>
+          )}
         </div>
 
         <Badge variant={download.sha256 ? 'success' : 'neutral'}>
@@ -59,7 +67,7 @@ function DownloadedModelCard({ download }: { download: ModelDownloadRead }) {
           </dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-[#94A3B8]">SHA-256</dt>
+          <dt className="text-[#94A3B8]">{isFolder ? 'SHA-256 del manifest' : 'SHA-256'}</dt>
           <dd className="mt-1 truncate">
             {download.sha256 ? (
               <code

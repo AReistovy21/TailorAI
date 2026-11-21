@@ -2,21 +2,25 @@ import { Cpu, FolderDown, Play, Server, Square } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
+import { buildModelFilePath, type ModelDownloadRead } from '@/features/downloads/schemas';
+import { engineTakesFolder } from '@/features/engines/format';
 import type { InstalledEngine, RegisteredEngine } from '@/features/engines/schemas';
 import {
-  buildModelFilePath,
   describeFitVerdict,
   formatBytes,
   formatTokensPerSecond,
 } from '../format';
 import type { FitLoadStatus } from '../hooks/useChatSetup';
-import type { EngineSession, FitEstimate, ModelDownloadRead } from '../schemas';
+import type { EngineSession, FitEstimate } from '../schemas';
 
 export interface ChatConfigPanelProps {
   engines: RegisteredEngine[];
   installedEngines: InstalledEngine[];
   sessions: EngineSession[];
+  /** Downloads the selected engine can load. */
   downloads: ModelDownloadRead[];
+  /** Downloads loaded from the server, of any kind, and the server total. */
+  loadedDownloadsCount: number;
   downloadsTotal: number;
   selectedEngineName: string;
   onSelectEngine: (name: string) => void;
@@ -42,6 +46,7 @@ export function ChatConfigPanel({
   installedEngines,
   sessions,
   downloads,
+  loadedDownloadsCount,
   downloadsTotal,
   selectedEngineName,
   onSelectEngine,
@@ -66,6 +71,20 @@ export function ChatConfigPanel({
     sessionEngineId && installedEngines.some((item) => item.id === sessionEngineId)
       ? sessionEngineId
       : (installedEngines[0]?.id ?? '');
+
+  const takesFolder = selectedEngine ? engineTakesFolder(selectedEngine) : false;
+  const emptyTitle =
+    loadedDownloadsCount === 0
+      ? 'Nessun modello scaricato'
+      : takesFolder
+        ? 'Nessuna cartella modello scaricata'
+        : 'Nessun file modello scaricato';
+  const emptyHint =
+    loadedDownloadsCount === 0
+      ? 'Scarica un file pesi verificato per eseguirlo con questo motore locale.'
+      : takesFolder
+        ? 'Questo motore carica la cartella completa di un modello (safetensors, AWQ, GPTQ o FP8): scaricala dal Setup.'
+        : 'Questo motore carica un singolo file pesi (per esempio GGUF): scaricalo dal Setup.';
 
   const verdictMeta = fitEstimate ? describeFitVerdict(fitEstimate.verdict) : null;
 
@@ -167,10 +186,8 @@ export function ChatConfigPanel({
                   aria-hidden="true"
                 />
                 <div className="space-y-2">
-                  <p className="font-medium">Nessun modello scaricato</p>
-                  <p className="text-xs text-[#94A3B8]">
-                    Scarica un file pesi verificato per eseguirlo con questo motore locale.
-                  </p>
+                  <p className="font-medium">{emptyTitle}</p>
+                  <p className="text-xs text-[#94A3B8]">{emptyHint}</p>
                   <Link
                     to="/setup"
                     className="inline-flex items-center rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-primaryBright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"
@@ -200,14 +217,15 @@ export function ChatConfigPanel({
                   const path = buildModelFilePath(download);
                   return (
                     <option key={download.id} value={path}>
-                      {path} ({formatBytes(download.sizeBytes)})
+                      {path} ({download.kind === 'folder' ? 'cartella, ' : ''}
+                      {formatBytes(download.sizeBytes)})
                     </option>
                   );
                 })}
               </select>
-              {downloadsTotal > downloads.length ? (
+              {downloadsTotal > loadedDownloadsCount ? (
                 <p className="mt-1 text-xs text-[#94A3B8]">
-                  Mostrati {downloads.length} di {downloadsTotal} modelli scaricati.{' '}
+                  Mostrati {loadedDownloadsCount} di {downloadsTotal} modelli scaricati.{' '}
                   <Link
                     to="/machines"
                     className="text-primaryBright underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"

@@ -1,4 +1,3 @@
-import type { z } from 'zod';
 import { apiRequest } from '@/lib/http';
 import {
   type CatalogModelList,
@@ -8,13 +7,7 @@ import {
   familyListSchema,
   type FitEstimate,
   fitEstimateSchema,
-  type JobRead,
-  jobReadSchema,
   type KvBits,
-  type ModelDownloadCreate,
-  modelDownloadCreateSchema,
-  type ModelDownloadRead,
-  modelDownloadReadSchema,
   type ModelRequirements,
   modelRequirementsSchema,
   type RunnableModelList,
@@ -129,44 +122,4 @@ export async function getFitEstimate(params: GetFitEstimateParams): Promise<FitE
     method: 'GET',
     headers: { Accept: 'application/json' },
   });
-}
-
-export async function startModelDownload(input: ModelDownloadCreate): Promise<JobRead> {
-  const payload = modelDownloadCreateSchema.parse(input);
-  return apiRequest('/api/lab/models/downloads', jobReadSchema, {
-    method: 'POST',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function getModelDownload(downloadId: string): Promise<ModelDownloadRead> {
-  return apiRequest(
-    `/api/lab/models/downloads/${encodeURIComponent(downloadId)}`,
-    modelDownloadReadSchema,
-    {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-    },
-  );
-}
-
-export async function cancelDownloadJob(jobId: string): Promise<JobRead> {
-  return apiRequest(`/api/lab/jobs/${encodeURIComponent(jobId)}/cancel`, jobReadSchema, {
-    method: 'POST',
-    headers: { Accept: 'application/json' },
-  });
-}
-
-export function parseJobStreamPayload<T>(rawData: string, schema: z.ZodType<T>): T | null {
-  try {
-    const parsed: unknown = JSON.parse(rawData);
-    const result = schema.safeParse(parsed);
-    return result.success ? result.data : null;
-  } catch {
-    return null;
-  }
 }

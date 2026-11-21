@@ -96,34 +96,6 @@ export const downloadJobStatusSchema = z.enum([
   'cancelled',
 ]);
 
-export const jobReadSchema = z.object({
-  id: z.string().uuid(),
-  kind: z.string(),
-  machineId: z.string().uuid(),
-  status: downloadJobStatusSchema,
-  progress: z.number().int().min(0).max(100),
-  message: z.string().nullable(),
-  createdAt: z.string(),
-});
-
-export const modelDownloadCreateSchema = z.object({
-  modelId: z
-    .string()
-    .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/)
-    .max(200),
-  fileName: z.string().min(1).max(300),
-  machineId: z.string().uuid().nullable().optional(),
-});
-
-export const modelDownloadReadSchema = z.object({
-  id: z.string().uuid(),
-  modelId: z.string(),
-  fileName: z.string(),
-  sizeBytes: z.number().int().nullable(),
-  sha256: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
-  status: downloadJobStatusSchema,
-});
-
 export const jobStreamStatusEventSchema = z.object({
   status: downloadJobStatusSchema,
   progress: z.number().int().min(0).max(100),
@@ -160,7 +132,4 @@ export type FitEstimate = z.infer<typeof fitEstimateSchema>;
 export type RunnableModel = z.infer<typeof runnableModelSchema>;
 export type RunnableModelList = z.infer<typeof runnableModelListSchema>;
 export type DownloadJobStatus = z.infer<typeof downloadJobStatusSchema>;
-export type JobRead = z.infer<typeof jobReadSchema>;
-export type ModelDownloadCreate = z.infer<typeof modelDownloadCreateSchema>;
-export type ModelDownloadRead = z.infer<typeof modelDownloadReadSchema>;
 export type JobStreamLogEvent = z.infer<typeof jobStreamLogEventSchema>;

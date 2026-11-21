@@ -123,6 +123,7 @@ const DOWNLOADS_FIXTURE = {
       modelId: 'Qwen/Qwen3-0.6B',
       fileName: 'qwen3-0.6b-Q4_K_M.gguf',
       sizeBytes: 450000000,
+      kind: 'file' as const,
       sha256: 'a'.repeat(64),
       status: 'succeeded' as const,
     },
@@ -131,6 +132,7 @@ const DOWNLOADS_FIXTURE = {
       modelId: 'meta-llama/Llama-3.2-3B-Instruct',
       fileName: 'llama-3.2-3b-Q4_K_M.gguf',
       sizeBytes: 2100000000,
+      kind: 'file' as const,
       sha256: 'b'.repeat(64),
       status: 'succeeded' as const,
     },
@@ -562,6 +564,7 @@ describe('FirstAnswerPage (P1.18)', () => {
           modelId: `org/model-${n}`,
           fileName: `model-${n}.gguf`,
           sizeBytes: 1000,
+          kind: 'file' as const,
           sha256: 'c'.repeat(64),
           status: 'succeeded' as const,
         };
@@ -613,5 +616,83 @@ describe('FirstAnswerPage (P1.18)', () => {
       'href',
       '/machines',
     );
+  });
+
+  it('offers files to file engines and folders to folder engines, sending org/name for a folder (P1.25)', async () => {
+    const user = userEvent.setup();
+    let capturedGenerateBody: unknown = null;
+    const transformers = {
+      ...ENGINES_FIXTURE.items[0]!,
+      name: 'transformers',
+      version: '4.57',
+      weightFormats: ['safetensors'],
+    };
+    const folder = {
+      id: '66666666-6666-4666-8666-666666666666',
+      modelId: 'Qwen/Qwen3-0.6B',
+      fileName: '',
+      kind: 'folder' as const,
+      sizeBytes: 1503400000,
+      sha256: 'e'.repeat(64),
+      status: 'succeeded' as const,
+    };
+    setupChatFetchMock(fetchMock, {
+      '/api/lab/engines': () =>
+        jsonResponse({ items: [ENGINES_FIXTURE.items[0]!, transformers], total: 2 }),
+      '/api/lab/models/downloads?limit=100&offset=0': () =>
+        jsonResponse({ items: [DOWNLOADS_FIXTURE.items[0]!, folder], total: 2 }),
+      '/api/lab/generate': async (_url, init) => {
+        capturedGenerateBody = JSON.parse(String(init?.body ?? '{}'));
+        return jsonResponse(JOB_FIXTURE, 202);
+      },
+    });
+
+    renderFirstAnswerPage();
+
+    const modelSelect = await screen.findByLabelText('Modello scaricato');
+    expect(within(modelSelect).getAllByRole('option').map((option) => option.getAttribute('value')))
+      .toEqual(['Qwen/Qwen3-0.6B/qwen3-0.6b-Q4_K_M.gguf']);
+
+    await user.selectOptions(screen.getByLabelText('Motore di inferenza'), 'transformers');
+
+    const folderSelect = screen.getByLabelText('Modello scaricato');
+    const options = within(folderSelect).getAllByRole('option');
+    expect(options.map((option) => option.getAttribute('value'))).toEqual(['Qwen/Qwen3-0.6B']);
+    expect(options[0]).toHaveTextContent(/cartella/i);
+    expect(folderSelect).toHaveValue('Qwen/Qwen3-0.6B');
+
+    await user.type(screen.getByLabelText('Prompt'), 'Ciao');
+    await user.click(screen.getByRole('button', { name: 'Invia prompt' }));
+
+    await waitFor(() => {
+      expect(capturedGenerateBody).toEqual({
+        engine: 'transformers',
+        modelFile: 'Qwen/Qwen3-0.6B',
+        prompt: 'Ciao',
+        maxTokens: 256,
+        context: 4096,
+      });
+    });
+  });
+
+  it('says no downloaded model fits the engine when only the other kind exists (P1.25)', async () => {
+    const user = userEvent.setup();
+    setupChatFetchMock(fetchMock, {
+      '/api/lab/engines': () =>
+        jsonResponse({
+          items: [
+            ENGINES_FIXTURE.items[0]!,
+            { ...ENGINES_FIXTURE.items[0]!, name: 'transformers', weightFormats: ['safetensors'] },
+          ],
+          total: 2,
+        }),
+    });
+
+    renderFirstAnswerPage();
+    await screen.findByLabelText('Modello scaricato');
+    await user.selectOptions(screen.getByLabelText('Motore di inferenza'), 'transformers');
+
+    expect(screen.queryByLabelText('Modello scaricato')).not.toBeInTheDocument();
+    expect(screen.getByText(/Nessuna cartella modello scaricata/i)).toBeInTheDocument();
   });
 });

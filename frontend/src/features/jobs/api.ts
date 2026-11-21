@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { apiRequest } from '@/lib/http';
 
 export const jobStatusSchema = z.enum(['queued', 'running', 'succeeded', 'failed']);
 
@@ -20,7 +21,18 @@ export const jobErrorEventSchema = z.object({
   message: z.string(),
 });
 
+export const jobReadSchema = z.object({
+  id: z.string().uuid(),
+  kind: z.string(),
+  machineId: z.string().uuid(),
+  status: z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']),
+  progress: z.number().int().min(0).max(100),
+  message: z.string().nullable(),
+  createdAt: z.string(),
+});
+
 export type JobStatus = z.infer<typeof jobStatusSchema>;
+export type JobRead = z.infer<typeof jobReadSchema>;
 export type JobStatusEvent = z.infer<typeof jobStatusEventSchema>;
 export type JobDoneEvent = z.infer<typeof jobDoneEventSchema>;
 export type JobErrorEvent = z.infer<typeof jobErrorEventSchema>;
@@ -41,4 +53,11 @@ export function parseJobEventPayload<T>(rawData: string, schema: z.ZodType<T>): 
   } catch {
     return null;
   }
+}
+
+export async function cancelJob(jobId: string): Promise<JobRead> {
+  return apiRequest(`/api/lab/jobs/${encodeURIComponent(jobId)}/cancel`, jobReadSchema, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+  });
 }
