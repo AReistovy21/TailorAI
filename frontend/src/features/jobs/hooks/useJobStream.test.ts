@@ -158,6 +158,39 @@ describe('useJobStream', () => {
     expect(source.close).toHaveBeenCalledTimes(1);
   });
 
+  it('follows a cancelled job: status cancelled, then the final error job_cancelled (P1.25)', () => {
+    const jobId = '550e8400-e29b-41d4-a716-446655440000';
+    const { result } = renderHook(() => useJobStream(jobId));
+    const source = MockEventSource.instances[0];
+
+    act(() => {
+      source.emit(
+        'status',
+        JSON.stringify({ status: 'cancelled', progress: 40, message: 'Cancelled' }),
+      );
+    });
+
+    expect(result.current.status).toBe('cancelled');
+    expect(result.current.progress).toBe(40);
+    expect(result.current.isError).toBe(false);
+    expect(source.close).not.toHaveBeenCalled();
+
+    act(() => {
+      source.emit(
+        'error',
+        JSON.stringify({ status: 'failed', code: 'job_cancelled', message: 'The job was cancelled' }),
+      );
+    });
+
+    expect(result.current.status).toBe('cancelled');
+    expect(result.current.progress).toBe(40);
+    expect(result.current.error).toEqual({
+      code: 'job_cancelled',
+      message: 'Il job è stato annullato.',
+    });
+    expect(source.close).toHaveBeenCalledTimes(1);
+  });
+
   it('shows generic Italian error and closes stream on connection failure (401/403/404)', () => {
     const jobId = '550e8400-e29b-41d4-a716-446655440000';
     const { result } = renderHook(() => useJobStream(jobId));
