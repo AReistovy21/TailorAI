@@ -132,9 +132,9 @@ Two data groups decide whether a model is worth downloading: (1) the **machine c
 | P1.15 | **First answer:** the user picks an engine and gets a streamed reply; the measured tokens/s is recorded (`record_measurement`) and recalibrates the stored bandwidth | Observer (stream), Strategy (engine) | `P01.15` generate stream | C | P1.3, P1.13 or P1.14 | done |
 | P1.16 | **UI: setup wizard and catalog** (family picker, model list with "estimated" fit, download progress) | | uses P1.4 to P1.8 | A-fe | contracts done | done |
 | P1.17 | **UI: Machines and engines** (this machine, hardware, engine list, load custom engine, blocked options with reason) | | uses P1.2, P1.9, P1.11 | A-fe | contracts done | done |
-| P1.18 | **UI: first answer** (engine choice, streamed reply, measured vs estimated tokens/s) | | uses P1.15 | A-fe | P1.15 | todo |
-| P1.19 | **`TransformersAdapter`** (PyTorch safetensors, universal fallback; needed by BERT and Laya). After "Done", not blocking it | Adapter | internal | A-be | P1.9 | todo |
-| P1.20 | **`VLLMAdapter`** (AWQ, GPTQ, FP8, KV cache transfer). After "Done", not blocking it | Adapter | internal | A-be | P1.9 | todo |
+| P1.18 | **UI: first answer** (engine choice, streamed reply, measured vs estimated tokens/s) | | uses P1.15 | A-fe | P1.15 | done |
+| P1.19 | **`TransformersAdapter`** (PyTorch safetensors, universal fallback; needed by BERT and Laya). After "Done", not blocking it | Adapter | internal | A-be | P1.9 | done |
+| P1.20 | **`VLLMAdapter`** (AWQ, GPTQ, FP8, KV cache transfer). After "Done", not blocking it | Adapter | internal | A-be | P1.9 | done |
 
 **Bandwidth fallback chain (agreed):** (1) the benchmark runs only in the hardware profiler daemon, never in the Flask server, so a CUDA crash cannot take the backend down and the VRAM is freed when the process ends; (2) **PyTorch is optional**, never installed by the app: if `torch` with CUDA is present, a short tensor-copy test measures the real bandwidth (often far below the datasheet on laptop GPUs), otherwise the static `gpu_bandwidth.json` table matched by the `nvidia-smi` name is used; (3) after the first real inference the measured tokens/s recalibrate the stored bandwidth (P1.15). The result is cached in a JSON file in the data directory (DuckDB only starts in P3). Libraries for the P3 evaluation benchmarks are decided in P3.
 

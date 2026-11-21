@@ -1,0 +1,555 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearCsrfToken } from '@/lib/http';
+import { FirstAnswerPage } from './FirstAnswerPage';
+
+type Listener = (event: Event) => void;
+
+class MockEventSource {
+  static instances: MockEventSource[] = [];
+
+  readonly url: string;
+  readonly init: EventSourceInit | undefined;
+  readonly close = vi.fn(() => {
+    this.closed = true;
+  });
+
+  closed = false;
+  private listeners = new Map<string, Set<Listener>>();
+
+  constructor(url: string, init?: EventSourceInit) {
+    this.url = url;
+    this.init = init;
+    MockEventSource.instances.push(this);
+  }
+
+  addEventListener(type: string, listener: Listener): void {
+    const set = this.listeners.get(type) ?? new Set<Listener>();
+    set.add(listener);
+    this.listeners.set(type, set);
+  }
+
+  removeEventListener(type: string, listener: Listener): void {
+    this.listeners.get(type)?.delete(listener);
+  }
+
+  emit(type: string, data?: string): void {
+    const event = data !== undefined ? new MessageEvent(type, { data }) : new Event(type);
+    const set = this.listeners.get(type);
+    if (!set) {
+      return;
+    }
+    for (const listener of set) {
+      listener(event);
+    }
+  }
+}
+
+const ENGINES_FIXTURE = {
+  items: [
+    {
+      name: 'llama.cpp',
+      version: 'b4123',
+      installed: true,
+      memoryOverheadBytes: 1073741824,
+      weightFormats: ['F16', 'Q4_K_M', 'Q8_0'],
+      kvCacheTypes: ['f16', 'q8_0'],
+      minGpuArch: {},
+      maxTokenProbabilities: 128,
+      supportsToolCalls: true,
+    },
+    {
+      name: 'openai-compatible',
+      version: '1.0',
+      installed: true,
+      memoryOverheadBytes: 0,
+      weightFormats: ['server-defined'],
+      kvCacheTypes: [],
+      minGpuArch: {},
+      maxTokenProbabilities: 5,
+      supportsToolCalls: false,
+    },
+    {
+      name: 'vllm-custom',
+      version: '0.6.3',
+      installed: false,
+      memoryOverheadBytes: 2147483648,
+      weightFormats: ['AWQ'],
+      kvCacheTypes: ['fp16'],
+      minGpuArch: { AWQ: '8.0' },
+      maxTokenProbabilities: 0,
+      supportsToolCalls: false,
+    },
+  ],
+  total: 3,
+};
+
+const INSTALLED_ENGINES_FIXTURE = {
+  items: [
+    {
+      id: 'llama-server-local',
+      name: 'llama-server',
+      provider: 'local' as const,
+      version: 'b4123',
+      supportedFormats: ['gguf'],
+      apiStyle: 'llama_cpp' as const,
+    },
+  ],
+  total: 1,
+};
+
+const SESSIONS_EMPTY_FIXTURE = {
+  items: [],
+  total: 0,
+};
+
+const SESSIONS_ACTIVE_FIXTURE = {
+  items: [
+    {
+      id: '22222222-2222-4222-8222-222222222222',
+      engineId: 'llama-server-local',
+      baseUrl: 'http://127.0.0.1:49152/v1',
+    },
+  ],
+  total: 1,
+};
+
+const DOWNLOADS_FIXTURE = {
+  items: [
+    {
+      id: '33333333-3333-4333-8333-333333333333',
+      modelId: 'Qwen/Qwen3-0.6B',
+      fileName: 'qwen3-0.6b-Q4_K_M.gguf',
+      sizeBytes: 450000000,
+      sha256: 'a'.repeat(64),
+      status: 'succeeded' as const,
+    },
+    {
+      id: '44444444-4444-4444-8444-444444444444',
+      modelId: 'meta-llama/Llama-3.2-3B-Instruct',
+      fileName: 'llama-3.2-3b-Q4_K_M.gguf',
+      sizeBytes: 2100000000,
+      sha256: 'b'.repeat(64),
+      status: 'succeeded' as const,
+    },
+  ],
+  total: 2,
+};
+
+const FIT_FIXTURE = {
+  verdict: 'all_gpu' as const,
+  estimated: true as const,
+  weightBytes: 450000000,
+  kvCacheBytes: 134217728,
+  overheadBytes: 1073741824,
+  requiredBytes: 1657959552,
+  gpuLayers: 28,
+  totalLayers: 28,
+  tokensPerSecond: 142.4,
+  diskOk: true,
+  context: 4096,
+  kvBits: 16,
+  reason: null,
+};
+
+const JOB_FIXTURE = {
+  id: '55555555-5555-4555-8555-555555555555',
+  kind: 'generation' as const,
+  machineId: '00000000-0000-0000-0000-000000000001',
+  status: 'queued' as const,
+  progress: 0,
+  message: null,
+  createdAt: '2026-11-21T12:00:00Z',
+};
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+type FetchHandler = (url: string, init?: RequestInit) => Response | Promise<Response>;
+
+function setupChatFetchMock(
+  fetchMock: ReturnType<typeof vi.fn<typeof fetch>>,
+  overrides: Record<string, FetchHandler | Array<FetchHandler>> = {},
+) {
+  const queues = new Map<string, Array<FetchHandler>>();
+  for (const [key, val] of Object.entries(overrides)) {
+    queues.set(key, Array.isArray(val) ? [...val] : [val]);
+  }
+
+  fetchMock.mockImplementation(async (input, init) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    const queue = queues.get(url);
+    if (queue && queue.length > 0) {
+      const handler = queue.length > 1 ? queue.shift()! : queue[0]!;
+      return handler(url, init);
+    }
+
+    if (url === '/api/auth/csrf') {
+      return jsonResponse({ csrfToken: 'test-csrf-token' });
+    }
+    if (url.startsWith('/api/lab/engines')) {
+      return jsonResponse(ENGINES_FIXTURE);
+    }
+    if (url.startsWith('/api/lab/engine-manager/installed')) {
+      return jsonResponse(INSTALLED_ENGINES_FIXTURE);
+    }
+    if (url.startsWith('/api/lab/engine-manager/sessions')) {
+      return jsonResponse(SESSIONS_EMPTY_FIXTURE);
+    }
+    if (url.startsWith('/api/lab/models/downloads')) {
+      return jsonResponse(DOWNLOADS_FIXTURE);
+    }
+    if (url.startsWith('/api/lab/fit')) {
+      return jsonResponse(FIT_FIXTURE);
+    }
+    return jsonResponse({ detail: { code: 'not_found', message: `Unmocked ${url}` } }, 404);
+  });
+}
+
+function renderFirstAnswerPage() {
+  return render(
+    <MemoryRouter initialEntries={['/first-answer']}>
+      <Routes>
+        <Route path="/first-answer" element={<FirstAnswerPage />} />
+        <Route path="/setup" element={<div>Setup page</div>} />
+        <Route path="/machines" element={<div>Machines page</div>} />
+        <Route path="/login" element={<div>Login page</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe('FirstAnswerPage (P1.18)', () => {
+  let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
+
+  beforeEach(() => {
+    clearCsrfToken();
+    MockEventSource.instances = [];
+    fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('EventSource', MockEventSource);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('loads engines, downloads, sessions, and fit estimate, then streams tokens and shows measured vs estimated tok/s', async () => {
+    const user = userEvent.setup();
+    let capturedGenerateCsrf: string | null = null;
+    let capturedGenerateBody: unknown = null;
+
+    setupChatFetchMock(fetchMock, {
+      '/api/lab/generate': async (_url, init) => {
+        capturedGenerateCsrf = new Headers(init?.headers).get('X-CSRF-Token');
+        capturedGenerateBody = JSON.parse(String(init?.body ?? '{}'));
+        return jsonResponse(JOB_FIXTURE, 202);
+      },
+    });
+
+    renderFirstAnswerPage();
+
+    expect(await screen.findByRole('heading', { name: 'Prima risposta' })).toBeInTheDocument();
+
+    const engineSelect = await screen.findByLabelText('Motore di inferenza');
+    expect(engineSelect).toHaveValue('llama.cpp');
+
+    const modelSelect = await screen.findByLabelText('Modello scaricato');
+    expect(modelSelect).toHaveValue('Qwen/Qwen3-0.6B/qwen3-0.6b-Q4_K_M.gguf');
+
+    const metricsRegion = screen.getByRole('region', {
+      name: 'Confronto velocità stimata e misurata',
+    });
+    expect(await within(metricsRegion).findByText(/142,4\s+tok\/s/)).toBeInTheDocument();
+    expect(within(metricsRegion).getByText('Stimato')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Prompt'), 'Spiega la quantizzazione in due frasi.');
+    await user.click(screen.getByRole('button', { name: 'Invia prompt' }));
+
+    await waitFor(() => {
+      expect(capturedGenerateBody).toEqual({
+        engine: 'llama.cpp',
+        modelFile: 'Qwen/Qwen3-0.6B/qwen3-0.6b-Q4_K_M.gguf',
+        prompt: 'Spiega la quantizzazione in due frasi.',
+        maxTokens: 256,
+        context: 4096,
+      });
+    });
+
+    expect(capturedGenerateCsrf).toBe('test-csrf-token');
+    expect(MockEventSource.instances).toHaveLength(1);
+    const stream = MockEventSource.instances[0]!;
+    expect(stream.url).toBe(`/api/lab/jobs/${JOB_FIXTURE.id}/stream`);
+    expect(stream.init).toEqual({ withCredentials: true });
+
+    act(() => {
+      stream.emit(
+        'status',
+        JSON.stringify({ status: 'running', progress: 35, message: 'Generazione in corso' }),
+      );
+      stream.emit('log', JSON.stringify({ seq: 0, line: JSON.stringify({ text: 'Ciao ' }) }));
+      stream.emit('log', JSON.stringify({ seq: 1, line: JSON.stringify({ text: 'mondo!' }) }));
+    });
+
+    expect(screen.getByText(/Ciao mondo!/)).toBeInTheDocument();
+
+    act(() => {
+      stream.emit(
+        'log',
+        JSON.stringify({
+          seq: 2,
+          line: JSON.stringify({
+            done: { tokens: 12, tokensPerSecond: 138.4, calibrated: true },
+          }),
+        }),
+      );
+      stream.emit(
+        'done',
+        JSON.stringify({ status: 'succeeded', progress: 100, message: 'Completato' }),
+      );
+    });
+
+    expect(await within(metricsRegion).findByText(/138,4\s+tok\/s/)).toBeInTheDocument();
+    expect(within(metricsRegion).getByText('Misurato')).toBeInTheDocument();
+    expect(within(metricsRegion).getByText('Banda VRAM ricalibrata')).toBeInTheDocument();
+    expect(within(metricsRegion).getByText(/12\s+token/i)).toBeInTheDocument();
+    expect(stream.close).toHaveBeenCalled();
+  });
+
+  it('uses modelName text input for server-defined engines and manages active sessions', async () => {
+    const user = userEvent.setup();
+    let capturedGenerateBody: unknown = null;
+    let deletedSessionUrl: string | null = null;
+    let deletedSessionCsrf: string | null = null;
+
+    setupChatFetchMock(fetchMock, {
+      '/api/lab/engine-manager/sessions': async () => jsonResponse(SESSIONS_ACTIVE_FIXTURE),
+      [`/api/lab/engine-manager/sessions/${SESSIONS_ACTIVE_FIXTURE.items[0]!.id}`]: async (
+        url,
+        init,
+      ) => {
+        if (init?.method === 'DELETE') {
+          deletedSessionUrl = url;
+          deletedSessionCsrf = new Headers(init.headers).get('X-CSRF-Token');
+          return new Response(null, { status: 204 });
+        }
+        return jsonResponse({}, 404);
+      },
+      '/api/lab/generate': async (_url, init) => {
+        capturedGenerateBody = JSON.parse(String(init?.body ?? '{}'));
+        return jsonResponse(JOB_FIXTURE, 202);
+      },
+    });
+
+    renderFirstAnswerPage();
+
+    const engineSelect = await screen.findByLabelText('Motore di inferenza');
+    await user.selectOptions(engineSelect, 'openai-compatible');
+
+    expect(screen.queryByLabelText('Modello scaricato')).not.toBeInTheDocument();
+    const modelNameInput = screen.getByLabelText('Nome modello servito');
+    await user.type(modelNameInput, 'llama3.2:latest');
+    await user.type(screen.getByLabelText('Prompt'), 'Ciao!');
+    await user.click(screen.getByRole('button', { name: 'Invia prompt' }));
+
+    await waitFor(() => {
+      expect(capturedGenerateBody).toEqual({
+        engine: 'openai-compatible',
+        modelName: 'llama3.2:latest',
+        prompt: 'Ciao!',
+        maxTokens: 256,
+        context: 4096,
+      });
+    });
+
+    expect(screen.getByText('http://127.0.0.1:49152/v1')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Ferma sessione' }));
+
+    await waitFor(() => {
+      expect(deletedSessionUrl).toBe(
+        `/api/lab/engine-manager/sessions/${SESSIONS_ACTIVE_FIXTURE.items[0]!.id}`,
+      );
+      expect(deletedSessionCsrf).toBe('test-csrf-token');
+    });
+  });
+
+  it('cancels an active generation job with CSRF and preserves partial streamed tokens', async () => {
+    const user = userEvent.setup();
+    let cancelCsrf: string | null = null;
+
+    setupChatFetchMock(fetchMock, {
+      '/api/lab/generate': async () => jsonResponse(JOB_FIXTURE, 202),
+      [`/api/lab/jobs/${JOB_FIXTURE.id}/cancel`]: async (_url, init) => {
+        cancelCsrf = new Headers(init?.headers).get('X-CSRF-Token');
+        return jsonResponse({ ...JOB_FIXTURE, status: 'cancelled' }, 202);
+      },
+    });
+
+    renderFirstAnswerPage();
+
+    await screen.findByLabelText('Motore di inferenza');
+    await user.type(screen.getByLabelText('Prompt'), 'Scrivi un racconto.');
+    await user.click(screen.getByRole('button', { name: 'Invia prompt' }));
+
+    await waitFor(() => {
+      expect(MockEventSource.instances).toHaveLength(1);
+    });
+
+    const stream = MockEventSource.instances[0]!;
+    act(() => {
+      stream.emit('status', JSON.stringify({ status: 'running', progress: 10, message: null }));
+      stream.emit('log', JSON.stringify({ seq: 0, line: JSON.stringify({ text: 'Parziale ' }) }));
+    });
+
+    expect(screen.getByText(/Parziale/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Annulla generazione' }));
+
+    await waitFor(() => {
+      expect(cancelCsrf).toBe('test-csrf-token');
+    });
+
+    act(() => {
+      stream.emit(
+        'error',
+        JSON.stringify({ status: 'failed', code: 'job_cancelled', message: 'Cancelled' }),
+      );
+    });
+
+    expect(await screen.findByText(/Generazione annullata/i)).toBeInTheDocument();
+    expect(screen.getByText(/Parziale/)).toBeInTheDocument();
+    expect(stream.close).toHaveBeenCalled();
+  });
+
+  it('shows loading state and empty states when no engines or no downloaded models exist', async () => {
+    let resolveEngines!: (res: Response) => void;
+    const pendingEngines = new Promise<Response>((resolve) => {
+      resolveEngines = resolve;
+    });
+
+    setupChatFetchMock(fetchMock, {
+      '/api/lab/engines': () => pendingEngines,
+      '/api/lab/models/downloads?limit=100&offset=0': () =>
+        jsonResponse({ items: [], total: 0 }, 200),
+    });
+
+    renderFirstAnswerPage();
+
+    expect(screen.getByText(/Caricamento configurazione/i)).toBeInTheDocument();
+
+    resolveEngines(jsonResponse({ items: [], total: 0 }, 200));
+
+    expect(await screen.findByText(/Nessun motore disponibile/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Macchine/i })).toHaveAttribute('href', '/machines');
+
+    // Now test engines present (llama.cpp) but no downloaded models
+    clearCsrfToken();
+    setupChatFetchMock(fetchMock, {
+      '/api/lab/engines': () =>
+        jsonResponse({
+          items: [ENGINES_FIXTURE.items[0]!],
+          total: 1,
+        }),
+      '/api/lab/models/downloads?limit=100&offset=0': () =>
+        jsonResponse({ items: [], total: 0 }, 200),
+    });
+
+    renderFirstAnswerPage();
+
+    expect(await screen.findByText(/Nessun modello scaricato/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Setup/i })).toHaveAttribute('href', '/setup');
+  });
+
+  it('handles 401 redirect, 403 permission and csrf_invalid retry, 404, 409, 422, and SSE engine errors', async () => {
+    const user = userEvent.setup();
+    const csrfQueue = [
+      jsonResponse({ csrfToken: 'stale-csrf' }),
+      jsonResponse({ csrfToken: 'fresh-csrf' }),
+    ];
+
+    setupChatFetchMock(fetchMock, {
+      '/api/auth/csrf': () => csrfQueue.shift() ?? jsonResponse({ csrfToken: 'fresh-csrf' }),
+      '/api/lab/generate': [
+        async () =>
+          jsonResponse(
+            { detail: { code: 'csrf_invalid', message: 'Invalid CSRF token' } },
+            403,
+          ),
+        async () =>
+          jsonResponse(
+            { detail: { code: 'generation_running', message: 'Already running' } },
+            409,
+          ),
+        async () =>
+          jsonResponse(
+            { detail: { code: 'model_file_not_found', message: 'Missing file' } },
+            404,
+          ),
+        async () =>
+          jsonResponse(
+            { detail: [{ loc: ['body', 'prompt'], msg: 'Field required' }] },
+            422,
+          ),
+        async () =>
+          jsonResponse({ detail: { code: 'forbidden', message: 'Forbidden' } }, 403),
+        async () => jsonResponse(JOB_FIXTURE, 202),
+      ],
+    });
+
+    renderFirstAnswerPage();
+    await screen.findByLabelText('Motore di inferenza');
+
+    await user.type(screen.getByLabelText('Prompt'), 'Test errori');
+
+    // 1st submit: 403 csrf_invalid retries with fresh token and hits 409 generation_running
+    await user.click(screen.getByRole('button', { name: 'Invia prompt' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/già in corso una generazione/i);
+
+    // 2nd submit: 404 model_file_not_found
+    await user.click(screen.getByRole('button', { name: 'Invia prompt' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/file del modello.*non.*trovato/i);
+
+    // 3rd submit: 422 validation shape
+    await user.click(screen.getByRole('button', { name: 'Invia prompt' }));
+    expect(await screen.findByText('Field required')).toBeInTheDocument();
+
+    // 4th submit: 403 permission error
+    await user.click(screen.getByRole('button', { name: 'Invia prompt' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/non hai i permessi/i);
+
+    // 5th submit: 202 then SSE engine error
+    await user.click(screen.getByRole('button', { name: 'Invia prompt' }));
+    await waitFor(() => {
+      expect(MockEventSource.instances).toHaveLength(1);
+    });
+    const stream = MockEventSource.instances[0]!;
+    act(() => {
+      stream.emit(
+        'error',
+        JSON.stringify({
+          status: 'failed',
+          code: 'generation_failed',
+          message: 'Engine crashed',
+        }),
+      );
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/errore del motore/i);
+  });
+
+  it('redirects to /login on 401 responses', async () => {
+    setupChatFetchMock(fetchMock, {
+      '/api/lab/engines': () =>
+        jsonResponse({ detail: { code: 'not_authenticated', message: 'Sign in' } }, 401),
+    });
+
+    renderFirstAnswerPage();
+
+    expect(await screen.findByText('Login page')).toBeInTheDocument();
+  });
+});

@@ -65,7 +65,23 @@ describe('App routing (P1.0f)', () => {
     expect(await screen.findByRole('heading', { name: 'Accedi' })).toBeInTheDocument();
   });
 
-  it('renders /setup when authenticated, navigates to /machines, and logs out to /login', async () => {
+  it('redirects unauthenticated users from /first-answer to /login', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ csrfToken: 'startup-csrf' }))
+      .mockResolvedValueOnce(
+        jsonResponse({ detail: { code: 'not_authenticated', message: 'Sign in first' } }, 401),
+      );
+
+    render(
+      <MemoryRouter initialEntries={['/first-answer']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Accedi' })).toBeInTheDocument();
+  });
+
+  it('renders /setup when authenticated, navigates to /machines and /first-answer, and logs out to /login', async () => {
     const user = userEvent.setup();
     const csrfResponses = [
       jsonResponse({ csrfToken: 'startup-csrf' }),
@@ -96,6 +112,9 @@ describe('App routing (P1.0f)', () => {
 
     expect(await screen.findByText('user@tailorai.local')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Setup' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Vai a Prima risposta' }));
+    expect(await screen.findByRole('heading', { name: 'Prima risposta' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('link', { name: 'Macchine' }));
     expect(await screen.findByRole('heading', { name: 'Macchine' })).toBeInTheDocument();

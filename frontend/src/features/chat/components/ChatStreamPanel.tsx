@@ -1,0 +1,356 @@
+import { zodResolver } from '@hookform/resolvers/zod';
+import { AlertCircle, Gauge, Send, Square } from 'lucide-react';
+import { useEffect } from 'react';
+import { useForm } from 'react-hook-form';
+import { Badge, type BadgeVariant } from '@/components/ui/badge';
+import { Progress } from '@/components/ui/progress';
+import type { ValidationErrorItem } from '@/lib/http';
+import { formatCount, formatTokensPerSecond } from '../format';
+import type { GenerationPhase } from '../hooks/useGenerationStream';
+import {
+  type GenerationMeasurement,
+  type JobStatus,
+  type PromptFormValues,
+  promptFormSchema,
+} from '../schemas';
+
+export interface ChatStreamPanelProps {
+  phase: GenerationPhase;
+  jobStatus: JobStatus | null;
+  progress: number;
+  statusMessage: string | null;
+  replyText: string;
+  measurement: GenerationMeasurement | null;
+  estimatedTokensPerSecond: number | null;
+  isServerEngine: boolean;
+  errorMessage: string | null;
+  validationErrors: ValidationErrorItem[];
+  isCancelling: boolean;
+  canGenerate: boolean;
+  onContextChange: (context: number) => void;
+  onSubmitPrompt: (values: PromptFormValues) => Promise<void>;
+  onCancelGeneration: () => Promise<void>;
+}
+
+function resolveStatusBadge(
+  phase: GenerationPhase,
+  jobStatus: JobStatus | null,
+): { label: string; variant: BadgeVariant } {
+  if (phase === 'cancelled' || jobStatus === 'cancelled') {
+    return { label: 'Annullato', variant: 'warning' };
+  }
+  if (phase === 'error' || jobStatus === 'failed') {
+    return { label: 'Errore', variant: 'danger' };
+  }
+  if (phase === 'succeeded' || jobStatus === 'succeeded') {
+    return { label: 'Completato', variant: 'success' };
+  }
+  if (jobStatus === 'running' || phase === 'streaming') {
+    return { label: 'In esecuzione', variant: 'info' };
+  }
+  return { label: 'In coda', variant: 'neutral' };
+}
+
+export function ChatStreamPanel({
+  phase,
+  jobStatus,
+  progress,
+  statusMessage,
+  replyText,
+  measurement,
+  estimatedTokensPerSecond,
+  isServerEngine,
+  errorMessage,
+  validationErrors,
+  isCancelling,
+  canGenerate,
+  onContextChange,
+  onSubmitPrompt,
+  onCancelGeneration,
+}: ChatStreamPanelProps) {
+  const {
+    register,
+    handleSubmit,
+    setError,
+    watch,
+    formState: { errors },
+  } = useForm<PromptFormValues>({
+    resolver: zodResolver(promptFormSchema),
+    defaultValues: {
+      prompt: '',
+      maxTokens: 256,
+      context: 4096,
+    },
+  });
+
+  const watchedContext = watch('context');
+  useEffect(() => {
+    const numeric = Number(watchedContext);
+    if (Number.isInteger(numeric) && numeric >= 256 && numeric <= 131072) {
+      onContextChange(numeric);
+    }
+  }, [watchedContext, onContextChange]);
+
+  useEffect(() => {
+    for (const item of validationErrors) {
+      const field = item.loc[item.loc.length - 1];
+      if (field === 'prompt' || field === 'maxTokens' || field === 'context') {
+        setError(field, { type: 'server', message: item.msg });
+      }
+    }
+  }, [validationErrors, setError]);
+
+  const isRunning = phase === 'starting' || phase === 'streaming';
+  const statusBadge = resolveStatusBadge(phase, jobStatus);
+
+  const estimatedLabel = isServerEngine
+    ? 'Non disponibile'
+    : formatTokensPerSecond(estimatedTokensPerSecond);
+
+  const measuredLabel = measurement
+    ? measurement.tokensPerSecond !== null
+      ? formatTokensPerSecond(measurement.tokensPerSecond)
+      : 'Non disponibile (< 2 token)'
+    : isRunning
+      ? 'Misurazione…'
+      : 'In attesa';
+
+  return (
+    <div className="space-y-4">
+      <section
+        aria-labelledby="chat-metrics-heading"
+        className="grid gap-3 sm:grid-cols-2"
+      >
+        <h2 id="chat-metrics-heading" className="sr-only">
+          Confronto velocità stimata e misurata
+        </h2>
+        <div className="rounded-2xl border border-borderSubtle bg-surface p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-xs font-medium text-[#94A3B8]">
+              <Gauge className="h-3.5 w-3.5 text-primaryBright" aria-hidden="true" />
+              <span>Velocità</span>
+            </span>
+            <Badge variant="info">Stimato</Badge>
+          </div>
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-[#F8FAFC]">
+            {estimatedLabel}
+          </p>
+          <p className="mt-1 text-xs text-[#64748B]">
+            {isServerEngine
+              ? 'Non calcolabile per endpoint serviti da remoto locale.'
+              : 'Calcolata da banda memoria e peso del file.'}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-borderSubtle bg-surface p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-xs font-medium text-[#94A3B8]">
+              <Gauge className="h-3.5 w-3.5 text-statusSuccess" aria-hidden="true" />
+              <span>Velocità</span>
+            </span>
+            <Badge variant={measurement ? 'success' : 'neutral'}>Misurato</Badge>
+          </div>
+          <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-[#F8FAFC]">
+            {measuredLabel}
+          </p>
+          {measurement ? (
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[#94A3B8]">
+              <span className="font-mono tabular-nums">
+                {formatCount(measurement.tokens)} token
+              </span>
+              <Badge variant={measurement.calibrated ? 'success' : 'neutral'}>
+                {measurement.calibrated
+                  ? 'Banda VRAM ricalibrata'
+                  : 'Nessuna ricalibrazione VRAM'}
+              </Badge>
+            </div>
+          ) : (
+            <p className="mt-1 text-xs text-[#64748B]">
+              Disponibile al termine della decodifica.
+            </p>
+          )}
+        </div>
+      </section>
+
+      <section
+        aria-labelledby="chat-reply-heading"
+        className="rounded-2xl border border-borderSubtle bg-surface p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2
+            id="chat-reply-heading"
+            className="text-balance text-sm font-semibold text-[#F8FAFC]"
+          >
+            Risposta del modello
+          </h2>
+          {phase !== 'idle' ? (
+            <div className="flex items-center gap-2">
+              <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>
+              <span className="font-mono text-xs tabular-nums text-[#94A3B8]">
+                {progress}%
+              </span>
+            </div>
+          ) : null}
+        </div>
+
+        {phase !== 'idle' ? (
+          <div className="mt-3 space-y-1.5">
+            <Progress value={progress} label="Avanzamento generazione" />
+            {statusMessage ? (
+              <p className="text-xs text-[#94A3B8]">{statusMessage}</p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {phase === 'error' && errorMessage ? (
+          <div
+            role="alert"
+            className="mt-3 flex items-start gap-2 rounded-xl border border-statusDanger/40 bg-statusDanger/10 p-3 text-sm text-statusDanger"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{errorMessage}</span>
+          </div>
+        ) : null}
+
+        {phase === 'cancelled' && errorMessage ? (
+          <div
+            role="status"
+            className="mt-3 flex items-start gap-2 rounded-xl border border-statusWarning/40 bg-statusWarning/10 p-3 text-sm text-statusWarning"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{errorMessage}</span>
+          </div>
+        ) : null}
+
+        <div
+          aria-live="polite"
+          className="mt-4 min-h-[180px] rounded-xl border border-borderSubtle bg-canvas p-4 text-sm leading-relaxed text-[#F8FAFC]"
+        >
+          {replyText.length > 0 ? (
+            <p className="whitespace-pre-wrap break-words">
+              {replyText}
+              {isRunning ? (
+                <span
+                  aria-hidden="true"
+                  className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-primaryBright align-middle motion-reduce:animate-none"
+                />
+              ) : null}
+            </p>
+          ) : isRunning ? (
+            <p className="text-[#94A3B8]">Attesa dei primi token dal motore…</p>
+          ) : (
+            <p className="text-[#64748B]">
+              Invia un prompt qui sotto per ricevere la prima risposta in streaming.
+            </p>
+          )}
+        </div>
+
+        <form
+          onSubmit={(event) => void handleSubmit(onSubmitPrompt)(event)}
+          noValidate
+          className="mt-5 space-y-4 border-t border-borderSubtle pt-4"
+        >
+          <div>
+            <label
+              htmlFor="chat-prompt"
+              className="block text-xs font-medium text-[#94A3B8]"
+            >
+              Prompt
+            </label>
+            <textarea
+              id="chat-prompt"
+              rows={3}
+              autoComplete="off"
+              placeholder="Scrivi una domanda o un prompt di prova…"
+              aria-invalid={errors.prompt ? true : undefined}
+              aria-describedby={errors.prompt ? 'chat-prompt-error' : undefined}
+              {...register('prompt')}
+              className="mt-1.5 w-full rounded-lg border border-borderSubtle bg-elevated px-3 py-2 text-sm text-[#F8FAFC] placeholder:text-[#64748B] transition-colors hover:border-borderHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"
+            />
+            {errors.prompt ? (
+              <p id="chat-prompt-error" className="mt-1 text-xs text-statusDanger">
+                {errors.prompt.message}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="chat-max-tokens"
+                className="block text-xs font-medium text-[#94A3B8]"
+              >
+                Token massimi
+              </label>
+              <input
+                id="chat-max-tokens"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={2048}
+                autoComplete="off"
+                aria-invalid={errors.maxTokens ? true : undefined}
+                aria-describedby={errors.maxTokens ? 'chat-max-tokens-error' : undefined}
+                {...register('maxTokens')}
+                className="mt-1.5 w-full rounded-lg border border-borderSubtle bg-elevated px-3 py-2 font-mono text-sm tabular-nums text-[#F8FAFC] transition-colors hover:border-borderHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"
+              />
+              {errors.maxTokens ? (
+                <p id="chat-max-tokens-error" className="mt-1 text-xs text-statusDanger">
+                  {errors.maxTokens.message}
+                </p>
+              ) : null}
+            </div>
+
+            <div>
+              <label
+                htmlFor="chat-context"
+                className="block text-xs font-medium text-[#94A3B8]"
+              >
+                Finestra di contesto
+              </label>
+              <input
+                id="chat-context"
+                type="number"
+                inputMode="numeric"
+                min={256}
+                max={131072}
+                autoComplete="off"
+                aria-invalid={errors.context ? true : undefined}
+                aria-describedby={errors.context ? 'chat-context-error' : undefined}
+                {...register('context')}
+                className="mt-1.5 w-full rounded-lg border border-borderSubtle bg-elevated px-3 py-2 font-mono text-sm tabular-nums text-[#F8FAFC] transition-colors hover:border-borderHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"
+              />
+              {errors.context ? (
+                <p id="chat-context-error" className="mt-1 text-xs text-statusDanger">
+                  {errors.context.message}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {isRunning ? (
+              <button
+                type="button"
+                disabled={isCancelling}
+                onClick={() => void onCancelGeneration()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-statusDanger/50 bg-statusDanger/15 px-4 py-2 text-xs font-medium text-statusDanger transition-colors hover:bg-statusDanger/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-statusDanger disabled:opacity-50"
+              >
+                <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{isCancelling ? 'Annullamento…' : 'Annulla generazione'}</span>
+              </button>
+            ) : null}
+            <button
+              type="submit"
+              disabled={!canGenerate || isRunning}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-primaryBright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright disabled:opacity-50"
+            >
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{isRunning ? 'Generazione…' : 'Invia prompt'}</span>
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}

@@ -1,4 +1,4 @@
-import { Cpu, LogOut, Sliders } from 'lucide-react';
+import { Cpu, LogOut, MessageSquare, Sliders } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../useAuth';
@@ -22,6 +22,7 @@ export function AppShell() {
   const navItems = [
     { to: '/setup', label: 'Setup', icon: Sliders },
     { to: '/machines', label: 'Macchine', icon: Cpu },
+    { to: '/first-answer', label: 'Prima risposta', icon: MessageSquare },
   ];
 
   return (

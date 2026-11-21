@@ -1,0 +1,332 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ApiError } from '@/lib/http';
+import {
+  getFitEstimate,
+  listEngineSessions,
+  listEngines,
+  listInstalledEngines,
+  listModelDownloads,
+  openJobStream,
+  parseJsonPayload,
+  startEngineSession,
+  stopEngineSession,
+} from '../api';
+import { buildModelFilePath, isServerDefinedEngine, mapChatErrorMessage } from '../format';
+import {
+  type EngineSession,
+  type FitEstimate,
+  type InstalledEngine,
+  type ModelDownloadRead,
+  type RegisteredEngine,
+  jobStreamDoneEventSchema,
+  jobStreamErrorEventSchema,
+} from '../schemas';
+
+export type SetupLoadStatus = 'loading' | 'ready' | 'error';
+export type FitLoadStatus = 'idle' | 'loading' | 'ready' | 'error';
+
+export interface UseChatSetupResult {
+  loadStatus: SetupLoadStatus;
+  loadError: string | null;
+  engines: RegisteredEngine[];
+  installedEngines: InstalledEngine[];
+  sessions: EngineSession[];
+  downloads: ModelDownloadRead[];
+  selectedEngineName: string;
+  setSelectedEngineName: (name: string) => void;
+  selectedEngine: RegisteredEngine | null;
+  isServerEngine: boolean;
+  selectedModelFile: string;
+  setSelectedModelFile: (modelFile: string) => void;
+  selectedDownload: ModelDownloadRead | null;
+  modelName: string;
+  setModelName: (name: string) => void;
+  fitContext: number;
+  setFitContext: (context: number) => void;
+  fitStatus: FitLoadStatus;
+  fitEstimate: FitEstimate | null;
+  fitError: string | null;
+  sessionActionPending: boolean;
+  sessionError: string | null;
+  reload: () => Promise<void>;
+  stopSession: (sessionId: string) => Promise<void>;
+  startSession: (engineId: string, modelFile: string) => Promise<void>;
+}
+
+function extractEventData(event: Event): string | null {
+  if ('data' in event) {
+    const candidate: unknown = Reflect.get(event, 'data');
+    return typeof candidate === 'string' ? candidate : null;
+  }
+  return null;
+}
+
+export function useChatSetup(): UseChatSetupResult {
+  const navigate = useNavigate();
+
+  const [loadStatus, setLoadStatus] = useState<SetupLoadStatus>('loading');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [engines, setEngines] = useState<RegisteredEngine[]>([]);
+  const [installedEngines, setInstalledEngines] = useState<InstalledEngine[]>([]);
+  const [sessions, setSessions] = useState<EngineSession[]>([]);
+  const [downloads, setDownloads] = useState<ModelDownloadRead[]>([]);
+
+  const [selectedEngineName, setSelectedEngineName] = useState<string>('');
+  const [selectedModelFile, setSelectedModelFile] = useState<string>('');
+  const [modelName, setModelName] = useState<string>('');
+  const [fitContext, setFitContext] = useState<number>(4096);
+
+  const [fitStatus, setFitStatus] = useState<FitLoadStatus>('idle');
+  const [fitEstimate, setFitEstimate] = useState<FitEstimate | null>(null);
+  const [fitError, setFitError] = useState<string | null>(null);
+
+  const [sessionActionPending, setSessionActionPending] = useState<boolean>(false);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+
+  const loadRequestIdRef = useRef(0);
+  const fitRequestIdRef = useRef(0);
+  const sessionSourceRef = useRef<EventSource | null>(null);
+
+  const closeSessionStream = useCallback(() => {
+    if (sessionSourceRef.current) {
+      sessionSourceRef.current.close();
+      sessionSourceRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      closeSessionStream();
+    };
+  }, [closeSessionStream]);
+
+  const reload = useCallback(async () => {
+    const requestId = ++loadRequestIdRef.current;
+    setLoadStatus('loading');
+    setLoadError(null);
+
+    try {
+      const [enginesRes, installedRes, sessionsRes, downloadsRes] = await Promise.all([
+        listEngines(),
+        listInstalledEngines(),
+        listEngineSessions(),
+        listModelDownloads(100, 0),
+      ]);
+
+      if (loadRequestIdRef.current !== requestId) {
+        return;
+      }
+
+      setEngines(enginesRes.items);
+      setInstalledEngines(installedRes.items);
+      setSessions(sessionsRes.items);
+      setDownloads(downloadsRes.items);
+
+      setSelectedEngineName((prev) => {
+        if (prev && enginesRes.items.some((engine) => engine.name === prev)) {
+          return prev;
+        }
+        const firstInstalled = enginesRes.items.find((engine) => engine.installed);
+        return firstInstalled?.name ?? enginesRes.items[0]?.name ?? '';
+      });
+
+      setSelectedModelFile((prev) => {
+        if (
+          prev &&
+          downloadsRes.items.some((download) => buildModelFilePath(download) === prev)
+        ) {
+          return prev;
+        }
+        return downloadsRes.items[0] ? buildModelFilePath(downloadsRes.items[0]) : '';
+      });
+
+      setLoadStatus('ready');
+    } catch (error) {
+      if (loadRequestIdRef.current !== requestId) {
+        return;
+      }
+      if (error instanceof ApiError && error.status === 401) {
+        navigate('/login', { replace: true });
+        return;
+      }
+      setLoadStatus('error');
+      setLoadError(
+        mapChatErrorMessage(error, 'Impossibile caricare motori e modelli scaricati.'),
+      );
+    }
+  }, [navigate]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const selectedEngine = useMemo(
+    () => engines.find((engine) => engine.name === selectedEngineName) ?? null,
+    [engines, selectedEngineName],
+  );
+
+  const isServerEngine = useMemo(
+    () => isServerDefinedEngine(selectedEngine),
+    [selectedEngine],
+  );
+
+  const selectedDownload = useMemo(
+    () =>
+      downloads.find((download) => buildModelFilePath(download) === selectedModelFile) ?? null,
+    [downloads, selectedModelFile],
+  );
+
+  useEffect(() => {
+    if (loadStatus !== 'ready' || isServerEngine || !selectedDownload) {
+      setFitStatus('idle');
+      setFitEstimate(null);
+      setFitError(null);
+      return;
+    }
+
+    const requestId = ++fitRequestIdRef.current;
+    setFitStatus('loading');
+    setFitError(null);
+
+    void getFitEstimate({
+      modelId: selectedDownload.modelId,
+      weightFile: selectedDownload.fileName,
+      context: fitContext,
+    })
+      .then((estimate) => {
+        if (fitRequestIdRef.current !== requestId) {
+          return;
+        }
+        setFitEstimate(estimate);
+        setFitStatus('ready');
+      })
+      .catch((error: unknown) => {
+        if (fitRequestIdRef.current !== requestId) {
+          return;
+        }
+        if (error instanceof ApiError && error.status === 401) {
+          navigate('/login', { replace: true });
+          return;
+        }
+        setFitEstimate(null);
+        setFitStatus('error');
+        setFitError(
+          mapChatErrorMessage(error, 'Stima di velocità non disponibile al momento.'),
+        );
+      });
+  }, [loadStatus, isServerEngine, selectedDownload, fitContext, navigate]);
+
+  const refreshSessions = useCallback(async () => {
+    const res = await listEngineSessions();
+    setSessions(res.items);
+  }, []);
+
+  const stopSession = useCallback(
+    async (sessionId: string) => {
+      setSessionActionPending(true);
+      setSessionError(null);
+      try {
+        await stopEngineSession(sessionId);
+        await refreshSessions();
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          navigate('/login', { replace: true });
+          return;
+        }
+        setSessionError(
+          mapChatErrorMessage(error, 'Impossibile fermare la sessione del motore.'),
+        );
+      } finally {
+        setSessionActionPending(false);
+      }
+    },
+    [navigate, refreshSessions],
+  );
+
+  const startSession = useCallback(
+    async (engineId: string, modelFile: string) => {
+      closeSessionStream();
+      setSessionActionPending(true);
+      setSessionError(null);
+      try {
+        const job = await startEngineSession({ engineId, modelFile });
+        await new Promise<void>((resolve, reject) => {
+          const source = openJobStream(job.id);
+          sessionSourceRef.current = source;
+
+          const finish = () => {
+            source.close();
+            if (sessionSourceRef.current === source) {
+              sessionSourceRef.current = null;
+            }
+          };
+
+          source.addEventListener('done', (event) => {
+            const raw = extractEventData(event);
+            const parsed = raw ? parseJsonPayload(raw, jobStreamDoneEventSchema) : null;
+            finish();
+            if (!parsed) {
+              reject(new Error('invalid_done_event'));
+              return;
+            }
+            resolve();
+          });
+
+          source.addEventListener('error', (event) => {
+            const raw = extractEventData(event);
+            const parsed = raw ? parseJsonPayload(raw, jobStreamErrorEventSchema) : null;
+            finish();
+            reject(
+              new ApiError({
+                status: 500,
+                code: parsed?.code ?? 'engine_start_failed',
+                message: parsed?.message ?? 'Impossibile avviare la sessione del motore.',
+              }),
+            );
+          });
+        });
+        await refreshSessions();
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) {
+          navigate('/login', { replace: true });
+          return;
+        }
+        setSessionError(
+          mapChatErrorMessage(error, 'Impossibile avviare la sessione del motore.'),
+        );
+      } finally {
+        setSessionActionPending(false);
+      }
+    },
+    [closeSessionStream, navigate, refreshSessions],
+  );
+
+  return {
+    loadStatus,
+    loadError,
+    engines,
+    installedEngines,
+    sessions,
+    downloads,
+    selectedEngineName,
+    setSelectedEngineName,
+    selectedEngine,
+    isServerEngine,
+    selectedModelFile,
+    setSelectedModelFile,
+    selectedDownload,
+    modelName,
+    setModelName,
+    fitContext,
+    setFitContext,
+    fitStatus,
+    fitEstimate,
+    fitError,
+    sessionActionPending,
+    sessionError,
+    reload,
+    stopSession,
+    startSession,
+  };
+}
