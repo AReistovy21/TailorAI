@@ -440,6 +440,77 @@
           }
         }
       }
+    },
+    "/api/lab/engine-manager/local/upload": {
+      "post": {
+        "operationId": "uploadLocalEngine",
+        "summary": "Import a local engine by uploading its files from the browser (the button 'Import engine'). The files are saved in the engines-local folder under a folder named after the engine and the executable among them is registered like POST /local. Only plain file names are kept (no folders). A rejected registration removes the saved files. The user's original file is never touched.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalEngineUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstalledEngine"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF token missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code engine_already_installed: an engine with this name exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The upload is over 2 GiB"
+          },
+          "422": {
+            "description": "Form malformed (validation shape), or code invalid_upload (no files, or executable not among them) or invalid_local_engine (not runnable here, or a non-loopback --host)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -814,6 +885,62 @@
             "minimum": 256,
             "maximum": 131072,
             "default": 4096
+          }
+        }
+      },
+      "LocalEngineUpload": {
+        "type": "object",
+        "required": [
+          "name",
+          "supportedFormats",
+          "presetType",
+          "executable",
+          "files"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "supportedFormats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "description": "Repeat the form field"
+          },
+          "presetType": {
+            "enum": [
+              "llama_cpp",
+              "openai",
+              "custom"
+            ]
+          },
+          "executable": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "File name of the executable, one of the uploaded files. On Windows it must end in .exe, .bat, .cmd or .com"
+          },
+          "customArgs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "maxItems": 50,
+            "description": "Repeat the form field; required by the custom preset"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "binary"
+            },
+            "minItems": 1,
+            "description": "The executable and the libraries it needs (repeat the form field 'files')"
           }
         }
       }

@@ -100,6 +100,18 @@ class LocalEngineCreate(_Body):
     )
 
 
+class LocalEngineUpload(_Body):
+    """The text fields of the multipart form that carries the engine files."""
+
+    name: str = Field(min_length=1, max_length=100)
+    supported_formats: list[str] = Field(min_length=1, max_length=10)
+    preset_type: Literal["llama_cpp", "openai", "custom"]
+    executable: str = Field(min_length=1, max_length=255)
+    custom_args: list[Annotated[str, StringConstraints(max_length=200)]] | None = Field(
+        default=None, max_length=50
+    )
+
+
 class SessionCreate(EngineInstallCreate):
     model_file: str = Field(min_length=1, max_length=400)
     gpu_layers: int = Field(default=0, ge=0, le=999)

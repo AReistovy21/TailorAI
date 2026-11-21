@@ -15,6 +15,7 @@ from app.lab.engines.manager.manager import EngineManager
 from app.lab.engines.registry import EngineRegistry
 
 MANAGED_ENGINE = "managed"
+LOCAL_DIR_NAME = "engines-local"  # the only folder local engines may live in
 _SPEC = EngineSpec(
     name=MANAGED_ENGINE,
     version="unversioned",
@@ -31,7 +32,7 @@ _SPEC = EngineSpec(
 def build_manager(data_dir: Path) -> EngineManager:
     host = real_host()
     engines_dir = data_dir / "engines"
-    local_dir = data_dir / "engines-local"  # the only folder POST /local reads from
+    local_dir = data_dir / LOCAL_DIR_NAME
     local_dir.mkdir(parents=True, exist_ok=True)
     manager = EngineManager(
         engines_dir,

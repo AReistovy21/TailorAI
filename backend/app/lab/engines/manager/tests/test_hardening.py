@@ -106,7 +106,8 @@ def test_start_engine_given_a_cancel_after_the_health_check_stops_the_process(
     rig: Rig,
 ) -> None:
     with pytest.raises(EngineStartError):
-        _start(rig, should_stop=lambda: True)
+        # the cancel arrives while the engine boots: the health check has run
+        _start(rig, should_stop=lambda: bool(rig.health_urls))
 
     assert rig.manager.list_sessions() == []
     assert not rig.processes[0].alive
@@ -363,7 +364,7 @@ def test_build_manager_stops_the_engines_at_exit_and_makes_the_local_folder(
     assert (tmp_path / "engines-local").is_dir()
 
 
-def test_start_engine_given_a_cancel_while_waiting_for_the_lock_leaves_the_running_engine(
+def test_start_engine_given_a_cancel_while_queued_leaves_the_running_engine(
     rig: Rig,
 ) -> None:
     rig.health_delay = 0.4

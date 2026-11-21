@@ -10,7 +10,7 @@ from app.core.jobs.runner import JobHandler, JobRunner
 from app.core.jobs.schemas import JobRead
 from app.core.schemas import ApiModel, parse, parse_query, parse_uuid
 from app.db.core import get_core_session
-from app.lab.engines.manager import jobs
+from app.lab.engines.manager import jobs, uploads
 from app.lab.engines.manager.domain import InferenceConfig
 from app.lab.engines.manager.errors import (
     EngineNotInCatalogError,
@@ -25,9 +25,11 @@ from app.lab.engines.manager.schemas import (
     InstalledEngineRead,
     InstalledList,
     LocalEngineCreate,
+    LocalEngineUpload,
     SessionCreate,
     SessionList,
 )
+from app.lab.engines.manager.wiring import LOCAL_DIR_NAME
 from app.lab.generation.service import resolve_model
 from app.lab.machines.target import resolve_machine_target
 
@@ -102,6 +104,32 @@ async def import_local_engine() -> tuple[Response, int]:
         data.supported_formats,
         data.preset_type,
         data.custom_args,
+    )
+    return _json(InstalledEngineRead.from_domain(engine), 201)
+
+
+@blueprint.post("/local/upload")
+@require_login
+async def upload_local_engine() -> tuple[Response, int]:
+    request.max_content_length = uploads.MAX_UPLOAD_BYTES
+    form = request.form
+    data = parse(
+        LocalEngineUpload,
+        {
+            "name": form.get("name"),
+            "supportedFormats": form.getlist("supportedFormats"),
+            "presetType": form.get("presetType"),
+            "executable": form.get("executable"),
+            "customArgs": form.getlist("customArgs") or None,
+        },
+        "form",
+    )
+    data_dir: Path = current_app.extensions["lab_data_dir"]
+    engine = uploads.upload_local_engine(
+        _manager(),
+        data_dir / LOCAL_DIR_NAME,
+        data,
+        request.files.getlist("files"),
     )
     return _json(InstalledEngineRead.from_domain(engine), 201)
 

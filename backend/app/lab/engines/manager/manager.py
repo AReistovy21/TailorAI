@@ -217,6 +217,8 @@ class EngineManager:
         if _format_of(model) not in (f.lower() for f in engine.supported_formats):
             raise ModelFormatUnsupportedError
         with self._start_lock:  # two starts would leave two models in VRAM
+            if should_stop():  # cancelled while queued: do not kill the running engine
+                raise EngineStartError("The start was cancelled.")
             self.stop_engine()  # one engine at a time: frees the VRAM
             return self._launch_and_register(
                 engine, model, runtime_config, _BootLog(log), should_stop
