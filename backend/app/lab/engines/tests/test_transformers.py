@@ -204,7 +204,7 @@ def test_stream_text_equals_the_decode_of_the_whole_greedy_answer(
     bpe_model_dir: Path, bpe_tokenizer: PreTrainedTokenizerFast
 ) -> None:
     prompt_ids = bpe_tokenizer("the cat", return_tensors="pt").input_ids
-    reference = GPT2LMHeadModel.from_pretrained(bpe_model_dir).eval()
+    reference = GPT2LMHeadModel.from_pretrained(bpe_model_dir)  # loads in eval mode
     with torch.no_grad():
         output = reference.generate(
             prompt_ids,
