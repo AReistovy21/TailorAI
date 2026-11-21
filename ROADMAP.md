@@ -130,7 +130,7 @@ Two data groups decide whether a model is worth downloading: (1) the **machine c
 | P1.13 | **`LlamaCppAdapter`** (GGUF): wraps `fit/local_llm`; subprocess with an argument list, output into the job log, cancel | Adapter | internal (`Protocol` + tests) | A-be | P1.9 | done |
 | P1.14 | **`OpenAICompatibleAdapter`:** HTTP to a server already running on the machine the user works on (Ollama, LM Studio, SGLang, ExLlamaV2); the endpoint is always local to that machine, never a third-party service | Adapter | internal | A-be | P1.9 | done |
 | P1.15 | **First answer:** the user picks an engine and gets a streamed reply; the measured tokens/s is recorded (`record_measurement`) and recalibrates the stored bandwidth | Observer (stream), Strategy (engine) | `P01.15` generate stream | C | P1.3, P1.13 or P1.14 | done |
-| P1.16 | **UI: setup wizard and catalog** (family picker, model list with "estimated" fit, download progress) | | uses P1.4 to P1.8 | A-fe | contracts done | todo |
+| P1.16 | **UI: setup wizard and catalog** (family picker, model list with "estimated" fit, download progress) | | uses P1.4 to P1.8 | A-fe | contracts done | done |
 | P1.17 | **UI: Machines and engines** (this machine, hardware, engine list, load custom engine, blocked options with reason) | | uses P1.2, P1.9, P1.11 | A-fe | contracts done | done |
 | P1.18 | **UI: first answer** (engine choice, streamed reply, measured vs estimated tokens/s) | | uses P1.15 | A-fe | P1.15 | todo |
 | P1.19 | **`TransformersAdapter`** (PyTorch safetensors, universal fallback; needed by BERT and Laya). After "Done", not blocking it | Adapter | internal | A-be | P1.9 | todo |
