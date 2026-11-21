@@ -100,6 +100,12 @@ function setupImportFetchMock(
     if (url.startsWith('/api/lab/engines')) {
       return jsonResponse({ items: [], total: 0 }, 200);
     }
+    if (url.startsWith('/api/lab/engine-manager/installed')) {
+      return jsonResponse({ items: [], total: 0 }, 200);
+    }
+    if (url.startsWith('/api/lab/models/downloads')) {
+      return jsonResponse({ items: [], total: 0 }, 200);
+    }
     return jsonResponse({ detail: { code: 'not_found', message: `Unmocked ${url}` } }, 404);
   });
 }
@@ -109,6 +115,8 @@ function renderMachinesPage() {
     <MemoryRouter initialEntries={['/machines']}>
       <Routes>
         <Route path="/machines" element={<MachinesPage />} />
+        <Route path="/setup" element={<div>Setup page</div>} />
+        <Route path="/first-answer" element={<div>First answer page</div>} />
         <Route path="/login" element={<div>Login page</div>} />
       </Routes>
     </MemoryRouter>,
@@ -616,6 +624,118 @@ describe('MachinesPage - Hardware inventory, registered engines and compatibilit
     expect(await screen.findByText('Motore non trovato.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Verifica compatibilità' }));
+    expect(await screen.findByText('Login page')).toBeInTheDocument();
+  });
+});
+
+const DOWNLOADED_MODELS_FIXTURE = [
+  {
+    id: '11111111-1111-4111-8111-111111111111',
+    modelId: 'meta-llama/Llama-3.2-1B-Instruct',
+    fileName: 'Llama-3.2-1B-Instruct-Q4_K_M.gguf',
+    sizeBytes: 2147483648,
+    sha256: 'a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff00',
+    status: 'succeeded' as const,
+  },
+  {
+    id: '22222222-2222-4222-8222-222222222222',
+    modelId: 'Qwen/Qwen2.5-0.5B-Instruct',
+    fileName: 'qwen2.5-0.5b-instruct-q8_0.gguf',
+    sizeBytes: 536870912,
+    sha256: '00112233445566778899aabbccddeeff0123456789abcdef0123456789abcdef',
+    status: 'succeeded' as const,
+  },
+];
+
+describe('MachinesPage - Modelli scaricati', () => {
+  let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
+
+  beforeEach(() => {
+    clearCsrfToken();
+    fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('fetches finished downloads and renders modelId, fileName, size, shortened sha256 with full title, and link to /first-answer', async () => {
+    setupImportFetchMock(fetchMock, {
+      '/api/lab/models/downloads?limit=50&offset=0': () =>
+        jsonResponse({ items: DOWNLOADED_MODELS_FIXTURE, total: 2 }, 200),
+    });
+
+    renderMachinesPage();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Modelli scaricati' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('meta-llama/Llama-3.2-1B-Instruct')).toBeInTheDocument();
+    expect(screen.getByText('Llama-3.2-1B-Instruct-Q4_K_M.gguf')).toBeInTheDocument();
+    expect(screen.getByText(/2(?:\.|,)0 GiB/)).toBeInTheDocument();
+
+    expect(screen.getByText('Qwen/Qwen2.5-0.5B-Instruct')).toBeInTheDocument();
+    expect(screen.getByText('qwen2.5-0.5b-instruct-q8_0.gguf')).toBeInTheDocument();
+    expect(screen.getByText(/512(?:\.|,)0 MiB/)).toBeInTheDocument();
+
+    const firstSha = DOWNLOADED_MODELS_FIXTURE[0]!.sha256;
+    const shaElement = screen.getByTitle(firstSha);
+    expect(shaElement).toBeInTheDocument();
+    expect(shaElement.textContent).not.toBe(firstSha);
+    expect(shaElement.textContent).toContain('a1b2c3d4');
+    expect(shaElement.textContent).toContain('…');
+    expect(screen.getAllByText('SHA-256 verificato')).toHaveLength(2);
+
+    const firstAnswerLink = screen.getByRole('link', { name: /prima risposta/i });
+    expect(firstAnswerLink).toHaveAttribute('href', '/first-answer');
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/lab/models/downloads?limit=50&offset=0',
+      expect.objectContaining({ method: 'GET', credentials: 'include' }),
+    );
+  });
+
+  it('shows loading state and empty state with link to /setup', async () => {
+    let resolveDownloads!: (value: Response) => void;
+    const pendingDownloads = new Promise<Response>((resolve) => {
+      resolveDownloads = resolve;
+    });
+
+    setupImportFetchMock(fetchMock, {
+      '/api/lab/models/downloads?limit=50&offset=0': () => pendingDownloads,
+    });
+
+    renderMachinesPage();
+
+    expect(await screen.findByText('Caricamento modelli scaricati…')).toBeInTheDocument();
+
+    resolveDownloads(jsonResponse({ items: [], total: 0 }, 200));
+
+    expect(await screen.findByText(/Nessun modello scaricato/i)).toBeInTheDocument();
+    const setupLink = screen.getByRole('link', { name: /setup/i });
+    expect(setupLink).toHaveAttribute('href', '/setup');
+  });
+
+  it('handles 403 error with retry and 401 redirect to /login', async () => {
+    const user = userEvent.setup();
+    setupImportFetchMock(fetchMock, {
+      '/api/lab/models/downloads?limit=50&offset=0': [
+        () => jsonResponse({ detail: { code: 'forbidden', message: 'Forbidden' } }, 403),
+        () => jsonResponse({ items: [DOWNLOADED_MODELS_FIXTURE[0]], total: 1 }, 200),
+        () => jsonResponse({ detail: { code: 'not_authenticated', message: 'Sign in first' } }, 401),
+      ],
+    });
+
+    renderMachinesPage();
+
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText(/Non hai i permessi/i)).toBeInTheDocument();
+
+    await user.click(within(alert).getByRole('button', { name: 'Riprova' }));
+    expect(await screen.findByText('meta-llama/Llama-3.2-1B-Instruct')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Aggiorna' }));
     expect(await screen.findByText('Login page')).toBeInTheDocument();
   });
 });

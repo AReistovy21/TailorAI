@@ -9,6 +9,8 @@ import {
   type LocalEngineUploadInput,
   type MachineList,
   machineListSchema,
+  type ModelDownloadList,
+  modelDownloadListSchema,
   type RegisteredEngineList,
   registeredEngineListSchema,
 } from './schemas';
@@ -54,6 +56,17 @@ export async function checkCompatibility(params: CheckCompatibilityParams): Prom
 
 export async function listInstalledEngines(): Promise<InstalledEngineList> {
   return apiRequest('/api/lab/engine-manager/installed', installedEngineListSchema, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+}
+
+export async function listModelDownloads(limit = 50, offset = 0): Promise<ModelDownloadList> {
+  const query = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  return apiRequest(`/api/lab/models/downloads?${query.toString()}`, modelDownloadListSchema, {
     method: 'GET',
     headers: { Accept: 'application/json' },
   });

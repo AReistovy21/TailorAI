@@ -15,7 +15,10 @@ const integerFormatter = new Intl.NumberFormat('it-IT', {
   maximumFractionDigits: 0,
 });
 
-export function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) {
+    return 'Non disponibile';
+  }
   if (bytes >= BYTES_PER_GIB) {
     return `${decimalFormatter.format(bytes / BYTES_PER_GIB)} GiB`;
   }
@@ -26,6 +29,16 @@ export function formatBytes(bytes: number): string {
     return `${integerFormatter.format(Math.round(bytes / BYTES_PER_KIB))} KiB`;
   }
   return `${integerFormatter.format(bytes)} B`;
+}
+
+export function shortenSha256(sha256: string | null | undefined): string {
+  if (!sha256) {
+    return 'Non disponibile';
+  }
+  if (sha256.length <= 20) {
+    return sha256;
+  }
+  return `${sha256.slice(0, 12)}…${sha256.slice(-8)}`;
 }
 
 export function formatMb(mb: number): string {

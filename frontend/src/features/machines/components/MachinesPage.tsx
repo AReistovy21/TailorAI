@@ -2,9 +2,11 @@ import { AlertCircle, Plus, RefreshCw } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { useCompatibilityCheck } from '../hooks/useCompatibilityCheck';
+import { useDownloadedModels } from '../hooks/useDownloadedModels';
 import { useInstalledEngines } from '../hooks/useInstalledEngines';
 import { useMachines } from '../hooks/useMachines';
 import { useRegisteredEngines } from '../hooks/useRegisteredEngines';
+import { DownloadedModelsSection } from './DownloadedModelsSection';
 import { ImportEngineDialog } from './ImportEngineDialog';
 import { MachinesHardwareSection } from './MachinesHardwareSection';
 import { RegisteredEnginesSection } from './RegisteredEnginesSection';
@@ -16,6 +18,16 @@ export function MachinesPage() {
     errorMessage: machinesError,
     refresh: refreshMachines,
   } = useMachines();
+  const {
+    downloads,
+    total: downloadsTotal,
+    offset: downloadsOffset,
+    pageSize: downloadsPageSize,
+    setOffset: setDownloadsOffset,
+    status: downloadsStatus,
+    errorMessage: downloadsError,
+    refresh: refreshDownloads,
+  } = useDownloadedModels();
   const {
     engines: registeredEngines,
     status: registeredStatus,
@@ -40,8 +52,13 @@ export function MachinesPage() {
   const handleCloseImport = useCallback(() => setIsImportOpen(false), []);
 
   const handleRefreshAll = useCallback(() => {
-    void Promise.all([refreshMachines(), refreshRegisteredEngines(), refreshInstalled()]);
-  }, [refreshMachines, refreshRegisteredEngines, refreshInstalled]);
+    void Promise.all([
+      refreshMachines(),
+      refreshDownloads(),
+      refreshRegisteredEngines(),
+      refreshInstalled(),
+    ]);
+  }, [refreshMachines, refreshDownloads, refreshRegisteredEngines, refreshInstalled]);
 
   return (
     <section className="space-y-8">
@@ -69,6 +86,17 @@ export function MachinesPage() {
         status={machinesStatus}
         errorMessage={machinesError}
         onRetry={refreshMachines}
+      />
+
+      <DownloadedModelsSection
+        downloads={downloads}
+        total={downloadsTotal}
+        offset={downloadsOffset}
+        pageSize={downloadsPageSize}
+        onPageChange={setDownloadsOffset}
+        status={downloadsStatus}
+        errorMessage={downloadsError}
+        onRetry={refreshDownloads}
       />
 
       <RegisteredEnginesSection
