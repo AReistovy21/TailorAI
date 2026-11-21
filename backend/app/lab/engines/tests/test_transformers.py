@@ -224,3 +224,19 @@ def test_stream_text_equals_the_decode_of_the_whole_greedy_answer(
         created.close()
 
     assert "".join(event.text for event in events) == expected
+
+
+@pytest.mark.parametrize("missing", ["torch", "transformers"])
+def test_register_given_an_optional_library_missing_lists_but_does_not_install(
+    monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    real = adapter.find_spec
+    monkeypatch.setattr(
+        adapter, "find_spec", lambda name: None if name == missing else real(name)
+    )
+    registry = EngineRegistry()
+
+    adapter.register(registry)
+
+    assert [spec.name for spec in registry.specs()] == ["transformers"]
+    assert not registry.is_installed("transformers")
