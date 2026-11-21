@@ -552,4 +552,66 @@ describe('FirstAnswerPage (P1.18)', () => {
 
     expect(await screen.findByText('Login page')).toBeInTheDocument();
   });
+
+  function downloadPage(offset: number, count: number, total: number) {
+    return {
+      items: Array.from({ length: count }, (_, index) => {
+        const n = offset + index;
+        return {
+          id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+          modelId: `org/model-${n}`,
+          fileName: `model-${n}.gguf`,
+          sizeBytes: 1000,
+          sha256: 'c'.repeat(64),
+          status: 'succeeded' as const,
+        };
+      }),
+      total,
+    };
+  }
+
+  function downloadCalls(mock: ReturnType<typeof vi.fn<typeof fetch>>): string[] {
+    return mock.mock.calls
+      .map(([input]) => (typeof input === 'string' ? input : input.toString()))
+      .filter((url) => url.startsWith('/api/lab/models/downloads'));
+  }
+
+  it('loads every page of downloaded models when there are more than 100 (P1.22)', async () => {
+    setupChatFetchMock(fetchMock, {
+      '/api/lab/models/downloads?limit=100&offset=0': () =>
+        jsonResponse(downloadPage(0, 100, 150)),
+      '/api/lab/models/downloads?limit=100&offset=100': () =>
+        jsonResponse(downloadPage(100, 50, 150)),
+    });
+
+    renderFirstAnswerPage();
+
+    const select = await screen.findByLabelText(/Modello scaricato/i);
+    expect(within(select).getAllByRole('option')).toHaveLength(150);
+    expect(downloadCalls(fetchMock)).toEqual([
+      '/api/lab/models/downloads?limit=100&offset=0',
+      '/api/lab/models/downloads?limit=100&offset=100',
+    ]);
+    expect(screen.queryByText(/Mostrati \d+ di \d+/)).not.toBeInTheDocument();
+  });
+
+  it('stops at 500 downloaded models and tells the user the list is cut (P1.22)', async () => {
+    const overrides: Record<string, FetchHandler> = {};
+    for (let offset = 0; offset < 800; offset += 100) {
+      overrides[`/api/lab/models/downloads?limit=100&offset=${offset}`] = () =>
+        jsonResponse(downloadPage(offset, 100, 800));
+    }
+    setupChatFetchMock(fetchMock, overrides);
+
+    renderFirstAnswerPage();
+
+    const select = await screen.findByLabelText(/Modello scaricato/i);
+    expect(within(select).getAllByRole('option')).toHaveLength(500);
+    expect(downloadCalls(fetchMock)).toHaveLength(5);
+    expect(screen.getByText(/Mostrati 500 di 800 modelli scaricati/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /lista completa/i })).toHaveAttribute(
+      'href',
+      '/machines',
+    );
+  });
 });
