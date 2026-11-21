@@ -7,14 +7,10 @@ import {
   fitEstimateSchema,
   type GenerationCreateInput,
   generationCreateSchema,
-  type InstalledEngineList,
-  installedEngineListSchema,
   type JobRead,
   jobReadSchema,
   type ModelDownloadList,
   modelDownloadListSchema,
-  type RegisteredEngineList,
-  registeredEngineListSchema,
   type SessionCreateInput,
   sessionCreateSchema,
 } from './schemas';
@@ -24,22 +20,6 @@ export interface GetFitEstimateParams {
   weightFile?: string;
   context?: number;
   machineId?: string;
-}
-
-export async function listEngines(machineId?: string): Promise<RegisteredEngineList> {
-  const query = machineId ? `?${new URLSearchParams({ machineId }).toString()}` : '';
-  return apiRequest(`/api/lab/engines${query}`, registeredEngineListSchema, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-  });
-}
-
-export async function listInstalledEngines(modelFormat?: string): Promise<InstalledEngineList> {
-  const query = modelFormat ? `?${new URLSearchParams({ modelFormat }).toString()}` : '';
-  return apiRequest(`/api/lab/engine-manager/installed${query}`, installedEngineListSchema, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-  });
 }
 
 export async function listEngineSessions(): Promise<EngineSessionList> {
@@ -68,7 +48,7 @@ export async function stopEngineSession(sessionId: string): Promise<void> {
   });
 }
 
-export async function listModelDownloads(limit = 100, offset = 0): Promise<ModelDownloadList> {
+async function listModelDownloads(limit: number, offset: number): Promise<ModelDownloadList> {
   const query = new URLSearchParams({
     limit: String(limit),
     offset: String(offset),
@@ -77,6 +57,29 @@ export async function listModelDownloads(limit = 100, offset = 0): Promise<Model
     method: 'GET',
     headers: { Accept: 'application/json' },
   });
+}
+
+const DOWNLOADS_PAGE_SIZE = 100;
+
+/**
+ * Loads downloaded models page by page (the API caps a page at 100) up to `cap` items.
+ * `total` is the server count, so the caller can tell the user when the list is cut.
+ */
+export async function listAllModelDownloads(cap = 500): Promise<ModelDownloadList> {
+  const items: ModelDownloadList['items'] = [];
+  let total = 0;
+  while (items.length < cap) {
+    const page = await listModelDownloads(
+      Math.min(DOWNLOADS_PAGE_SIZE, cap - items.length),
+      items.length,
+    );
+    items.push(...page.items);
+    total = page.total;
+    if (page.items.length === 0 || items.length >= total) {
+      break;
+    }
+  }
+  return { items, total };
 }
 
 export async function getFitEstimate(params: GetFitEstimateParams): Promise<FitEstimate> {
@@ -113,12 +116,6 @@ export async function cancelGenerationJob(jobId: string): Promise<JobRead> {
   return apiRequest(`/api/lab/jobs/${encodeURIComponent(jobId)}/cancel`, jobReadSchema, {
     method: 'POST',
     headers: { Accept: 'application/json' },
-  });
-}
-
-export function openJobStream(jobId: string): EventSource {
-  return new EventSource(`/api/lab/jobs/${encodeURIComponent(jobId)}/stream`, {
-    withCredentials: true,
   });
 }
 

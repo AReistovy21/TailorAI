@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { listEngines, listInstalledEngines } from '@/features/engines/api';
+import type { InstalledEngine, RegisteredEngine } from '@/features/engines/schemas';
+import { openJobStream } from '@/features/jobs/api';
 import { ApiError } from '@/lib/http';
 import {
   getFitEstimate,
+  listAllModelDownloads,
   listEngineSessions,
-  listEngines,
-  listInstalledEngines,
-  listModelDownloads,
-  openJobStream,
   parseJsonPayload,
   startEngineSession,
   stopEngineSession,
@@ -16,9 +16,7 @@ import { buildModelFilePath, isServerDefinedEngine, mapChatErrorMessage } from '
 import {
   type EngineSession,
   type FitEstimate,
-  type InstalledEngine,
   type ModelDownloadRead,
-  type RegisteredEngine,
   jobStreamDoneEventSchema,
   jobStreamErrorEventSchema,
 } from '../schemas';
@@ -33,6 +31,7 @@ export interface UseChatSetupResult {
   installedEngines: InstalledEngine[];
   sessions: EngineSession[];
   downloads: ModelDownloadRead[];
+  downloadsTotal: number;
   selectedEngineName: string;
   setSelectedEngineName: (name: string) => void;
   selectedEngine: RegisteredEngine | null;
@@ -71,6 +70,7 @@ export function useChatSetup(): UseChatSetupResult {
   const [installedEngines, setInstalledEngines] = useState<InstalledEngine[]>([]);
   const [sessions, setSessions] = useState<EngineSession[]>([]);
   const [downloads, setDownloads] = useState<ModelDownloadRead[]>([]);
+  const [downloadsTotal, setDownloadsTotal] = useState<number>(0);
 
   const [selectedEngineName, setSelectedEngineName] = useState<string>('');
   const [selectedModelFile, setSelectedModelFile] = useState<string>('');
@@ -111,7 +111,7 @@ export function useChatSetup(): UseChatSetupResult {
         listEngines(),
         listInstalledEngines(),
         listEngineSessions(),
-        listModelDownloads(100, 0),
+        listAllModelDownloads(),
       ]);
 
       if (loadRequestIdRef.current !== requestId) {
@@ -122,6 +122,7 @@ export function useChatSetup(): UseChatSetupResult {
       setInstalledEngines(installedRes.items);
       setSessions(sessionsRes.items);
       setDownloads(downloadsRes.items);
+      setDownloadsTotal(downloadsRes.total);
 
       setSelectedEngineName((prev) => {
         if (prev && enginesRes.items.some((engine) => engine.name === prev)) {
@@ -309,6 +310,7 @@ export function useChatSetup(): UseChatSetupResult {
     installedEngines,
     sessions,
     downloads,
+    downloadsTotal,
     selectedEngineName,
     setSelectedEngineName,
     selectedEngine,

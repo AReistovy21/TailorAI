@@ -161,12 +161,6 @@ export async function cancelDownloadJob(jobId: string): Promise<JobRead> {
   });
 }
 
-export function openDownloadJobStream(jobId: string): EventSource {
-  return new EventSource(`/api/lab/jobs/${encodeURIComponent(jobId)}/stream`, {
-    withCredentials: true,
-  });
-}
-
 export function parseJobStreamPayload<T>(rawData: string, schema: z.ZodType<T>): T | null {
   try {
     const parsed: unknown = JSON.parse(rawData);

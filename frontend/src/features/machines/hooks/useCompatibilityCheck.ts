@@ -1,8 +1,9 @@
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import type { RegisteredEngine } from '@/features/engines/schemas';
 import { ApiError } from '@/lib/http';
 import { checkCompatibility } from '../api';
-import type { Compatibility, RegisteredEngine } from '../schemas';
+import type { Compatibility } from '../schemas';
 
 export type EngineCompatibilityEntry =
   | { status: 'ok'; data: Compatibility }

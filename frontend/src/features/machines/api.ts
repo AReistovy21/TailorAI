@@ -1,18 +1,13 @@
+import { type InstalledEngine, installedEngineSchema } from '@/features/engines/schemas';
 import { apiRequest } from '@/lib/http';
 import {
   type Compatibility,
   compatibilitySchema,
-  type InstalledEngine,
-  installedEngineListSchema,
-  type InstalledEngineList,
-  installedEngineSchema,
   type LocalEngineUploadInput,
   type MachineList,
   machineListSchema,
   type ModelDownloadList,
   modelDownloadListSchema,
-  type RegisteredEngineList,
-  registeredEngineListSchema,
 } from './schemas';
 
 export interface CheckCompatibilityParams {
@@ -24,14 +19,6 @@ export interface CheckCompatibilityParams {
 
 export async function listMachines(): Promise<MachineList> {
   return apiRequest('/api/lab/machines', machineListSchema, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-  });
-}
-
-export async function listRegisteredEngines(machineId?: string): Promise<RegisteredEngineList> {
-  const query = machineId ? `?${new URLSearchParams({ machineId }).toString()}` : '';
-  return apiRequest(`/api/lab/engines${query}`, registeredEngineListSchema, {
     method: 'GET',
     headers: { Accept: 'application/json' },
   });
@@ -49,13 +36,6 @@ export async function checkCompatibility(params: CheckCompatibilityParams): Prom
     searchParams.set('machineId', params.machineId);
   }
   return apiRequest(`/api/lab/compatibility?${searchParams.toString()}`, compatibilitySchema, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-  });
-}
-
-export async function listInstalledEngines(): Promise<InstalledEngineList> {
-  return apiRequest('/api/lab/engine-manager/installed', installedEngineListSchema, {
     method: 'GET',
     headers: { Accept: 'application/json' },
   });

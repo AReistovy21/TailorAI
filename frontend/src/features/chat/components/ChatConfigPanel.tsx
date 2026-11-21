@@ -2,6 +2,7 @@ import { Cpu, FolderDown, Play, Server, Square } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
+import type { InstalledEngine, RegisteredEngine } from '@/features/engines/schemas';
 import {
   buildModelFilePath,
   describeFitVerdict,
@@ -9,19 +10,14 @@ import {
   formatTokensPerSecond,
 } from '../format';
 import type { FitLoadStatus } from '../hooks/useChatSetup';
-import type {
-  EngineSession,
-  FitEstimate,
-  InstalledEngine,
-  ModelDownloadRead,
-  RegisteredEngine,
-} from '../schemas';
+import type { EngineSession, FitEstimate, ModelDownloadRead } from '../schemas';
 
 export interface ChatConfigPanelProps {
   engines: RegisteredEngine[];
   installedEngines: InstalledEngine[];
   sessions: EngineSession[];
   downloads: ModelDownloadRead[];
+  downloadsTotal: number;
   selectedEngineName: string;
   onSelectEngine: (name: string) => void;
   selectedEngine: RegisteredEngine | null;
@@ -46,6 +42,7 @@ export function ChatConfigPanel({
   installedEngines,
   sessions,
   downloads,
+  downloadsTotal,
   selectedEngineName,
   onSelectEngine,
   selectedEngine,
@@ -208,6 +205,17 @@ export function ChatConfigPanel({
                   );
                 })}
               </select>
+              {downloadsTotal > downloads.length ? (
+                <p className="mt-1 text-xs text-[#94A3B8]">
+                  Mostrati {downloads.length} di {downloadsTotal} modelli scaricati.{' '}
+                  <Link
+                    to="/machines"
+                    className="text-primaryBright underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"
+                  >
+                    Vedi la lista completa
+                  </Link>
+                </p>
+              ) : null}
             </div>
           )}
 

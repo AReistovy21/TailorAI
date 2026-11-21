@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { listInstalledEngines } from '@/features/engines/api';
+import type { InstalledEngine } from '@/features/engines/schemas';
 import { ApiError } from '@/lib/http';
-import { listInstalledEngines } from '../api';
-import type { InstalledEngine } from '../schemas';
 
 export type InstalledEnginesStatus = 'loading' | 'ready' | 'error';
 

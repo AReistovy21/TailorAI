@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
-import { listRegisteredEngines } from '../api';
-import type { RegisteredEngine } from '../schemas';
+import { listEngines } from '@/features/engines/api';
+import type { RegisteredEngine } from '@/features/engines/schemas';
 import { type LabQueryStatus, useLabQuery } from './useLabQuery';
 
 export type RegisteredEnginesStatus = LabQueryStatus;
@@ -14,7 +14,7 @@ export interface UseRegisteredEnginesResult {
 
 export function useRegisteredEngines(): UseRegisteredEnginesResult {
   const fetchRegisteredEngines = useCallback(async () => {
-    const response = await listRegisteredEngines();
+    const response = await listEngines();
     return response.items;
   }, []);
 

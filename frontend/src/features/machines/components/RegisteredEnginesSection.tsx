@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, CheckCircle2, RefreshCw, ShieldAlert } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { Badge } from '@/components/ui/badge';
+import type { RegisteredEngine } from '@/features/engines/schemas';
 import { formatBytes } from '../format';
 import type {
   CompatibilityQueryState,
@@ -11,7 +12,6 @@ import type { RegisteredEnginesStatus } from '../hooks/useRegisteredEngines';
 import {
   type CompatibilityCheckFormValues,
   compatibilityCheckFormSchema,
-  type RegisteredEngine,
 } from '../schemas';
 
 export interface RegisteredEnginesSectionProps {

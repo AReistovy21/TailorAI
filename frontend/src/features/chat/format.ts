@@ -1,6 +1,7 @@
 import type { BadgeVariant } from '@/components/ui/badge';
+import type { RegisteredEngine } from '@/features/engines/schemas';
 import { ApiError } from '@/lib/http';
-import type { FitVerdict, ModelDownloadRead, RegisteredEngine } from './schemas';
+import type { FitVerdict, ModelDownloadRead } from './schemas';
 
 const BYTES_PER_GIB = 1024 ** 3;
 const BYTES_PER_MIB = 1024 ** 2;

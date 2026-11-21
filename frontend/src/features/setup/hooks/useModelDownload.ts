@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { openJobStream } from '@/features/jobs/api';
 import { ApiError } from '@/lib/http';
 import {
   cancelDownloadJob,
   getModelDownload,
-  openDownloadJobStream,
   parseJobStreamPayload,
   startModelDownload,
 } from '../api';
@@ -101,7 +101,7 @@ export function useModelDownload(): UseModelDownloadResult {
     }
 
     let closedByTerminalEvent = false;
-    const source = openDownloadJobStream(jobId);
+    const source = openJobStream(jobId);
     activeSourceRef.current = source;
 
     const closeStream = () => {

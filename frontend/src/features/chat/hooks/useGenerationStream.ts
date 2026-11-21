@@ -1,12 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { openJobStream } from '@/features/jobs/api';
 import { ApiError, type ValidationErrorItem } from '@/lib/http';
-import {
-  cancelGenerationJob,
-  openJobStream,
-  parseJsonPayload,
-  startGeneration,
-} from '../api';
+import { cancelGenerationJob, parseJsonPayload, startGeneration } from '../api';
 import { mapChatErrorMessage, mapStreamErrorMessage } from '../format';
 import {
   type GenerationCreateInput,
