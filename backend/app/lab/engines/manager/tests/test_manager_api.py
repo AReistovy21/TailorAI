@@ -377,3 +377,15 @@ def test_stop_given_a_malformed_id_returns_422(
     response = client.delete(f"{BASE}/sessions/not-a-uuid", headers=owner.headers)
 
     assert response.status_code == 422
+
+
+def test_start_given_a_model_folder_returns_422_invalid_model_file(
+    client: FlaskClient, owner: Login, rig: Rig
+) -> None:
+    _install(client, owner)
+
+    response = _start(client, owner, modelFile="org/name")
+
+    assert response.status_code == 422  # type: ignore[attr-defined]
+    assert response.get_json()["detail"]["code"] == "invalid_model_file"  # type: ignore[attr-defined]
+    assert rig.processes == []

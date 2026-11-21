@@ -186,3 +186,24 @@ def test_generate_given_an_unsafe_folder_returns_422(
 
     assert status == 422
     assert body["detail"]["code"] == "invalid_model_file"  # type: ignore[index]
+
+
+def test_generate_given_only_a_file_record_of_the_same_model_returns_404(
+    client: FlaskClient, owner: Login, data_dir: Path
+) -> None:
+    DownloadStore(data_dir).write(
+        DownloadRecord(
+            job_id="00000000-0000-0000-0000-0000000000bb",
+            owner_id=str(owner.user_id),
+            model_id="org/tiny",
+            file_name="model.safetensors",
+            size_bytes=4096,
+            sha256=MANIFEST,
+            kind="file",
+        )
+    )
+
+    status, body = _post(client, owner)
+
+    assert status == 404
+    assert body["detail"]["code"] == "model_file_not_found"  # type: ignore[index]
