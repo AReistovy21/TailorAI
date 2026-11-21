@@ -6,8 +6,6 @@ import {
   type LocalEngineUploadInput,
   type MachineList,
   machineListSchema,
-  type ModelDownloadList,
-  modelDownloadListSchema,
 } from './schemas';
 
 export interface CheckCompatibilityParams {
@@ -36,17 +34,6 @@ export async function checkCompatibility(params: CheckCompatibilityParams): Prom
     searchParams.set('machineId', params.machineId);
   }
   return apiRequest(`/api/lab/compatibility?${searchParams.toString()}`, compatibilitySchema, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-  });
-}
-
-export async function listModelDownloads(limit = 50, offset = 0): Promise<ModelDownloadList> {
-  const query = new URLSearchParams({
-    limit: String(limit),
-    offset: String(offset),
-  });
-  return apiRequest(`/api/lab/models/downloads?${query.toString()}`, modelDownloadListSchema, {
     method: 'GET',
     headers: { Accept: 'application/json' },
   });

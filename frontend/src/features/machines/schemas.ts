@@ -155,32 +155,3 @@ export const compatibilityCheckFormSchema = z.object({
 });
 
 export type CompatibilityCheckFormValues = z.infer<typeof compatibilityCheckFormSchema>;
-
-export const downloadJobStatusSchema = z.enum([
-  'queued',
-  'running',
-  'succeeded',
-  'failed',
-  'cancelled',
-]);
-
-export const modelDownloadReadSchema = z.object({
-  id: z.string().uuid(),
-  modelId: z.string(),
-  fileName: z.string(),
-  sizeBytes: z.number().int().min(0).nullable(),
-  sha256: z
-    .string()
-    .regex(/^[0-9a-f]{64}$/)
-    .nullable(),
-  status: downloadJobStatusSchema,
-});
-
-export const modelDownloadListSchema = z.object({
-  items: z.array(modelDownloadReadSchema),
-  total: z.number().int().min(0),
-});
-
-export type DownloadJobStatus = z.infer<typeof downloadJobStatusSchema>;
-export type ModelDownloadRead = z.infer<typeof modelDownloadReadSchema>;
-export type ModelDownloadList = z.infer<typeof modelDownloadListSchema>;

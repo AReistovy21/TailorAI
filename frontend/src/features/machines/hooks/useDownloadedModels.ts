@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
-import { listModelDownloads } from '../api';
-import type { ModelDownloadRead } from '../schemas';
+import { listModelDownloads } from '@/features/downloads/api';
+import type { ModelDownloadRead } from '@/features/downloads/schemas';
 import { type LabQueryStatus, useLabQuery } from './useLabQuery';
 
 export const DOWNLOADED_MODELS_PAGE_SIZE = 50;

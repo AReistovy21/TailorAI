@@ -151,7 +151,8 @@ export function FirstAnswerPage() {
               engines={setup.engines}
               installedEngines={setup.installedEngines}
               sessions={setup.sessions}
-              downloads={setup.downloads}
+              downloads={setup.engineDownloads}
+              loadedDownloadsCount={setup.downloads.length}
               downloadsTotal={setup.downloadsTotal}
               selectedEngineName={setup.selectedEngineName}
               onSelectEngine={handleSelectEngine}

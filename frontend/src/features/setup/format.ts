@@ -109,7 +109,7 @@ const DOMAIN_ERROR_MESSAGES_IT: Partial<Record<string, string>> = {
   machine_not_found: 'La macchina selezionata non è disponibile.',
   invalid_model_config:
     'Il file config.json del modello è mancante o non contiene i parametri richiesti per la stima.',
-  download_already_running: 'È già in corso un download per questo modello e file.',
+  download_already_running: 'È già in corso un download per questo modello (stesso file o stessa cartella).',
   hash_unavailable:
     'Impossibile verificare l’integrità: Hugging Face Hub non fornisce un hash SHA-256 per questo file.',
   job_not_found: 'Il job di download non è più disponibile.',

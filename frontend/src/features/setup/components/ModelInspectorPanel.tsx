@@ -2,6 +2,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Download,
+  FolderDown,
   Lock,
   ShieldCheck,
   X,
@@ -10,6 +11,7 @@ import {
 import { useState, type FormEvent } from 'react';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
+import type { ModelDownloadCreate, ModelDownloadRead } from '@/features/downloads/schemas';
 import {
   describeVerdict,
   formatBytes,
@@ -19,13 +21,7 @@ import {
 } from '../format';
 import type { DownloadLogEntry, DownloadPhase } from '../hooks/useModelDownload';
 import type { InspectorStatus } from '../hooks/useModelInspector';
-import type {
-  DownloadJobStatus,
-  FitEstimate,
-  KvBits,
-  ModelDownloadRead,
-  ModelRequirements,
-} from '../schemas';
+import type { DownloadJobStatus, FitEstimate, KvBits, ModelRequirements } from '../schemas';
 
 export interface ModelInspectorPanelProps {
   selectedModelId: string | null;
@@ -59,7 +55,7 @@ export interface ModelInspectorPanelProps {
   downloadError: string | null;
   downloadResult: ModelDownloadRead | null;
   isCancelling: boolean;
-  onStartDownload: (modelId: string, fileName: string) => Promise<void>;
+  onStartDownload: (request: ModelDownloadCreate) => Promise<void>;
   onCancelDownload: () => Promise<void>;
 }
 
@@ -137,6 +133,11 @@ export function ModelInspectorPanel({
     downloadPhase === 'streaming' &&
     (downloadStatus === 'queued' || downloadStatus === 'running') &&
     !isCancelling;
+
+  // A folder engine (transformers, vLLM) loads the whole safetensors repo, AWQ/GPTQ/FP8 included.
+  const canDownloadFolder =
+    requirements?.weightFiles.some((file) => file.format === 'safetensors') ?? false;
+  const isFolderResult = downloadResult?.kind === 'folder';
 
   const downloadBadge = resolveDownloadBadge(downloadPhase, downloadStatus);
   const clampedProgress = Math.min(100, Math.max(0, Math.round(downloadProgress)));
@@ -323,12 +324,33 @@ export function ModelInspectorPanel({
               <button
                 type="button"
                 disabled={!canStartDownload}
-                onClick={() => void onStartDownload(selectedModelId, selectedWeightFile)}
+                onClick={() =>
+                  void onStartDownload({ modelId: selectedModelId, fileName: selectedWeightFile })
+                }
                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-primaryBright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright disabled:opacity-50"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Scarica modello</span>
               </button>
+
+              {canDownloadFolder ? (
+                <button
+                  type="button"
+                  disabled={isDownloadActive}
+                  onClick={() => void onStartDownload({ modelId: selectedModelId, kind: 'folder' })}
+                  aria-describedby="inspector-folder-hint"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-borderSubtle bg-elevated px-4 py-2 text-xs font-medium text-[#F8FAFC] transition-colors hover:border-borderHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright disabled:opacity-50"
+                >
+                  <FolderDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Scarica cartella</span>
+                </button>
+              ) : null}
+              {canDownloadFolder ? (
+                <p id="inspector-folder-hint" className="w-full text-xs text-[#64748B]">
+                  La cartella (config, tokenizer e pesi safetensors) serve ai motori Transformers e
+                  vLLM; il singolo file a llama.cpp.
+                </p>
+              ) : null}
             </div>
           </form>
 
@@ -497,12 +519,16 @@ export function ModelInspectorPanel({
             <div className="rounded-xl border border-statusSuccess/30 bg-statusSuccess/10 p-3 text-xs text-emerald-200">
               <div className="flex items-center gap-2 font-medium text-[#F8FAFC]">
                 <CheckCircle2 className="h-4 w-4 text-statusSuccess" aria-hidden="true" />
-                <span>Download completato e verificato</span>
+                <span>
+                  {isFolderResult
+                    ? 'Cartella scaricata e verificata'
+                    : 'Download completato e verificato'}
+                </span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[#94A3B8]">
                 <span className="inline-flex items-center gap-1">
                   <ShieldCheck className="h-3.5 w-3.5 text-statusSuccess" aria-hidden="true" />
-                  <span>SHA-256:</span>
+                  <span>{isFolderResult ? 'SHA-256 del manifest:' : 'SHA-256:'}</span>
                 </span>
                 <span translate="no" className="break-all font-mono text-[#F8FAFC]">
                   {downloadResult.sha256 ?? 'Non disponibile'}
