@@ -10,6 +10,8 @@ from app.core.jobs.runner import JobRunner
 from app.core.jobs.schemas import JobRead
 from app.core.schemas import parse
 from app.db.core import get_core_session
+from app.lab.downloads import service as downloads
+from app.lab.downloads.store import DownloadStore
 from app.lab.engines.contract import GenerationRequest
 from app.lab.engines.registry import EngineRegistry
 from app.lab.generation import service
@@ -29,7 +31,13 @@ async def start_generation() -> tuple[Response, int]:
     spec = service.require_engine(registry, data.engine)
     service.check_model_kind(spec, data.model_file, data.model_name)
     data_dir: Path = current_app.extensions["lab_data_dir"]
-    model = service.resolve_model(data_dir / "models", data.model_file, data.model_name)
+    store = DownloadStore(data_dir)
+    model = service.resolve_model(
+        data_dir / "models",
+        data.model_file,
+        data.model_name,
+        lambda model_id: downloads.finished_folder_size(store, owner_id, model_id),
+    )
     handler = service.make_handler(
         registry,
         data.engine,

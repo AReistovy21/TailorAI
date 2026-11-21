@@ -33,7 +33,9 @@ def test_resolve_model_given_a_downloaded_file_returns_its_path_and_size(
 def test_resolve_model_given_a_served_name_returns_it_without_a_size(
     models: Path,
 ) -> None:
-    assert resolve_model(models, None, "llama3:8b", _no_folder) == ResolvedModel("llama3:8b", None)
+    assert resolve_model(models, None, "llama3:8b", _no_folder) == ResolvedModel(
+        "llama3:8b", None
+    )
 
 
 @pytest.mark.parametrize(

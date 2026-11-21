@@ -14,9 +14,9 @@
           "202": { "description": "Job queued (kind generation)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Job" } } } },
           "401": { "description": "No session", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
           "403": { "description": "CSRF token missing or wrong", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
-          "404": { "description": "code engine_not_found, machine_not_found or model_file_not_found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "404": { "description": "code engine_not_found, machine_not_found or model_file_not_found (the file is not downloaded, or the folder has no succeeded folder download of this user)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
           "409": { "description": "code engine_not_installed (the engine is known but has no adapter or binary on this machine) or generation_running (a generation of this user is still queued or running)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
-          "422": { "description": "Body malformed (validation shape), or code invalid_model_file (the path leaves the models folder) or invalid_model_kind (a file engine such as llama.cpp takes only modelFile; a server engine such as openai-compatible takes only modelName)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } }
+          "422": { "description": "Body malformed (validation shape), or code invalid_model_file (the path leaves the models folder) or invalid_model_kind (a file engine such as llama.cpp takes only a file org/name/file; a folder engine such as transformers or vllm only a folder org/name; a server engine such as openai-compatible takes only modelName)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } }
         }
       }
     }
@@ -26,10 +26,10 @@
       "GenerationCreate": {
         "type": "object",
         "required": ["engine", "prompt"],
-        "description": "Exactly one of modelFile and modelName, chosen by the engine: modelFile for engines that load a file, modelName for engines that talk to a local server.",
+        "description": "Exactly one of modelFile and modelName, chosen by the engine: modelFile for engines that load a file or a folder, modelName for engines that talk to a local server.",
         "properties": {
           "engine": { "type": "string", "maxLength": 100, "description": "Engine name as listed by P01.9" },
-          "modelFile": { "type": "string", "maxLength": 400, "description": "Path of a downloaded file relative to the models folder: org/name/file.gguf (P01.6)" },
+          "modelFile": { "type": "string", "maxLength": 400, "description": "Relative to the models folder (P01.6): org/name/file.gguf for a file engine (llama.cpp), org/name for a folder engine (transformers, vllm); a folder must be a succeeded folder download (kind folder) of this user" },
           "modelName": { "type": "string", "maxLength": 200, "description": "Name served by a local OpenAI-compatible server" },
           "prompt": { "type": "string", "minLength": 1, "maxLength": 8000 },
           "maxTokens": { "type": "integer", "minimum": 1, "maximum": 2048, "default": 256 },

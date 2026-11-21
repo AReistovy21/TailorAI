@@ -19,7 +19,6 @@ from app.lab.downloads.schemas import (
     ModelDownloadRead,
 )
 from app.lab.downloads.store import DownloadStore
-from app.lab.hf_connector.client import HubClient, HubFileSource
 from app.lab.machines.target import resolve_machine_target
 
 blueprint = Blueprint("lab_downloads", __name__, url_prefix="/api/lab/models/downloads")
@@ -32,17 +31,20 @@ async def start_download() -> tuple[Response, int]:
     owner_id = current_user().user_id
     target = resolve_machine_target(data.machine_id)
     data_dir: Path = current_app.extensions["lab_data_dir"]
-    hub: HubClient = current_app.extensions["lab_hub_client"]
-    plan = service.plan_download(
-        hub, data_dir / "models", data.model_id, data.file_name
+    store = DownloadStore(data_dir)
+    prepared = service.prepare_download(
+        current_app.extensions["lab_hub_client"],
+        current_app.extensions["lab_hub_client"],
+        store,
+        data_dir / "models",
+        owner_id,
+        data.model_id,
+        data.file_name,
     )
     active: service.ActiveDownloads = current_app.extensions["lab_active_downloads"]
-    key = (owner_id, plan.model_id, plan.file_name)
+    key, handler = prepared.key, prepared.handler
     if not active.claim(key):
         raise DownloadAlreadyRunningError()
-    store = DownloadStore(data_dir)
-    source: HubFileSource = current_app.extensions["lab_hub_client"]
-    handler = service.make_handler(plan, source, store, owner_id)
     try:
         async with get_core_session() as session:
             job, handler = await jobs_service.create_job(
@@ -53,7 +55,7 @@ async def start_download() -> tuple[Response, int]:
                 {service.KIND: handler},
                 resolve_machine_target,
             )
-        store.write(service.start_record(job.id, owner_id, plan))
+        store.write(prepared.start_record(job.id))
         runner: JobRunner = current_app.extensions["jobs_runner"]
         runner.submit(handler, job.id, job.machine_id)
         active.attach(key, job.id)
@@ -80,6 +82,7 @@ async def list_downloads() -> Response:
             id=job_id,
             model_id=record.model_id,
             file_name=record.file_name,
+            kind=record.kind,
             size_bytes=record.size_bytes,
             sha256=record.sha256,
             status="succeeded",
@@ -108,6 +111,7 @@ async def get_download(downloadId: str) -> Response:  # noqa: N803  # matches th
             "id": job.id,
             "modelId": record.model_id,
             "fileName": record.file_name,
+            "kind": record.kind,
             "sizeBytes": record.size_bytes,
             "sha256": record.sha256 if done else None,
             "status": job.status,

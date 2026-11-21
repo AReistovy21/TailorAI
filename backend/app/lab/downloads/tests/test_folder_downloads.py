@@ -64,6 +64,7 @@ def _siblings() -> list[JsonObject]:
         _lfs("pytorch_model.bin", b"b" * 50),
         _lfs("onnx/model.onnx", b"o" * 50),
         _lfs("../../evil.safetensors", b"e" * 50),
+        _git("/etc/passwd.json", b"p" * 5),
     ]
 
 
@@ -73,7 +74,7 @@ class FolderHub:
         siblings: list[JsonObject] | None = None,
         gate: threading.Event | None = None,
     ) -> None:
-        self.info: JsonObject = {"gated": False, "siblings": siblings or _siblings()}  # type: ignore[dict-item]  # a list of JSON objects is JSON
+        self.info: JsonObject = {"gated": False, "siblings": siblings or _siblings()}
         self.gate = gate
         self.opened: list[str] = []
 
@@ -150,7 +151,7 @@ def test_start_folder_download_given_a_safetensors_repo_installs_only_the_needed
     assert all((folder / n).read_bytes() == d for n, d in FILES.items())
 
 
-def test_start_folder_download_given_a_wrong_sha256_on_one_file_fails_and_leaves_nothing(
+def test_start_folder_download_given_a_wrong_sha256_on_one_file_fails_leaving_nothing(
     app: Flask, client: FlaskClient, owner: Login, data_dir: Path
 ) -> None:
     siblings = _siblings()
@@ -179,7 +180,7 @@ def test_start_folder_download_given_a_wrong_git_hash_on_a_small_file_fails(
 
 
 @pytest.mark.parametrize(
-    "name", ["..\\evil.json", "con:fig.json", "..", "a\0.json", "/etc/x.json"]
+    "name", ["..\\evil.json", "con:fig.json", "a\0.json", "C:x.safetensors"]
 )
 def test_start_folder_download_given_an_unsafe_hub_file_name_returns_404(
     app: Flask, client: FlaskClient, owner: Login, data_dir: Path, name: str
@@ -197,7 +198,7 @@ def test_start_folder_download_given_an_unsafe_hub_file_name_returns_404(
 def test_start_folder_download_given_a_traversal_in_a_nested_name_never_writes_it(
     app: Flask, client: FlaskClient, owner: Login, data_dir: Path
 ) -> None:
-    hub = FolderHub()  # holds `../../evil.safetensors` and `onnx/model.onnx`
+    hub = FolderHub()  # holds `../../evil.safetensors`, `/etc/passwd.json`, `onnx/...`
     app.extensions["lab_hub_client"] = hub
 
     _, job = _start(client, owner)
@@ -263,7 +264,7 @@ def test_start_folder_download_given_a_file_without_a_hub_hash_returns_422(
         {"modelId": "org/name", "kind": "folder", "fileName": "model.safetensors"},
         {"modelId": "org/name", "kind": "zip"},
         {"modelId": "org/name", "kind": "file"},  # a file download needs fileName
-        {"modelId": "../name", "kind": "folder"},
+        {"modelId": "org", "kind": "folder"},
     ],
 )
 def test_start_folder_download_given_invalid_body_returns_422(
@@ -419,7 +420,12 @@ class CountingSource:
 def _run(ctx: FakeCtx, root: Path, **kwargs: object) -> str | None:
     plan = service.plan_folder(FolderHub(), root, "org/name")
     return service.run_folder_download(
-        ctx, plan, CountingSource(ctx), chunk_size=100, check_interval_s=0.0, **kwargs  # type: ignore[arg-type]  # test helper
+        ctx,
+        plan,
+        CountingSource(ctx),
+        chunk_size=100,
+        check_interval_s=0.0,
+        **kwargs,  # type: ignore[arg-type]  # test helper
     )
 
 
@@ -496,3 +502,17 @@ def test_run_folder_download_given_the_folder_turned_into_a_symlink_out_fails(
     assert caught.value.code == "unsafe_path"
     assert ctx.reads == 0
     assert _files(outside) == []
+
+
+@pytest.mark.parametrize("model_id", ["../name", "org/..", "./name"])
+def test_start_folder_download_given_a_traversal_in_the_model_id_returns_404(
+    app: Flask, client: FlaskClient, owner: Login, data_dir: Path, model_id: str
+) -> None:
+    hub = FolderHub()
+    app.extensions["lab_hub_client"] = hub
+
+    status, body = _start(client, owner, modelId=model_id)
+
+    assert status == 404
+    assert body["detail"]["code"] == "weight_file_not_found"  # type: ignore[index]
+    assert hub.opened == []
