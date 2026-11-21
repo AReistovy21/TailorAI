@@ -88,37 +88,6 @@ export const runnableModelListSchema = z.object({
   skipped: z.number().int().min(0),
 });
 
-export const downloadJobStatusSchema = z.enum([
-  'queued',
-  'running',
-  'succeeded',
-  'failed',
-  'cancelled',
-]);
-
-export const jobStreamStatusEventSchema = z.object({
-  status: downloadJobStatusSchema,
-  progress: z.number().int().min(0).max(100),
-  message: z.string().nullable(),
-});
-
-export const jobStreamLogEventSchema = z.object({
-  seq: z.number().int().min(0),
-  line: z.string(),
-});
-
-export const jobStreamDoneEventSchema = z.object({
-  status: z.literal('succeeded'),
-  progress: z.literal(100),
-  message: z.string().nullable(),
-});
-
-export const jobStreamErrorEventSchema = z.object({
-  status: z.literal('failed'),
-  code: z.string(),
-  message: z.string(),
-});
-
 export type FamilyId = z.infer<typeof familyIdSchema>;
 export type Family = z.infer<typeof familySchema>;
 export type FamilyList = z.infer<typeof familyListSchema>;
@@ -131,5 +100,3 @@ export type KvBits = z.infer<typeof kvBitsSchema>;
 export type FitEstimate = z.infer<typeof fitEstimateSchema>;
 export type RunnableModel = z.infer<typeof runnableModelSchema>;
 export type RunnableModelList = z.infer<typeof runnableModelListSchema>;
-export type DownloadJobStatus = z.infer<typeof downloadJobStatusSchema>;
-export type JobStreamLogEvent = z.infer<typeof jobStreamLogEventSchema>;

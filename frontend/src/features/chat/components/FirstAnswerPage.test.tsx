@@ -749,6 +749,12 @@ describe('FirstAnswerPage (P1.18)', () => {
     await user.selectOptions(screen.getByLabelText('Motore installato'), 'st-server');
     expect(values()).toEqual(['Org/Small/model.safetensors']);
 
+    await user.selectOptions(screen.getByLabelText('Motore installato'), 'awq-server');
+    expect(screen.queryByLabelText('Modello della sessione')).not.toBeInTheDocument();
+    expect(screen.getByText(/Nessun file scaricato adatto a questo motore/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Avvia sessione' })).toBeDisabled();
+
+    await user.selectOptions(screen.getByLabelText('Motore installato'), 'st-server');
     await user.click(screen.getByRole('button', { name: 'Avvia sessione' }));
     await waitFor(() => {
       expect(capturedSessionBody).toEqual({
@@ -756,10 +762,5 @@ describe('FirstAnswerPage (P1.18)', () => {
         modelFile: 'Org/Small/model.safetensors',
       });
     });
-
-    await user.selectOptions(screen.getByLabelText('Motore installato'), 'awq-server');
-    expect(screen.queryByLabelText('Modello della sessione')).not.toBeInTheDocument();
-    expect(screen.getByText(/Nessun file scaricato adatto a questo motore/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Avvia sessione' })).toBeDisabled();
   });
 });

@@ -7,9 +7,9 @@ import { Progress } from '@/components/ui/progress';
 import type { ValidationErrorItem } from '@/lib/http';
 import { formatCount, formatTokensPerSecond } from '../format';
 import type { GenerationPhase } from '../hooks/useGenerationStream';
+import type { JobStatus } from '@/features/jobs/api';
 import {
   type GenerationMeasurement,
-  type JobStatus,
   type PromptFormValues,
   promptFormSchema,
 } from '../schemas';

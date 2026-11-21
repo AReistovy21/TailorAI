@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { cancelJob, openJobStream, parseJobEventPayload } from '@/features/jobs/api';
+import {
+  cancelJob,
+  jobDoneEventSchema,
+  jobErrorEventSchema,
+  jobLogEventSchema,
+  jobStatusEventSchema,
+  type JobStatus,
+  openJobStream,
+  parseJobEventPayload,
+} from '@/features/jobs/api';
 import { ApiError, type ValidationErrorItem } from '@/lib/http';
 import { startGeneration } from '../api';
 import { mapChatErrorMessage, mapStreamErrorMessage } from '../format';
 import {
   type GenerationCreateInput,
   type GenerationMeasurement,
-  type JobStatus,
   generationDoneLineSchema,
   generationTokenLineSchema,
-  jobStreamDoneEventSchema,
-  jobStreamErrorEventSchema,
-  jobStreamLogEventSchema,
-  jobStreamStatusEventSchema,
 } from '../schemas';
 
 export type GenerationPhase =
@@ -102,7 +106,7 @@ export function useGenerationStream(): UseGenerationStreamResult {
       if (closedByTerminalEvent || raw === null) {
         return;
       }
-      const payload = parseJobEventPayload(raw, jobStreamStatusEventSchema);
+      const payload = parseJobEventPayload(raw, jobStatusEventSchema);
       if (!payload) {
         return;
       }
@@ -116,7 +120,7 @@ export function useGenerationStream(): UseGenerationStreamResult {
       if (closedByTerminalEvent || raw === null) {
         return;
       }
-      const payload = parseJobEventPayload(raw, jobStreamLogEventSchema);
+      const payload = parseJobEventPayload(raw, jobLogEventSchema);
       if (!payload || seenSeqsRef.current.has(payload.seq)) {
         return;
       }
@@ -139,7 +143,7 @@ export function useGenerationStream(): UseGenerationStreamResult {
       if (closedByTerminalEvent || raw === null) {
         return;
       }
-      const payload = parseJobEventPayload(raw, jobStreamDoneEventSchema);
+      const payload = parseJobEventPayload(raw, jobDoneEventSchema);
       closeStream();
 
       if (!payload) {
@@ -163,7 +167,7 @@ export function useGenerationStream(): UseGenerationStreamResult {
       closeStream();
 
       if (raw !== null && raw.length > 0) {
-        const payload = parseJobEventPayload(raw, jobStreamErrorEventSchema);
+        const payload = parseJobEventPayload(raw, jobErrorEventSchema);
         const code = payload?.code ?? null;
         if (code === 'job_cancelled') {
           setPhase('cancelled');

@@ -9,7 +9,12 @@ import {
   isServerDefinedEngine,
 } from '@/features/engines/format';
 import type { InstalledEngine, RegisteredEngine } from '@/features/engines/schemas';
-import { openJobStream, parseJobEventPayload } from '@/features/jobs/api';
+import {
+  jobDoneEventSchema,
+  jobErrorEventSchema,
+  openJobStream,
+  parseJobEventPayload,
+} from '@/features/jobs/api';
 import { ApiError } from '@/lib/http';
 import {
   getFitEstimate,
@@ -18,12 +23,7 @@ import {
   stopEngineSession,
 } from '../api';
 import { mapChatErrorMessage } from '../format';
-import {
-  type EngineSession,
-  type FitEstimate,
-  jobStreamDoneEventSchema,
-  jobStreamErrorEventSchema,
-} from '../schemas';
+import type { EngineSession, FitEstimate } from '../schemas';
 
 export type SetupLoadStatus = 'loading' | 'ready' | 'error';
 export type FitLoadStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -167,9 +167,9 @@ export function useChatSetup(): UseChatSetupResult {
     [selectedEngine],
   );
 
-  // A server engine takes a served name; a managed session can still start from any download.
+  // A server engine takes a served name, never a download (it gets an empty list).
   const engineDownloads = useMemo(() => {
-    if (!selectedEngine || isServerEngine) {
+    if (!selectedEngine) {
       return downloads;
     }
     return downloads.filter((download) =>
@@ -177,7 +177,7 @@ export function useChatSetup(): UseChatSetupResult {
         ? engineTakesFolder(selectedEngine)
         : engineTakesFile(selectedEngine),
     );
-  }, [downloads, selectedEngine, isServerEngine]);
+  }, [downloads, selectedEngine]);
 
   useEffect(() => {
     setSelectedModelFile((prev) => {
@@ -282,7 +282,7 @@ export function useChatSetup(): UseChatSetupResult {
 
           source.addEventListener('done', (event) => {
             const raw = extractEventData(event);
-            const parsed = raw ? parseJobEventPayload(raw, jobStreamDoneEventSchema) : null;
+            const parsed = raw ? parseJobEventPayload(raw, jobDoneEventSchema) : null;
             finish();
             if (!parsed) {
               reject(new Error('invalid_done_event'));
@@ -293,7 +293,7 @@ export function useChatSetup(): UseChatSetupResult {
 
           source.addEventListener('error', (event) => {
             const raw = extractEventData(event);
-            const parsed = raw ? parseJobEventPayload(raw, jobStreamErrorEventSchema) : null;
+            const parsed = raw ? parseJobEventPayload(raw, jobErrorEventSchema) : null;
             finish();
             reject(
               new ApiError({

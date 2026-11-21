@@ -51,31 +51,6 @@ export const generationCreateSchema = z
     { message: 'Specifica esattamente uno tra modelFile e modelName.' },
   );
 
-export const jobStatusSchema = z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']);
-
-export const jobStreamStatusEventSchema = z.object({
-  status: jobStatusSchema,
-  progress: z.number().int().min(0).max(100),
-  message: z.string().nullable(),
-});
-
-export const jobStreamLogEventSchema = z.object({
-  seq: z.number().int().min(0),
-  line: z.string(),
-});
-
-export const jobStreamDoneEventSchema = z.object({
-  status: z.literal('succeeded'),
-  progress: z.literal(100),
-  message: z.string().nullable(),
-});
-
-export const jobStreamErrorEventSchema = z.object({
-  status: z.literal('failed'),
-  code: z.string(),
-  message: z.string(),
-});
-
 export const generationTokenLineSchema = z.object({
   text: z.string(),
 });
@@ -112,6 +87,5 @@ export type SessionCreateInput = z.infer<typeof sessionCreateSchema>;
 export type FitVerdict = z.infer<typeof fitVerdictSchema>;
 export type FitEstimate = z.infer<typeof fitEstimateSchema>;
 export type GenerationCreateInput = z.infer<typeof generationCreateSchema>;
-export type JobStatus = z.infer<typeof jobStatusSchema>;
 export type GenerationMeasurement = z.infer<typeof generationDoneLineSchema>['done'];
 export type PromptFormValues = z.infer<typeof promptFormSchema>;
