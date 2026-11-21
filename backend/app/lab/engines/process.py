@@ -16,7 +16,8 @@ from typing import IO
 STOP_GRACE_S = 5.0
 
 
-def free_port(host: str) -> int:
+def free_port(host: str = "127.0.0.1") -> int:
+    """A TCP port nobody listens on, on `host`."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         probe.bind((host, 0))
         port: int = probe.getsockname()[1]
@@ -24,8 +25,14 @@ def free_port(host: str) -> int:
 
 
 def pump(stream: IO[str], log: Callable[[str], None]) -> None:
-    for line in stream:
-        log(line.rstrip("\r\n"))
+    try:
+        for line in stream:
+            try:
+                log(line.rstrip("\r\n"))
+            except Exception:  # noqa: BLE001, S112  # a failing log must not stop reading
+                continue  # an unread pipe fills up and freezes the server
+    except (ValueError, OSError):
+        return  # the pipe was closed by the owner of the process
 
 
 def _popen(argv: Sequence[str], **platform: object) -> subprocess.Popen[str]:
@@ -48,6 +55,7 @@ if sys.platform == "win32":
     _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     _ntdll = ctypes.WinDLL("ntdll")
     _CREATE_SUSPENDED = 0x00000004
+    _CREATE_NO_WINDOW = 0x08000000  # no console window pops up for a console server
     _EXTENDED_LIMIT_INFORMATION = 9  # JOBOBJECTINFOCLASS
     _KILL_ON_JOB_CLOSE = 0x00002000
     # PROCESS_TERMINATE | PROCESS_SET_QUOTA | PROCESS_SUSPEND_RESUME
@@ -136,7 +144,7 @@ if sys.platform == "win32":
         job = _kill_on_close_job()
         try:
             # Suspended until it is in the job, so no grandchild can start outside.
-            process = _popen(argv, creationflags=_CREATE_SUSPENDED)
+            process = _popen(argv, creationflags=_CREATE_SUSPENDED | _CREATE_NO_WINDOW)
         except BaseException:
             _close_job(job)
             raise
@@ -154,8 +162,8 @@ else:
     def _killpg(pid: int, sig: signal.Signals) -> None:
         try:
             os.killpg(pid, sig)
-        except ProcessLookupError:
-            pass  # group already gone
+        except (ProcessLookupError, PermissionError):
+            pass  # group gone (macOS answers EPERM for a group of zombies)
 
 
 class ProcessTree:
@@ -169,7 +177,7 @@ class ProcessTree:
         else:
             self.process = _popen(argv, start_new_session=True)
 
-    def stop(self) -> None:
+    def stop(self, grace: float = STOP_GRACE_S) -> None:
         """Idempotent; also reaches children whose parent already exited."""
         if sys.platform == "win32":
             if self._job is not None:
@@ -178,7 +186,7 @@ class ProcessTree:
         else:
             _killpg(self.process.pid, signal.SIGTERM)
         try:
-            self.process.wait(STOP_GRACE_S)
+            self.process.wait(grace)
         except subprocess.TimeoutExpired:
             if sys.platform != "win32":
                 _killpg(self.process.pid, signal.SIGKILL)
