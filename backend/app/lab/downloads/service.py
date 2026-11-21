@@ -39,6 +39,12 @@ _FOLDER_SUFFIXES = (".safetensors", ".json", ".tiktoken", ".jinja")
 _FOLDER_NAMES = frozenset({"tokenizer.model", "merges.txt", "vocab.txt"})
 # The file name of a folder in keys and records: a real file name is never empty.
 FOLDER_FILE_NAME = ""
+# More files than any real model folder: a hostile repo cannot flood the disk
+# with tiny files or the job with requests.
+MAX_FOLDER_FILES = 1000
+# shortcut: one process runs the jobs, so a thread lock serialises folder installs;
+# a file lock if jobs ever run in several processes.
+_INSTALL_LOCK = threading.Lock()
 
 
 class DownloadContext(Protocol):
@@ -110,8 +116,9 @@ def _file_plan(
     file_name = str(sibling.get("rfilename"))
     lfs = _dict(sibling.get("lfs"))
     sha, size = lfs.get("sha256"), lfs.get("size", sibling.get("size"))
-    # The blobId of an LFS file hashes its pointer, not its bytes: never use it.
-    blob = sibling.get("blobId") if git_ok and not lfs else None
+    # The blobId of an LFS file hashes its pointer, not its bytes: never use it,
+    # even when the `lfs` field is empty.
+    blob = sibling.get("blobId") if git_ok and "lfs" not in sibling else None
     if isinstance(sha, str) and _SHA256.match(sha):
         sha256, git_sha1 = sha, None
     elif isinstance(blob, str) and _GIT_SHA1.match(blob):
@@ -152,12 +159,18 @@ def plan_folder(client: HubClient, models_root: Path, model_id: str) -> FolderPl
     """The top-level files a safetensors (AWQ, GPTQ, FP8) model folder needs.
 
     One unsafe or unhashed file refuses the whole folder: nothing half-checked runs.
+    So do too many files, and two names that are one file on a case-insensitive disk
+    (`Config.json`, `config.json`): the second would silently replace the first.
     """
     info = _model_info(client, model_id)
     wanted = [s for s in _siblings(info) if _in_folder(s.get("rfilename"))]
-    names = {str(s.get("rfilename")) for s in wanted}
+    names = [str(s.get("rfilename")) for s in wanted]
     has_weights = any(n.endswith(".safetensors") for n in names)
     if "config.json" not in names or not has_weights:
+        raise WeightFileNotFoundError()
+    if len(names) > MAX_FOLDER_FILES:
+        raise WeightFileNotFoundError()
+    if len({n.casefold() for n in names}) != len(names):
         raise WeightFileNotFoundError()
     files = tuple(_file_plan(s, models_root, model_id, git_ok=True) for s in wanted)
     return FolderPlan(model_id, files, models_root)
@@ -168,6 +181,13 @@ def _require_inside(root: Path | None, folder: Path) -> None:
         raise JobFailure(
             "unsafe_path", "The file would be written outside the models folder."
         )
+
+
+def _make_folder(root: Path | None, folder: Path) -> None:
+    """Check before creating (no folder outside), and after (a symlink swapped in)."""
+    _require_inside(root, folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    _require_inside(root, folder)
 
 
 def _part(plan: DownloadPlan, job_id: uuid.UUID) -> Path:
@@ -184,8 +204,7 @@ def run_download(
     disk_free: Callable[[Path], int] = lambda path: shutil.disk_usage(path).free,
 ) -> None:
     """Stream into a `.part`, verify size and SHA-256, then move it into place."""
-    plan.destination.parent.mkdir(parents=True, exist_ok=True)
-    _require_inside(plan.models_root, plan.destination.parent)
+    _make_folder(plan.models_root, plan.destination.parent)
     if disk_free(plan.destination.parent) < plan.size_bytes:
         raise JobFailure("disk_full", "Not enough free disk space for this file.")
     part = _part(plan, ctx.job_id)
@@ -211,6 +230,7 @@ def run_folder_download(
     ctx: DownloadContext,
     plan: FolderPlan,
     source: HubFileSource,
+    store: DownloadStore,
     *,
     chunk_size: int = CHUNK_BYTES,
     check_interval_s: float = CHECK_INTERVAL_SECONDS,
@@ -219,12 +239,13 @@ def run_folder_download(
     """Stream every file into a `.part` and verify it; install them only if all match.
 
     Returns the SHA-256 of the folder's manifest, or None when cancelled. A failure or
-    a cancel removes every part and leaves the files already there untouched.
+    a cancel removes every part and leaves the files already there untouched. If
+    moving the verified files into place fails half way, the folder keeps its install
+    marker, so no finished record accepts it until a later install succeeds.
     """
     folders = {file.destination.parent for file in plan.files}
     for folder in folders:
-        folder.mkdir(parents=True, exist_ok=True)
-        _require_inside(plan.models_root, folder)
+        _make_folder(plan.models_root, folder)
     if any(disk_free(folder) < plan.size_bytes for folder in folders):
         raise JobFailure("disk_full", "Not enough free disk space for this folder.")
     parts = [_part(file, ctx.job_id) for file in plan.files]
@@ -245,13 +266,27 @@ def run_folder_download(
         if ctx.is_cancelled():  # a cancel that came after the last check
             ctx.log("Cancelled; folder not installed")
             return None
-        for file, part in zip(plan.files, parts, strict=True):
-            part.replace(file.destination)
+        _install(plan, parts, store)
     finally:
         for part in parts:
             part.unlink(missing_ok=True)
     ctx.log("Every file verified against the Hub")
     return _manifest([file.file_name for file in plan.files], hashes)
+
+
+def _install(plan: FolderPlan, parts: list[Path], store: DownloadStore) -> None:
+    """Move every verified part into place; the marker stays if one move fails."""
+    with _INSTALL_LOCK:
+        store.mark_installing(plan.model_id)
+        try:
+            for file, part in zip(plan.files, parts, strict=True):
+                part.replace(file.destination)
+        except OSError:  # the text holds paths: never stored
+            raise JobFailure(
+                "install_failed",
+                "The verified files could not be put in place; download again.",
+            ) from None
+        store.clear_installing(plan.model_id)
 
 
 def _manifest(names: list[str], hashes: list[str]) -> str:
@@ -374,7 +409,7 @@ def _folder_handler(
     owner_id: uuid.UUID,
 ) -> JobHandler:
     def handler(ctx: DownloadContext) -> None:
-        manifest = run_folder_download(ctx, plan, source)
+        manifest = run_folder_download(ctx, plan, source, store)
         if manifest is not None and not ctx.is_cancelled():
             store.write(_folder_record(ctx.job_id, owner_id, plan, manifest))
 
@@ -436,6 +471,8 @@ def finished_folder_size(
     store: DownloadStore, owner_id: uuid.UUID, model_id: str
 ) -> int | None:
     """Size of the owner's finished download of this model folder; None if none."""
+    if store.is_installing(model_id):
+        return None  # being installed, or the last install failed half way
     # shortcut: reads every record; index them if downloads reach the thousands.
     for record in store.records():
         if (

@@ -213,3 +213,29 @@ def test_run_download_given_a_destination_outside_the_models_root_fails(
 
     assert caught.value.code == "unsafe_path"
     assert source.opened == []
+
+
+def test_run_download_given_a_symlinked_org_creates_no_folder_outside(
+    tmp_path: Path,
+) -> None:
+    root, outside = tmp_path / "models", tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    try:
+        (root / "org").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("this account cannot create symbolic links")
+    plan = DownloadPlan(
+        model_id="org/name",
+        file_name="model.gguf",
+        size_bytes=len(DATA),
+        sha256=SHA,
+        destination=root / "org" / "name" / "model.gguf",
+        models_root=root,
+    )
+
+    with pytest.raises(JobFailure) as caught:
+        _run(FakeCtx(), plan, FakeSource())
+
+    assert caught.value.code == "unsafe_path"
+    assert list(outside.iterdir()) == []  # not even the `name` folder

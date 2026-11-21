@@ -148,10 +148,6 @@ async def list_installed() -> tuple[Response, int]:
     return _json(InstalledList(items=items, total=len(items)))
 
 
-def _no_folder(model_id: str) -> int | None:
-    return None
-
-
 @blueprint.post("/sessions")
 @require_login
 async def start_engine() -> tuple[Response, int]:
@@ -160,8 +156,8 @@ async def start_engine() -> tuple[Response, int]:
     if all(e.id != data.engine_id for e in manager.list_installed()):
         raise EngineNotInstalledYetError()
     data_dir: Path = current_app.extensions["lab_data_dir"]
-    # Sessions load single files only: a folder is never resolved here.
-    model = resolve_model(data_dir / "models", data.model_file, None, _no_folder)
+    # Sessions load single files only: a folder `org/name` is an invalid file.
+    model = resolve_model(data_dir / "models", data.model_file, None, None)
     config = InferenceConfig(
         model.ref, 0, gpu_layers=data.gpu_layers, context_size=data.context_size
     )

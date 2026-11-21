@@ -3,6 +3,8 @@
 import hashlib
 import io
 import json
+import logging
+import shutil
 import threading
 import time
 import uuid
@@ -15,6 +17,8 @@ from flask.testing import FlaskClient
 
 from app.core.jobs.runner import JobFailure
 from app.lab.downloads import service
+from app.lab.downloads.domain import DownloadRecord
+from app.lab.downloads.store import DownloadStore
 from app.lab.hf_connector.client import JsonObject
 from conftest import Login, LoginFactory
 
@@ -423,6 +427,7 @@ def _run(ctx: FakeCtx, root: Path, **kwargs: object) -> str | None:
         ctx,
         plan,
         CountingSource(ctx),
+        DownloadStore(root.parent),
         chunk_size=100,
         check_interval_s=0.0,
         **kwargs,  # type: ignore[arg-type]  # test helper
@@ -464,7 +469,9 @@ def test_run_folder_download_given_a_failing_later_file_keeps_the_previous_good_
     ctx = FakeCtx()
 
     with pytest.raises(JobFailure) as caught:
-        service.run_folder_download(ctx, plan, CountingSource(ctx), chunk_size=100)
+        service.run_folder_download(
+            ctx, plan, CountingSource(ctx), DownloadStore(tmp_path), chunk_size=100
+        )
 
     assert caught.value.code == "sha256_mismatch"
     assert _files(tmp_path) == [old]
@@ -497,7 +504,9 @@ def test_run_folder_download_given_the_folder_turned_into_a_symlink_out_fails(
     ctx = FakeCtx()
 
     with pytest.raises(JobFailure) as caught:
-        service.run_folder_download(ctx, plan, CountingSource(ctx))
+        service.run_folder_download(
+            ctx, plan, CountingSource(ctx), DownloadStore(tmp_path)
+        )
 
     assert caught.value.code == "unsafe_path"
     assert ctx.reads == 0
@@ -516,3 +525,186 @@ def test_start_folder_download_given_a_traversal_in_the_model_id_returns_404(
     assert status == 404
     assert body["detail"]["code"] == "weight_file_not_found"  # type: ignore[index]
     assert hub.opened == []
+
+
+# --- P1.21 hardening (security review) ---------------------------------------
+
+OWNER = uuid.uuid4()
+OLD_SIZE = 123
+
+
+def _finished_record(store: DownloadStore) -> None:
+    store.write(
+        DownloadRecord(
+            job_id=str(uuid.uuid4()),
+            owner_id=str(OWNER),
+            model_id="org/name",
+            file_name="",
+            size_bytes=OLD_SIZE,
+            sha256="c" * 64,
+            kind="folder",
+        )
+    )
+
+
+def _block_install(root: Path) -> Path:
+    """A folder where the third file must go: its `replace` fails on every OS."""
+    blocker = root / "org" / "name" / "tokenizer.json"
+    blocker.mkdir(parents=True)
+    (blocker / "keep").write_bytes(b"x")
+    return blocker
+
+
+def test_run_folder_download_given_a_failed_install_raises_install_failed(
+    tmp_path: Path,
+) -> None:
+    _block_install(tmp_path / "models")
+
+    with pytest.raises(JobFailure) as caught:
+        _run(FakeCtx(), tmp_path / "models")
+
+    assert caught.value.code == "install_failed"
+    assert str(tmp_path) not in str(caught.value)
+    assert not [p for p in _files(tmp_path) if p.name.endswith(".part")]
+
+
+def test_run_folder_download_given_a_failed_install_the_old_record_is_refused(
+    tmp_path: Path,
+) -> None:
+    store = DownloadStore(tmp_path)
+    _finished_record(store)
+    _block_install(tmp_path / "models")
+    assert service.finished_folder_size(store, OWNER, "org/name") == OLD_SIZE
+
+    with pytest.raises(JobFailure):
+        _run(FakeCtx(), tmp_path / "models")  # two files replaced, the third not
+
+    assert service.finished_folder_size(store, OWNER, "org/name") is None
+
+
+def test_run_folder_download_given_a_later_full_install_accepts_the_folder_again(
+    tmp_path: Path,
+) -> None:
+    store = DownloadStore(tmp_path)
+    _finished_record(store)
+    blocker = _block_install(tmp_path / "models")
+    with pytest.raises(JobFailure):
+        _run(FakeCtx(), tmp_path / "models")
+    shutil.rmtree(blocker)
+
+    assert _run(FakeCtx(), tmp_path / "models") == _manifest(FILES)
+
+    assert service.finished_folder_size(store, OWNER, "org/name") == OLD_SIZE
+
+
+def test_run_folder_download_given_a_symlinked_org_creates_nothing_outside(
+    tmp_path: Path,
+) -> None:
+    root, outside = tmp_path / "models", tmp_path / "outside"
+    plan = service.plan_folder(FolderHub(), root, "org/name")
+    root.mkdir()
+    outside.mkdir()
+    try:
+        (root / "org").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("this account cannot create symbolic links")
+    ctx = FakeCtx()
+
+    with pytest.raises(JobFailure) as caught:
+        service.run_folder_download(
+            ctx, plan, CountingSource(ctx), DownloadStore(tmp_path)
+        )
+
+    assert caught.value.code == "unsafe_path"
+    assert list(outside.iterdir()) == []  # not even the `name` folder
+
+
+def test_start_folder_download_given_names_that_collide_ignoring_case_returns_404(
+    app: Flask, client: FlaskClient, owner: Login, data_dir: Path
+) -> None:
+    hub = FolderHub([*_siblings(), _git("Config.json", CONFIG)])
+    app.extensions["lab_hub_client"] = hub
+
+    status, body = _start(client, owner)
+
+    assert status == 404
+    assert body["detail"]["code"] == "weight_file_not_found"  # type: ignore[index]
+    assert hub.opened == []
+
+
+@pytest.mark.parametrize("name", ["CON.json", "nul.safetensors", "AUX.json"])
+def test_start_folder_download_given_a_windows_device_name_returns_404(
+    app: Flask, client: FlaskClient, owner: Login, data_dir: Path, name: str
+) -> None:
+    hub = FolderHub([*_siblings(), _git(name, b"x")])
+    app.extensions["lab_hub_client"] = hub
+
+    status, body = _start(client, owner)
+
+    assert status == 404
+    assert body["detail"]["code"] == "weight_file_not_found"  # type: ignore[index]
+    assert hub.opened == []
+
+
+def _extra(count: int) -> list[JsonObject]:
+    return [_git(f"extra{i}.json", b"{}") for i in range(count)]
+
+
+def test_plan_folder_given_exactly_the_file_limit_accepts_it(tmp_path: Path) -> None:
+    siblings = [*_siblings(), *_extra(service.MAX_FOLDER_FILES - len(FILES))]
+
+    plan = service.plan_folder(FolderHub(siblings), tmp_path, "org/name")
+
+    assert len(plan.files) == service.MAX_FOLDER_FILES == 1000
+
+
+def test_start_folder_download_given_more_files_than_the_limit_returns_404(
+    app: Flask, client: FlaskClient, owner: Login, data_dir: Path
+) -> None:
+    siblings = [*_siblings(), *_extra(service.MAX_FOLDER_FILES - len(FILES) + 1)]
+    hub = FolderHub(siblings)
+    app.extensions["lab_hub_client"] = hub
+
+    status, body = _start(client, owner)
+
+    assert status == 404
+    assert body["detail"]["code"] == "weight_file_not_found"  # type: ignore[index]
+    assert hub.opened == []
+
+
+def test_start_folder_download_given_an_empty_lfs_field_never_uses_the_blob_id(
+    app: Flask, client: FlaskClient, owner: Login, data_dir: Path
+) -> None:
+    # The blobId even matches the bytes: an LFS file must still have its SHA-256.
+    lfs_without_hash: JsonObject = {
+        "rfilename": "model.safetensors",
+        "size": len(WEIGHTS),
+        "blobId": _git_sha1(WEIGHTS),
+        "lfs": {},
+    }
+    siblings = [lfs_without_hash, *_siblings()[1:]]
+    hub = FolderHub(siblings)
+    app.extensions["lab_hub_client"] = hub
+
+    status, body = _start(client, owner)
+
+    assert status == 422
+    assert body["detail"]["code"] == "hash_unavailable"  # type: ignore[index]
+    assert hub.opened == []
+
+
+def test_finished_folder_size_given_corrupt_records_skips_them_and_logs_no_path(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    store = DownloadStore(tmp_path)
+    _finished_record(store)
+    (tmp_path / "downloads" / "broken.json").write_text("{not json", encoding="utf-8")
+    (tmp_path / "downloads" / "alien.json").write_text('{"x": 1}', encoding="utf-8")
+
+    with caplog.at_level(logging.WARNING):
+        size = service.finished_folder_size(store, OWNER, "org/name")
+
+    assert size == OLD_SIZE
+    assert len(caplog.records) == 2
+    assert all(str(tmp_path) not in r.getMessage() for r in caplog.records)
+    assert all("broken" not in r.getMessage() for r in caplog.records)

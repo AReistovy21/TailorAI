@@ -66,3 +66,42 @@ def test_safe_destination_given_a_symlink_out_of_the_root_raises(
 
     with pytest.raises(UnsafePathError):
         safe_destination(root, "org/name", "model.gguf")
+
+
+@pytest.mark.parametrize(
+    "file_name",
+    [
+        "CON",
+        "con.json",
+        "NUL.safetensors",
+        "aux",
+        "PRN.txt",
+        "COM1",
+        "lpt9.bin",
+        "CONIN$",
+        "nul .json",
+        "sub/CON.json",
+    ],
+)
+def test_safe_destination_given_a_windows_device_name_raises_on_every_os(
+    tmp_path: Path, file_name: str
+) -> None:
+    with pytest.raises(UnsafePathError):
+        safe_destination(tmp_path, "org/name", file_name)
+
+
+@pytest.mark.parametrize("model_id", ["con/name", "org/NUL", "org/aux.json"])
+def test_safe_destination_given_a_device_name_in_the_model_id_raises(
+    tmp_path: Path, model_id: str
+) -> None:
+    with pytest.raises(UnsafePathError):
+        safe_destination(tmp_path, model_id, "model.gguf")
+
+
+@pytest.mark.parametrize(
+    "file_name", ["CONFIG.json", "console.txt", "com10.bin", "nul_x"]
+)
+def test_safe_destination_given_names_that_only_look_like_devices_accepts_them(
+    tmp_path: Path, file_name: str
+) -> None:
+    assert safe_destination(tmp_path, "org/name", file_name).name == file_name

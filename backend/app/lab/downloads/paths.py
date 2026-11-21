@@ -8,6 +8,18 @@ class UnsafePathError(ValueError):
 
 
 _FORBIDDEN = ("\\", "\0", ":")
+# Windows device names, with or without an extension, refused on every OS so a
+# models folder copied to Windows stays valid. `PureWindowsPath.is_reserved()`
+# is deprecated (removed in 3.15) and `os.path.isreserved` exists only on Windows,
+# so this is the same rule as CPython 3.12's `is_reserved`.
+_DEVICE_NAMES = frozenset(
+    {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
+    | {f"{port}{n}" for port in ("COM", "LPT") for n in "123456789¹²³"}
+)
+
+
+def _is_device_name(part: str) -> bool:
+    return part.partition(".")[0].rstrip(" ").upper() in _DEVICE_NAMES
 
 
 def _checked_parts(value: str, label: str, *, min_parts: int) -> tuple[str, ...]:
@@ -16,7 +28,7 @@ def _checked_parts(value: str, label: str, *, min_parts: int) -> tuple[str, ...]
     parts = PurePosixPath(value).parts
     if len(parts) < min_parts or "/".join(parts) != value:  # catches `a//b` and `./a`
         raise UnsafePathError(f"unsafe {label}")
-    if any(part in (".", "..") for part in parts):
+    if any(part in (".", "..") or _is_device_name(part) for part in parts):
         raise UnsafePathError(f"unsafe {label}")
     return parts
 
