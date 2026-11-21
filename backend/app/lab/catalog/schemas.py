@@ -80,10 +80,10 @@ class WeightFileRead(ApiModel):
 
 class ModelRequirementsRead(ApiModel):
     model_id: str
-    num_hidden_layers: int
-    num_key_value_heads: int
-    head_dim: int
-    max_position_embeddings: int
+    num_hidden_layers: int | None
+    num_key_value_heads: int | None
+    head_dim: int | None
+    max_position_embeddings: int | None
     gated: bool
     license: str | None
     weight_files: list[WeightFileRead]
@@ -92,6 +92,7 @@ class ModelRequirementsRead(ApiModel):
     is_moe: bool
     num_experts: int | None
     experts_per_token: int | None
+    fit_status: Literal["available", "unknown"]
 
     @classmethod
     def from_domain(cls, r: ModelRequirements) -> Self:

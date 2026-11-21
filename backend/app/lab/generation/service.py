@@ -1,6 +1,7 @@
 """Answer a prompt with an engine, as a job: tokens as log lines, measured speed."""
 
 import json
+import logging
 import time
 import uuid
 from collections.abc import Callable
@@ -36,6 +37,11 @@ FOLDER_FORMATS = frozenset({"safetensors", "awq", "gptq", "fp8"})
 # Share of the model file that must appear as used VRAM to say it ran on the GPU.
 MIN_VRAM_SHARE = 0.5
 
+# The model ended its answer at once (often a raw prompt to an Instruct model).
+EMPTY_ANSWER = "empty_answer"
+
+logger = logging.getLogger(__name__)
+
 
 class GenerationContext(Protocol):
     """What a generation needs of a job context (a fake in tests)."""
@@ -63,13 +69,16 @@ def _is_folder(model_file: str) -> bool:
 def check_model_kind(
     spec: EngineSpec, model_file: str | None, model_name: str | None
 ) -> None:
-    """A server engine takes only a name, a file engine a file, a folder one a folder.
+    """A server engine takes only a name, a file engine a file, a folder one a folder;
+    an engine that serves its own model may take nothing.
 
     Otherwise a free name would reach `--model` as a host path, a host path would be
     sent to a server, or an engine would be started on weights it cannot read.
     """
     formats = spec.capabilities.weight_formats
-    if model_file is None:
+    if model_file is None and model_name is None:
+        allowed = spec.capabilities.serves_own_model
+    elif model_file is None:
         allowed = SERVER_FORMAT in formats
     elif _is_folder(model_file):
         allowed = bool(formats & FOLDER_FORMATS)
@@ -105,7 +114,8 @@ def resolve_model(
     model_name: str | None,
     finished_folder_size: Callable[[str], int | None] | None,
 ) -> ResolvedModel:
-    """A downloaded file or folder under the models folder, or a served name.
+    """A downloaded file or folder under the models folder, or a served name;
+    neither gives an empty ref (the engine serves its own model).
 
     `finished_folder_size(model_id)` gives the size of the user's finished download
     of that folder, None when there is none: a folder half downloaded never loads.
@@ -113,7 +123,8 @@ def resolve_model(
     """
     if model_name is not None:
         return ResolvedModel(model_name, None)
-    model_file = model_file or ""
+    if model_file is None:
+        return ResolvedModel("", None)
     if _is_folder(model_file):
         if finished_folder_size is None:
             raise _invalid_model_file()
@@ -193,18 +204,22 @@ def run_generation(
         engine = make_engine()
     except EngineNotInstalledError as error:
         raise JobFailure(error.code, error.message) from None
-    except Exception:  # noqa: BLE001  # the text may hold paths: never stored
+    except Exception as error:  # noqa: BLE001  # the text may hold paths: never stored
+        logger.warning("engine start failed: %s", type(error).__name__)
         raise JobFailure("engine_start_failed", "The engine could not start.") from None
     try:
         measurement = stream_reply(ctx, engine, request, clock)
         calibrated = _calibrate(probe, store, model, measurement, before)
-        done = {
+        done: dict[str, object] = {
             "tokens": measurement.tokens,
             "tokensPerSecond": measurement.tokens_per_second,
             "calibrated": calibrated,
         }
+        if measurement.tokens == 0:
+            done["warning"] = EMPTY_ANSWER
         ctx.log(json.dumps({"done": done}))
-    except Exception:  # noqa: BLE001  # the text may hold paths: never stored
+    except Exception as error:  # noqa: BLE001  # the text may hold paths: never stored
+        logger.warning("generation failed: %s", type(error).__name__)
         raise JobFailure(
             "generation_failed", "The engine failed while answering."
         ) from None

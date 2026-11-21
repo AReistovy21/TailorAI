@@ -25,6 +25,9 @@ class GenerationRequest:
     prompt: str
     max_tokens: int
     top_logprobs: int = 0
+    # True: send the prompt as one user turn through the model's own chat template,
+    # when the engine finds one; False: the prompt is the raw text to continue.
+    chat: bool = False
 
 
 class InferenceEngine(Protocol):

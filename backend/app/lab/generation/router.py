@@ -42,7 +42,11 @@ async def start_generation() -> tuple[Response, int]:
         registry,
         data.engine,
         data.context,
-        GenerationRequest(prompt=data.prompt, max_tokens=data.max_tokens),
+        GenerationRequest(
+            prompt=data.prompt,
+            max_tokens=data.max_tokens,
+            chat=data.prompt_format == "chat",
+        ),
         model,
         current_app.extensions["lab_hardware_probe"],
         current_app.extensions["lab_profile_store"],

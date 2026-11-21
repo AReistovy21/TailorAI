@@ -14,7 +14,12 @@ from app.lab.catalog.errors import (
 from app.lab.catalog.families import FAMILIES
 from app.lab.hf_connector.client import HubClient, HubSearchClient, JsonObject
 from app.lab.hf_connector.errors import HubAccessError, HubError, ModelNotFoundError
-from app.lab.hf_connector.service import WEIGHT_EXTENSIONS, read_model
+from app.lab.hf_connector.service import (
+    WEIGHT_EXTENSIONS,
+    InvalidConfigError,
+    license_of,
+    read_model,
+)
 
 LICENSE_PREFIX = "license:"
 
@@ -69,6 +74,9 @@ def search_catalog(
 
 
 def read_requirements(client: HubClient, model_id: str) -> ModelRequirements:
+    """Raises `InvalidConfigError` when config.json is missing or unusable and the
+    repo has no GGUF file: a GGUF carries its own shape, so it stays downloadable
+    with the fit marked unknown."""
     try:
         info = client.model_info(model_id)
         config = client.get_json_file(model_id, "config.json")
@@ -79,6 +87,11 @@ def read_requirements(client: HubClient, model_id: str) -> ModelRequirements:
         raise HubAccessDeniedError() from None
     except HubError:
         raise HubUnavailableError() from None
+    except InvalidConfigError:
+        files = _weight_files(info)
+        if not any(f.format == "gguf" for f in files):
+            raise
+        return _unknown_fit(model_id, info, files)
     config = config or {}
     total = _positive(_dict(info.get("safetensors")).get("total"))
     experts = (
@@ -102,6 +115,27 @@ def read_requirements(client: HubClient, model_id: str) -> ModelRequirements:
         ),
         num_experts=experts,
         experts_per_token=per_token if experts is not None else None,
+    )
+
+
+def _unknown_fit(
+    model_id: str, info: JsonObject, files: list[WeightFile]
+) -> ModelRequirements:
+    total = _positive(_dict(info.get("safetensors")).get("total"))
+    return ModelRequirements(
+        model_id=model_id,
+        num_hidden_layers=None,
+        num_key_value_heads=None,
+        head_dim=None,
+        max_position_embeddings=None,
+        gated=info.get("gated") not in (False, None),
+        license=license_of(info),
+        weight_files=files,
+        total_parameters=total,
+        active_parameters=None,  # dense or MoE cannot be told without config.json
+        num_experts=None,
+        experts_per_token=None,
+        fit_status="unknown",
     )
 
 

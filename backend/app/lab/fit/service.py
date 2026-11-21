@@ -19,6 +19,7 @@ from app.lab.hardware.probe import HardwareProbe
 from app.lab.hardware.service import get_hardware
 from app.lab.hardware.store import ProfileStore
 from app.lab.hf_connector.client import HubClient
+from app.lab.hf_connector.service import InvalidConfigError
 from app.lab.machines.target import resolve_machine_target
 
 # shortcut: no RAM bandwidth probe yet; upgrade when the profiler reads it
@@ -56,10 +57,15 @@ def estimate_requirements(
     weights: WeightSizer,
     options: FitOptions,
 ) -> FitEstimate:
+    """Raises `InvalidConfigError` when the model shape is unknown (no config.json)."""
+    layers, kv_heads = requirements.num_hidden_layers, requirements.num_key_value_heads
+    head_dim = requirements.head_dim
+    if layers is None or kv_heads is None or head_dim is None:
+        raise InvalidConfigError("model shape unknown: no usable config.json")
     model = ModelShape(
-        num_hidden_layers=requirements.num_hidden_layers,
-        num_key_value_heads=requirements.num_key_value_heads,
-        head_dim=requirements.head_dim,
+        num_hidden_layers=layers,
+        num_key_value_heads=kv_heads,
+        head_dim=head_dim,
         weights=weights,
         total_parameters=requirements.total_parameters,
         active_parameters=requirements.active_parameters,
