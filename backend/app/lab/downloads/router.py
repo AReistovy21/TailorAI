@@ -9,11 +9,15 @@ from app.core.jobs import service as jobs_service
 from app.core.jobs.models import JobStatus
 from app.core.jobs.runner import JobRunner
 from app.core.jobs.schemas import JobRead
-from app.core.schemas import parse, parse_uuid
+from app.core.schemas import PageQuery, parse, parse_query, parse_uuid
 from app.db.core import get_core_session
 from app.lab.downloads import service
 from app.lab.downloads.errors import DownloadAlreadyRunningError, DownloadNotFoundError
-from app.lab.downloads.schemas import ModelDownloadCreate, ModelDownloadRead
+from app.lab.downloads.schemas import (
+    ModelDownloadCreate,
+    ModelDownloadList,
+    ModelDownloadRead,
+)
 from app.lab.downloads.store import DownloadStore
 from app.lab.hf_connector.client import HubClient, HubFileSource
 from app.lab.machines.target import resolve_machine_target
@@ -60,6 +64,38 @@ async def start_download() -> tuple[Response, int]:
         JobRead.model_validate(job).model_dump_json(by_alias=True),
         mimetype="application/json",
     ), 202
+
+
+@blueprint.get("")
+@require_login
+async def list_downloads() -> Response:
+    query = parse_query(PageQuery, request.args)
+    async with get_core_session() as session:
+        jobs, total = await jobs_service.list_jobs(
+            session,
+            current_user().user_id,
+            service.KIND,
+            JobStatus.SUCCEEDED,
+            query.limit,
+            query.offset,
+        )
+    store = DownloadStore(current_app.extensions["lab_data_dir"])
+    items = []
+    for job in jobs:
+        record = store.read(job.id)
+        if record is not None:
+            items.append(
+                ModelDownloadRead(
+                    id=job.id,
+                    model_id=record.model_id,
+                    file_name=record.file_name,
+                    size_bytes=record.size_bytes,
+                    sha256=record.sha256,
+                    status="succeeded",
+                )
+            )
+    body = ModelDownloadList(items=items, total=total)
+    return jsonify(body.model_dump(by_alias=True, mode="json"))
 
 
 @blueprint.get("/<downloadId>")

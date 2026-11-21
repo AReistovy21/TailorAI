@@ -26,3 +26,8 @@ class ModelDownloadRead(ApiModel):
     size_bytes: int | None
     sha256: str | None
     status: Literal["queued", "running", "succeeded", "failed", "cancelled"]
+
+
+class ModelDownloadList(ApiModel):
+    items: list[ModelDownloadRead]
+    total: int

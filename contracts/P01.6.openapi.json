@@ -91,6 +91,58 @@
             }
           }
         }
+      },
+      "get": {
+        "operationId": "listModelDownloads",
+        "summary": "The user's finished downloads (ready to run), newest first. Failed, cancelled and running ones are left out.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of finished downloads; total counts all of them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelDownloadList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "limit or offset out of range"
+          }
+        }
       }
     },
     "/api/lab/models/downloads/{downloadId}": {
@@ -290,6 +342,24 @@
               "failed",
               "cancelled"
             ]
+          }
+        }
+      },
+      "ModelDownloadList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelDownloadRead"
+            }
+          },
+          "total": {
+            "type": "integer"
           }
         }
       }
