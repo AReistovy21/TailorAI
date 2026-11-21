@@ -1,8 +1,8 @@
 """API shapes of the engine manager."""
 
-from typing import Self
+from typing import Annotated, Literal, Self
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, StringConstraints
 from pydantic.alias_generators import to_camel
 
 from app.core.schemas import ApiModel
@@ -94,8 +94,10 @@ class LocalEngineCreate(_Body):
     binary_path: str = Field(min_length=1, max_length=1000)
     name: str = Field(min_length=1, max_length=100)
     supported_formats: list[str] = Field(min_length=1, max_length=10)
-    preset_type: str = Field(min_length=1, max_length=20)
-    custom_args: list[str] | None = Field(default=None, max_length=50)
+    preset_type: Literal["llama_cpp", "openai", "custom"]
+    custom_args: list[Annotated[str, StringConstraints(max_length=200)]] | None = Field(
+        default=None, max_length=50
+    )
 
 
 class SessionCreate(EngineInstallCreate):

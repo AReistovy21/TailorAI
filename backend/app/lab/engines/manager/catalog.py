@@ -7,12 +7,15 @@ from pathlib import Path
 
 from app.lab.engines.manager.domain import (
     API_STYLES,
-    PLACEHOLDERS,
     Asset,
     CatalogEntry,
     Provider,
 )
-from app.lab.engines.manager.errors import InvalidCatalogError
+from app.lab.engines.manager.errors import (
+    InvalidCatalogError,
+    InvalidLaunchTemplateError,
+)
+from app.lab.engines.manager.runtime import validate_template
 
 CATALOG_FILE = Path(__file__).with_name("engines_catalog.json")
 _ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
@@ -25,7 +28,6 @@ _SCRIPT = re.compile(r"^[A-Za-z0-9._-]+$")
 _IMAGE = re.compile(
     r"^[a-z0-9][a-z0-9./_-]*(:[A-Za-z0-9._-]+)?(@sha256:[0-9a-f]{64})?$"
 )
-_PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
 _FIELDS = {
     "id",
     "name",
@@ -66,12 +68,12 @@ def _strings(
 
 def _template(raw: Mapping[str, object]) -> tuple[str, ...]:
     template = _strings(raw, "launchArgsTemplate")
-    for token in template:
-        for name in _PLACEHOLDER.findall(token):
-            if name not in PLACEHOLDERS:
-                raise InvalidCatalogError(
-                    "launchArgsTemplate has an unknown placeholder"
-                )
+    try:
+        validate_template(template)
+    except InvalidLaunchTemplateError:
+        raise InvalidCatalogError(
+            "launchArgsTemplate has an unknown placeholder or a non-loopback host"
+        ) from None
     return template
 
 

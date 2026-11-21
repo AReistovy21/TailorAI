@@ -18,6 +18,7 @@ from app.lab.engines.manager.domain import (
 from app.lab.engines.manager.errors import (
     EngineNotInCatalogError,
     EngineNotInstalledYetError,
+    EngineStartError,
     InvalidLaunchTemplateError,
     InvalidLocalEngineError,
     ModelFileMissingError,
@@ -37,6 +38,7 @@ from app.lab.engines.manager.runtime import adapter_for, validate_template
 from app.lab.engines.manager.store import list_installed
 
 type Log = Callable[[str], None]
+type ShouldStop = Callable[[], bool]
 CONTAINER_PORT = 8080
 CONTAINER_MODELS = "/models"
 PRESETS: dict[str, tuple[str, ...]] = {
@@ -72,6 +74,26 @@ def _no_log(line: str) -> None:
     return
 
 
+def _never() -> bool:
+    return False
+
+
+class _BootLog:
+    """Forwards the engine's output to the start job only until the engine is ready.
+
+    After that the pump keeps draining the pipe (an unread pipe freezes the engine)
+    but nothing more is written into a job that has already ended.
+    """
+
+    def __init__(self, log: Log) -> None:
+        self._log = log
+        self.open = True
+
+    def __call__(self, line: str) -> None:
+        if self.open:
+            self._log(line)
+
+
 def _format_of(path: Path) -> str:
     if path.is_dir():
         return "safetensors"  # a Hugging Face folder
@@ -88,7 +110,7 @@ class EngineManager:
         host: Host,
         *,
         launch_fn: Callable[[Sequence[str], Log], Process] = launch,
-        health_fn: Callable[[str, Process, float], None] = wait_healthy,
+        health_fn: Callable[[str, Process, float, ShouldStop], None] = wait_healthy,
         port_fn: Callable[[], int] = free_port,
         health_timeout: float = 300.0,
     ) -> None:
@@ -103,6 +125,8 @@ class EngineManager:
         self._health_timeout = health_timeout
         self._live: dict[uuid.UUID, _Live] = {}
         self._lock = threading.Lock()
+        self._start_lock = threading.Lock()  # one start at a time
+        self._starting: _Live | None = None  # launched, not healthy yet
 
     # --- install and import -------------------------------------------------
 
@@ -111,12 +135,17 @@ class EngineManager:
         return self._catalog
 
     def install_remote_engine(
-        self, engine_id: str, log: Log = _no_log
+        self,
+        engine_id: str,
+        log: Log = _no_log,
+        should_stop: ShouldStop = _never,
     ) -> InstalledEngine:
         entry = self._catalog.get(engine_id)
         if entry is None:
             raise EngineNotInCatalogError
-        return self._factory.for_provider(entry.provider).install(entry, log)
+        return self._factory.for_provider(entry.provider).install(
+            entry, log, should_stop
+        )
 
     def import_local_engine(
         self,
@@ -137,7 +166,7 @@ class EngineManager:
             validate_template(template)
         except InvalidLaunchTemplateError:
             raise InvalidLocalEngineError(
-                "The arguments use an unknown placeholder."
+                "The arguments use an unknown placeholder or a non-loopback host."
             ) from None
         entry = CatalogEntry(
             id=f"local-{slug}",
@@ -179,6 +208,7 @@ class EngineManager:
         model_path: str,
         runtime_config: InferenceConfig,
         log: Log = _no_log,
+        should_stop: ShouldStop = _never,
     ) -> EngineSession:
         engine = next((e for e in self.list_installed() if e.id == engine_id), None)
         if engine is None:
@@ -186,26 +216,43 @@ class EngineManager:
         model = self._resolve_model(model_path)
         if _format_of(model) not in (f.lower() for f in engine.supported_formats):
             raise ModelFormatUnsupportedError
-        self.stop_engine()  # one engine at a time: free the VRAM of the previous one
+        with self._start_lock:  # two starts would leave two models in VRAM
+            self.stop_engine()  # one engine at a time: frees the VRAM
+            return self._launch_and_register(
+                engine, model, runtime_config, _BootLog(log), should_stop
+            )
+
+    def _launch_and_register(
+        self,
+        engine: InstalledEngine,
+        model: Path,
+        config: InferenceConfig,
+        boot_log: _BootLog,
+        should_stop: ShouldStop,
+    ) -> EngineSession:
         port = self._port()
         session_id = uuid.uuid4()
-        argv, stop_argv = self._command(engine, model, runtime_config, port, session_id)
-        process = self._launch(argv, log)
+        argv, stop_argv = self._command(engine, model, config, port, session_id)
+        process = self._launch(argv, boot_log)
+        pending = _Live(
+            EngineSession(session_id, engine.id, "", port, ""), process, stop_argv
+        )
+        self._starting = pending  # so stop_engine() can end an engine still booting
         try:
             self._health(
                 f"http://127.0.0.1:{port}{engine.health_endpoint}",
                 process,
                 self._health_timeout,
+                should_stop,
             )
+            if should_stop():
+                raise EngineStartError("The start was cancelled.")
         except BaseException:
-            self._stop_live(
-                _Live(
-                    EngineSession(session_id, engine.id, "", port, ""),
-                    process,
-                    stop_argv,
-                )
-            )
+            self._stop_live(pending)
             raise
+        finally:
+            self._starting = None
+            boot_log.open = False
         session = EngineSession(
             session_id, engine.id, f"http://127.0.0.1:{port}/v1", port, str(model)
         )
@@ -253,6 +300,8 @@ class EngineManager:
         with self._lock:
             if session_id is None:
                 lives = list(self._live.values())
+                if self._starting is not None:
+                    lives.append(self._starting)
                 self._live.clear()
             elif session_id in self._live:
                 lives = [self._live.pop(session_id)]

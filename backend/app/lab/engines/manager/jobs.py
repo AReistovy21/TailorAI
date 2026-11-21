@@ -8,6 +8,7 @@ from app.lab.engines.manager.errors import (
     DownloadRefusedError,
     EngineStartError,
     ExecutableNotFoundError,
+    InstallCancelledError,
     InstallCommandError,
     NotExecutableError,
     UnsafeArchiveError,
@@ -31,6 +32,7 @@ _FAILURES: dict[type[Exception], tuple[str, str]] = {
     ExecutableNotFoundError: ("executable_not_found", "The engine has no executable."),
     InstallCommandError: ("install_command_failed", "The install command failed."),
     EngineStartError: ("engine_start_failed", "The engine did not become ready."),
+    InstallCancelledError: ("install_cancelled", "The install was cancelled."),
 }
 
 
@@ -44,7 +46,7 @@ def _failure(error: Exception, fallback: tuple[str, str]) -> JobFailure:
 def install_handler(manager: EngineManager, engine_id: str) -> JobHandler:
     def handler(ctx: JobContext) -> None:
         try:
-            manager.install_remote_engine(engine_id, ctx.log)
+            manager.install_remote_engine(engine_id, ctx.log, ctx.is_cancelled)
         except Exception as error:  # noqa: BLE001  # mapped to a code, text never shown
             raise _failure(
                 error, ("engine_install_failed", "The engine could not be installed.")
@@ -58,7 +60,9 @@ def start_handler(
 ) -> JobHandler:
     def handler(ctx: JobContext) -> None:
         try:
-            manager.start_engine(engine_id, model_path, config, ctx.log)
+            manager.start_engine(
+                engine_id, model_path, config, ctx.log, ctx.is_cancelled
+            )
         except Exception as error:  # noqa: BLE001  # mapped to a code, text never shown
             raise _failure(
                 error, ("engine_start_failed", "The engine could not start.")

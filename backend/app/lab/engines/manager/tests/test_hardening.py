@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from app.lab.engines.manager import wiring
+from app.lab.engines.manager.catalog import parse_catalog
 from app.lab.engines.manager.domain import (
     CatalogEntry,
     InferenceConfig,
@@ -31,7 +32,6 @@ from app.lab.engines.manager.tests.engine_manager_fakes import (
 )
 from app.lab.engines.manager.tests.test_engine_catalog import GITHUB, _catalog, _with
 from app.lab.engines.manager.tests.test_manager import SHA, Rig
-from app.lab.engines.manager.catalog import parse_catalog
 
 
 @pytest.fixture
@@ -350,7 +350,12 @@ def test_build_manager_stops_the_engines_at_exit_and_makes_the_local_folder(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     registered: list[Callable[[], object]] = []
-    monkeypatch.setattr(atexit, "register", lambda fn: registered.append(fn) or fn)
+
+    def register(fn: Callable[[], object]) -> Callable[[], object]:
+        registered.append(fn)
+        return fn
+
+    monkeypatch.setattr(atexit, "register", register)
 
     manager = wiring.build_manager(tmp_path)
 

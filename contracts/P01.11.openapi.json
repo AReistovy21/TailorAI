@@ -114,7 +114,7 @@
     "/api/lab/engine-manager/installs": {
       "post": {
         "operationId": "installEngine",
-        "summary": "Install a catalog engine as a job (kind engine_install). Job error codes: checksum_mismatch, download_refused, unsafe_archive, unsupported_platform, not_executable, executable_not_found, install_command_failed, engine_already_installed, engine_install_failed.",
+        "summary": "Install a catalog engine as a job (kind engine_install). Job error codes: checksum_mismatch, download_refused, unsafe_archive, unsupported_platform, not_executable, executable_not_found, install_command_failed, engine_already_installed, engine_install_failed, install_cancelled.",
         "requestBody": {
           "required": true,
           "content": {
@@ -235,7 +235,7 @@
             }
           },
           "422": {
-            "description": "Body malformed, or code invalid_local_engine",
+            "description": "Body malformed (validation shape; presetType must be llama_cpp, openai or custom), or code invalid_local_engine (file outside the local engines folder, not runnable, or a non-loopback --host)",
             "content": {
               "application/json": {
                 "schema": {
@@ -314,7 +314,7 @@
       },
       "post": {
         "operationId": "startEngine",
-        "summary": "Start an installed engine on a downloaded model as a job (kind engine_start); a running engine is stopped first. Job error codes: engine_start_failed, model_format_unsupported. The started engine is used by POST /api/lab/generate with engine managed and a modelName.",
+        "summary": "Start an installed engine on a downloaded model as a job (kind engine_start); a running engine is stopped first. Job error codes: engine_start_failed, model_format_unsupported, invalid_model_file. Cancelling the job stops an engine that is still starting. The started engine is used by POST /api/lab/generate with engine managed and a modelName.",
         "requestBody": {
           "required": true,
           "content": {
@@ -753,7 +753,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1000,
-            "description": "Absolute path of an existing file"
+            "description": "Absolute path of an existing executable file inside the local engines folder (data/engines-local); the file is never chmodded. A custom launch template may not set --host to anything but 127.0.0.1 or localhost."
           },
           "name": {
             "type": "string",
@@ -778,7 +778,8 @@
           "customArgs": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 200
             },
             "maxItems": 50,
             "description": "Launch arguments with {model_path} {port} {gpu_layers} {ctx_size}; used by the custom preset"

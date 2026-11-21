@@ -35,6 +35,10 @@ class InstallCommandError(Exception):
     """`uv` or `docker` failed."""
 
 
+class InstallCancelledError(Exception):
+    """The job was cancelled while the engine was being installed."""
+
+
 class InvalidLaunchTemplateError(ValueError):
     """The launch arguments use an unknown placeholder."""
 

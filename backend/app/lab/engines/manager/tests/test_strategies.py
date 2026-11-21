@@ -294,7 +294,7 @@ def _local_entry(path: Path | str) -> CatalogEntry:
     )
 
 
-def test_install_given_a_local_binary_registers_it_in_place_and_never_changes_permissions(
+def test_install_given_a_local_binary_registers_it_in_place_without_chmod(
     tmp_path: Path,
 ) -> None:
     binary = tmp_path / "mine" / "server"

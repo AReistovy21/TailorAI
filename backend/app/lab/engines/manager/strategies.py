@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import os
 import shutil
 import threading
 import uuid
@@ -16,15 +17,20 @@ from app.lab.engines.manager.errors import (
     ChecksumMismatchError,
     EngineAlreadyInstalledError,
     ExecutableNotFoundError,
+    InstallCancelledError,
     InstallCommandError,
     InvalidLocalEngineError,
     UnsupportedPlatformError,
 )
 from app.lab.engines.manager.host import Host
-from app.lab.engines.manager.permissions import ensure_executable_permissions
+from app.lab.engines.manager.permissions import (
+    WINDOWS_EXECUTABLE,
+    ensure_executable_permissions,
+)
 from app.lab.engines.manager.store import write_engine_json
 
 type Log = Callable[[str], None]
+type ShouldStop = Callable[[], bool]
 STAGING = ".staging"
 _HASH_CHUNK = 1024 * 1024
 _ARCHIVE_SUFFIXES = (".tar.gz", ".tgz", ".zip")
@@ -41,14 +47,21 @@ class BaseEngineStrategy(ABC):
         self._locks: dict[str, threading.Lock] = {}
         self._locks_guard = threading.Lock()
 
-    def install(self, entry: CatalogEntry, log: Log) -> InstalledEngine:
+    def install(
+        self,
+        entry: CatalogEntry,
+        log: Log,
+        should_stop: ShouldStop = lambda: False,
+    ) -> InstalledEngine:
         """One install per engine id at a time; a second one finds it installed."""
         with self._locks_guard:
             lock = self._locks.setdefault(entry.id, threading.Lock())
         with lock:
-            return self._install(entry, log)
+            return self._install(entry, log, should_stop)
 
-    def _install(self, entry: CatalogEntry, log: Log) -> InstalledEngine:
+    def _install(
+        self, entry: CatalogEntry, log: Log, should_stop: ShouldStop
+    ) -> InstalledEngine:
         self.validate_spec(entry)
         final = self.engines_dir / entry.id
         if final.exists():
@@ -57,9 +70,11 @@ class BaseEngineStrategy(ABC):
         work = final if self.IN_PLACE else staging / uuid.uuid4().hex
         work.mkdir(parents=True)
         try:
-            artifact = self.fetch(entry, work, log)
+            artifact = self.fetch(entry, work, log, should_stop)
+            _check_not_cancelled(should_stop)
             self.verify_checksum(entry, artifact)
             executable = self.unpack(entry, artifact, work, log)
+            _check_not_cancelled(should_stop)
             self.ensure_executable_permissions(entry, work, executable)
             engine = self.write_engine_manifest(entry, work, final, executable)
             if not self.IN_PLACE:
@@ -80,7 +95,9 @@ class BaseEngineStrategy(ABC):
     def validate_spec(self, entry: CatalogEntry) -> None: ...
 
     @abstractmethod
-    def fetch(self, entry: CatalogEntry, work: Path, log: Log) -> Path | None: ...
+    def fetch(
+        self, entry: CatalogEntry, work: Path, log: Log, should_stop: ShouldStop
+    ) -> Path | None: ...
 
     @abstractmethod
     def verify_checksum(self, entry: CatalogEntry, artifact: Path | None) -> None: ...
@@ -120,6 +137,11 @@ class BaseEngineStrategy(ABC):
         return work / path.relative_to(final) if path.is_relative_to(final) else path
 
 
+def _check_not_cancelled(should_stop: ShouldStop) -> None:
+    if should_stop():
+        raise InstallCancelledError
+
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -137,12 +159,14 @@ class GitHubReleaseStrategy(BaseEngineStrategy):
         if self.host.platform_key not in entry.assets:
             raise UnsupportedPlatformError
 
-    def fetch(self, entry: CatalogEntry, work: Path, log: Log) -> Path | None:
+    def fetch(
+        self, entry: CatalogEntry, work: Path, log: Log, should_stop: ShouldStop
+    ) -> Path | None:
         asset = entry.assets[self.host.platform_key]
         suffix = next((s for s in _ARCHIVE_SUFFIXES if asset.url.endswith(s)), "")
         artifact = work / f"download{suffix}"
         log(f"Downloading {entry.name} {entry.version}")
-        self.downloader.fetch(asset.url, artifact, MAX_DOWNLOAD_BYTES)
+        self.downloader.fetch(asset.url, artifact, MAX_DOWNLOAD_BYTES, should_stop)
         return artifact
 
     def verify_checksum(self, entry: CatalogEntry, artifact: Path | None) -> None:
@@ -183,7 +207,9 @@ class UvVenvStrategy(BaseEngineStrategy):
         if not entry.packages or not entry.executable:
             raise InstallCommandError
 
-    def fetch(self, entry: CatalogEntry, work: Path, log: Log) -> Path | None:
+    def fetch(
+        self, entry: CatalogEntry, work: Path, log: Log, should_stop: ShouldStop
+    ) -> Path | None:
         log("Creating the virtual environment")
         if self.host.run(["uv", "venv", str(work / "venv")]).returncode != 0:
             raise InstallCommandError
@@ -218,7 +244,9 @@ class DockerStrategy(BaseEngineStrategy):
         if not entry.image:
             raise InstallCommandError
 
-    def fetch(self, entry: CatalogEntry, work: Path, log: Log) -> Path | None:
+    def fetch(
+        self, entry: CatalogEntry, work: Path, log: Log, should_stop: ShouldStop
+    ) -> Path | None:
         log(f"Pulling {entry.image}")
         assert entry.image is not None
         if self.host.run(["docker", "pull", entry.image]).returncode != 0:
@@ -243,12 +271,23 @@ class DockerStrategy(BaseEngineStrategy):
 class LocalBinaryStrategy(BaseEngineStrategy):
     """A binary or script the user keeps on disk: registered in place, never copied."""
 
+    def __init__(self, engines_dir: Path, host: Host, local_dir: Path) -> None:
+        super().__init__(engines_dir, host)
+        self._local_dir = local_dir
+
     def validate_spec(self, entry: CatalogEntry) -> None:
         path = Path(entry.executable or "")
         if not path.is_absolute() or not path.is_file():
             raise InvalidLocalEngineError("The file must be an existing absolute path.")
+        # resolve() follows `..` and links: only files that really live in the folder
+        if not path.resolve().is_relative_to(self._local_dir.resolve()):
+            raise InvalidLocalEngineError(
+                "The file must be inside the local engines folder."
+            )
 
-    def fetch(self, entry: CatalogEntry, work: Path, log: Log) -> Path | None:
+    def fetch(
+        self, entry: CatalogEntry, work: Path, log: Log, should_stop: ShouldStop
+    ) -> Path | None:
         return None
 
     def verify_checksum(self, entry: CatalogEntry, artifact: Path | None) -> None:
@@ -262,10 +301,11 @@ class LocalBinaryStrategy(BaseEngineStrategy):
     def ensure_executable_permissions(
         self, entry: CatalogEntry, work: Path, executable: str
     ) -> None:
+        # The user's own file: never chmod it or clear its Mark of the Web.
         binary = Path(executable)
-        try:
-            ensure_executable_permissions(
-                binary.parent, binary, self.host, recursive=False
-            )
-        except Exception:  # noqa: BLE001  # e.g. a Windows file that cannot be run
-            raise InvalidLocalEngineError("This file cannot be run here.") from None
+        if self.host.system == "windows":
+            runnable = binary.suffix.lower() in WINDOWS_EXECUTABLE
+        else:
+            runnable = os.access(binary, os.X_OK)
+        if not runnable:
+            raise InvalidLocalEngineError("This file cannot be run here.")

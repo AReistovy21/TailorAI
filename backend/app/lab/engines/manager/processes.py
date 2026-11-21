@@ -18,7 +18,16 @@ from app.lab.engines.manager.errors import EngineStartError
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost"}
 _POLL_SECONDS = 0.25
 _REQUEST_TIMEOUT = 2.0
-_NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(  # type: ignore[no-untyped-def]  # signature of the stdlib hook
+        self, req, fp, code, msg, headers, newurl
+    ):
+        return None  # the engine may not send us to another URL
+
+
+_NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirects())
 
 
 def free_port() -> int:
@@ -98,7 +107,10 @@ def _pump(popen: "subprocess.Popen[str]", log: Callable[[str], None]) -> None:
         return
     try:
         for line in popen.stdout:
-            log(line.rstrip("\r\n"))
+            try:
+                log(line.rstrip("\r\n"))
+            except Exception:  # noqa: BLE001, S112  # a failing log must not stop reading
+                continue  # an unread pipe fills up and freezes the engine
     except (ValueError, OSError):
         return  # the pipe was closed by stop()
 
@@ -111,7 +123,12 @@ def _status(url: str) -> int | None:
         return None
 
 
-def wait_healthy(url: str, process: Process, timeout: float = 300.0) -> None:
+def wait_healthy(
+    url: str,
+    process: Process,
+    timeout: float = 300.0,
+    should_stop: Callable[[], bool] = lambda: False,
+) -> None:
     """Poll `url` until it answers 200; stop the process and raise if it does not."""
     parts = urllib.parse.urlsplit(url)
     if parts.scheme != "http" or parts.hostname not in LOOPBACK_HOSTS:
@@ -119,6 +136,9 @@ def wait_healthy(url: str, process: Process, timeout: float = 300.0) -> None:
         raise EngineStartError("The health check must stay on this machine.")
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
+        if should_stop():
+            process.stop()
+            raise EngineStartError("The start was cancelled.")
         if not process.is_alive():
             raise EngineStartError("The engine stopped while starting.")
         if _status(url) == 200:

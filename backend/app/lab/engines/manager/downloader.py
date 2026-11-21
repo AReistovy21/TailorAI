@@ -3,6 +3,7 @@
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
@@ -21,7 +22,13 @@ _TIMEOUT_SECONDS = 60
 
 
 class Downloader(Protocol):
-    def fetch(self, url: str, dest: Path, max_bytes: int) -> None: ...
+    def fetch(
+        self,
+        url: str,
+        dest: Path,
+        max_bytes: int,
+        should_stop: Callable[[], bool],
+    ) -> None: ...
 
 
 def check_download_url(url: str) -> None:
@@ -40,7 +47,13 @@ class _TrustedRedirects(urllib.request.HTTPRedirectHandler):
 
 
 class UrllibDownloader:
-    def fetch(self, url: str, dest: Path, max_bytes: int = MAX_DOWNLOAD_BYTES) -> None:
+    def fetch(
+        self,
+        url: str,
+        dest: Path,
+        max_bytes: int = MAX_DOWNLOAD_BYTES,
+        should_stop: Callable[[], bool] = lambda: False,
+    ) -> None:
         check_download_url(url)
         opener = urllib.request.build_opener(_TrustedRedirects)
         try:
@@ -51,6 +64,8 @@ class UrllibDownloader:
                 written = 0
                 with dest.open("wb") as out:
                     while chunk := response.read(_CHUNK):
+                        if should_stop():
+                            raise DownloadRefusedError  # a cancelled job stops here
                         written += len(chunk)
                         if written > max_bytes:
                             raise DownloadRefusedError

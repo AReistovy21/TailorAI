@@ -242,7 +242,7 @@ def test_every_write_route_given_no_csrf_token_returns_403(
     assert response.status_code == 403
 
 
-def test_start_given_a_model_symlinked_out_of_the_models_folder_fails_the_job(
+def test_start_given_a_model_symlinked_out_of_the_models_folder_returns_422(
     client: FlaskClient, owner: Login, rig: Rig, tmp_path: Path
 ) -> None:
     _install(client, owner)
@@ -256,8 +256,8 @@ def test_start_given_a_model_symlinked_out_of_the_models_folder_fails_the_job(
 
     response = _start(client, owner, modelFile="org/name/link.gguf")
 
-    job = response.get_json()  # type: ignore[attr-defined]
-    assert "invalid_model_file" in _final_stream(client, job["id"])
+    assert response.status_code == 422  # type: ignore[attr-defined]
+    assert response.get_json()["detail"]["code"] == "invalid_model_file"  # type: ignore[attr-defined]
     assert rig.processes == []
 
 

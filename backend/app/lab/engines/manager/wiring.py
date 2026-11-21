@@ -1,5 +1,6 @@
 """Builds the manager for the app and lets `/generate` use a started engine."""
 
+import atexit
 from pathlib import Path
 
 from app.lab.engines.adapters.openai_compatible.engine import OpenAICompatibleEngine
@@ -30,13 +31,17 @@ _SPEC = EngineSpec(
 def build_manager(data_dir: Path) -> EngineManager:
     host = real_host()
     engines_dir = data_dir / "engines"
-    return EngineManager(
+    local_dir = data_dir / "engines-local"  # the only folder POST /local reads from
+    local_dir.mkdir(parents=True, exist_ok=True)
+    manager = EngineManager(
         engines_dir,
         data_dir / "models",
         load_catalog(),
-        ProviderFactory(engines_dir, host, UrllibDownloader()),
+        ProviderFactory(engines_dir, host, UrllibDownloader(), local_dir),
         host,
     )
+    atexit.register(manager.stop_engine)  # no engine or container outlives the app
+    return manager
 
 
 def register_managed_engine(registry: EngineRegistry, manager: EngineManager) -> None:
