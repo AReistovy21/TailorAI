@@ -107,3 +107,88 @@ export interface LocalEngineUploadInput {
   customArgs: string[];
   files: File[];
 }
+
+export const bandwidthSourceSchema = z.enum(['measured', 'benchmark', 'lookup']);
+export type BandwidthSource = z.infer<typeof bandwidthSourceSchema>;
+
+export const gpuSchema = z.object({
+  name: z.string(),
+  vramTotalMb: z.number().int().min(0),
+  vramFreeMb: z.number().int().min(0),
+  memoryBandwidthGbs: z.number().min(0).nullable().optional(),
+  bandwidthSource: bandwidthSourceSchema.nullable().optional(),
+});
+
+export type Gpu = z.infer<typeof gpuSchema>;
+
+export const hardwareSchema = z.object({
+  os: z.string(),
+  osVersion: z.string(),
+  cpuCount: z.number().int().min(1),
+  ramTotalBytes: z.number().int().min(0),
+  diskFreeBytes: z.number().int().min(0),
+  gpus: z.array(gpuSchema),
+});
+
+export type Hardware = z.infer<typeof hardwareSchema>;
+
+export const machineSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  isLocal: z.boolean(),
+  status: z.enum(['online']),
+  hardware: hardwareSchema,
+});
+
+export const machineListSchema = z.object({
+  items: z.array(machineSchema),
+  total: z.number().int().min(0),
+});
+
+export type Machine = z.infer<typeof machineSchema>;
+export type MachineList = z.infer<typeof machineListSchema>;
+
+export const registeredEngineSchema = z.object({
+  name: z.string(),
+  version: z.string(),
+  installed: z.boolean(),
+  memoryOverheadBytes: z.number().int().min(0),
+  weightFormats: z.array(z.string()),
+  kvCacheTypes: z.array(z.string()),
+  minGpuArch: z.record(z.string(), z.string()),
+  maxTokenProbabilities: z.number().int().min(0),
+  supportsToolCalls: z.boolean(),
+});
+
+export const registeredEngineListSchema = z.object({
+  items: z.array(registeredEngineSchema),
+  total: z.number().int().min(0),
+});
+
+export type RegisteredEngine = z.infer<typeof registeredEngineSchema>;
+export type RegisteredEngineList = z.infer<typeof registeredEngineListSchema>;
+
+export const compatibilitySchema = z.object({
+  enabled: z.boolean(),
+  blockedReason: z.string().nullable(),
+  weightFormat: z.string().nullable(),
+});
+
+export type Compatibility = z.infer<typeof compatibilitySchema>;
+
+export const compatibilityCheckFormSchema = z.object({
+  weightFile: z
+    .string()
+    .trim()
+    .min(1, 'Inserisci il nome del file pesi per verificare la compatibilità.')
+    .max(300, 'Il nome del file non può superare 300 caratteri.'),
+  gpuArch: z
+    .string()
+    .trim()
+    .refine(
+      (value) => value.length === 0 || /^[0-9]+\.[0-9]+$/.test(value),
+      'Inserisci una compute capability valida (es. 8.6).',
+    ),
+});
+
+export type CompatibilityCheckFormValues = z.infer<typeof compatibilityCheckFormSchema>;
