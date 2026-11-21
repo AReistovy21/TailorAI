@@ -126,6 +126,7 @@ export function ModelInspectorPanel({
   };
 
   const isDownloadActive = downloadPhase === 'starting' || downloadPhase === 'streaming';
+  const isFitUnknown = requirements?.fitStatus === 'unknown';
   const canStartDownload =
     Boolean(selectedWeightFile) &&
     requirementsStatus === 'ready' &&
@@ -204,17 +205,21 @@ export function ModelInspectorPanel({
             <div className="rounded-xl border border-borderSubtle bg-elevated p-3">
               <dt className="text-[11px] text-[#94A3B8]">Architettura</dt>
               <dd className="mt-1 font-mono text-xs font-semibold tabular-nums text-[#F8FAFC]">
-                {requirements.numHiddenLayers} layer · {requirements.numKeyValueHeads} KV heads
+                {requirements.numHiddenLayers !== null && requirements.numKeyValueHeads !== null
+                  ? `${requirements.numHiddenLayers} layer · ${requirements.numKeyValueHeads} KV heads`
+                  : '—'}
               </dd>
               <dd className="mt-0.5 font-mono text-[11px] tabular-nums text-[#64748B]">
-                head_dim {requirements.headDim}
+                head_dim {requirements.headDim ?? '—'}
               </dd>
             </div>
 
             <div className="rounded-xl border border-borderSubtle bg-elevated p-3">
               <dt className="text-[11px] text-[#94A3B8]">Contesto massimo</dt>
               <dd className="mt-1 font-mono text-xs font-semibold tabular-nums text-[#F8FAFC]">
-                {formatCount(requirements.maxPositionEmbeddings)} token
+                {requirements.maxPositionEmbeddings !== null
+                  ? `${formatCount(requirements.maxPositionEmbeddings)} token`
+                  : '—'}
               </dd>
             </div>
 
@@ -265,62 +270,68 @@ export function ModelInspectorPanel({
               </select>
             </div>
 
-            <div>
-              <label
-                htmlFor="inspector-context"
-                className="block text-xs font-medium text-[#94A3B8]"
-              >
-                Contesto (token)
-              </label>
-              <input
-                id="inspector-context"
-                name="context"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={10000000}
-                autoComplete="off"
-                value={context}
-                onChange={(event) => {
-                  const next = Number.parseInt(event.target.value, 10);
-                  onContextChange(Number.isFinite(next) ? next : 0);
-                }}
-                className="mt-1.5 w-full rounded-lg border border-borderSubtle bg-elevated px-3 py-2 font-mono text-xs tabular-nums text-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"
-              />
-              {contextError ? (
-                <p className="mt-1 text-xs text-statusDanger">{contextError}</p>
-              ) : null}
-            </div>
+            {!isFitUnknown ? (
+              <>
+                <div>
+                  <label
+                    htmlFor="inspector-context"
+                    className="block text-xs font-medium text-[#94A3B8]"
+                  >
+                    Contesto (token)
+                  </label>
+                  <input
+                    id="inspector-context"
+                    name="context"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={10000000}
+                    autoComplete="off"
+                    value={context}
+                    onChange={(event) => {
+                      const next = Number.parseInt(event.target.value, 10);
+                      onContextChange(Number.isFinite(next) ? next : 0);
+                    }}
+                    className="mt-1.5 w-full rounded-lg border border-borderSubtle bg-elevated px-3 py-2 font-mono text-xs tabular-nums text-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"
+                  />
+                  {contextError ? (
+                    <p className="mt-1 text-xs text-statusDanger">{contextError}</p>
+                  ) : null}
+                </div>
 
-            <div>
-              <label
-                htmlFor="inspector-kv-bits"
-                className="block text-xs font-medium text-[#94A3B8]"
-              >
-                Precisione cache KV
-              </label>
-              <select
-                id="inspector-kv-bits"
-                name="kvBits"
-                value={kvBits}
-                onChange={(event) => onKvBitsChange(Number(event.target.value) as KvBits)}
-                className="mt-1.5 w-full rounded-lg border border-borderSubtle bg-elevated px-3 py-2 font-mono text-xs tabular-nums text-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"
-              >
-                {KV_BITS_OPTIONS.map((bits) => (
-                  <option key={bits} value={bits}>
-                    {bits} bit
-                  </option>
-                ))}
-              </select>
-            </div>
+                <div>
+                  <label
+                    htmlFor="inspector-kv-bits"
+                    className="block text-xs font-medium text-[#94A3B8]"
+                  >
+                    Precisione cache KV
+                  </label>
+                  <select
+                    id="inspector-kv-bits"
+                    name="kvBits"
+                    value={kvBits}
+                    onChange={(event) => onKvBitsChange(Number(event.target.value) as KvBits)}
+                    className="mt-1.5 w-full rounded-lg border border-borderSubtle bg-elevated px-3 py-2 font-mono text-xs tabular-nums text-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"
+                  >
+                    {KV_BITS_OPTIONS.map((bits) => (
+                      <option key={bits} value={bits}>
+                        {bits} bit
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            ) : null}
 
             <div className="sm:col-span-4 flex flex-wrap items-center gap-3">
-              <button
-                type="submit"
-                className="inline-flex items-center rounded-lg border border-borderSubtle bg-elevated px-3.5 py-2 text-xs font-medium text-[#F8FAFC] transition-colors hover:border-borderHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"
-              >
-                Aggiorna stima
-              </button>
+              {!isFitUnknown ? (
+                <button
+                  type="submit"
+                  className="inline-flex items-center rounded-lg border border-borderSubtle bg-elevated px-3.5 py-2 text-xs font-medium text-[#F8FAFC] transition-colors hover:border-borderHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"
+                >
+                  Aggiorna stima
+                </button>
+              ) : null}
 
               <button
                 type="button"
@@ -383,13 +394,26 @@ export function ModelInspectorPanel({
         </>
       ) : null}
 
-      {fitStatus === 'loading' ? (
+      {requirementsStatus === 'ready' && isFitUnknown ? (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-xl border border-statusWarning/30 bg-statusWarning/10 p-4 text-sm text-amber-200"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-statusWarning" aria-hidden="true" />
+          <span>
+            Stima non disponibile: il repository non ha config.json, quindi non sappiamo se il
+            modello entra in memoria. Puoi comunque scaricarlo.
+          </span>
+        </div>
+      ) : null}
+
+      {!isFitUnknown && fitStatus === 'loading' ? (
         <div className="rounded-xl border border-borderSubtle bg-elevated p-4 text-sm text-[#94A3B8]">
           Calcolo della stima delle risorse…
         </div>
       ) : null}
 
-      {fitStatus === 'error' && fitError ? (
+      {!isFitUnknown && fitStatus === 'error' && fitError ? (
         <div
           role="alert"
           className="flex items-start gap-2 rounded-xl border border-statusDanger/40 bg-statusDanger/10 p-4 text-sm text-statusDanger"
@@ -399,7 +423,7 @@ export function ModelInspectorPanel({
         </div>
       ) : null}
 
-      {fitStatus === 'ready' && fitEstimate ? (
+      {!isFitUnknown && fitStatus === 'ready' && fitEstimate ? (
         <div className="space-y-3 rounded-xl border border-borderSubtle bg-elevated p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">

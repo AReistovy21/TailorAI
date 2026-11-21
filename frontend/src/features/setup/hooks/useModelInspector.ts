@@ -154,6 +154,15 @@ export function useModelInspector(): UseModelInspectorResult {
         const chosenFile = pickInitialWeightFile(reqs, options.initialWeightFile);
         setSelectedWeightFile(chosenFile);
 
+        if (reqs.fitStatus === 'unknown') {
+          if (!options.initialFit) {
+            setFitEstimate(null);
+            setFitStatus('idle');
+            setFitError(null);
+          }
+          return;
+        }
+
         await fetchFitFor(options.modelId, chosenFile, nextContext, nextKvBits, seqId);
       } catch (error) {
         if (requestSeq.current !== seqId) {
@@ -179,7 +188,7 @@ export function useModelInspector(): UseModelInspectorResult {
 
   const recalculateFit = useCallback(
     async (overrides?: { weightFile?: string; context?: number; kvBits?: KvBits }) => {
-      if (!selectedModelId) {
+      if (!selectedModelId || requirements?.fitStatus === 'unknown') {
         return;
       }
       const seqId = ++requestSeq.current;
@@ -189,7 +198,7 @@ export function useModelInspector(): UseModelInspectorResult {
 
       await fetchFitFor(selectedModelId, nextFile, nextContext, nextKvBits, seqId);
     },
-    [selectedModelId, selectedWeightFile, context, kvBits, fetchFitFor],
+    [selectedModelId, requirements?.fitStatus, selectedWeightFile, context, kvBits, fetchFitFor],
   );
 
   const clearSelection = useCallback(() => {

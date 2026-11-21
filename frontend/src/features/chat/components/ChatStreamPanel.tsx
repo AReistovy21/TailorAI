@@ -35,6 +35,7 @@ export interface ChatStreamPanelProps {
 function resolveStatusBadge(
   phase: GenerationPhase,
   jobStatus: JobStatus | null,
+  measurement: GenerationMeasurement | null,
 ): { label: string; variant: BadgeVariant } {
   if (phase === 'cancelled' || jobStatus === 'cancelled') {
     return { label: 'Annullato', variant: 'warning' };
@@ -43,6 +44,9 @@ function resolveStatusBadge(
     return { label: 'Errore', variant: 'danger' };
   }
   if (phase === 'succeeded' || jobStatus === 'succeeded') {
+    if (measurement?.warning === 'empty_answer') {
+      return { label: 'Risposta vuota', variant: 'warning' };
+    }
     return { label: 'Completato', variant: 'success' };
   }
   if (jobStatus === 'running' || phase === 'streaming') {
@@ -80,6 +84,7 @@ export function ChatStreamPanel({
       prompt: '',
       maxTokens: 256,
       context: 4096,
+      promptFormat: 'chat',
     },
   });
 
@@ -94,14 +99,21 @@ export function ChatStreamPanel({
   useEffect(() => {
     for (const item of validationErrors) {
       const field = item.loc[item.loc.length - 1];
-      if (field === 'prompt' || field === 'maxTokens' || field === 'context') {
+      if (
+        field === 'prompt' ||
+        field === 'maxTokens' ||
+        field === 'context' ||
+        field === 'promptFormat'
+      ) {
         setError(field, { type: 'server', message: item.msg });
       }
     }
   }, [validationErrors, setError]);
 
   const isRunning = phase === 'starting' || phase === 'streaming';
-  const statusBadge = resolveStatusBadge(phase, jobStatus);
+  const hasEmptyAnswerWarning =
+    phase === 'succeeded' && measurement?.warning === 'empty_answer';
+  const statusBadge = resolveStatusBadge(phase, jobStatus, measurement);
 
   const estimatedLabel = isServerEngine
     ? 'Non disponibile'
@@ -196,7 +208,7 @@ export function ChatStreamPanel({
         {phase !== 'idle' ? (
           <div className="mt-3 space-y-1.5">
             <Progress value={progress} label="Avanzamento generazione" />
-            {statusMessage ? (
+            {statusMessage && !(hasEmptyAnswerWarning && statusMessage === 'Completato') ? (
               <p className="text-xs text-[#94A3B8]">{statusMessage}</p>
             ) : null}
           </div>
@@ -222,6 +234,21 @@ export function ChatStreamPanel({
           </div>
         ) : null}
 
+        {hasEmptyAnswerWarning ? (
+          <div
+            role="status"
+            className="mt-3 flex items-start gap-2 rounded-xl border border-statusWarning/40 bg-statusWarning/10 p-3 text-sm text-statusWarning"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="font-medium">Il modello non ha generato testo.</p>
+              <p className="text-xs text-amber-200/90">
+                Se è un modello Instruct usa il formato Chat; se è un modello base usa Testo grezzo.
+              </p>
+            </div>
+          </div>
+        ) : null}
+
         <div
           aria-live="polite"
           className="mt-4 min-h-[180px] rounded-xl border border-borderSubtle bg-canvas p-4 text-sm leading-relaxed text-[#F8FAFC]"
@@ -237,7 +264,13 @@ export function ChatStreamPanel({
               ) : null}
             </p>
           ) : isRunning ? (
-            <p className="text-[#94A3B8]">Attesa dei primi token dal motore…</p>
+            <p className="text-[#94A3B8]">
+              {progress === 0
+                ? 'Caricamento del modello in corso…'
+                : 'Attesa dei primi token dal motore…'}
+            </p>
+          ) : hasEmptyAnswerWarning ? (
+            <p className="text-[#94A3B8]">Nessun token generato dal modello.</p>
           ) : (
             <p className="text-[#64748B]">
               Invia un prompt qui sotto per ricevere la prima risposta in streaming.
@@ -327,6 +360,38 @@ export function ChatStreamPanel({
               ) : null}
             </div>
           </div>
+
+          <fieldset aria-describedby="chat-prompt-format-help" className="space-y-2">
+            <legend className="block text-xs font-medium text-[#94A3B8]">
+              Formato prompt
+            </legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-borderSubtle bg-elevated px-3 py-2 text-xs text-[#F8FAFC] transition-colors hover:border-borderHover has-[:checked]:border-primary has-[:checked]:bg-primary/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primaryBright">
+                <input
+                  type="radio"
+                  value="chat"
+                  {...register('promptFormat')}
+                  className="h-3.5 w-3.5 accent-primary focus-visible:outline-none"
+                />
+                <span>Chat (usa il template del modello)</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-borderSubtle bg-elevated px-3 py-2 text-xs text-[#F8FAFC] transition-colors hover:border-borderHover has-[:checked]:border-primary has-[:checked]:bg-primary/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primaryBright">
+                <input
+                  type="radio"
+                  value="raw"
+                  {...register('promptFormat')}
+                  className="h-3.5 w-3.5 accent-primary focus-visible:outline-none"
+                />
+                <span>Testo grezzo (continua il testo)</span>
+              </label>
+            </div>
+            <p id="chat-prompt-format-help" className="text-xs text-[#64748B]">
+              Chat va bene per i modelli Instruct; Testo grezzo per i modelli base.
+            </p>
+            {errors.promptFormat ? (
+              <p className="text-xs text-statusDanger">{errors.promptFormat.message}</p>
+            ) : null}
+          </fieldset>
 
           <div className="flex flex-wrap items-center justify-end gap-2">
             {isRunning ? (

@@ -38,6 +38,18 @@ export function FirstAnswerPage() {
         return;
       }
 
+      if (setup.isSelfServedEngine) {
+        setModelNameError(null);
+        await stream.start({
+          engine: setup.selectedEngineName,
+          prompt: values.prompt,
+          maxTokens: values.maxTokens,
+          context: values.context,
+          promptFormat: values.promptFormat,
+        });
+        return;
+      }
+
       if (setup.isServerEngine) {
         const trimmedName = setup.modelName.trim();
         if (trimmedName.length === 0) {
@@ -51,6 +63,7 @@ export function FirstAnswerPage() {
           prompt: values.prompt,
           maxTokens: values.maxTokens,
           context: values.context,
+          promptFormat: values.promptFormat,
         });
         return;
       }
@@ -65,6 +78,7 @@ export function FirstAnswerPage() {
         prompt: values.prompt,
         maxTokens: values.maxTokens,
         context: values.context,
+        promptFormat: values.promptFormat,
       });
     },
     [setup, stream],
@@ -159,6 +173,7 @@ export function FirstAnswerPage() {
               onSelectEngine={handleSelectEngine}
               selectedEngine={setup.selectedEngine}
               isServerEngine={setup.isServerEngine}
+              isSelfServedEngine={setup.isSelfServedEngine}
               selectedModelFile={setup.selectedModelFile}
               onSelectModelFile={setup.setSelectedModelFile}
               modelName={setup.modelName}

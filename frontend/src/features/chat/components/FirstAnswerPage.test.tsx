@@ -281,6 +281,7 @@ describe('FirstAnswerPage (P1.18)', () => {
         prompt: 'Spiega la quantizzazione in due frasi.',
         maxTokens: 256,
         context: 4096,
+        promptFormat: 'chat',
       });
     });
 
@@ -367,6 +368,7 @@ describe('FirstAnswerPage (P1.18)', () => {
         prompt: 'Ciao!',
         maxTokens: 256,
         context: 4096,
+        promptFormat: 'chat',
       });
     });
 
@@ -671,6 +673,7 @@ describe('FirstAnswerPage (P1.18)', () => {
         prompt: 'Ciao',
         maxTokens: 256,
         context: 4096,
+        promptFormat: 'chat',
       });
     });
   });
@@ -762,5 +765,178 @@ describe('FirstAnswerPage (P1.18)', () => {
         modelFile: 'Org/Small/model.safetensors',
       });
     });
+  });
+
+  it('hides served model name input for managed engine and sends neither modelName nor modelFile (P1.26 F2)', async () => {
+    const user = userEvent.setup();
+    let capturedGenerateBody: Record<string, unknown> | null = null;
+    const managedEngine = {
+      ...ENGINES_FIXTURE.items[1]!,
+      name: 'managed',
+      version: 'unversioned',
+      weightFormats: ['server-defined'],
+    };
+
+    setupChatFetchMock(fetchMock, {
+      '/api/lab/engines': () =>
+        jsonResponse({
+          items: [ENGINES_FIXTURE.items[0]!, ENGINES_FIXTURE.items[1]!, managedEngine],
+          total: 3,
+        }),
+      '/api/lab/engine-manager/sessions': () => jsonResponse(SESSIONS_ACTIVE_FIXTURE),
+      '/api/lab/generate': async (_url, init) => {
+        capturedGenerateBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        return jsonResponse(JOB_FIXTURE, 202);
+      },
+    });
+
+    renderFirstAnswerPage();
+
+    const engineSelect = await screen.findByLabelText('Motore di inferenza');
+
+    // openai-compatible still shows Nome modello servito
+    await user.selectOptions(engineSelect, 'openai-compatible');
+    expect(screen.getByLabelText('Nome modello servito')).toBeInTheDocument();
+
+    // managed hides Nome modello servito and sends neither modelName nor modelFile
+    await user.selectOptions(engineSelect, 'managed');
+    expect(screen.queryByLabelText('Nome modello servito')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Modello scaricato')).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Prompt'), 'Ciao managed!');
+    await user.click(screen.getByRole('button', { name: 'Invia prompt' }));
+
+    await waitFor(() => {
+      expect(capturedGenerateBody).toEqual({
+        engine: 'managed',
+        prompt: 'Ciao managed!',
+        maxTokens: 256,
+        context: 4096,
+        promptFormat: 'chat',
+      });
+    });
+    expect(capturedGenerateBody).not.toHaveProperty('modelName');
+    expect(capturedGenerateBody).not.toHaveProperty('modelFile');
+  });
+
+  it('defaults promptFormat to chat with help text and sends raw when toggled (P1.26 F4)', async () => {
+    const user = userEvent.setup();
+    let capturedGenerateBody: unknown = null;
+
+    setupChatFetchMock(fetchMock, {
+      '/api/lab/generate': async (_url, init) => {
+        capturedGenerateBody = JSON.parse(String(init?.body ?? '{}'));
+        return jsonResponse(JOB_FIXTURE, 202);
+      },
+    });
+
+    renderFirstAnswerPage();
+    await screen.findByLabelText('Motore di inferenza');
+
+    const chatRadio = screen.getByRole('radio', { name: /Chat \(usa il template del modello\)/i });
+    const rawRadio = screen.getByRole('radio', { name: /Testo grezzo \(continua il testo\)/i });
+    expect(chatRadio).toBeChecked();
+    expect(rawRadio).not.toBeChecked();
+    expect(
+      screen.getByText('Chat va bene per i modelli Instruct; Testo grezzo per i modelli base.'),
+    ).toBeInTheDocument();
+
+    await user.click(rawRadio);
+    expect(rawRadio).toBeChecked();
+
+    await user.type(screen.getByLabelText('Prompt'), 'C era una volta');
+    await user.click(screen.getByRole('button', { name: 'Invia prompt' }));
+
+    await waitFor(() => {
+      expect(capturedGenerateBody).toEqual({
+        engine: 'llama.cpp',
+        modelFile: 'Qwen/Qwen3-0.6B/qwen3-0.6b-Q4_K_M.gguf',
+        prompt: 'C era una volta',
+        maxTokens: 256,
+        context: 4096,
+        promptFormat: 'raw',
+      });
+    });
+  });
+
+  it('shows empty_answer warning state and hint when done has warning "empty_answer" (P1.26 F4)', async () => {
+    const user = userEvent.setup();
+
+    setupChatFetchMock(fetchMock, {
+      '/api/lab/generate': async () => jsonResponse(JOB_FIXTURE, 202),
+    });
+
+    renderFirstAnswerPage();
+    await screen.findByLabelText('Motore di inferenza');
+    await user.type(screen.getByLabelText('Prompt'), 'Dimmi qualcosa');
+    await user.click(screen.getByRole('button', { name: 'Invia prompt' }));
+
+    await waitFor(() => {
+      expect(MockEventSource.instances).toHaveLength(1);
+    });
+    const stream = MockEventSource.instances[0]!;
+
+    act(() => {
+      stream.emit(
+        'log',
+        JSON.stringify({
+          seq: 0,
+          line: JSON.stringify({
+            done: {
+              tokens: 0,
+              tokensPerSecond: null,
+              calibrated: false,
+              warning: 'empty_answer',
+              extraFutureKey: 'ignored',
+            },
+          }),
+        }),
+      );
+      stream.emit(
+        'done',
+        JSON.stringify({ status: 'succeeded', progress: 100, message: 'Completato' }),
+      );
+    });
+
+    expect(await screen.findByText('Il modello non ha generato testo.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Se è un modello Instruct usa il formato Chat; se è un modello base usa Testo grezzo.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Completato')).not.toBeInTheDocument();
+  });
+
+  it('keeps "Caricamento del modello in corso…" state alive while progress is 0 on cold load (P1.26 F6)', async () => {
+    const user = userEvent.setup();
+
+    setupChatFetchMock(fetchMock, {
+      '/api/lab/generate': async () => jsonResponse(JOB_FIXTURE, 202),
+    });
+
+    renderFirstAnswerPage();
+    await screen.findByLabelText('Motore di inferenza');
+    await user.type(screen.getByLabelText('Prompt'), 'Cold load prompt');
+    await user.click(screen.getByRole('button', { name: 'Invia prompt' }));
+
+    await waitFor(() => {
+      expect(MockEventSource.instances).toHaveLength(1);
+    });
+    const stream = MockEventSource.instances[0]!;
+
+    expect(screen.getByText(/Caricamento del modello in corso…/i)).toBeInTheDocument();
+
+    act(() => {
+      stream.emit('status', JSON.stringify({ status: 'running', progress: 0, message: null }));
+    });
+
+    expect(screen.getByText(/Caricamento del modello in corso…/i)).toBeInTheDocument();
+    expect(stream.close).not.toHaveBeenCalled();
+
+    act(() => {
+      stream.emit('log', JSON.stringify({ seq: 0, line: JSON.stringify({ text: 'Pronto!' }) }));
+    });
+
+    expect(await screen.findByText('Pronto!')).toBeInTheDocument();
   });
 });

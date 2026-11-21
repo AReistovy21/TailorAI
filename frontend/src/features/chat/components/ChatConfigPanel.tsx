@@ -28,6 +28,7 @@ export interface ChatConfigPanelProps {
   onSelectEngine: (name: string) => void;
   selectedEngine: RegisteredEngine | null;
   isServerEngine: boolean;
+  isSelfServedEngine: boolean;
   selectedModelFile: string;
   onSelectModelFile: (modelFile: string) => void;
   modelName: string;
@@ -55,6 +56,7 @@ export function ChatConfigPanel({
   onSelectEngine,
   selectedEngine,
   isServerEngine,
+  isSelfServedEngine,
   selectedModelFile,
   onSelectModelFile,
   modelName,
@@ -162,7 +164,12 @@ export function ChatConfigPanel({
             ) : null}
           </div>
 
-          {isServerEngine ? (
+          {isSelfServedEngine ? (
+            <div className="rounded-xl border border-borderSubtle bg-elevated p-3.5 text-xs text-[#94A3B8]">
+              Il motore <span translate="no" className="font-mono text-[#F8FAFC]">managed</span> usa
+              automaticamente il modello servito dalla sessione attiva.
+            </div>
+          ) : isServerEngine ? (
             <div>
               <label
                 htmlFor="chat-model-name"

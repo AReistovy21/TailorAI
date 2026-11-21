@@ -36,6 +36,8 @@ export const fitEstimateSchema = z.object({
   reason: z.string().nullable(),
 });
 
+export const promptFormatSchema = z.enum(['chat', 'raw']);
+
 export const generationCreateSchema = z
   .object({
     engine: z.string().min(1).max(100),
@@ -45,10 +47,11 @@ export const generationCreateSchema = z
     maxTokens: z.number().int().min(1).max(2048).optional(),
     context: z.number().int().min(256).max(131072).optional(),
     machineId: z.string().uuid().optional(),
+    promptFormat: promptFormatSchema.optional(),
   })
   .refine(
-    (val) => (val.modelFile !== undefined) !== (val.modelName !== undefined),
-    { message: 'Specifica esattamente uno tra modelFile e modelName.' },
+    (val) => !(val.modelFile !== undefined && val.modelName !== undefined),
+    { message: 'Specifica al massimo uno tra modelFile e modelName.' },
   );
 
 export const generationTokenLineSchema = z.object({
@@ -60,6 +63,7 @@ export const generationDoneLineSchema = z.object({
     tokens: z.number().int().min(0),
     tokensPerSecond: z.number().nullable(),
     calibrated: z.boolean(),
+    warning: z.string().optional(),
   }),
 });
 
@@ -79,6 +83,7 @@ export const promptFormSchema = z.object({
     .int('Inserisci un numero intero.')
     .min(256, 'Contesto minimo 256 token.')
     .max(131072, 'Contesto massimo 131.072 token.'),
+  promptFormat: promptFormatSchema,
 });
 
 export type EngineSession = z.infer<typeof engineSessionSchema>;
@@ -86,6 +91,7 @@ export type EngineSessionList = z.infer<typeof engineSessionListSchema>;
 export type SessionCreateInput = z.infer<typeof sessionCreateSchema>;
 export type FitVerdict = z.infer<typeof fitVerdictSchema>;
 export type FitEstimate = z.infer<typeof fitEstimateSchema>;
+export type PromptFormat = z.infer<typeof promptFormatSchema>;
 export type GenerationCreateInput = z.infer<typeof generationCreateSchema>;
 export type GenerationMeasurement = z.infer<typeof generationDoneLineSchema>['done'];
 export type PromptFormValues = z.infer<typeof promptFormSchema>;

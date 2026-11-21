@@ -6,6 +6,7 @@ import { listEngines, listInstalledEngines } from '@/features/engines/api';
 import {
   engineTakesFile,
   engineTakesFolder,
+  isSelfServedEngine,
   isServerDefinedEngine,
 } from '@/features/engines/format';
 import type { InstalledEngine, RegisteredEngine } from '@/features/engines/schemas';
@@ -41,6 +42,7 @@ export interface UseChatSetupResult {
   setSelectedEngineName: (name: string) => void;
   selectedEngine: RegisteredEngine | null;
   isServerEngine: boolean;
+  isSelfServedEngine: boolean;
   selectedModelFile: string;
   setSelectedModelFile: (modelFile: string) => void;
   selectedDownload: ModelDownloadRead | null;
@@ -164,6 +166,11 @@ export function useChatSetup(): UseChatSetupResult {
 
   const isServerEngine = useMemo(
     () => isServerDefinedEngine(selectedEngine),
+    [selectedEngine],
+  );
+
+  const isSelfServed = useMemo(
+    () => isSelfServedEngine(selectedEngine),
     [selectedEngine],
   );
 
@@ -333,6 +340,7 @@ export function useChatSetup(): UseChatSetupResult {
     setSelectedEngineName,
     selectedEngine,
     isServerEngine,
+    isSelfServedEngine: isSelfServed,
     selectedModelFile,
     setSelectedModelFile,
     selectedDownload,

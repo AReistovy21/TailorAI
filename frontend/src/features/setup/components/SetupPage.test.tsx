@@ -181,6 +181,7 @@ const REQUIREMENTS_FIXTURE = {
   isMoe: false,
   numExperts: null,
   expertsPerToken: null,
+  fitStatus: 'available' as const,
 };
 
 const FIT_Q8_FIXTURE = {
@@ -789,5 +790,134 @@ describe('SetupPage (P1.16)', () => {
     await user.click(within(inspector).getByRole('button', { name: 'Scarica cartella' }));
 
     expect(await within(inspector).findByRole('alert')).toHaveTextContent(/config\.json/);
+  });
+
+  it('allows downloading a GGUF repo with fitStatus unknown and null shape fields without calling /api/lab/fit (P1.26 F1)', async () => {
+    const user = userEvent.setup();
+    let fitCalls = 0;
+    let downloadBody: unknown = null;
+
+    setupFetchMock(fetchMock, [
+      ['/api/auth/csrf', () => jsonResponse({ csrfToken: 'gguf-csrf-token' })],
+      ['/api/lab/catalog/families', () => jsonResponse(FAMILIES_FIXTURE)],
+      [
+        (url) => url.startsWith('/api/lab/first-start/models'),
+        () => jsonResponse(RUNNABLE_LLM_FIXTURE),
+      ],
+      [
+        (url) => url.startsWith('/api/lab/catalog/models'),
+        () =>
+          jsonResponse({
+            items: [
+              {
+                id: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF',
+                family: 'llm',
+                downloads: 50000,
+                likes: 200,
+                gated: false,
+                license: 'apache-2.0',
+                lastModified: '2026-10-01T10:00:00Z',
+              },
+            ],
+            total: 1,
+          }),
+      ],
+      [
+        (url) => url.startsWith('/api/lab/catalog/requirements'),
+        () =>
+          jsonResponse({
+            modelId: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF',
+            numHiddenLayers: null,
+            numKeyValueHeads: null,
+            headDim: null,
+            maxPositionEmbeddings: null,
+            gated: false,
+            license: 'apache-2.0',
+            weightFiles: [
+              {
+                name: 'qwen2.5-0.5b-instruct-q4_k_m.gguf',
+                sizeBytes: 400000000,
+                format: 'gguf',
+              },
+            ],
+            totalParameters: null,
+            activeParameters: null,
+            isMoe: false,
+            numExperts: null,
+            expertsPerToken: null,
+            fitStatus: 'unknown',
+          }),
+      ],
+      [
+        (url) => url.startsWith('/api/lab/fit'),
+        () => {
+          fitCalls += 1;
+          return jsonResponse({ detail: { code: 'invalid_model_config', message: 'No config' } }, 422);
+        },
+      ],
+      [
+        (url, init) => url === '/api/lab/models/downloads' && init?.method === 'POST',
+        (_url, init) => {
+          downloadBody = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+          return jsonResponse(DOWNLOAD_JOB_READ, 202);
+        },
+      ],
+    ]);
+
+    renderSetupPage();
+    expect(await screen.findByText('Qwen/Qwen3-0.6B')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Catalogo completo' }));
+    const ggufCard = (await screen.findByText('Qwen/Qwen2.5-0.5B-Instruct-GGUF')).closest('article');
+    await user.click(within(ggufCard!).getByRole('button', { name: /Dettagli e download/i }));
+
+    const inspector = await screen.findByRole('region', { name: /Requisiti e download/i });
+    expect(
+      await within(inspector).findByText(
+        'Stima non disponibile: il repository non ha config.json, quindi non sappiamo se il modello entra in memoria. Puoi comunque scaricarlo.',
+      ),
+    ).toBeInTheDocument();
+
+    expect(fitCalls).toBe(0);
+    expect(within(inspector).getByText('qwen2.5-0.5b-instruct-q4_k_m.gguf')).toBeInTheDocument();
+    expect(within(inspector).queryByText(/null/i)).toBeNull();
+    expect(within(inspector).getAllByText('—').length).toBeGreaterThanOrEqual(2);
+
+    const downloadBtn = within(inspector).getByRole('button', { name: 'Scarica modello' });
+    expect(downloadBtn).toBeEnabled();
+    await user.click(downloadBtn);
+
+    await waitFor(() => {
+      expect(downloadBody).toEqual({
+        modelId: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF',
+        fileName: 'qwen2.5-0.5b-instruct-q4_k_m.gguf',
+      });
+    });
+  });
+
+  it('keeps 422 invalid_model_config error state for non-GGUF repos without config (P1.26 F1)', async () => {
+    const user = userEvent.setup();
+
+    setupFetchMock(fetchMock, [
+      ['/api/lab/catalog/families', () => jsonResponse(FAMILIES_FIXTURE)],
+      [
+        (url) => url.startsWith('/api/lab/first-start/models'),
+        () => jsonResponse(RUNNABLE_LLM_FIXTURE),
+      ],
+      [
+        (url) => url.startsWith('/api/lab/catalog/requirements'),
+        () =>
+          jsonResponse(
+            { detail: { code: 'invalid_model_config', message: 'Missing config.json' } },
+            422,
+          ),
+      ],
+    ]);
+
+    renderSetupPage();
+    const inspector = await openQwenInspector(user);
+
+    expect(await within(inspector).findByRole('alert')).toHaveTextContent(/config\.json/i);
+    expect(within(inspector).queryByRole('button', { name: 'Scarica modello' })).toBeNull();
   });
 });

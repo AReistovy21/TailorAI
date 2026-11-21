@@ -35,12 +35,14 @@ export const weightFileSchema = z.object({
   format: weightFileFormatSchema,
 });
 
+export const requirementsFitStatusSchema = z.enum(['available', 'unknown']);
+
 export const modelRequirementsSchema = z.object({
   modelId: z.string(),
-  numHiddenLayers: z.number().int().min(1),
-  numKeyValueHeads: z.number().int().min(1),
-  headDim: z.number().int().min(1),
-  maxPositionEmbeddings: z.number().int().min(1),
+  numHiddenLayers: z.number().int().min(1).nullable(),
+  numKeyValueHeads: z.number().int().min(1).nullable(),
+  headDim: z.number().int().min(1).nullable(),
+  maxPositionEmbeddings: z.number().int().min(1).nullable(),
   gated: z.boolean(),
   license: z.string().nullable(),
   weightFiles: z.array(weightFileSchema),
@@ -49,6 +51,7 @@ export const modelRequirementsSchema = z.object({
   isMoe: z.boolean(),
   numExperts: z.number().int().nullable(),
   expertsPerToken: z.number().int().nullable(),
+  fitStatus: requirementsFitStatusSchema,
 });
 
 export const fitVerdictSchema = z.enum(['all_gpu', 'hybrid', 'too_big', 'unknown']);
@@ -94,6 +97,7 @@ export type FamilyList = z.infer<typeof familyListSchema>;
 export type CatalogModel = z.infer<typeof catalogModelSchema>;
 export type CatalogModelList = z.infer<typeof catalogModelListSchema>;
 export type WeightFile = z.infer<typeof weightFileSchema>;
+export type RequirementsFitStatus = z.infer<typeof requirementsFitStatusSchema>;
 export type ModelRequirements = z.infer<typeof modelRequirementsSchema>;
 export type FitVerdict = z.infer<typeof fitVerdictSchema>;
 export type KvBits = z.infer<typeof kvBitsSchema>;

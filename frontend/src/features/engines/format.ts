@@ -8,6 +8,11 @@ export function isServerDefinedEngine(engine: RegisteredEngine | null | undefine
   return Boolean(engine?.weightFormats.includes(SERVER_FORMAT));
 }
 
+// P01.15: `managed` serves the model of its active session and takes neither modelFile nor modelName.
+export function isSelfServedEngine(engine: RegisteredEngine | null | undefined): boolean {
+  return engine?.name === 'managed';
+}
+
 export function engineTakesFolder(engine: RegisteredEngine): boolean {
   return engine.weightFormats.some((format) => FOLDER_FORMATS.has(format));
 }
