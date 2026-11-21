@@ -56,7 +56,7 @@ Backend work is large, so `agy` takes the steps that are easy to specify and che
 | Id | Phase | UI | Depends on | Status |
 |----|-------|----|-----------|--------|
 | P0 | Foundations and cleanup | no | none | done |
-| P1 | Local setup | yes | P0 | doing |
+| P1 | Local setup | yes | P0 | done |
 | P2 | Post-training quantization | yes | P1 | todo |
 | P3 | Evaluation | yes | P2 | todo |
 | P4 | Degradation analysis | yes | P3 | todo |
@@ -140,8 +140,9 @@ Two data groups decide whether a model is worth downloading: (1) the **machine c
 | P1.22 | **Frontend cleanup:** one `openJobStream` (today in `jobs`, `chat` and `setup`) and one engines client shared by `chat` and `machines`; page the downloads list in `chat` (limit 100 today) | | none | A-fe | P1.18 | done |
 | P1.23 | **Process tree cleanup on Windows and one shared `engines/process.py`** (Job Object; llama.cpp and vLLM adapters share the helpers). Found by the P1 review | | internal | A-be | P1.13, P1.20 | done |
 | P1.25 | **UI for folder models:** download a whole folder from the setup catalog (`kind: folder`), show folders in the Machines and chat lists, offer each model only to the engines that can take it (`modelFile` is `org/name` for a folder); one `ModelDownloadRead` schema and one downloads client shared by `setup`, `machines` and `chat`; one job-event payload parser. Follows P1.21 and the leftovers of P1.22 | | `P01.6`, `P01.15` | A-fe | P1.21, P1.22 | done |
-| P1.24 | **End-to-end check of the Done line:** real stack (Postgres, Redis, backend, frontend), a real download, the Machines view, a real answer through two engines, a CUDA run of the Transformers adapter on this machine's GPU; report in `docs/steps/P1.24.md` | | none | C | P1.16 to P1.23 | doing (run 2026-11-21: Done line true except F1; CUDA not run) |
+| P1.24 | **End-to-end check of the Done line:** real stack (Postgres, Redis, backend, frontend), a real download, the Machines view, a real answer through two engines, a CUDA run of the Transformers adapter on this machine's GPU; report in `docs/steps/P1.24.md` | | none | C | P1.16 to P1.23 | done (2026-11-22, 2 runs; CUDA, vLLM, POSIX not run) |
 | P1.26 | **Fixes from the P1.24 run:** F1 GGUF repos without `config.json` must still download (fit "unknown"), F2 no user-typed served model name, F4 chat template and visible empty answers, F6 first-byte timeout and log in the openai-compatible adapter; then the frontend part by `agy`. Report `docs/steps/P1.26.md` | | `P01.6`, `P01.15` | A-be (Opus), then A-fe | P1.24 | done |
+| P1.27 | **Prima risposta and unknown fit (N1 of P1.24 run 2):** do not call `/api/lab/fit` when `fitStatus` is `unknown`, as Setup already does; known limits F3 (`managed` shows "Installato" with no session), F5 (speed estimate assumes GPU on CPU) | | `P01.5` | A-fe | P1.26 | todo |
 
 **Bandwidth fallback chain (agreed):** (1) the benchmark runs only in the hardware profiler daemon, never in the Flask server, so a CUDA crash cannot take the backend down and the VRAM is freed when the process ends; (2) **PyTorch is optional**, never installed by the app: if `torch` with CUDA is present, a short tensor-copy test measures the real bandwidth (often far below the datasheet on laptop GPUs), otherwise the static `gpu_bandwidth.json` table matched by the `nvidia-smi` name is used; (3) after the first real inference the measured tokens/s recalibrate the stored bandwidth (P1.15). The result is cached in a JSON file in the data directory (DuckDB only starts in P3). Libraries for the P3 evaluation benchmarks are decided in P3.
 
