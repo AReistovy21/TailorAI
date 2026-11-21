@@ -252,3 +252,52 @@ def test_real_llama_server_streams_at_least_one_token() -> None:
         engine.close()
 
     assert events
+
+
+# P1.26 F4: a chat request goes through the model's own chat template.
+
+
+@pytest.fixture
+def prompts_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "prompts.jsonl"
+    monkeypatch.setenv("FAKE_LLAMA_PROMPTS_FILE", str(path))
+    return path
+
+
+def _prompts(path: Path) -> list[str]:
+    return [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+
+
+def test_stream_given_chat_sends_the_templated_prompt(
+    started: list[LlamaCppEngine], model: Path, prompts_file: Path
+) -> None:
+    engine = _engine(started, model)
+
+    events = list(engine.stream(GenerationRequest("Capital?", 8, chat=True)))
+
+    assert [e.text for e in events] == ["Hel", "lo"]
+    assert _prompts(prompts_file) == ["<|user|>Capital?<|assistant|>"]
+
+
+def test_stream_given_raw_sends_the_prompt_as_is(
+    started: list[LlamaCppEngine], model: Path, prompts_file: Path
+) -> None:
+    engine = _engine(started, model)
+
+    list(engine.stream(GenerationRequest("Capital?", 8)))
+
+    assert _prompts(prompts_file) == ["Capital?"]
+
+
+def test_stream_given_chat_on_a_server_without_template_endpoint_sends_raw(
+    started: list[LlamaCppEngine],
+    model: Path,
+    prompts_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FAKE_LLAMA_NO_TEMPLATE", "1")
+    engine = _engine(started, model)
+
+    list(engine.stream(GenerationRequest("Capital?", 8, chat=True)))
+
+    assert _prompts(prompts_file) == ["Capital?"]

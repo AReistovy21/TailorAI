@@ -241,3 +241,46 @@ def test_register_given_an_optional_library_missing_lists_but_does_not_install(
 
     assert [spec.name for spec in registry.specs()] == ["transformers"]
     assert not registry.is_installed("transformers")
+
+
+# P1.26 F4: a chat request goes through the tokenizer's chat template when it has one.
+TEMPLATE = (
+    "{% for m in messages %}the {{ m['content'] }}{% endfor %}"
+    "{% if add_generation_prompt %} cat{% endif %}"
+)
+
+
+@pytest.fixture(scope="module")
+def chat_model_dir(tmp_path_factory: pytest.TempPathFactory, model_dir: Path) -> Path:
+    path = tmp_path_factory.mktemp("tiny-chat-gpt2")
+    fast = PreTrainedTokenizerFast.from_pretrained(model_dir)
+    fast.chat_template = TEMPLATE
+    return _save_tiny_gpt2(path, fast)  # same seed: the same weights as model_dir
+
+
+def _tokens(engine: TransformersEngine, prompt: str, *, chat: bool) -> list[object]:
+    request = GenerationRequest(prompt, max_tokens=3, top_logprobs=3, chat=chat)
+    return list(engine.stream(request))
+
+
+def test_stream_given_chat_and_a_template_decodes_the_templated_prompt(
+    chat_model_dir: Path,
+) -> None:
+    engine = TransformersEngine(chat_model_dir, 64)
+    try:
+        chat = _tokens(engine, "dog", chat=True)
+        templated = _tokens(engine, "the dog cat", chat=False)
+        raw = _tokens(engine, "dog", chat=False)
+    finally:
+        engine.close()
+
+    assert chat == templated
+    assert chat != raw
+
+
+def test_stream_given_chat_and_no_template_sends_the_prompt_as_is(
+    engine: TransformersEngine,
+) -> None:
+    assert _tokens(engine, "the dog", chat=True) == _tokens(
+        engine, "the dog", chat=False
+    )
