@@ -8,14 +8,14 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from app.lab.engines.adapters.transformers.engine import (
-    TransformersEngine,
-    TransformersError,
-)
 from tokenizers import Tokenizer, models, pre_tokenizers
 from transformers import GPT2Config, GPT2LMHeadModel, PreTrainedTokenizerFast
 
 from app.lab.engines.adapters import transformers as adapter
+from app.lab.engines.adapters.transformers.engine import (
+    TransformersEngine,
+    TransformersError,
+)
 from app.lab.engines.contract import GenerationRequest
 from app.lab.engines.registry import EngineRegistry
 
@@ -28,7 +28,7 @@ def model_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
     vocab = {word: index for index, word in enumerate(WORDS)}
     tokenizer = Tokenizer(models.WordLevel(vocab, unk_token="<unk>"))
     tokenizer.pre_tokenizer = pre_tokenizers.WhitespaceSplit()
-    fast = PreTrainedTokenizerFast(
+    fast = PreTrainedTokenizerFast(  # type: ignore[no-untyped-call]
         tokenizer_object=tokenizer, unk_token="<unk>", eos_token="<eos>"
     )
     fast.save_pretrained(path)
