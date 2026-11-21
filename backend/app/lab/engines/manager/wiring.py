@@ -3,7 +3,10 @@
 import atexit
 from pathlib import Path
 
-from app.lab.engines.adapters.openai_compatible.engine import OpenAICompatibleEngine
+from app.lab.engines.adapters.openai_compatible.engine import (
+    OpenAICompatibleEngine,
+    served_model,
+)
 from app.lab.engines.capabilities import EngineCapabilities, EngineSpec
 from app.lab.engines.contract import InferenceEngine
 from app.lab.engines.errors import EngineNotInstalledError
@@ -25,6 +28,7 @@ _SPEC = EngineSpec(
         min_gpu_arch={},
         max_token_probabilities=5,  # the OpenAI completions API limit
         supports_tool_calls=False,
+        serves_own_model=True,
     ),
 )
 
@@ -53,7 +57,10 @@ def register_managed_engine(registry: EngineRegistry, manager: EngineManager) ->
         sessions = manager.list_sessions()
         if not sessions:
             raise EngineNotInstalledError(MANAGED_ENGINE)
+        base_url = sessions[-1].base_url
+        # The session serves one model: ask it its name (llama-server answers the
+        # host path, vLLM the path it was started with); the given one is a fallback.
         # shortcut: the manager runs one engine at a time; the server owns its context
-        return OpenAICompatibleEngine(sessions[-1].base_url, model)
+        return OpenAICompatibleEngine(base_url, served_model(base_url) or model)
 
     registry.register_factory(MANAGED_ENGINE, factory)

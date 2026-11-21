@@ -274,3 +274,85 @@ def test_read_requirements_given_tiny_total_active_is_unknown() -> None:
     )
 
     assert result.active_parameters is None
+
+
+# P1.26 F1: a GGUF repo without a usable config.json stays downloadable.
+GGUF_ONLY = [
+    {"rfilename": "README.md", "size": 5000},
+    {"rfilename": "qwen-q4_k_m.gguf", "size": 400_000_000},
+    {"rfilename": "qwen-q8_0.gguf", "size": 600_000_000},
+]
+
+
+@pytest.mark.parametrize(
+    "config",
+    [None, {"num_hidden_layers": "many"}],
+    ids=["no_config", "broken_config"],
+)
+def test_read_requirements_given_gguf_repo_without_usable_config_fit_is_unknown(
+    config: JsonObject | None,
+) -> None:
+    hub = FakeHub(info=_info(total=None, siblings=GGUF_ONLY), config=config)
+
+    result = read_requirements(hub, "Qwen/Qwen2.5-0.5B-Instruct-GGUF")
+
+    assert result.fit_status == "unknown"
+    assert [(f.name, f.format) for f in result.weight_files] == [
+        ("qwen-q4_k_m.gguf", "gguf"),
+        ("qwen-q8_0.gguf", "gguf"),
+    ]
+    assert (result.num_hidden_layers, result.num_key_value_heads) == (None, None)
+    assert (result.head_dim, result.max_position_embeddings) == (None, None)
+    assert (result.license, result.gated) == ("apache-2.0", False)
+
+
+def test_read_requirements_given_usable_config_fit_is_available() -> None:
+    assert read_requirements(FakeHub(config=DENSE), "o/m").fit_status == "available"
+
+
+def test_read_requirements_given_safetensors_repo_with_broken_config_raises() -> None:
+    with pytest.raises(InvalidConfigError):
+        read_requirements(FakeHub(config={"num_hidden_layers": 0}), "o/m")
+
+
+def test_read_requirements_given_no_weight_file_and_no_config_raises() -> None:
+    readme = [{"rfilename": "README.md", "size": 5000}]
+    with pytest.raises(InvalidConfigError):
+        read_requirements(FakeHub(info=_info(siblings=readme), config=None), "o/m")
+
+
+def test_get_requirements_given_gguf_repo_without_config_returns_unknown_fit(
+    app: Flask, logged_in: FlaskClient
+) -> None:
+    _use(app, FakeHub(info=_info(total=None, siblings=GGUF_ONLY), config=None))
+
+    response = logged_in.get("/api/lab/catalog/requirements?modelId=org/gguf")
+
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["fitStatus"] == "unknown"
+    assert body["numHiddenLayers"] is None
+    assert body["headDim"] is None
+    assert [f["name"] for f in body["weightFiles"]] == [
+        "qwen-q4_k_m.gguf",
+        "qwen-q8_0.gguf",
+    ]
+
+
+def test_get_requirements_given_usable_config_returns_available_fit(
+    logged_in: FlaskClient,
+) -> None:
+    body = logged_in.get("/api/lab/catalog/requirements?modelId=o/m").get_json()
+
+    assert body["fitStatus"] == "available"
+
+
+def test_get_requirements_given_safetensors_repo_without_config_still_returns_422(
+    app: Flask, logged_in: FlaskClient
+) -> None:
+    _use(app, FakeHub(config=None))
+
+    response = logged_in.get("/api/lab/catalog/requirements?modelId=o/m")
+
+    assert response.status_code == 422
+    assert response.get_json()["detail"]["code"] == "invalid_model_config"

@@ -76,7 +76,7 @@ def read_model(
         head_dim=head_dim,
         max_position_embeddings=max_position,
         weights_bytes=_weights_bytes(info),
-        license=_license(info),
+        license=license_of(info),
         gated=info.get("gated") not in (False, None),
         supports_tool_calling=_supports_tools(tokenizer.get("chat_template")),
         tokenizer_class=tokenizer_class if isinstance(tokenizer_class, str) else None,
@@ -114,7 +114,7 @@ def _weights_bytes(info: JsonObject) -> int:
     return 0
 
 
-def _license(info: JsonObject) -> str | None:
+def license_of(info: JsonObject) -> str | None:
     card = info.get("cardData")
     if isinstance(card, dict) and isinstance(card.get("license"), str):
         return str(card["license"])

@@ -64,9 +64,11 @@ def list_runnable(
 
     def read(model: CatalogModel) -> ModelRequirements | None:
         try:
-            return read_requirements(client, model.id)
+            requirements = read_requirements(client, model.id)
         except (DomainError, InvalidConfigError):
             return None
+        # a model whose fit cannot be estimated cannot be called runnable
+        return requirements if requirements.fit_status == "available" else None
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
         # map keeps the Hub order whatever the thread order.

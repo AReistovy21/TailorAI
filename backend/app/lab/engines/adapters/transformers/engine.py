@@ -27,7 +27,20 @@ class _Tokenizer(Protocol):
     @property
     def eos_token_id(self) -> int | None: ...
 
-    def __call__(self, text: str, *, return_tensors: str) -> _Encoding: ...
+    @property
+    def chat_template(self) -> str | dict[str, str] | None: ...
+
+    def __call__(
+        self, text: str, *, return_tensors: str, add_special_tokens: bool = True
+    ) -> _Encoding: ...
+
+    def apply_chat_template(
+        self,
+        conversation: list[dict[str, str]],
+        *,
+        tokenize: bool,
+        add_generation_prompt: bool,
+    ) -> object: ...
 
     def decode(self, token_ids: list[int]) -> str | list[str]: ...
 
@@ -100,7 +113,7 @@ class TransformersEngine:
     def stream(self, request: GenerationRequest) -> Generator[TokenEvent, None, None]:
         if self._model is None:
             raise TransformersError("engine is closed")
-        ids = self._tokenizer(request.prompt, return_tensors="pt").input_ids
+        ids = self._input_ids(request)
         if ids.shape[1] > self._context:
             raise TransformersError(
                 f"prompt has {ids.shape[1]} tokens, more than the context of "
@@ -125,6 +138,23 @@ class TransformersEngine:
         held = text.flush()
         if held:
             yield TokenEvent(held)
+
+    def _input_ids(self, request: GenerationRequest) -> torch.Tensor:
+        """Through the tokenizer's chat template when asked and it has one."""
+        if not (request.chat and self._tokenizer.chat_template):
+            return self._tokenizer(request.prompt, return_tensors="pt").input_ids
+        messages = [{"role": "user", "content": request.prompt}]
+        try:
+            text = self._tokenizer.apply_chat_template(
+                messages, tokenize=False, add_generation_prompt=True
+            )
+        except Exception:
+            raise TransformersError("the chat template could not be applied") from None
+        if not isinstance(text, str):
+            raise TransformersError("the chat template did not return text")
+        # the template already writes the special tokens (BOS) it wants
+        encoded = self._tokenizer(text, return_tensors="pt", add_special_tokens=False)
+        return encoded.input_ids
 
     # no_grad on the step, not around the generator: grad mode is thread state and
     # must not stay switched off while the generator is suspended.

@@ -1,7 +1,7 @@
 """API shape of a generation request."""
 
 import uuid
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
@@ -21,9 +21,11 @@ class GenerationCreate(ApiModel):
     max_tokens: int = Field(default=256, ge=1, le=2048)
     context: int = Field(default=4096, ge=256, le=131072)
     machine_id: uuid.UUID | None = None
+    prompt_format: Literal["chat", "raw"] = "chat"
 
     @model_validator(mode="after")
-    def _exactly_one_model(self) -> Self:
-        if (self.model_file is None) == (self.model_name is None):
-            raise ValueError("give exactly one of modelFile and modelName")
+    def _at_most_one_model(self) -> Self:
+        # neither is checked against the engine: only some serve their own model
+        if self.model_file is not None and self.model_name is not None:
+            raise ValueError("give at most one of modelFile and modelName")
         return self

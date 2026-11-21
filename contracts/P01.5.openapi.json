@@ -23,7 +23,7 @@
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
           },
           "422": {
-            "description": "modelId missing or malformed (validation shape), or code invalid_model_config when config.json is missing or unusable",
+            "description": "modelId missing or malformed (validation shape), or code invalid_model_config when config.json is missing or unusable and the repository has no GGUF file (a safetensors repository, or no weight file at all); a GGUF repository answers 200 with fitStatus unknown instead",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
           },
           "502": {
@@ -47,13 +47,13 @@
       },
       "ModelRequirements": {
         "type": "object",
-        "required": ["modelId", "numHiddenLayers", "numKeyValueHeads", "headDim", "maxPositionEmbeddings", "gated", "license", "weightFiles", "totalParameters", "activeParameters", "isMoe", "numExperts", "expertsPerToken"],
+        "required": ["modelId", "numHiddenLayers", "numKeyValueHeads", "headDim", "maxPositionEmbeddings", "gated", "license", "weightFiles", "totalParameters", "activeParameters", "isMoe", "numExperts", "expertsPerToken", "fitStatus"],
         "properties": {
           "modelId": { "type": "string" },
-          "numHiddenLayers": { "type": "integer", "minimum": 1 },
-          "numKeyValueHeads": { "type": "integer", "minimum": 1 },
-          "headDim": { "type": "integer", "minimum": 1 },
-          "maxPositionEmbeddings": { "type": "integer", "minimum": 1 },
+          "numHiddenLayers": { "type": ["integer", "null"], "minimum": 1, "description": "null only when fitStatus is unknown" },
+          "numKeyValueHeads": { "type": ["integer", "null"], "minimum": 1, "description": "null only when fitStatus is unknown" },
+          "headDim": { "type": ["integer", "null"], "minimum": 1, "description": "null only when fitStatus is unknown" },
+          "maxPositionEmbeddings": { "type": ["integer", "null"], "minimum": 1, "description": "null only when fitStatus is unknown" },
           "gated": { "type": "boolean" },
           "license": { "type": ["string", "null"] },
           "weightFiles": { "type": "array", "items": { "$ref": "#/components/schemas/WeightFile" }, "description": "Every weight file of the repository with its real size; a GGUF repository lists one file per quantization" },
@@ -61,7 +61,8 @@
           "activeParameters": { "type": ["integer", "null"], "description": "Dense: equals totalParameters. MoE: parameters used per token, null when the config does not allow computing it" },
           "isMoe": { "type": "boolean" },
           "numExperts": { "type": ["integer", "null"] },
-          "expertsPerToken": { "type": ["integer", "null"] }
+          "expertsPerToken": { "type": ["integer", "null"] },
+          "fitStatus": { "type": "string", "enum": ["available", "unknown"], "description": "P1.26. available: the shape comes from config.json and GET /api/lab/fit can estimate the fit. unknown: the repository has a GGUF file but no usable config.json (most GGUF repositories); weightFiles is complete and every file can be downloaded, the four shape fields are null, activeParameters, numExperts and expertsPerToken are null, isMoe is false, and GET /api/lab/fit answers 422 invalid_model_config for this model, so do not call it" }
         }
       },
       "DomainError": {

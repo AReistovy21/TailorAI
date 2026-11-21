@@ -1,4 +1,8 @@
-"""llama.cpp adapter: runs `llama-server` as a subprocess and streams `/completion`."""
+"""llama.cpp adapter: runs `llama-server` as a subprocess and streams `/completion`.
+
+A chat request is first turned into a prompt by `/apply-template`, which uses the
+chat template stored in the GGUF; a build without that endpoint gets the raw prompt.
+"""
 
 import http.client
 import json
@@ -14,6 +18,7 @@ HOST = "127.0.0.1"
 HEALTH_TIMEOUT_S = 1.0
 # Seconds without a byte before a stream is declared dead (long prompts are slow).
 READ_TIMEOUT_S = 300.0
+TEMPLATE_TIMEOUT_S = 30.0
 
 
 class LlamaCppError(Exception):
@@ -119,8 +124,9 @@ class LlamaCppEngine:
     def stream(self, request: GenerationRequest) -> Generator[TokenEvent, None, None]:
         if self._closed:
             raise LlamaCppError("engine is closed")
+        prompt = self._chat_prompt(request.prompt) if request.chat else None
         body: dict[str, object] = {
-            "prompt": request.prompt,
+            "prompt": request.prompt if prompt is None else prompt,
             "n_predict": request.max_tokens,
             "stream": True,
         }
@@ -133,6 +139,27 @@ class LlamaCppEngine:
             raise LlamaCppError(f"llama-server stream failed: {error}") from error
         finally:
             conn.close()  # closing the generator lands here: drops the request
+
+    def _chat_prompt(self, text: str) -> str | None:
+        """The prompt rendered by the model's chat template, None when unavailable."""
+        conn = http.client.HTTPConnection(HOST, self._port, timeout=TEMPLATE_TIMEOUT_S)
+        messages = [{"role": "user", "content": text}]
+        try:
+            conn.request(
+                "POST",
+                "/apply-template",
+                body=json.dumps({"messages": messages}),
+                headers={"Content-Type": "application/json"},
+            )
+            response = conn.getresponse()
+            if response.status != http.client.OK:
+                return None
+            prompt = json.load(response).get("prompt")
+        except (OSError, http.client.HTTPException, ValueError, AttributeError):
+            return None
+        finally:
+            conn.close()
+        return prompt if isinstance(prompt, str) and prompt else None
 
     def _completion(
         self, conn: http.client.HTTPConnection, body: dict[str, object]

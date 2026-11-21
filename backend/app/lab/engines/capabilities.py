@@ -17,6 +17,8 @@ class EngineCapabilities:
     max_token_probabilities: int
     supports_tool_calls: bool
     memory_overhead_bytes: int = DEFAULT_MEMORY_OVERHEAD_BYTES
+    # The engine serves the model of its running session: a request may omit it.
+    serves_own_model: bool = False
 
     def __post_init__(self) -> None:
         if not self.weight_formats:
