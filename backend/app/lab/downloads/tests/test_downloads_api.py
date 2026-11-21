@@ -270,3 +270,72 @@ def test_start_download_given_the_previous_job_was_cancelled_while_queued_return
         gate.set()
 
     assert status == 202
+
+
+def test_list_downloads_given_no_download_returns_an_empty_page(
+    client: FlaskClient, owner: Login, data_dir: Path
+) -> None:
+    response = client.get(URL)
+
+    assert response.status_code == 200
+    assert response.get_json() == {"items": [], "total": 0}
+
+
+def test_list_downloads_given_finished_downloads_returns_them_page_by_page(
+    app: Flask, client: FlaskClient, owner: Login, data_dir: Path
+) -> None:
+    app.extensions["lab_hub_client"] = FakeHub()
+    ids = []
+    for _ in range(2):
+        _, job = _start(client, owner)
+        _wait_final(client, str(job["id"]))
+        ids.append(job["id"])
+
+    page = client.get(f"{URL}?limit=1&offset=0").get_json()
+    rest = client.get(f"{URL}?limit=1&offset=1").get_json()
+
+    assert page["total"] == rest["total"] == 2
+    assert [page["items"][0]["id"], rest["items"][0]["id"]] == ids[::-1]  # newest first
+    assert page["items"][0] == {
+        "id": ids[1],
+        "modelId": "org/name",
+        "fileName": "model.gguf",
+        "sizeBytes": len(DATA),
+        "sha256": SHA,
+        "status": "succeeded",
+    }
+
+
+def test_list_downloads_given_a_failed_download_leaves_it_out(
+    app: Flask, client: FlaskClient, owner: Login, data_dir: Path
+) -> None:
+    app.extensions["lab_hub_client"] = FakeHub(sha="f" * 64)
+    _, job = _start(client, owner)
+    assert _wait_final(client, str(job["id"]))["status"] == "failed"
+
+    assert client.get(URL).get_json() == {"items": [], "total": 0}
+
+
+def test_list_downloads_given_another_users_downloads_returns_none_of_them(
+    app: Flask,
+    client: FlaskClient,
+    login: LoginFactory,
+    data_dir: Path,
+) -> None:
+    app.extensions["lab_hub_client"] = FakeHub()
+    _, job = _start(client, login())
+    _wait_final(client, str(job["id"]))
+    login()  # a second user takes over the same client
+
+    assert client.get(URL).get_json() == {"items": [], "total": 0}
+
+
+@pytest.mark.parametrize("query", ["limit=0", "limit=101", "offset=-1", "limit=abc"])
+def test_list_downloads_given_invalid_paging_returns_422(
+    client: FlaskClient, owner: Login, data_dir: Path, query: str
+) -> None:
+    assert client.get(f"{URL}?{query}").status_code == 422
+
+
+def test_list_downloads_given_no_session_returns_401(client: FlaskClient) -> None:
+    assert client.get(URL).status_code == 401
