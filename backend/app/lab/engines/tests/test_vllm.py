@@ -1,6 +1,7 @@
 """P1.20: vLLM adapter, tested against a fake `vllm serve` subprocess."""
 
 import json
+import os
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -147,5 +148,19 @@ def test_register_with_a_binary_installs_a_factory(
     engine = registry.create("vllm", str(model), 4096)
     try:
         assert list(engine.stream(GenerationRequest("Say", max_tokens=1)))
+    finally:
+        engine.close()
+
+
+@pytest.mark.skipif(
+    not (os.environ.get("VLLM_PATH") and os.environ.get("VLLM_TEST_MODEL")),
+    reason="needs vllm, a CUDA GPU, VLLM_PATH and VLLM_TEST_MODEL",
+)
+def test_real_vllm_streams_a_token() -> None:
+    command = adapter.find_binary()
+    assert command is not None
+    engine = VLLMEngine(os.environ["VLLM_TEST_MODEL"], 512, command=command)
+    try:
+        assert list(engine.stream(GenerationRequest("Hello", max_tokens=2)))
     finally:
         engine.close()
