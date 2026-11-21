@@ -103,17 +103,20 @@ def resolve_model(
     models_root: Path,
     model_file: str | None,
     model_name: str | None,
-    finished_folder_size: Callable[[str], int | None],
+    finished_folder_size: Callable[[str], int | None] | None,
 ) -> ResolvedModel:
     """A downloaded file or folder under the models folder, or a served name.
 
     `finished_folder_size(model_id)` gives the size of the user's finished download
     of that folder, None when there is none: a folder half downloaded never loads.
+    Pass None where only files are taken: a folder is then an invalid model file.
     """
     if model_name is not None:
         return ResolvedModel(model_name, None)
     model_file = model_file or ""
     if _is_folder(model_file):
+        if finished_folder_size is None:
+            raise _invalid_model_file()
         return _resolve_folder(models_root, model_file, finished_folder_size)
     parts = model_file.split("/")
     try:
