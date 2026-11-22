@@ -167,7 +167,8 @@ async def oauth_callback(provider: str) -> Response:
                 provider_error=request.args.get("error"),
             )
     except oauth_service.OAuthFlowError as error:
-        response = _redirect(f"{_origin()}/login?{urlencode({'error': error.code})}")
+        query = urlencode({"error": error.code, "provider": provider})
+        response = _redirect(f"{_origin()}/login?{query}")
     else:
         response = _redirect(f"{_origin()}/")
         _set_session_cookie(response, session_id)

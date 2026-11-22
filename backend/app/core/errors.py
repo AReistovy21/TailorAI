@@ -13,6 +13,8 @@ class DomainError(Exception):
         super().__init__(message)
         self.code = code
         self.message = message
+        # Extra numeric fields of the documented error body, e.g. attemptsRemaining.
+        self.extra: dict[str, int] = {}
 
 
 class NotAuthenticatedError(DomainError):
@@ -80,7 +82,7 @@ def register_error_handlers(app: Flask) -> None:
     @app.errorhandler(DomainError)
     def _domain(error: DomainError) -> tuple[Response, int]:
         return jsonify(
-            detail={"code": error.code, "message": error.message}
+            detail={"code": error.code, "message": error.message, **error.extra}
         ), error.status
 
     @app.errorhandler(TooManyRequestsError)

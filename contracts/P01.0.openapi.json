@@ -268,7 +268,7 @@
             "description": "csrf_invalid"
           },
           "422": {
-            "description": "invalid_code (wrong, expired or unknown account), or body validation"
+            "description": "invalid_code (wrong code, expired code, unknown or already verified email; one answer for all of them, with attemptsRemaining), or body validation"
           },
           "429": {
             "description": "too_many_attempts (5 wrong codes block the code)"
@@ -373,7 +373,7 @@
       "get": {
         "operationId": "oauthCallback",
         "summary": "Where the provider sends the browser back; never called by the frontend",
-        "description": "Redirect URI to register with the provider: <frontend origin>/api/auth/oauth/<provider>/callback. Success: 302 to <frontend origin>/ with the session cookie set. Failure: 302 to <frontend origin>/login?error=<code> with code one of oauth_state_invalid, oauth_failed, oauth_email_unverified.",
+        "description": "Redirect URI to register with the provider: <frontend origin>/api/auth/oauth/<provider>/callback. Success: 302 to <frontend origin>/ with the session cookie set. Failure: 302 to <frontend origin>/login?error=<code>&provider=<provider> with code one of oauth_state_invalid, oauth_failed, oauth_email_unverified.",
         "parameters": [
           {
             "name": "provider",
@@ -564,6 +564,11 @@
               },
               "message": {
                 "type": "string"
+              },
+              "attemptsRemaining": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Only on invalid_code of POST /api/auth/verify-email: guesses left before too_many_attempts. Also sent for an unknown email, so the reply never reveals whether an account exists."
               }
             }
           }

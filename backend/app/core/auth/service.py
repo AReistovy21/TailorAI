@@ -18,6 +18,7 @@ from app.core.auth.verification import (
     CODE_TTL_SECONDS,
     check_code,
     issue_code,
+    reject_unknown,
     reserve_send,
 )
 from app.core.errors import (
@@ -26,7 +27,6 @@ from app.core.errors import (
     PermissionDeniedError,
     ServiceUnavailableError,
     TooManyRequestsError,
-    UnprocessableError,
 )
 from app.core.mail import Mailer
 from app.core.security import hash_password, verify_password
@@ -38,7 +38,6 @@ ATTEMPT_WINDOW_SECONDS = 15 * 60
 logger = logging.getLogger(__name__)
 
 _EMAIL_TAKEN = ("email_taken", "A user with this email already exists")
-_INVALID_CODE = ("invalid_code", "The code is wrong or has expired")
 
 
 @cache
@@ -88,7 +87,7 @@ async def verify_email(
     """Check the emailed code, mark the account verified and sign it in."""
     user = await get_user_by_email(session, data.email)
     if user is None or user.email_verified_at is not None:
-        raise UnprocessableError(*_INVALID_CODE)
+        reject_unknown(store, data.email)
     check_code(store, user.id, data.code)
     user.email_verified_at = datetime.now(UTC)
     await session.commit()
