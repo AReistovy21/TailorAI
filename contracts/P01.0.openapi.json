@@ -302,7 +302,8 @@
           "password": {
             "type": "string",
             "minLength": 8,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "At least one uppercase letter and one special character (non-alphanumeric, non-space)."
           }
         }
       },

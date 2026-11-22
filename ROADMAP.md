@@ -57,6 +57,8 @@ Backend work is large, so `agy` takes the steps that are easy to specify and che
 |----|-------|----|-----------|--------|
 | P0 | Foundations and cleanup | no | none | done |
 | P1 | Local setup | yes | P0 | done |
+| P1b | Auth rework: password policy, email code, Google and GitHub sign-in | yes | P1 | todo |
+| P1c | UI redo (scope to be defined by the owner when it starts) | yes | P1b | todo |
 | P2 | Post-training quantization | yes | P1 | todo |
 | P3 | Evaluation | yes | P2 | todo |
 | P4 | Degradation analysis | yes | P3 | todo |
@@ -147,6 +149,23 @@ Two data groups decide whether a model is worth downloading: (1) the **machine c
 **Bandwidth fallback chain (agreed):** (1) the benchmark runs only in the hardware profiler daemon, never in the Flask server, so a CUDA crash cannot take the backend down and the VRAM is freed when the process ends; (2) **PyTorch is optional**, never installed by the app: if `torch` with CUDA is present, a short tensor-copy test measures the real bandwidth (often far below the datasheet on laptop GPUs), otherwise the static `gpu_bandwidth.json` table matched by the `nvidia-smi` name is used; (3) after the first real inference the measured tokens/s recalibrate the stored bandwidth (P1.15). The result is cached in a JSON file in the data directory (DuckDB only starts in P3). Libraries for the P3 evaluation benchmarks are decided in P3.
 
 Done: on a clean machine the user signs up, downloads a model from the Setup catalog, sees it on the Machines view and gets an answer through an engine they selected (P1.0 to P1.18).
+
+### P1b Auth rework (owner, 2026-11-22)
+
+Comes before P2. All in `backend/app/core/auth` (and its migration in the Core DB); security-sensitive, so every backend step is `C` and the phase ends with the `revisore`. SAML is **out of scope** (owner decision). Still one account type, no roles.
+
+| Step | What | Needs | Owner | Status |
+|------|------|-------|-------|--------|
+| P1b.1 | Password policy at signup: at least 8 characters, one uppercase letter, one special character; same rule in the schema (422) and in the Zod form | P1 | C (+ A-fe form) | todo |
+| P1b.2 | Email verification code: `Mailer` Protocol with an SMTP adapter (settings from env) and a log fallback for development; signup creates an unverified user and sends a 6-digit code (hash in Redis, 10 min, 5 attempts, resend limit); `POST /api/auth/verify-email` creates the session; login of an unverified user is refused | P1b.1 | C | todo |
+| P1b.3 | Sign in with Google and GitHub (OAuth 2.0 / OIDC, `state` and PKCE, redirect on localhost): `identities` table; an existing account is linked only when the provider says the email is verified, otherwise the sign-in is refused | P1b.2 | C | todo |
+| P1b.4 | Screens: signup with the policy hints, code entry, "Continue with Google / GitHub" buttons, error states | P1b.1 to P1b.3 contracts | A-fe | todo |
+
+Done: a new user signs up with a valid password, receives a code by email, enters it and lands signed in; the same user can sign in with Google or GitHub; a wrong or expired code never opens a session.
+
+### P1c UI redo
+
+Scope and steps are defined by the owner when P1b is done.
 
 ### P2 Post-training quantization
 

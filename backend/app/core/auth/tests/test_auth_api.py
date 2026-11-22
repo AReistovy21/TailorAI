@@ -25,7 +25,7 @@ def test_signup_given_valid_payload_creates_user_and_sets_session(
 ) -> None:
     response = client.post(
         SIGNUP_URL,
-        json={"email": "Trader@Fit.io", "password": "strong-password-1"},
+        json={"email": "Trader@Fit.io", "password": "Strong-password-1!"},
         headers={"X-CSRF-Token": _csrf(client)},
     )
 
@@ -36,12 +36,42 @@ def test_signup_given_valid_payload_creates_user_and_sets_session(
     assert client.get(ME_URL).status_code == 200
 
 
+@pytest.mark.parametrize(
+    "password",
+    ["Sh0rt!", "alllowercase1!", "NoSpecialChar1", "A" * 129 + "!"],
+    ids=["too_short", "no_uppercase", "no_special", "too_long"],
+)
+def test_signup_given_weak_password_returns_422_and_creates_nothing(
+    client: FlaskClient, password: str
+) -> None:
+    response = client.post(
+        SIGNUP_URL,
+        json={"email": "weak@fit.io", "password": password},
+        headers={"X-CSRF-Token": _csrf(client)},
+    )
+
+    assert response.status_code == 422
+    assert response.get_json()["detail"][0]["loc"][-1] == "password"
+    assert client.get_cookie(SESSION_COOKIE) is None
+
+
+def test_login_given_legacy_weak_password_is_not_policed(client: FlaskClient) -> None:
+    """The policy applies to new passwords only: login just checks the hash."""
+    response = client.post(
+        LOGIN_URL,
+        json={"email": "old@fit.io", "password": "weak"},
+        headers={"X-CSRF-Token": _csrf(client)},
+    )
+
+    assert response.status_code == 401
+
+
 def test_signup_given_duplicate_email_returns_409(client: FlaskClient) -> None:
     csrf = _csrf(client)
     assert (
         client.post(
             SIGNUP_URL,
-            json={"email": "dup@fit.io", "password": "strong-password-1"},
+            json={"email": "dup@fit.io", "password": "Strong-password-1!"},
             headers={"X-CSRF-Token": csrf},
         ).status_code
         == 201
@@ -49,7 +79,7 @@ def test_signup_given_duplicate_email_returns_409(client: FlaskClient) -> None:
 
     dup = client.post(
         SIGNUP_URL,
-        json={"email": "DUP@fit.io", "password": "strong-password-1"},
+        json={"email": "DUP@fit.io", "password": "Strong-password-1!"},
         headers={"X-CSRF-Token": _csrf(client)},
     )
     assert dup.status_code == 409
@@ -59,7 +89,7 @@ def test_signup_given_duplicate_email_returns_409(client: FlaskClient) -> None:
 def test_login_logout_and_me_flow(client: FlaskClient) -> None:
     client.post(
         SIGNUP_URL,
-        json={"email": "user@fit.io", "password": "strong-password-1"},
+        json={"email": "user@fit.io", "password": "Strong-password-1!"},
         headers={"X-CSRF-Token": _csrf(client)},
     )
     client.post(LOGOUT_URL, headers={"X-CSRF-Token": _csrf(client)})
@@ -67,7 +97,7 @@ def test_login_logout_and_me_flow(client: FlaskClient) -> None:
 
     login_res = client.post(
         LOGIN_URL,
-        json={"email": "user@fit.io", "password": "strong-password-1"},
+        json={"email": "user@fit.io", "password": "Strong-password-1!"},
         headers={"X-CSRF-Token": _csrf(client)},
     )
     assert login_res.status_code == 200
@@ -77,7 +107,7 @@ def test_login_logout_and_me_flow(client: FlaskClient) -> None:
 def test_login_given_5_failures_returns_429(client: FlaskClient) -> None:
     client.post(
         SIGNUP_URL,
-        json={"email": "rate@fit.io", "password": "strong-password-1"},
+        json={"email": "rate@fit.io", "password": "Strong-password-1!"},
         headers={"X-CSRF-Token": _csrf(client)},
     )
     client.post(LOGOUT_URL, headers={"X-CSRF-Token": _csrf(client)})
@@ -92,7 +122,7 @@ def test_login_given_5_failures_returns_429(client: FlaskClient) -> None:
 
     blocked = client.post(
         LOGIN_URL,
-        json={"email": "rate@fit.io", "password": "strong-password-1"},
+        json={"email": "rate@fit.io", "password": "Strong-password-1!"},
         headers={"X-CSRF-Token": _csrf(client)},
     )
     assert blocked.status_code == 429
@@ -105,7 +135,7 @@ def test_me_given_session_of_deleted_user_returns_401(
 ) -> None:
     client.post(
         SIGNUP_URL,
-        json={"email": "gone@fit.io", "password": "strong-password-1"},
+        json={"email": "gone@fit.io", "password": "Strong-password-1!"},
         headers={"X-CSRF-Token": _csrf(client)},
     )
     run(_truncate(app))

@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, field_validator
 
 from app.core.schemas import ApiModel, Email
 
@@ -13,6 +13,15 @@ class SignupRequest(ApiModel):
 
     email: Email
     password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def _check_policy(cls, value: str) -> str:
+        if not any(c.isupper() for c in value):
+            raise ValueError("Password needs at least one uppercase letter")
+        if not any(not c.isalnum() and not c.isspace() for c in value):
+            raise ValueError("Password needs at least one special character")
+        return value
 
 
 class LoginRequest(ApiModel):
