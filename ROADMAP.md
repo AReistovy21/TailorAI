@@ -181,11 +181,15 @@ First pass (owner, 2026-11-22; built with P1b.4 in PR #44). Designs in `view/fig
 | P1c.3 | Weight download: four states (ready, downloading, done, gated) | P1.5 | A-fe | done (UI only) |
 | P1c.4 | Machines restyle; engine and model sections open and close with a button | P1.2 | A-fe | done |
 | P1c.5 | TailorAI logo (Horizontal lockup) and favicon; IT/EN dictionaries with a radio switch (`GEMINI.md`, `.claude/rules/frontend.md`) | none | A-fe | done |
-| P1c.6 | Placeholder to fill: KLD and Top-1 chart on the model page ("Evaluation results arrive with phase P3") | P3 | A-fe | todo |
+| P1c.6 | KLD and Top-1 chart on the model page shown as a placeholder ("Evaluation results arrive with phase P3"); the real data is filled in by P3 | P3 | A-fe | done (placeholder) |
 | P1c.7 | Placeholder to fill: save the "try" answer and its measured speed on the model card (needs a table and an endpoint) | P2.4 | C + A-fe | todo |
-| P1c.8 | Placeholder to fill: token entry for gated models (security-sensitive: token storage, never in `localStorage`); today the form is disabled | P1.5 | C + A-fe | todo |
+| P1c.8a | Hugging Face token in the account: store one token per user encrypted at rest (key from env), `GET` says only whether it is set, `PUT` saves it after checking it with the Hub, `DELETE` removes it; the token is never returned or logged; the downloader and the catalog use the user's token before the server `HF_TOKEN`. Security-sensitive: ends with the `revisore` | P1.5 | C | todo |
+| P1c.8b | Settings page (sidebar "Settings") with a "Hugging Face token" entry (save, replace, remove, status); needs a Figma frame first | P1c.8a | A-fe | todo |
+| P1c.8c | Gated model without a token: when the user starts a download, a notice at the top of the page says in a few words why it cannot start and links to Settings; replaces today's disabled form | P1c.8b | A-fe | todo |
 | P1c.9 | Backend gaps the frames show: download speed and ETA in the job event; GGUF header metadata; live machine telemetry (CPU %, RAM used, job slots); parameter-range and sort filters on the catalog | P1 contracts | A-be + A-fe | todo (owner decides which) |
-| P1c.10 | Not built on purpose: "Forgot password" and "Keep me signed in" (no contract); Model Tree. Decide if and when | none | owner | todo |
+| P1c.10a | "Forgot password": emailed reset code or link (reuses the `Mailer`), single use, short life, rate limited, same answer for unknown emails; screens already in the Figma sign-in frame. Security-sensitive: ends with the `revisore` | P1b.2 | C + A-fe | todo |
+| P1c.10b | "Keep me signed in on this machine": a longer session lifetime chosen at login (`LoginRequest` gets an optional flag); the contract changes | P1b | C + A-fe | todo |
+| P1c.10c | Model Tree: dropped by the owner (2026-11-22), not built | none | none | dropped |
 | P1c.11 | Check every changed screen with Playwright against the real backend (loading, empty, error, populated); apply the glass look to the app screens if wanted | P1c.1 to P1c.5 | A-fe | todo |
 
 P1c.1 to P1c.5 stay `done`; the `todo` rows are the placeholders and gaps to turn into tasks.
