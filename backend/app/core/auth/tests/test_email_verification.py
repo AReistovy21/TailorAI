@@ -107,6 +107,69 @@ def test_verify_given_wrong_code_returns_422_without_session(
     assert client.get_cookie(SESSION_COOKIE) is None
 
 
+def _remaining(response: TestResponse) -> object:
+    return response.get_json()["detail"].get("attemptsRemaining")
+
+
+def test_verify_given_wrong_codes_reports_attempts_remaining(
+    client: FlaskClient, mailer: FakeMailer
+) -> None:
+    _signup(client)
+    wrong = _wrong_code(mailer.last_code())
+
+    first = _verify(client, wrong)
+    second = _verify(client, wrong)
+
+    assert [_remaining(first), _remaining(second)] == [4, 3]
+
+
+def test_verify_given_unknown_email_answers_like_a_wrong_code(
+    client: FlaskClient,
+) -> None:
+    def guess() -> TestResponse:
+        return client.post(
+            "/api/auth/verify-email",
+            json={"email": "nobody@fit.io", "code": "123456"},
+            headers=_headers(client),
+        )
+
+    answers = [guess() for _ in range(5)]
+    blocked = guess()
+
+    assert [a.status_code for a in answers] == [422] * 5
+    assert [a.get_json()["detail"]["code"] for a in answers] == ["invalid_code"] * 5
+    assert [_remaining(a) for a in answers] == [4, 3, 2, 1, 0]
+    assert blocked.status_code == 429
+    assert blocked.get_json()["detail"]["code"] == "too_many_attempts"
+
+
+def test_verify_given_verified_email_counts_attempts_like_any_other(
+    app: Flask, client: FlaskClient
+) -> None:
+    create_user(app, EMAIL, PASSWORD)
+
+    response = _verify(client, "123456")
+
+    assert _remaining(response) == 4
+
+
+def test_verify_given_expired_code_answers_like_a_wrong_one(
+    client: FlaskClient, mailer: FakeMailer, session_store: FakeSessionStore
+) -> None:
+    """An expired code must not tell the caller that the account exists."""
+    _signup(client)
+    for key in [k for k in session_store.values if k.startswith("verify_code:")]:
+        session_store.delete(key)
+
+    response = _verify(client, mailer.last_code())
+
+    assert response.get_json()["detail"] == {
+        "code": "invalid_code",
+        "message": "The code is wrong or has expired",
+        "attemptsRemaining": 4,
+    }
+
+
 def test_verify_given_5_wrong_codes_blocks_even_the_right_one(
     client: FlaskClient, mailer: FakeMailer
 ) -> None:

@@ -154,6 +154,17 @@ def test_callback_given_provider_failure_redirects_with_error_and_no_session(
     assert client.get_cookie(SESSION_COOKIE) is None
 
 
+def test_callback_given_failure_names_the_provider_in_the_redirect(
+    client: FlaskClient,
+) -> None:
+    state = _start(client)
+
+    response = _callback(client, "bad", state)
+
+    query = parse_qs(urlsplit(response.headers["Location"]).query)
+    assert query["provider"] == ["google"]
+
+
 def test_callback_given_provider_error_param_redirects_with_error(
     client: FlaskClient,
 ) -> None:
