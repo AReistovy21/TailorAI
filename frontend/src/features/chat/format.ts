@@ -1,24 +1,36 @@
 import type { BadgeVariant } from '@/components/ui/badge';
-import { ApiError } from '@/lib/http';
+import { getLocale, type Language, mapDomainErrorMessage, mapErrorCodeMessage } from '@/lib/i18n';
+import { it as defaultDict, type TranslationDictionary } from '@/lib/i18n/it';
 import type { FitVerdict } from './schemas';
 
 const BYTES_PER_GIB = 1024 ** 3;
 const BYTES_PER_MIB = 1024 ** 2;
 const BYTES_PER_KIB = 1024;
 
-const decimalFormatter = new Intl.NumberFormat('it-IT', {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
+function makeDecimalFormatter(language: Language) {
+  return new Intl.NumberFormat(getLocale(language), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+}
 
-const integerFormatter = new Intl.NumberFormat('it-IT', {
-  maximumFractionDigits: 0,
-});
+function makeIntegerFormatter(language: Language) {
+  return new Intl.NumberFormat(getLocale(language), {
+    maximumFractionDigits: 0,
+  });
+}
 
-export function formatBytes(bytes: number | null | undefined): string {
+export function formatBytes(
+  bytes: number | null | undefined,
+  language: Language = 'it',
+  t: TranslationDictionary = defaultDict,
+): string {
   if (bytes === null || bytes === undefined) {
-    return 'Non disponibile';
+    return t.common.unavailable;
   }
+  const decimalFormatter = makeDecimalFormatter(language);
+  const integerFormatter = makeIntegerFormatter(language);
+
   if (bytes >= BYTES_PER_GIB) {
     return `${decimalFormatter.format(bytes / BYTES_PER_GIB)} GiB`;
   }
@@ -31,80 +43,51 @@ export function formatBytes(bytes: number | null | undefined): string {
   return `${integerFormatter.format(bytes)} B`;
 }
 
-export function formatCount(value: number): string {
-  return integerFormatter.format(value);
+export function formatCount(value: number, language: Language = 'it'): string {
+  return makeIntegerFormatter(language).format(value);
 }
 
-export function formatTokensPerSecond(tps: number | null | undefined): string {
+export function formatTokensPerSecond(
+  tps: number | null | undefined,
+  language: Language = 'it',
+  t: TranslationDictionary = defaultDict,
+): string {
   if (tps === null || tps === undefined) {
-    return 'Non disponibile';
+    return t.common.unavailable;
   }
-  return `${decimalFormatter.format(tps)} tok/s`;
+  return `${makeDecimalFormatter(language).format(tps)} tok/s`;
 }
 
-export function describeFitVerdict(verdict: FitVerdict): {
+export function describeFitVerdict(
+  verdict: FitVerdict,
+  t: TranslationDictionary = defaultDict,
+): {
   label: string;
   variant: BadgeVariant;
 } {
   switch (verdict) {
     case 'all_gpu':
-      return { label: 'Tutto su GPU', variant: 'success' };
+      return { label: t.chat.verdicts.allGpu, variant: 'success' };
     case 'hybrid':
-      return { label: 'Ibrido GPU + RAM', variant: 'info' };
+      return { label: t.chat.verdicts.hybrid, variant: 'info' };
     case 'too_big':
-      return { label: 'Troppo grande', variant: 'danger' };
+      return { label: t.chat.verdicts.tooBig, variant: 'danger' };
     case 'unknown':
-      return { label: 'Non determinabile', variant: 'warning' };
+      return { label: t.chat.verdicts.unknown, variant: 'warning' };
   }
 }
 
-const DOMAIN_ERROR_MESSAGES_IT: Partial<Record<string, string>> = {
-  engine_not_found: 'Il motore selezionato non è registrato su questa macchina.',
-  machine_not_found: 'La macchina selezionata non è disponibile.',
-  model_file_not_found: 'Il file del modello selezionato non è stato trovato nella cartella locale.',
-  engine_not_installed:
-    'Il motore selezionato non è installato o non ha una sessione attiva su questa macchina.',
-  generation_running:
-    'È già in corso una generazione per questo utente. Attendi la fine o annullala.',
-  invalid_model_file: 'Il percorso del file modello non è valido.',
-  invalid_model_kind:
-    'Il motore scelto non accetta questo tipo di modello (file locale vs modello servito).',
-  job_not_found: 'Il job richiesto non è più disponibile.',
-  job_already_finished: 'La generazione è già terminata e non può essere annullata.',
-  session_not_found: 'La sessione motore selezionata non è più attiva.',
-  model_not_found: 'Modello non trovato su Hugging Face Hub per la stima.',
-  weight_file_not_found: 'File pesi non trovato per la stima.',
-  invalid_model_config: 'Configurazione del modello non valida per il calcolo della stima.',
-  hub_unavailable: 'Hugging Face Hub non raggiungibile per calcolare la stima.',
-  hub_access_denied: 'Accesso negato su Hugging Face Hub per la stima del modello.',
-};
-
-export function mapChatErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError) {
-    if (error.status === 403) {
-      return 'Non hai i permessi per eseguire questa operazione.';
-    }
-    const mapped = DOMAIN_ERROR_MESSAGES_IT[error.code];
-    if (mapped) {
-      return mapped;
-    }
-    return error.message || fallback;
-  }
-  return fallback;
+export function mapChatErrorMessage(
+  error: unknown,
+  fallback: string,
+  t: TranslationDictionary = defaultDict,
+): string {
+  return mapDomainErrorMessage(error, t, fallback);
 }
 
-const STREAM_ERROR_MESSAGES_IT: Partial<Record<string, string>> = {
-  job_cancelled: 'Generazione annullata: il testo già ricevuto è stato mantenuto.',
-  engine_not_installed:
-    'Il motore selezionato non è installato o non ha una sessione attiva su questa macchina.',
-  engine_start_failed: 'Impossibile avviare il motore selezionato.',
-  generation_failed: 'Errore del motore durante la generazione della risposta.',
-  job_failed: 'Il job di generazione si è interrotto in modo imprevisto.',
-};
-
-export function mapStreamErrorMessage(code: string | null): string {
-  if (code && STREAM_ERROR_MESSAGES_IT[code]) {
-    return STREAM_ERROR_MESSAGES_IT[code]!;
-  }
-  return 'Errore del motore durante lo streaming della risposta.';
+export function mapStreamErrorMessage(
+  code: string | null,
+  t: TranslationDictionary = defaultDict,
+): string {
+  return mapErrorCodeMessage(code, t, t.errors.codes.generation_failed);
 }

@@ -1,28 +1,42 @@
 import type { BadgeVariant } from '@/components/ui/badge';
-import { ApiError } from '@/lib/http';
-import type { FamilyId, FitVerdict } from './schemas';
+import { getLocale, type Language, mapDomainErrorMessage } from '@/lib/i18n';
+import { it as defaultDict, type TranslationDictionary } from '@/lib/i18n/it';
+import type { FamilyId, FitEstimate, FitVerdict } from './schemas';
 
 const BYTES_PER_GIB = 1024 ** 3;
 const BYTES_PER_MIB = 1024 ** 2;
 const BYTES_PER_KIB = 1024;
 
-const decimalFormatter = new Intl.NumberFormat('it-IT', {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
+function makeDecimalFormatter(language: Language) {
+  return new Intl.NumberFormat(getLocale(language), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+}
 
-const integerFormatter = new Intl.NumberFormat('it-IT', {
-  maximumFractionDigits: 0,
-});
+function makeIntegerFormatter(language: Language) {
+  return new Intl.NumberFormat(getLocale(language), {
+    maximumFractionDigits: 0,
+  });
+}
 
-const dateFormatter = new Intl.DateTimeFormat('it-IT', {
-  dateStyle: 'medium',
-});
+function makeDateFormatter(language: Language) {
+  return new Intl.DateTimeFormat(getLocale(language), {
+    dateStyle: 'medium',
+  });
+}
 
-export function formatBytes(bytes: number | null | undefined): string {
+export function formatBytes(
+  bytes: number | null | undefined,
+  language: Language = 'it',
+  t: TranslationDictionary = defaultDict,
+): string {
   if (bytes === null || bytes === undefined) {
-    return 'Non disponibile';
+    return t.common.unavailable;
   }
+  const decimalFormatter = makeDecimalFormatter(language);
+  const integerFormatter = makeIntegerFormatter(language);
+
   if (bytes >= BYTES_PER_GIB) {
     return `${decimalFormatter.format(bytes / BYTES_PER_GIB)} GiB`;
   }
@@ -35,14 +49,21 @@ export function formatBytes(bytes: number | null | undefined): string {
   return `${integerFormatter.format(bytes)} B`;
 }
 
-export function formatCount(value: number): string {
-  return integerFormatter.format(value);
+export function formatCount(value: number, language: Language = 'it'): string {
+  return makeIntegerFormatter(language).format(value);
 }
 
-export function formatParameters(params: number | null | undefined): string {
+export function formatParameters(
+  params: number | null | undefined,
+  language: Language = 'it',
+  t: TranslationDictionary = defaultDict,
+): string {
   if (params === null || params === undefined) {
-    return 'Non disponibile';
+    return t.common.unavailable;
   }
+  const decimalFormatter = makeDecimalFormatter(language);
+  const integerFormatter = makeIntegerFormatter(language);
+
   if (params >= 1_000_000_000) {
     return `${decimalFormatter.format(params / 1_000_000_000)} B`;
   }
@@ -52,22 +73,30 @@ export function formatParameters(params: number | null | undefined): string {
   return integerFormatter.format(params);
 }
 
-export function formatTokensPerSecond(tps: number | null | undefined): string {
+export function formatTokensPerSecond(
+  tps: number | null | undefined,
+  language: Language = 'it',
+  t: TranslationDictionary = defaultDict,
+): string {
   if (tps === null || tps === undefined) {
-    return 'Non disponibile';
+    return t.common.unavailable;
   }
-  return `${decimalFormatter.format(tps)} tok/s`;
+  return `${makeDecimalFormatter(language).format(tps)} tok/s`;
 }
 
-export function formatDate(iso: string | null | undefined): string {
+export function formatDate(
+  iso: string | null | undefined,
+  language: Language = 'it',
+  t: TranslationDictionary = defaultDict,
+): string {
   if (!iso) {
-    return 'Data non disponibile';
+    return t.common.unknownDate;
   }
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) {
-    return 'Data non disponibile';
+    return t.common.unknownDate;
   }
-  return dateFormatter.format(date);
+  return makeDateFormatter(language).format(date);
 }
 
 export interface VerdictMeta {
@@ -75,57 +104,56 @@ export interface VerdictMeta {
   variant: BadgeVariant;
 }
 
-export function describeVerdict(verdict: FitVerdict): VerdictMeta {
+export function describeVerdict(
+  verdict: FitVerdict,
+  t: TranslationDictionary = defaultDict,
+): VerdictMeta {
   switch (verdict) {
     case 'all_gpu':
-      return { label: 'Tutto su GPU', variant: 'success' };
+      return { label: t.setup.verdicts.allGpuLabel, variant: 'success' };
     case 'hybrid':
-      return { label: 'Ibrido GPU + RAM', variant: 'info' };
+      return { label: t.setup.verdicts.hybridLabel, variant: 'info' };
     case 'too_big':
-      return { label: 'Troppo grande', variant: 'danger' };
+      return { label: t.setup.verdicts.tooBigLabel, variant: 'danger' };
     case 'unknown':
-      return { label: 'Non determinabile', variant: 'warning' };
+      return { label: t.setup.verdicts.unknownLabel, variant: 'warning' };
   }
 }
 
-const FAMILY_DESCRIPTIONS: Record<FamilyId, string> = {
-  llm: 'Generazione testo, codice e ragionamento',
-  bert: 'Classificazione, tagging ed estrazione',
-  embedding: 'Ricerca semantica e vettori di testo',
-  mdl: 'Modelli decisionali non autoregressivi (scelta o punteggio)',
-};
-
-export function describeFamily(id: FamilyId): string {
-  return FAMILY_DESCRIPTIONS[id];
+export function formatFitVerdictSummary(
+  fit: FitEstimate,
+  t: TranslationDictionary = defaultDict,
+): string {
+  switch (fit.verdict) {
+    case 'all_gpu':
+      return t.setup.verdicts.allGpuSummary;
+    case 'hybrid':
+      if (
+        Number.isFinite(fit.gpuLayers) &&
+        Number.isFinite(fit.totalLayers) &&
+        fit.totalLayers > 0
+      ) {
+        return `${t.setup.verdicts.hybridLabel} · ${fit.gpuLayers} ${t.setup.verdicts.hybridSummaryOf} ${fit.totalLayers} ${t.setup.verdicts.hybridSummaryTail}`;
+      }
+      return `${t.setup.verdicts.hybridLabel} · ${t.setup.estimatedTag}`;
+    case 'too_big':
+      return t.setup.verdicts.tooBigSummary;
+    case 'unknown':
+      return t.setup.verdicts.unknownSummary;
+  }
 }
 
-const DOMAIN_ERROR_MESSAGES_IT: Partial<Record<string, string>> = {
-  hub_access_denied:
-    'Accesso negato da Hugging Face Hub. Per i modelli ad accesso riservato verifica che HF_TOKEN sia configurato sul server e che i termini siano stati accettati.',
-  hub_unavailable:
-    'Hugging Face Hub non è raggiungibile al momento o ha risposto in modo anomalo. Riprova tra poco.',
-  model_not_found: 'Modello non trovato su Hugging Face Hub.',
-  weight_file_not_found: 'Il file pesi selezionato non è presente nel repository.',
-  machine_not_found: 'La macchina selezionata non è disponibile.',
-  invalid_model_config:
-    'Il file config.json del modello è mancante o non contiene i parametri richiesti per la stima.',
-  download_already_running: 'È già in corso un download per questo modello (stesso file o stessa cartella).',
-  hash_unavailable:
-    'Impossibile verificare l’integrità: Hugging Face Hub non fornisce un hash SHA-256 per questo file.',
-  job_not_found: 'Il job di download non è più disponibile.',
-  job_already_finished: 'Il download è già terminato e non può essere annullato.',
-};
+export function describeFamily(
+  id: FamilyId,
+  t: TranslationDictionary = defaultDict,
+): string {
+  return t.setup.families[id];
+}
 
-export function mapSetupErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof ApiError) {
-    if (error.status === 403) {
-      return 'Non hai i permessi per eseguire questa operazione.';
-    }
-    const mapped = DOMAIN_ERROR_MESSAGES_IT[error.code];
-    if (mapped) {
-      return mapped;
-    }
-    return error.message || fallback;
-  }
-  return fallback;
+export function mapSetupErrorMessage(
+  error: unknown,
+  fallback: string,
+  t: TranslationDictionary = defaultDict,
+): string {
+  return mapDomainErrorMessage(error, t, fallback);
 }

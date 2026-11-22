@@ -25,7 +25,7 @@ paths:
 - Every screen handles loading, empty and error states.
 - Accessibility: semantic elements, labels on every input, keyboard navigation, visible focus, sufficient contrast.
 - Charts with Recharts, graphs/DAG canvas with ReactFlow — no other chart or canvas libraries.
-- Texts shown to the user are in Italian unless the phase says otherwise.
+- Texts shown to the user come from one dictionary per language (Italian and English), picked with a language switch built as radio buttons (owner, 2026-11-22). Italian is the default; the choice is kept in `localStorage` as a per-viewer preference. No string is written inline in a component, and no i18n dependency is added for this.
 - Visual quality (from `cook` & `DESIGN.md`): follow `DESIGN.md` for palette, typography (`IBM Plex Sans` / `JetBrains Mono`), and shapes (`rounded-2xl` cards, `rounded-xl` sub-cards, `rounded-full` pills, Fit Sky `#0EA5E9` / Suite Cobalt `#2563EB`); treat reference mockups as the minimum bar; follow the slop ban list in `GEMINI.md`; visually verify every changed page/state at a fixed viewport with Playwright before PR.
 
 ## Anti-patterns

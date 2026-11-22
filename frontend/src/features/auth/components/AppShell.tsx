@@ -1,10 +1,12 @@
-import { Cpu, LogOut, MessageSquare, Sliders } from 'lucide-react';
+import { Cpu, Layers, LogOut, MessageSquare } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { LanguageSwitch, useT } from '@/lib/i18n';
 import { useAuth } from '../useAuth';
 
 export function AppShell() {
   const { user, logout } = useAuth();
+  const t = useT();
   const location = useLocation();
   const navigate = useNavigate();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -20,58 +22,85 @@ export function AppShell() {
   };
 
   const navItems = [
-    { to: '/setup', label: 'Setup', icon: Sliders },
-    { to: '/machines', label: 'Macchine', icon: Cpu },
-    { to: '/first-answer', label: 'Prima risposta', icon: MessageSquare },
+    { to: '/setup', label: t.nav.models, icon: Layers },
+    { to: '/machines', label: t.nav.machines, icon: Cpu },
+    { to: '/first-answer', label: t.nav.firstAnswer, icon: MessageSquare },
   ];
 
+  const isNavActive = (to: string) =>
+    location.pathname === to || location.pathname.startsWith(`${to}/`);
+
   return (
-    <div className="min-h-screen bg-canvas text-[#F8FAFC]">
-      <header className="border-b border-borderSubtle bg-sidebar">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-6">
-            <span className="text-sm font-semibold tracking-tight text-[#F8FAFC]">
-              TailorAI
-            </span>
-            <nav aria-label="Navigazione principale" className="flex items-center gap-2">
-              {navItems.map(({ to, label, icon: Icon }) => {
-                const isActive = location.pathname === to;
-                return (
-                  <Link
-                    key={to}
-                    to={to}
-                    aria-current={isActive ? 'page' : undefined}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright ${
-                      isActive
-                        ? 'bg-primary/15 text-primaryBright'
-                        : 'text-[#94A3B8] hover:text-[#F8FAFC]'
-                    }`}
-                  >
-                    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{label}</span>
-                  </Link>
-                );
-              })}
-            </nav>
+    <div className="flex min-h-screen flex-col bg-page text-ink md:flex-row">
+      <aside className="flex w-full shrink-0 flex-col border-b border-border bg-sidebar md:w-60 md:border-b-0 md:border-r">
+        <div className="flex items-center justify-between gap-3 px-4 py-4 md:flex-col md:items-stretch md:gap-4">
+          <img src="/logo-lockup.svg" alt={t.common.appName} className="h-8 w-auto" />
+
+          <div className="hidden rounded-field border border-border bg-surface px-3 py-2 md:block">
+            <p className="truncate text-xs font-medium text-ink">{t.nav.workspaceLabel}</p>
+            {user ? <p className="truncate text-[11.5px] text-muted">{user.email}</p> : null}
           </div>
+
+          <nav
+            aria-label={t.nav.mainNavLabel}
+            className="flex items-center gap-1 md:flex-col md:items-stretch"
+          >
+            {navItems.map(({ to, label, icon: Icon }) => {
+              const active = isNavActive(to);
+              return (
+                <Link
+                  key={to}
+                  to={to}
+                  aria-current={active ? 'page' : undefined}
+                  className={`inline-flex items-center gap-2.5 rounded-control px-3 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    active
+                      ? 'bg-raised text-ink'
+                      : 'text-muted hover:bg-surface hover:text-ink'
+                  }`}
+                >
+                  <Icon
+                    className={`h-4 w-4 shrink-0 ${active ? 'text-accent' : 'text-muted'}`}
+                    aria-hidden="true"
+                  />
+                  <span>{label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="mt-auto space-y-3 border-t border-border p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11.5px] font-medium text-muted">
+              {t.languageSwitch.groupLabel}
+            </span>
+            <LanguageSwitch />
+          </div>
+
           {user ? (
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-[#94A3B8]">{user.email}</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-xs font-medium text-ink">{user.email}</p>
+                <p className="text-[11px] text-muted">{t.nav.activeSession}</p>
+              </div>
               <button
                 type="button"
                 disabled={isLoggingOut}
                 onClick={() => void handleLogout()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-borderSubtle bg-elevated px-3 py-1.5 text-xs font-medium text-[#F8FAFC] transition-colors hover:border-borderHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
               >
                 <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{isLoggingOut ? 'Uscita…' : 'Esci'}</span>
+                <span>{isLoggingOut ? t.nav.signingOut : t.nav.signOut}</span>
               </button>
             </div>
           ) : null}
         </div>
-      </header>
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-        <Outlet />
+      </aside>
+
+      <main className="min-w-0 flex-1 px-4 py-7 sm:px-8 lg:px-10">
+        <div className="mx-auto max-w-6xl">
+          <Outlet />
+        </div>
       </main>
     </div>
   );

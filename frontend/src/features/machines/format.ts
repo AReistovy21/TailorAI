@@ -1,4 +1,6 @@
 import type { BadgeVariant } from '@/components/ui/badge';
+import { getLocale, type Language } from '@/lib/i18n';
+import { it as defaultDict, type TranslationDictionary } from '@/lib/i18n/it';
 import type { BandwidthSource } from './schemas';
 
 const BYTES_PER_GIB = 1024 ** 3;
@@ -6,19 +8,30 @@ const BYTES_PER_MIB = 1024 ** 2;
 const BYTES_PER_KIB = 1024;
 const MIB_PER_GIB = 1024;
 
-const decimalFormatter = new Intl.NumberFormat('it-IT', {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
+function makeDecimalFormatter(language: Language) {
+  return new Intl.NumberFormat(getLocale(language), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+}
 
-const integerFormatter = new Intl.NumberFormat('it-IT', {
-  maximumFractionDigits: 0,
-});
+function makeIntegerFormatter(language: Language) {
+  return new Intl.NumberFormat(getLocale(language), {
+    maximumFractionDigits: 0,
+  });
+}
 
-export function formatBytes(bytes: number | null | undefined): string {
+export function formatBytes(
+  bytes: number | null | undefined,
+  language: Language = 'it',
+  t: TranslationDictionary = defaultDict,
+): string {
   if (bytes === null || bytes === undefined) {
-    return 'Non disponibile';
+    return t.common.unavailable;
   }
+  const decimalFormatter = makeDecimalFormatter(language);
+  const integerFormatter = makeIntegerFormatter(language);
+
   if (bytes >= BYTES_PER_GIB) {
     return `${decimalFormatter.format(bytes / BYTES_PER_GIB)} GiB`;
   }
@@ -31,9 +44,12 @@ export function formatBytes(bytes: number | null | undefined): string {
   return `${integerFormatter.format(bytes)} B`;
 }
 
-export function shortenSha256(sha256: string | null | undefined): string {
+export function shortenSha256(
+  sha256: string | null | undefined,
+  t: TranslationDictionary = defaultDict,
+): string {
   if (!sha256) {
-    return 'Non disponibile';
+    return t.common.unavailable;
   }
   if (sha256.length <= 20) {
     return sha256;
@@ -41,18 +57,22 @@ export function shortenSha256(sha256: string | null | undefined): string {
   return `${sha256.slice(0, 12)}…${sha256.slice(-8)}`;
 }
 
-export function formatMb(mb: number): string {
+export function formatMb(mb: number, language: Language = 'it'): string {
   if (mb >= MIB_PER_GIB) {
-    return `${decimalFormatter.format(mb / MIB_PER_GIB)} GiB`;
+    return `${makeDecimalFormatter(language).format(mb / MIB_PER_GIB)} GiB`;
   }
-  return `${integerFormatter.format(mb)} MiB`;
+  return `${makeIntegerFormatter(language).format(mb)} MiB`;
 }
 
-export function formatBandwidth(gbs: number | null | undefined): string {
+export function formatBandwidth(
+  gbs: number | null | undefined,
+  language: Language = 'it',
+  t: TranslationDictionary = defaultDict,
+): string {
   if (gbs === null || gbs === undefined) {
-    return 'Non disponibile';
+    return t.common.unavailable;
   }
-  return `${decimalFormatter.format(gbs)} GB/s`;
+  return `${makeDecimalFormatter(language).format(gbs)} GB/s`;
 }
 
 export interface BandwidthSourceMeta {
@@ -62,15 +82,16 @@ export interface BandwidthSourceMeta {
 
 export function describeBandwidthSource(
   source: BandwidthSource | null | undefined,
+  t: TranslationDictionary = defaultDict,
 ): BandwidthSourceMeta {
   switch (source) {
     case 'measured':
-      return { label: 'Misurata (inferenza reale)', variant: 'success' };
+      return { label: t.machines.bandwidthMeasured, variant: 'success' };
     case 'benchmark':
-      return { label: 'Stimata (benchmark)', variant: 'info' };
+      return { label: t.machines.bandwidthBenchmark, variant: 'info' };
     case 'lookup':
-      return { label: 'Stimata (tabella GPU)', variant: 'warning' };
+      return { label: t.machines.bandwidthLookup, variant: 'warning' };
     default:
-      return { label: 'Non disponibile', variant: 'neutral' };
+      return { label: t.common.unavailable, variant: 'neutral' };
   }
 }

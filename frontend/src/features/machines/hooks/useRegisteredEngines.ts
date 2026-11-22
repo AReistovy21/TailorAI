@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { listEngines } from '@/features/engines/api';
 import type { RegisteredEngine } from '@/features/engines/schemas';
+import { useT } from '@/lib/i18n';
 import { type LabQueryStatus, useLabQuery } from './useLabQuery';
 
 export type RegisteredEnginesStatus = LabQueryStatus;
@@ -13,6 +14,7 @@ export interface UseRegisteredEnginesResult {
 }
 
 export function useRegisteredEngines(): UseRegisteredEnginesResult {
+  const t = useT();
   const fetchRegisteredEngines = useCallback(async () => {
     const response = await listEngines();
     return response.items;
@@ -20,8 +22,8 @@ export function useRegisteredEngines(): UseRegisteredEnginesResult {
 
   const { data, status, errorMessage, refresh } = useLabQuery(
     fetchRegisteredEngines,
-    'Non hai i permessi per visualizzare i motori registrati.',
-    'Impossibile caricare i motori registrati.',
+    t.machines.registeredForbidden,
+    t.machines.registeredLoadError,
   );
 
   return {

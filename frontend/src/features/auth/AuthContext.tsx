@@ -1,30 +1,39 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { ApiError, refreshCsrfToken } from '@/lib/http';
+import { useT } from '@/lib/i18n';
 import {
   getMe,
   login as loginApi,
   logout as logoutApi,
   signup as signupApi,
+  verifyEmail as verifyEmailApi,
 } from './api';
 import {
   AuthContext,
   type AuthContextValue,
   type AuthStatus,
 } from './auth-context';
-import type { LoginRequest, SignupRequest, UserRead } from './schemas';
+import type {
+  LoginRequest,
+  SignupPendingRead,
+  SignupRequest,
+  UserRead,
+  VerifyEmailRequest,
+} from './schemas';
 
 export interface AuthProviderProps {
   children: ReactNode;
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
+  const t = useT();
   const [user, setUser] = useState<UserRead | null>(null);
   const [status, setStatus] = useState<AuthStatus>('loading');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [hasLoadError, setHasLoadError] = useState(false);
 
   const loadSession = useCallback(async () => {
     setStatus('loading');
-    setErrorMessage(null);
+    setHasLoadError(false);
     try {
       await refreshCsrfToken();
       const currentUser = await getMe();
@@ -38,7 +47,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
       setUser(null);
       setStatus('error');
-      setErrorMessage('Impossibile verificare la sessione.');
+      setHasLoadError(true);
     }
   }, []);
 
@@ -46,18 +55,22 @@ export function AuthProvider({ children }: AuthProviderProps) {
     void loadSession();
   }, [loadSession]);
 
-  const signup = useCallback(async (payload: SignupRequest): Promise<UserRead> => {
-    const createdUser = await signupApi(payload);
-    setUser(createdUser);
-    setErrorMessage(null);
+  const signup = useCallback(async (payload: SignupRequest): Promise<SignupPendingRead> => {
+    return signupApi(payload);
+  }, []);
+
+  const verifyEmail = useCallback(async (payload: VerifyEmailRequest): Promise<UserRead> => {
+    const verifiedUser = await verifyEmailApi(payload);
+    setUser(verifiedUser);
+    setHasLoadError(false);
     setStatus('authenticated');
-    return createdUser;
+    return verifiedUser;
   }, []);
 
   const login = useCallback(async (payload: LoginRequest): Promise<UserRead> => {
     const signedInUser = await loginApi(payload);
     setUser(signedInUser);
-    setErrorMessage(null);
+    setHasLoadError(false);
     setStatus('authenticated');
     return signedInUser;
   }, []);
@@ -71,9 +84,11 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
     }
     setUser(null);
-    setErrorMessage(null);
+    setHasLoadError(false);
     setStatus('unauthenticated');
   }, []);
+
+  const errorMessage = hasLoadError ? t.nav.sessionVerifyError : null;
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -81,11 +96,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
       status,
       errorMessage,
       signup,
+      verifyEmail,
       login,
       logout,
       refreshUser: loadSession,
     }),
-    [user, status, errorMessage, signup, login, logout, loadSession],
+    [user, status, errorMessage, signup, verifyEmail, login, logout, loadSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

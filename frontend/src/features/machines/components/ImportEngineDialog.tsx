@@ -1,15 +1,16 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, Upload, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '@/lib/http';
+import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { uploadLocalEngine } from '../api';
 import {
+  createImportEngineFormSchema,
   CUSTOM_ARG_PLACEHOLDERS,
   ENGINE_PRESETS,
   type ImportEngineFormValues,
-  importEngineFormSchema,
   parseCustomArgs,
   SUPPORTED_ENGINE_FORMATS,
   type SupportedEngineFormat,
@@ -22,6 +23,13 @@ export interface ImportEngineDialogProps {
 }
 
 type FormFieldName = keyof ImportEngineFormValues;
+
+type FormErrorKind =
+  | { kind: 'none' }
+  | { kind: 'forbidden' }
+  | { kind: 'payload_too_large' }
+  | { kind: 'unexpected' }
+  | { kind: 'api'; error: ApiError };
 
 function mapValidationField(loc: Array<string | number>): FormFieldName | null {
   const last = loc[loc.length - 1];
@@ -41,7 +49,10 @@ function mapValidationField(loc: Array<string | number>): FormFieldName | null {
 
 export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDialogProps) {
   const navigate = useNavigate();
-  const [formError, setFormError] = useState<string | null>(null);
+  const t = useT();
+  const [formErrorKind, setFormErrorKind] = useState<FormErrorKind>({ kind: 'none' });
+
+  const schema = useMemo(() => createImportEngineFormSchema(t), [t]);
 
   const {
     register,
@@ -52,7 +63,7 @@ export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDi
     reset,
     formState: { errors, isSubmitting },
   } = useForm<ImportEngineFormValues>({
-    resolver: zodResolver(importEngineFormSchema),
+    resolver: zodResolver(schema),
     defaultValues: {
       name: '',
       supportedFormats: [],
@@ -71,7 +82,7 @@ export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDi
     if (!open) {
       return;
     }
-    setFormError(null);
+    setFormErrorKind({ kind: 'none' });
     reset({
       name: '',
       supportedFormats: [],
@@ -101,6 +112,29 @@ export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDi
     return null;
   }
 
+  let formError: string | null = null;
+  switch (formErrorKind.kind) {
+    case 'forbidden':
+      formError = t.machines.importDialog.forbiddenError;
+      break;
+    case 'payload_too_large':
+      formError = t.machines.importDialog.payloadTooLargeError;
+      break;
+    case 'unexpected':
+      formError = t.machines.importDialog.unexpectedError;
+      break;
+    case 'api':
+      formError = mapDomainErrorMessage(
+        formErrorKind.error,
+        t,
+        t.machines.importDialog.unexpectedError,
+      );
+      break;
+    case 'none':
+      formError = null;
+      break;
+  }
+
   const handleFormatToggle = (format: SupportedEngineFormat) => {
     const next = selectedFormats.includes(format)
       ? selectedFormats.filter((item) => item !== format)
@@ -118,7 +152,7 @@ export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDi
   };
 
   const onSubmit = handleSubmit(async (values) => {
-    setFormError(null);
+    setFormErrorKind({ kind: 'none' });
     try {
       await uploadLocalEngine({
         name: values.name,
@@ -137,43 +171,33 @@ export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDi
           return;
         }
         if (error.status === 403) {
-          setFormError(
-            error.code === 'csrf_invalid'
-              ? error.message
-              : 'Non hai i permessi per importare un motore.',
+          setFormErrorKind(
+            error.code === 'csrf_invalid' ? { kind: 'api', error } : { kind: 'forbidden' },
           );
           return;
         }
-        if (error.status === 409 && error.code === 'engine_already_installed') {
-          setFormError(error.message);
-          return;
-        }
         if (error.status === 413) {
-          setFormError('Il caricamento supera il limite massimo di 2 GiB.');
+          setFormErrorKind({ kind: 'payload_too_large' });
           return;
         }
-        if (error.status === 422) {
-          if (error.validationErrors) {
-            let mappedAny = false;
-            for (const item of error.validationErrors) {
-              const field = mapValidationField(item.loc);
-              if (field) {
-                setError(field, { type: 'server', message: item.msg });
-                mappedAny = true;
-              }
+        if (error.status === 422 && error.validationErrors) {
+          let mappedAny = false;
+          for (const item of error.validationErrors) {
+            const field = mapValidationField(item.loc);
+            if (field) {
+              setError(field, { type: 'server', message: item.msg });
+              mappedAny = true;
             }
-            if (!mappedAny) {
-              setFormError(error.message);
-            }
-            return;
           }
-          setFormError(error.message);
+          if (!mappedAny) {
+            setFormErrorKind({ kind: 'api', error });
+          }
           return;
         }
-        setFormError(error.message);
+        setFormErrorKind({ kind: 'api', error });
         return;
       }
-      setFormError("Errore imprevisto durante l'importazione del motore.");
+      setFormErrorKind({ kind: 'unexpected' });
     }
   });
 
@@ -198,11 +222,11 @@ export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDi
             id="import-engine-title"
             className="text-balance text-lg font-semibold tracking-tight text-[#F8FAFC]"
           >
-            Import engine
+            {t.machines.importDialog.title}
           </h2>
           <button
             type="button"
-            aria-label="Chiudi finestra"
+            aria-label={t.machines.importDialog.closeAria}
             disabled={isSubmitting}
             onClick={onClose}
             className="rounded-lg border border-borderSubtle bg-elevated p-1.5 text-[#94A3B8] transition-colors hover:border-borderHover hover:text-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright disabled:opacity-50"
@@ -225,14 +249,14 @@ export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDi
 
           <div>
             <label htmlFor="engine-name" className="block text-xs font-medium text-[#94A3B8]">
-              Nome motore
+              {t.machines.importDialog.engineNameLabel}
             </label>
             <input
               id="engine-name"
               type="text"
               autoComplete="off"
               spellCheck={false}
-              placeholder="es. llama-server…"
+              placeholder={t.machines.importDialog.engineNamePlaceholder}
               aria-invalid={errors.name ? 'true' : undefined}
               className="mt-1.5 w-full rounded-lg border border-borderSubtle bg-elevated px-3 py-2 text-sm text-[#F8FAFC] placeholder:text-[#64748B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"
               {...register('name')}
@@ -243,7 +267,9 @@ export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDi
           </div>
 
           <fieldset>
-            <legend className="text-xs font-medium text-[#94A3B8]">Formati supportati</legend>
+            <legend className="text-xs font-medium text-[#94A3B8]">
+              {t.machines.importDialog.supportedFormatsLegend}
+            </legend>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {SUPPORTED_ENGINE_FORMATS.map((format) => {
                 const checked = selectedFormats.includes(format);
@@ -275,7 +301,7 @@ export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDi
 
           <div>
             <label htmlFor="engine-preset" className="block text-xs font-medium text-[#94A3B8]">
-              Preset
+              {t.machines.importDialog.presetLabel}
             </label>
             <select
               id="engine-preset"
@@ -300,7 +326,7 @@ export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDi
                 htmlFor="engine-custom-args"
                 className="block text-xs font-medium text-[#94A3B8]"
               >
-                Argomenti di avvio
+                {t.machines.importDialog.customArgsLabel}
               </label>
               <input
                 id="engine-custom-args"
@@ -313,7 +339,7 @@ export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDi
                 {...register('customArgsText')}
               />
               <p className="mt-1.5 text-xs text-[#64748B]">
-                Segnaposto supportati:{' '}
+                {t.machines.importDialog.customArgsHelp}{' '}
                 {CUSTOM_ARG_PLACEHOLDERS.map((placeholder, index) => (
                   <span key={placeholder}>
                     {index > 0 ? ' ' : null}
@@ -331,7 +357,7 @@ export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDi
 
           <div>
             <label htmlFor="engine-files" className="block text-xs font-medium text-[#94A3B8]">
-              File del motore (eseguibile e librerie)
+              {t.machines.importDialog.filesLabel}
             </label>
             <input
               id="engine-files"
@@ -344,7 +370,9 @@ export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDi
             {selectedFiles.length > 0 ? (
               <p className="mt-1.5 text-xs tabular-nums text-[#94A3B8]">
                 {selectedFiles.length}{' '}
-                {selectedFiles.length === 1 ? 'file selezionato' : 'file selezionati'}
+                {selectedFiles.length === 1
+                  ? t.machines.importDialog.oneFileSelected
+                  : t.machines.importDialog.manyFilesSelected}
               </p>
             ) : null}
             {errors.files ? (
@@ -357,7 +385,7 @@ export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDi
               htmlFor="engine-executable"
               className="block text-xs font-medium text-[#94A3B8]"
             >
-              File eseguibile
+              {t.machines.importDialog.executableLabel}
             </label>
             <select
               id="engine-executable"
@@ -368,8 +396,8 @@ export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDi
             >
               <option value="" className="bg-elevated text-[#94A3B8]">
                 {selectedFiles.length === 0
-                  ? 'Carica prima i file del motore…'
-                  : "Seleziona l'eseguibile…"}
+                  ? t.machines.importDialog.loadFilesFirstOption
+                  : t.machines.importDialog.selectExecutableOption}
               </option>
               {selectedFiles.map((file) => (
                 <option
@@ -393,7 +421,7 @@ export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDi
               onClick={onClose}
               className="rounded-lg border border-borderSubtle bg-elevated px-3.5 py-2 text-xs font-medium text-[#F8FAFC] transition-colors hover:border-borderHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright disabled:opacity-50"
             >
-              Annulla
+              {t.common.cancel}
             </button>
             <button
               type="submit"
@@ -401,7 +429,11 @@ export function ImportEngineDialog({ open, onClose, onImported }: ImportEngineDi
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-primaryBright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright disabled:opacity-50"
             >
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isSubmitting ? 'Importazione…' : 'Importa'}</span>
+              <span>
+                {isSubmitting
+                  ? t.machines.importDialog.importingButton
+                  : t.machines.importDialog.importButton}
+              </span>
             </button>
           </div>
         </form>

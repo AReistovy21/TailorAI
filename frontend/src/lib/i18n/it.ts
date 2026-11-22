@@ -1,0 +1,1190 @@
+export interface TranslationDictionary {
+  common: {
+    appName: string;
+    documentTitle: string;
+    retry: string;
+    cancel: string;
+    cancelling: string;
+    refresh: string;
+    previous: string;
+    next: string;
+    unavailable: string;
+    unknownDate: string;
+    loading: string;
+    tryAgain: string;
+    notAvailableShort: string;
+    orSeparator: string;
+  };
+  languageSwitch: {
+    groupLabel: string;
+    itLabel: string;
+    enLabel: string;
+  };
+  nav: {
+    workspaceLabel: string;
+    mainNavLabel: string;
+    models: string;
+    machines: string;
+    firstAnswer: string;
+    activeSession: string;
+    signOut: string;
+    signingOut: string;
+    checkingSession: string;
+    sessionVerifyError: string;
+  };
+  auth: {
+    signInTitle: string;
+    signUpTitle: string;
+    signInSubtitle: string;
+    signUpSubtitle: string;
+    verifySubtitle: string;
+    modeNavLabel: string;
+    emailLabel: string;
+    emailPlaceholder: string;
+    passwordLabel: string;
+    passwordLoginPlaceholder: string;
+    passwordSignupPlaceholder: string;
+    submitSignIn: string;
+    submitSignUp: string;
+    submitting: string;
+    continueWithGithub: string;
+    continueWithGoogle: string;
+    alreadyHaveAccount: string;
+    signInLink: string;
+    noAccount: string;
+    createAccountLink: string;
+    footerSecurity: string;
+    hintMinLength: string;
+    hintUppercase: string;
+    hintSpecialChar: string;
+    validation: {
+      emailRequired: string;
+      emailMax: string;
+      emailInvalid: string;
+      passwordRequired: string;
+      passwordMin: string;
+      passwordMax: string;
+      passwordUppercase: string;
+      passwordSpecial: string;
+      codeRequired: string;
+    };
+    verify: {
+      heading: string;
+      noEmailDescription: string;
+      backToSignUp: string;
+      sentLead: string;
+      sentTrail: string;
+      digitAriaPrefix: string;
+      digitAriaOf: string;
+      expiryFootnote: string;
+      submitButton: string;
+      submittingButton: string;
+      didntGetCode: string;
+      resend: string;
+      resendInPrefix: string;
+      sending: string;
+      useDifferentEmail: string;
+      sendNewCodeAction: string;
+      wrongCodeGeneric: string;
+      attemptsRemainingOne: string;
+      attemptsRemainingPrefix: string;
+      attemptsRemainingSuffix: string;
+    };
+    retryPrefix: string;
+    notices: {
+      invalidCredentialsTitle: string;
+      invalidCredentialsDesc: string;
+      emailTakenTitle: string;
+      emailTakenDesc: string;
+      codeExpiredTitle: string;
+      codeExpiredDesc: string;
+      tooManyWrongCodesTitle: string;
+      tooManyWrongCodesDesc: string;
+      tooManyAttemptsTitle: string;
+      tooManyAttemptsDesc: string;
+      emailNotVerifiedTitle: string;
+      emailNotVerifiedDesc: string;
+      enterCodeAction: string;
+      oauthEmailUnverifiedGoogleTitle: string;
+      oauthEmailUnverifiedGithubTitle: string;
+      oauthEmailUnverifiedGenericTitle: string;
+      oauthEmailUnverifiedDesc: string;
+      oauthFailedGoogleTitle: string;
+      oauthFailedGithubTitle: string;
+      oauthFailedGenericTitle: string;
+      oauthFailedDesc: string;
+      mailUnavailableTitle: string;
+      mailUnavailableDesc: string;
+      csrfInvalidTitle: string;
+      csrfInvalidDesc: string;
+      invalidCodeTitle: string;
+      invalidCodeDesc: string;
+      unknownTitle: string;
+      unknownDesc: string;
+    };
+  };
+  setup: {
+    heading: string;
+    subtitleDefault: string;
+    modelsCountSuffix: string;
+    searchLabel: string;
+    searchPlaceholder: string;
+    searchButton: string;
+    familyGroupLabel: string;
+    familyHeading: string;
+    catalogModeLabel: string;
+    inferenceAvailable: string;
+    fullCatalog: string;
+    contextTokensLabel: string;
+    contextRangeError: string;
+    kvCacheLabel: string;
+    bitUnit: string;
+    updateEstimates: string;
+    accessFilterLabel: string;
+    allModels: string;
+    openOnly: string;
+    gatedOnly: string;
+    scannedSuffix: string;
+    compatibleSuffix: string;
+    skippedSuffix: string;
+    familiesErrorFallback: string;
+    modelsErrorFallback: string;
+    modelsLoading: string;
+    emptyRunnable: string;
+    emptyCatalog: string;
+    modelsListRunnableHeading: string;
+    modelsListCatalogHeading: string;
+    updatedPrefix: string;
+    gatedBadge: string;
+    gatedRepoHint: string;
+    openRepoHint: string;
+    inspectAndDownload: string;
+    offsetPrefix: string;
+    contextShort: string;
+    kvShort: string;
+    ramVramLabel: string;
+    gpuLayersShort: string;
+    estimatedTag: string;
+    estimatedParen: string;
+    verdicts: {
+      allGpuLabel: string;
+      allGpuSummary: string;
+      hybridLabel: string;
+      hybridSummaryOf: string;
+      hybridSummaryTail: string;
+      tooBigLabel: string;
+      tooBigSummary: string;
+      unknownLabel: string;
+      unknownSummary: string;
+    };
+    families: {
+      llm: string;
+      bert: string;
+      embedding: string;
+      mdl: string;
+    };
+    detail: {
+      modelMissing: string;
+      backToModels: string;
+      paramsSuffix: string;
+      hubSource: string;
+      licensePrefix: string;
+      maxContextPrefix: string;
+      readingRequirements: string;
+      requirementsErrorFallback: string;
+      fitErrorFallback: string;
+      hwCompatHeading: string;
+      layersUnit: string;
+      kvHeadsUnit: string;
+      headDimPrefix: string;
+      archUnavailable: string;
+      fitUnknownNotice: string;
+      contextLabel: string;
+      kvBitsLabel: string;
+      recalculate: string;
+      calculatingFit: string;
+      totalRequiredEstimated: string;
+      gpuLayersEstimated: string;
+      weightsEstimated: string;
+      kvCacheEstimated: string;
+      availableHardware: string;
+      cpuCoresLabel: string;
+    };
+    quantization: {
+      heading: string;
+      subtitle: string;
+      p3Badge: string;
+      p3Preview: string;
+      kldTitle: string;
+      top1Title: string;
+      colFile: string;
+      colSize: string;
+      colMeanKld: string;
+      colTop1: string;
+      p3Cell: string;
+      noWeightFiles: string;
+    };
+    download: {
+      gatedSubtitle: string;
+      downloadButton: string;
+      addHfTokenButton: string;
+      gatedDialogTitle: string;
+      gatedUnavailableBadge: string;
+      gatedDescription: string;
+      accessTokenLabel: string;
+      saveAndDownloadButton: string;
+      openLicensePageButton: string;
+      downloadingPrefix: string;
+      progressLabel: string;
+      downloadedVerifiedPrefix: string;
+      tryOnMachineButton: string;
+      showInMachinesButton: string;
+      manifestSha256: string;
+      sha256Label: string;
+      readyToDownload: string;
+      downloadFolderButton: string;
+      startingMessage: string;
+      cancellingMessage: string;
+      invalidDoneEvent: string;
+      streamFailedFallback: string;
+      streamConnectionLost: string;
+      startFailedFallback: string;
+      cancelFailedFallback: string;
+      folderNotFoundError: string;
+    };
+    tryCard: {
+      heading: string;
+      subtitle: string;
+      loadErrorFallback: string;
+      engineLabel: string;
+      noEnginesOption: string;
+      engineInstalled: string;
+      engineDeclared: string;
+      servedModelLabel: string;
+      servedModelPlaceholder: string;
+      servedModelRequired: string;
+      downloadedFileLabel: string;
+      downloadFirstOption: string;
+      promptLabel: string;
+      promptPlaceholder: string;
+      estimatedPrefix: string;
+      runningButton: string;
+      runButton: string;
+      measuredPrefix: string;
+      savedOnCardPrefix: string;
+    };
+  };
+  machines: {
+    heading: string;
+    subtitle: string;
+    hardwareHeading: string;
+    hardwareSubtitle: string;
+    hardwareLoading: string;
+    hardwareLoadError: string;
+    hardwareEmpty: string;
+    hardwareForbidden: string;
+    onlineBadge: string;
+    localMachineBadge: string;
+    remoteMachineBadge: string;
+    telemetryLabel: string;
+    osLabel: string;
+    cpuCoresSuffix: string;
+    totalRamLabel: string;
+    freeDiskLabel: string;
+    resourceUtilizationHeading: string;
+    gpuAcceleratorsLabel: string;
+    nodeStatusLabel: string;
+    nodeStatusOnline: string;
+    vramInUseLabel: string;
+    telemetryFootnote: string;
+    gpusAndBandwidthHeading: string;
+    cpuOnlyEmpty: string;
+    vramFreePrefix: string;
+    vramFreeOf: string;
+    vramUsageAriaPrefix: string;
+    bandwidthMeasured: string;
+    bandwidthBenchmark: string;
+    bandwidthLookup: string;
+    downloadedHeading: string;
+    downloadedSubtitle: string;
+    goToFirstAnswer: string;
+    downloadedLoading: string;
+    downloadedLoadError: string;
+    downloadedForbidden: string;
+    downloadedEmpty: string;
+    goToSetup: string;
+    folderBadge: string;
+    fileBadge: string;
+    folderDescription: string;
+    sha256Verified: string;
+    verificationUnavailable: string;
+    sizeLabel: string;
+    manifestSha256Label: string;
+    sha256Label: string;
+    rangeOf: string;
+    registeredHeading: string;
+    registeredSubtitle: string;
+    registeredLoading: string;
+    registeredLoadError: string;
+    registeredForbidden: string;
+    registeredEmpty: string;
+    weightFileLabel: string;
+    weightFilePlaceholder: string;
+    cudaArchLabel: string;
+    cudaArchPlaceholder: string;
+    checkingCompat: string;
+    checkCompatButton: string;
+    compatResultFor: string;
+    onCudaGpu: string;
+    compatCompatible: string;
+    compatBlocked: string;
+    compatCheckForbidden: string;
+    compatCheckEngineError: string;
+    compatCheckGlobalError: string;
+    compatNoEnginesError: string;
+    installedBadge: string;
+    declaredOnlyBadge: string;
+    supportedWeightFormats: string;
+    noneLabel: string;
+    kvCacheTypes: string;
+    minGpuArch: string;
+    anyGpuOrCpu: string;
+    overheadLabel: string;
+    logprobsLabel: string;
+    toolCallLabel: string;
+    yesLabel: string;
+    noLabel: string;
+    installedEnginesHeading: string;
+    installedEnginesSubtitle: string;
+    importEngineButton: string;
+    installedEnginesLoading: string;
+    installedEnginesLoadError: string;
+    installedEnginesForbidden: string;
+    installedEnginesEmpty: string;
+    importDialog: {
+      title: string;
+      closeAria: string;
+      engineNameLabel: string;
+      engineNamePlaceholder: string;
+      supportedFormatsLegend: string;
+      presetLabel: string;
+      customArgsLabel: string;
+      customArgsHelp: string;
+      filesLabel: string;
+      oneFileSelected: string;
+      manyFilesSelected: string;
+      executableLabel: string;
+      loadFilesFirstOption: string;
+      selectExecutableOption: string;
+      importingButton: string;
+      importButton: string;
+      forbiddenError: string;
+      payloadTooLargeError: string;
+      unexpectedError: string;
+    };
+    validation: {
+      weightFileRequired: string;
+      weightFileMax: string;
+      gpuArchInvalid: string;
+      engineNameRequired: string;
+      engineNameMax: string;
+      formatsMin: string;
+      formatsMax: string;
+      invalidFile: string;
+      filesMin: string;
+      executableRequired: string;
+      executableMax: string;
+      executableMustBeInFiles: string;
+      customArgsRequired: string;
+      customArgsMaxCount: string;
+      customArgsMaxLen: string;
+    };
+  };
+  chat: {
+    heading: string;
+    subtitle: string;
+    loadingConfig: string;
+    loadConfigError: string;
+    noEnginesHeading: string;
+    noEnginesDescription: string;
+    goToMachines: string;
+    servedModelRequired: string;
+    loadSetupFallback: string;
+    fitUnavailableFallback: string;
+    stopSessionError: string;
+    startSessionError: string;
+    invalidDoneEvent: string;
+    streamConnectionLost: string;
+    startGenerationError: string;
+    cancelGenerationError: string;
+    startingGenerationStatus: string;
+    cancellingGenerationStatus: string;
+    streamCancelledMessage: string;
+    config: {
+      heading: string;
+      installedBadge: string;
+      notInstalledBadge: string;
+      engineLabel: string;
+      notInstalledSuffix: string;
+      declaredOnlyWarning: string;
+      verifyOnMachines: string;
+      managedHintPrefix: string;
+      managedHintSuffix: string;
+      servedModelLabel: string;
+      servedModelPlaceholder: string;
+      servedModelHelp: string;
+      emptyNoModelsTitle: string;
+      emptyNoFolderTitle: string;
+      emptyNoFileTitle: string;
+      emptyNoModelsHint: string;
+      emptyFolderHint: string;
+      emptyFileHint: string;
+      goToSetup: string;
+      downloadedModelLabel: string;
+      folderTag: string;
+      shownPrefix: string;
+      shownMiddle: string;
+      shownSuffix: string;
+      seeFullList: string;
+      preRunEstimate: string;
+      calculatingEstimate: string;
+      fitUnknownNotice: string;
+      estimatedSpeed: string;
+      gpuLayers: string;
+      requiredMemory: string;
+      contextLabel: string;
+      tokensUnit: string;
+      estimateUnavailable: string;
+      activeSessionsHeading: string;
+      stopSessionButton: string;
+      noSessionsText: string;
+      installedEngineLabel: string;
+      sessionModelLabel: string;
+      noMatchingFilesPrefix: string;
+      formatsPrefix: string;
+      startingSession: string;
+      startSessionButton: string;
+    };
+    stream: {
+      metricsAriaLabel: string;
+      speedLabel: string;
+      estimatedBadge: string;
+      measuredBadge: string;
+      serverEstimateHint: string;
+      localEstimateHint: string;
+      tokensSuffix: string;
+      vramCalibrated: string;
+      vramNotCalibrated: string;
+      availableAfterDecode: string;
+      measuredUnavailableLt2: string;
+      measuring: string;
+      waiting: string;
+      replyHeading: string;
+      progressAriaLabel: string;
+      statusCancelled: string;
+      statusError: string;
+      statusEmptyAnswer: string;
+      statusCompleted: string;
+      statusRunning: string;
+      statusQueued: string;
+      emptyAnswerTitle: string;
+      emptyAnswerHint: string;
+      coldLoadStatus: string;
+      waitingFirstTokens: string;
+      noTokensGenerated: string;
+      emptyPromptHint: string;
+      promptLabel: string;
+      promptPlaceholder: string;
+      maxTokensLabel: string;
+      contextWindowLabel: string;
+      promptFormatLegend: string;
+      formatChatLabel: string;
+      formatRawLabel: string;
+      formatHelp: string;
+      cancellingButton: string;
+      cancelButton: string;
+      generatingButton: string;
+      submitButton: string;
+    };
+    verdicts: {
+      allGpu: string;
+      hybrid: string;
+      tooBig: string;
+      unknown: string;
+    };
+    validation: {
+      promptRequired: string;
+      promptMax: string;
+      maxTokensInvalid: string;
+      maxTokensInt: string;
+      maxTokensMin: string;
+      maxTokensMax: string;
+      contextInvalid: string;
+      contextInt: string;
+      contextMin: string;
+      contextMax: string;
+    };
+  };
+  jobs: {
+    ariaLabel: string;
+    heading: string;
+    emptyDescription: string;
+    connectingBadge: string;
+    waitingBadge: string;
+    queuedBadge: string;
+    runningBadge: string;
+    succeededBadge: string;
+    failedBadge: string;
+    cancelledBadge: string;
+    connectingStream: string;
+    streamErrorHeading: string;
+    completionLabel: string;
+    progressLabel: string;
+    connectionError: string;
+    invalidEventError: string;
+    genericError: string;
+  };
+  errors: {
+    generic: string;
+    forbidden: string;
+    networkFallback: string;
+    codes: {
+      hub_access_denied: string;
+      hub_unavailable: string;
+      model_not_found: string;
+      weight_file_not_found: string;
+      machine_not_found: string;
+      invalid_model_config: string;
+      download_already_running: string;
+      hash_unavailable: string;
+      hash_mismatch: string;
+      disk_full: string;
+      job_not_found: string;
+      job_already_finished: string;
+      job_cancelled: string;
+      job_failed: string;
+      engine_not_found: string;
+      engine_already_installed: string;
+      invalid_upload: string;
+      invalid_local_engine: string;
+      model_file_not_found: string;
+      engine_not_installed: string;
+      engine_start_failed: string;
+      generation_running: string;
+      generation_failed: string;
+      invalid_model_file: string;
+      invalid_model_kind: string;
+      session_not_found: string;
+      csrf_invalid: string;
+      invalid_csrf_payload: string;
+      forbidden: string;
+    };
+  };
+}
+
+export const it: TranslationDictionary = {
+  common: {
+    appName: 'TailorAI',
+    documentTitle: 'TailorAI · Laboratorio locale',
+    retry: 'Riprova',
+    cancel: 'Annulla',
+    cancelling: 'Annullamento…',
+    refresh: 'Aggiorna',
+    previous: 'Precedente',
+    next: 'Successivo',
+    unavailable: 'Non disponibile',
+    unknownDate: 'Data sconosciuta',
+    loading: 'Caricamento…',
+    tryAgain: 'Riprova',
+    notAvailableShort: 'N/D',
+    orSeparator: 'oppure continua con',
+  },
+  languageSwitch: {
+    groupLabel: 'Lingua',
+    itLabel: 'IT',
+    enLabel: 'EN',
+  },
+  nav: {
+    workspaceLabel: 'Laboratorio locale',
+    mainNavLabel: 'Navigazione principale',
+    models: 'Modelli',
+    machines: 'Macchine',
+    firstAnswer: 'Prima risposta',
+    activeSession: 'Sessione attiva',
+    signOut: 'Esci',
+    signingOut: 'Uscita…',
+    checkingSession: 'Verifica della sessione…',
+    sessionVerifyError: 'Impossibile verificare la sessione.',
+  },
+  auth: {
+    signInTitle: 'Accedi',
+    signUpTitle: 'Registrati',
+    signInSubtitle: 'Laboratorio locale · Accedi al tuo spazio di lavoro',
+    signUpSubtitle: 'Laboratorio locale · Crea il tuo spazio di lavoro',
+    verifySubtitle: 'Laboratorio locale · Verifica la tua email',
+    modeNavLabel: 'Modalità di autenticazione',
+    emailLabel: 'Indirizzo email',
+    emailPlaceholder: 'alvise@tailorai.dev…',
+    passwordLabel: 'Password',
+    passwordLoginPlaceholder: 'Inserisci la password…',
+    passwordSignupPlaceholder: 'Almeno 8 caratteri…',
+    submitSignIn: 'Accedi',
+    submitSignUp: 'Crea account',
+    submitting: 'Attendere…',
+    continueWithGithub: 'Continua con GitHub',
+    continueWithGoogle: 'Continua con Google',
+    alreadyHaveAccount: 'Hai già un account?',
+    signInLink: 'Accedi',
+    noAccount: 'Non hai un account?',
+    createAccountLink: 'Crea un account',
+    footerSecurity: 'Sessione lato server · protetta da CSRF',
+    hintMinLength: 'Almeno 8 caratteri',
+    hintUppercase: 'Una lettera maiuscola',
+    hintSpecialChar: 'Un carattere speciale (es. ! ? # $)',
+    validation: {
+      emailRequired: 'Inserisci il tuo indirizzo email.',
+      emailMax: "L'email deve avere al massimo 254 caratteri.",
+      emailInvalid: 'Inserisci un indirizzo email valido.',
+      passwordRequired: 'Inserisci la password.',
+      passwordMin: 'La password deve avere almeno 8 caratteri.',
+      passwordMax: 'La password deve avere al massimo 128 caratteri.',
+      passwordUppercase: 'La password deve contenere una lettera maiuscola.',
+      passwordSpecial: 'La password deve contenere un carattere speciale.',
+      codeRequired: 'Inserisci tutte le 6 cifre.',
+    },
+    verify: {
+      heading: 'Controlla la tua email',
+      noEmailDescription:
+        'Parti dalla registrazione o dal login così sappiamo quale indirizzo email verificare.',
+      backToSignUp: 'Torna alla registrazione',
+      sentLead: 'Abbiamo inviato un codice a 6 cifre a ',
+      sentTrail: '. Inseriscilo qui sotto per completare la creazione del tuo account.',
+      digitAriaPrefix: 'Cifra',
+      digitAriaOf: 'di',
+      expiryFootnote: 'Il codice scade tra 10 minuti · 5 tentativi',
+      submitButton: 'Verifica e continua',
+      submittingButton: 'Verifica in corso…',
+      didntGetCode: 'Non hai ricevuto il codice?',
+      resend: 'Invia di nuovo',
+      resendInPrefix: 'Invia di nuovo tra',
+      sending: 'Invio…',
+      useDifferentEmail: "Usa un'altra email",
+      sendNewCodeAction: 'Invia un nuovo codice',
+      wrongCodeGeneric: 'Codice errato o scaduto. Controlla le cifre o richiedine uno nuovo.',
+      attemptsRemainingOne: 'Codice errato. 1 tentativo rimasto.',
+      attemptsRemainingPrefix: 'Codice errato.',
+      attemptsRemainingSuffix: 'tentativi rimasti.',
+    },
+    retryPrefix: 'Riprova disponibile tra',
+    notices: {
+      invalidCredentialsTitle: 'Email o password non validi',
+      invalidCredentialsDesc: 'Controlla i tuoi dati e riprova.',
+      emailTakenTitle: 'Email già registrata',
+      emailTakenDesc: 'Esiste già un account con questa email. Accedi invece.',
+      codeExpiredTitle: 'Questo codice è scaduto',
+      codeExpiredDesc: 'I codice durano 10 minuti. Richiedine uno nuovo e riprova.',
+      tooManyWrongCodesTitle: 'Troppi codici errati',
+      tooManyWrongCodesDesc: 'Questo codice non è più valido. Richiedi un nuovo codice per continuare.',
+      tooManyAttemptsTitle: 'Troppi tentativi',
+      tooManyAttemptsDesc: 'Attendi qualche minuto prima di riprovare.',
+      emailNotVerifiedTitle: 'Email non ancora verificata',
+      emailNotVerifiedDesc: 'Inserisci il codice a 6 cifre che ti abbiamo inviato per accedere.',
+      enterCodeAction: 'Inserisci codice',
+      oauthEmailUnverifiedGoogleTitle: 'Google non ha potuto confermare la tua email',
+      oauthEmailUnverifiedGithubTitle: 'GitHub non ha potuto confermare la tua email',
+      oauthEmailUnverifiedGenericTitle: 'Il provider non ha potuto confermare la tua email',
+      oauthEmailUnverifiedDesc:
+        'Non possiamo collegare questo account in sicurezza. Accedi con la tua password.',
+      oauthFailedGoogleTitle: 'Accesso con Google non completato',
+      oauthFailedGithubTitle: 'Accesso con GitHub non completato',
+      oauthFailedGenericTitle: 'Accesso non completato',
+      oauthFailedDesc: 'La richiesta è stata annullata o è scaduta. Riprova o usa un altro metodo.',
+      mailUnavailableTitle: "Impossibile inviare l'email di verifica",
+      mailUnavailableDesc: 'Il servizio email è temporaneamente non disponibile. Riprova tra poco.',
+      csrfInvalidTitle: 'Verifica della sessione fallita',
+      csrfInvalidDesc: 'Ricarica la pagina e riprova.',
+      invalidCodeTitle: 'Codice errato o scaduto',
+      invalidCodeDesc: 'Controlla le 6 cifre o richiedi un nuovo codice.',
+      unknownTitle: 'Impossibile completare la richiesta',
+      unknownDesc: 'Riprova tra un momento.',
+    },
+  },
+  setup: {
+    heading: 'Modelli',
+    subtitleDefault: 'Esplora il catalogo locale e su Hub con stima di adattamento hardware.',
+    modelsCountSuffix: 'modelli disponibili nel filtro corrente',
+    searchLabel: 'Cerca modelli',
+    searchPlaceholder: 'Cerca modelli, quantizzazioni…',
+    searchButton: 'Cerca',
+    familyGroupLabel: 'Famiglia',
+    familyHeading: 'Famiglia',
+    catalogModeLabel: 'Modalità catalogo',
+    inferenceAvailable: 'Inferenza disponibile',
+    fullCatalog: 'Catalogo completo',
+    contextTokensLabel: 'Contesto (token)',
+    contextRangeError: 'Inserisci un valore compreso tra 1 e 10.000.000 token.',
+    kvCacheLabel: 'Cache KV',
+    bitUnit: 'bit',
+    updateEstimates: 'Aggiorna stime',
+    accessFilterLabel: 'Filtro accesso',
+    allModels: 'Tutti i modelli',
+    openOnly: 'Solo aperti',
+    gatedOnly: 'Solo riservati',
+    scannedSuffix: 'analizzati',
+    compatibleSuffix: 'compatibili',
+    skippedSuffix: 'saltati',
+    familiesErrorFallback: 'Impossibile caricare le famiglie di modelli.',
+    modelsErrorFallback: 'Impossibile caricare il catalogo dei modelli.',
+    modelsLoading: 'Ricerca e stima di adattamento dei modelli…',
+    emptyRunnable:
+      'Nessun modello compatibile trovato in questa pagina. Passa a Catalogo completo o riduci il contesto.',
+    emptyCatalog: 'Nessun modello corrisponde ai filtri selezionati.',
+    modelsListRunnableHeading: 'Modelli compatibili stimati',
+    modelsListCatalogHeading: 'Modelli del catalogo',
+    updatedPrefix: 'Aggiornato',
+    gatedBadge: 'Riservato',
+    gatedRepoHint: 'Repository ad accesso riservato (richiede HF_TOKEN sul server)',
+    openRepoHint: 'Repository aperto · ispeziona i pesi e la stima di adattamento',
+    inspectAndDownload: 'Ispeziona e scarica',
+    offsetPrefix: 'Offset',
+    contextShort: 'Contesto',
+    kvShort: 'KV',
+    ramVramLabel: 'RAM/VRAM',
+    gpuLayersShort: 'layer GPU',
+    estimatedTag: 'stimato',
+    estimatedParen: '(stimato)',
+    verdicts: {
+      allGpuLabel: 'Tutto su GPU',
+      allGpuSummary: 'Tutto su GPU · stimato',
+      hybridLabel: 'Ibrido GPU + RAM',
+      hybridSummaryOf: 'di',
+      hybridSummaryTail: 'layer su GPU · stimato',
+      tooBigLabel: 'Troppo grande',
+      tooBigSummary: 'Troppo grande · stimato',
+      unknownLabel: 'Sconosciuto',
+      unknownSummary: 'Sconosciuto · stimato',
+    },
+    families: {
+      llm: 'Generazione testo, codice e ragionamento',
+      bert: 'Classificazione, tagging ed estrazione',
+      embedding: 'Ricerca semantica e vettori di testo',
+      mdl: 'Modelli decisionali non autoregressivi',
+    },
+    detail: {
+      modelMissing: 'Identificativo del modello mancante.',
+      backToModels: 'Torna ai Modelli',
+      paramsSuffix: 'parametri',
+      hubSource: 'Hugging Face Hub',
+      licensePrefix: 'Licenza:',
+      maxContextPrefix: 'Contesto max',
+      readingRequirements: 'Lettura dei requisiti e dei file pesi dal repository…',
+      requirementsErrorFallback: 'Impossibile leggere i requisiti del modello.',
+      fitErrorFallback: 'Impossibile calcolare la stima delle risorse.',
+      hwCompatHeading: 'Compatibilità hardware',
+      layersUnit: 'layer',
+      kvHeadsUnit: 'KV head',
+      headDimPrefix: 'head_dim',
+      archUnavailable: 'Metadati architetturali non disponibili',
+      fitUnknownNotice:
+        'Stima non disponibile: il repository non ha config.json. Puoi comunque scaricare il file pesi.',
+      contextLabel: 'Contesto',
+      kvBitsLabel: 'Bit KV',
+      recalculate: 'Ricalcola',
+      calculatingFit: 'Calcolo stima in corso…',
+      totalRequiredEstimated: 'Totale richiesto (stimato)',
+      gpuLayersEstimated: 'Layer GPU (stimato)',
+      weightsEstimated: 'Pesi (stimato)',
+      kvCacheEstimated: 'Cache KV (stimato)',
+      availableHardware: 'Hardware disponibile',
+      cpuCoresLabel: 'core CPU',
+    },
+    quantization: {
+      heading: 'Analisi quantizzazione',
+      subtitle: 'Seleziona un file pesi qui sotto per aggiornare la stima hardware.',
+      p3Badge: 'I risultati di valutazione arrivano con la fase P3',
+      p3Preview: 'Anteprima P3',
+      kldTitle: 'Benchmark KLD (più basso è meglio)',
+      top1Title: 'Accuratezza Top-1 % (più alta è meglio)',
+      colFile: 'Quant / File',
+      colSize: 'Dimensione',
+      colMeanKld: 'KLD medio',
+      colTop1: 'Top-1',
+      p3Cell: 'P3',
+      noWeightFiles: 'Nessun file pesi rilevato in questo repository.',
+    },
+    download: {
+      gatedSubtitle: 'Modello riservato · accetta la licenza su Hugging Face, poi aggiungi il token',
+      downloadButton: 'Scarica',
+      addHfTokenButton: 'Aggiungi token HF',
+      gatedDialogTitle: 'Accesso Hugging Face richiesto',
+      gatedUnavailableBadge: "L'inserimento del token non è ancora disponibile",
+      gatedDescription:
+        'Questo modello è ad accesso riservato. Accetta la sua licenza su Hugging Face, poi incolla un token di accesso abilitato.',
+      accessTokenLabel: 'Token di accesso',
+      saveAndDownloadButton: 'Salva e scarica',
+      openLicensePageButton: 'Apri pagina licenza',
+      downloadingPrefix: 'Download in corso',
+      progressLabel: 'Avanzamento download pesi modello',
+      downloadedVerifiedPrefix: 'Scaricato · SHA-256 verificato',
+      tryOnMachineButton: 'Prova su questa macchina',
+      showInMachinesButton: 'Mostra in Macchine',
+      manifestSha256: 'SHA-256 del manifest:',
+      sha256Label: 'SHA-256:',
+      readyToDownload: 'Pronto per il download',
+      downloadFolderButton: 'Scarica cartella',
+      startingMessage: 'Avvio del download…',
+      cancellingMessage: 'Annullamento richiesto…',
+      invalidDoneEvent: 'Ricevuto un evento di completamento non valido.',
+      streamFailedFallback: 'Si è verificato un errore durante il download del modello.',
+      streamConnectionLost: 'Connessione allo stream di download interrotta.',
+      startFailedFallback: 'Impossibile avviare il download del modello.',
+      cancelFailedFallback: 'Impossibile annullare il download.',
+      folderNotFoundError:
+        'Il repository non contiene una cartella modello scaricabile: servono config.json e almeno un file .safetensors.',
+    },
+    tryCard: {
+      heading: 'Prova su questa macchina',
+      subtitle: 'Esegue il file scaricato una volta tramite generazione in streaming.',
+      loadErrorFallback: 'Impossibile caricare motori o download.',
+      engineLabel: 'Motore',
+      noEnginesOption: 'Nessun motore registrato',
+      engineInstalled: 'installato',
+      engineDeclared: 'dichiarato',
+      servedModelLabel: 'Modello servito',
+      servedModelPlaceholder: 'es. llama3.2:latest…',
+      servedModelRequired: 'Inserisci il nome del modello servito.',
+      downloadedFileLabel: 'File scaricato',
+      downloadFirstOption: 'Scarica prima un file pesi',
+      promptLabel: 'Prompt',
+      promptPlaceholder: 'Spiega in due frasi cosa fa la quantizzazione a un modello linguistico…',
+      estimatedPrefix: 'Stimato',
+      runningButton: 'In esecuzione…',
+      runButton: 'Esegui su questa macchina',
+      measuredPrefix: 'Misurato',
+      savedOnCardPrefix: 'Salvato su questa scheda',
+    },
+  },
+  machines: {
+    heading: 'Macchine',
+    subtitle: 'Dispositivi disponibili, inventario hardware e motori di inferenza.',
+    hardwareHeading: 'Inventario hardware',
+    hardwareSubtitle: 'Risorse locali rilevate: GPU, VRAM, RAM, spazio su disco e banda di memoria.',
+    hardwareLoading: 'Caricamento macchine e inventario hardware…',
+    hardwareLoadError: 'Impossibile caricare le macchine e il relativo inventario hardware.',
+    hardwareEmpty: 'Nessuna macchina disponibile.',
+    hardwareForbidden: 'Non hai i permessi per visualizzare le macchine.',
+    onlineBadge: 'Online',
+    localMachineBadge: 'Questa macchina',
+    remoteMachineBadge: 'Remota',
+    telemetryLabel: 'Telemetria macchina',
+    osLabel: 'Sistema operativo',
+    cpuCoresSuffix: 'core CPU',
+    totalRamLabel: 'RAM totale',
+    freeDiskLabel: 'Disco libero',
+    resourceUtilizationHeading: 'Utilizzo risorse',
+    gpuAcceleratorsLabel: 'Acceleratori GPU',
+    nodeStatusLabel: 'Stato nodo',
+    nodeStatusOnline: 'Attivo',
+    vramInUseLabel: 'VRAM in uso',
+    telemetryFootnote: 'Metriche CPU % e slot job live non esposti dal contratto hardware.',
+    gpusAndBandwidthHeading: 'Acceleratori GPU e banda di memoria',
+    cpuOnlyEmpty: 'Nessuna GPU rilevata (modalità solo CPU).',
+    vramFreePrefix: 'VRAM libera:',
+    vramFreeOf: 'su',
+    vramUsageAriaPrefix: 'Utilizzo VRAM',
+    bandwidthMeasured: 'Misurata (inferenza reale)',
+    bandwidthBenchmark: 'Stimata (benchmark)',
+    bandwidthLookup: 'Stimata (tabella GPU)',
+    downloadedHeading: 'Modelli scaricati',
+    downloadedSubtitle: "Pesi scaricati e verificati pronti per l'esecuzione locale.",
+    goToFirstAnswer: 'Vai a Prima risposta',
+    downloadedLoading: 'Caricamento modelli scaricati…',
+    downloadedLoadError: 'Impossibile caricare i modelli scaricati.',
+    downloadedForbidden: 'Non hai i permessi per visualizzare i modelli scaricati.',
+    downloadedEmpty: 'Nessun modello scaricato al momento.',
+    goToSetup: 'Vai a Setup',
+    folderBadge: 'Cartella',
+    fileBadge: 'File',
+    folderDescription: 'Cartella completa del modello (config, tokenizer, pesi safetensors)',
+    sha256Verified: 'SHA-256 verificato',
+    verificationUnavailable: 'Verifica non disponibile',
+    sizeLabel: 'Dimensione',
+    manifestSha256Label: 'SHA-256 del manifest',
+    sha256Label: 'SHA-256',
+    rangeOf: 'di',
+    registeredHeading: 'Motori registrati e compatibilità',
+    registeredSubtitle:
+      'Capacità dichiarate dal registro e verifica delle opzioni bloccate per file pesi e GPU.',
+    registeredLoading: 'Caricamento motori registrati…',
+    registeredLoadError: 'Impossibile caricare i motori registrati.',
+    registeredForbidden: 'Non hai i permessi per visualizzare i motori registrati.',
+    registeredEmpty: 'Nessun motore registrato.',
+    weightFileLabel: 'File pesi',
+    weightFilePlaceholder: 'es. model-Q4_K_M.gguf…',
+    cudaArchLabel: 'Architettura GPU CUDA (opzionale)',
+    cudaArchPlaceholder: 'es. 8.6…',
+    checkingCompat: 'Verifica…',
+    checkCompatButton: 'Verifica compatibilità',
+    compatResultFor: 'Esito compatibilità per',
+    onCudaGpu: 'su GPU CUDA',
+    compatCompatible: 'Compatibile',
+    compatBlocked: 'Opzione bloccata',
+    compatCheckForbidden: 'Non hai i permessi per verificare la compatibilità.',
+    compatCheckEngineError: 'Impossibile verificare la compatibilità per questo motore.',
+    compatCheckGlobalError: 'Errore durante la verifica della compatibilità.',
+    compatNoEnginesError: 'Nessun motore registrato da verificare.',
+    installedBadge: 'Installato',
+    declaredOnlyBadge: 'Solo dichiarato',
+    supportedWeightFormats: 'Formati pesi supportati',
+    noneLabel: 'Nessuno',
+    kvCacheTypes: 'Tipi KV cache',
+    minGpuArch: 'Architettura GPU minima',
+    anyGpuOrCpu: 'Qualsiasi GPU o CPU',
+    overheadLabel: 'Overhead',
+    logprobsLabel: 'Logprobs',
+    toolCallLabel: 'Tool call',
+    yesLabel: 'Sì',
+    noLabel: 'No',
+    installedEnginesHeading: 'Motori installati',
+    installedEnginesSubtitle: "Motori locali pronti per l'esecuzione dei modelli.",
+    importEngineButton: 'Import engine',
+    installedEnginesLoading: 'Caricamento motori…',
+    installedEnginesLoadError: 'Impossibile caricare i motori installati.',
+    installedEnginesForbidden: 'Non hai i permessi per visualizzare i motori.',
+    installedEnginesEmpty: 'Nessun motore installato.',
+    importDialog: {
+      title: 'Import engine',
+      closeAria: 'Chiudi finestra',
+      engineNameLabel: 'Nome motore',
+      engineNamePlaceholder: 'es. llama-server…',
+      supportedFormatsLegend: 'Formati supportati',
+      presetLabel: 'Preset',
+      customArgsLabel: 'Argomenti di avvio',
+      customArgsHelp: 'Segnaposto supportati:',
+      filesLabel: 'File del motore (eseguibile e librerie)',
+      oneFileSelected: 'file selezionato',
+      manyFilesSelected: 'file selezionati',
+      executableLabel: 'File eseguibile',
+      loadFilesFirstOption: 'Carica prima i file del motore…',
+      selectExecutableOption: "Seleziona l'eseguibile…",
+      importingButton: 'Importazione…',
+      importButton: 'Importa',
+      forbiddenError: 'Non hai i permessi per importare un motore.',
+      payloadTooLargeError: 'Il caricamento supera il limite massimo di 2 GiB.',
+      unexpectedError: "Errore imprevisto durante l'importazione del motore.",
+    },
+    validation: {
+      weightFileRequired: 'Inserisci il nome del file pesi per verificare la compatibilità.',
+      weightFileMax: 'Il nome del file non può superare 300 caratteri.',
+      gpuArchInvalid: 'Inserisci una compute capability valida (es. 8.6).',
+      engineNameRequired: 'Inserisci il nome del motore.',
+      engineNameMax: 'Il nome non può superare 100 caratteri.',
+      formatsMin: 'Seleziona almeno un formato supportato.',
+      formatsMax: 'Puoi selezionare al massimo 10 formati.',
+      invalidFile: 'File non valido.',
+      filesMin: 'Seleziona almeno un file.',
+      executableRequired: 'Seleziona il file eseguibile.',
+      executableMax: 'Il nome del file non può superare 255 caratteri.',
+      executableMustBeInFiles: "L'eseguibile selezionato deve far parte dei file caricati.",
+      customArgsRequired: 'Inserisci gli argomenti di avvio per il preset custom.',
+      customArgsMaxCount: 'Puoi inserire al massimo 50 argomenti.',
+      customArgsMaxLen: 'Ogni argomento non può superare 200 caratteri.',
+    },
+  },
+  chat: {
+    heading: 'Prima risposta',
+    subtitle:
+      'Seleziona motore e modello, invia un prompt in streaming e confronta la velocità misurata con quella stimata.',
+    loadingConfig: 'Caricamento configurazione…',
+    loadConfigError: 'Impossibile caricare la configurazione.',
+    noEnginesHeading: 'Nessun motore disponibile',
+    noEnginesDescription:
+      'Registra o importa un motore di inferenza prima di generare una risposta.',
+    goToMachines: 'Vai a Macchine',
+    servedModelRequired: 'Inserisci il nome del modello servito.',
+    loadSetupFallback: 'Impossibile caricare motori e modelli scaricati.',
+    fitUnavailableFallback: 'Stima di velocità non disponibile al momento.',
+    stopSessionError: 'Impossibile fermare la sessione del motore.',
+    startSessionError: 'Impossibile avviare la sessione del motore.',
+    invalidDoneEvent: 'Ricevuto un evento di completamento non valido.',
+    streamConnectionLost: 'Connessione allo stream di generazione interrotta.',
+    startGenerationError: 'Impossibile avviare la generazione della risposta.',
+    cancelGenerationError: 'Impossibile annullare la generazione.',
+    startingGenerationStatus: 'Avvio generazione…',
+    cancellingGenerationStatus: 'Annullamento richiesto…',
+    streamCancelledMessage: 'Generazione annullata: il testo già ricevuto è stato mantenuto.',
+    config: {
+      heading: 'Motore e modello',
+      installedBadge: 'Installato',
+      notInstalledBadge: 'Non installato',
+      engineLabel: 'Motore di inferenza',
+      notInstalledSuffix: '[non installato]',
+      declaredOnlyWarning:
+        'Questo motore è solo dichiarato e non risulta installato su questa macchina.',
+      verifyOnMachines: 'Verifica su Macchine',
+      managedHintPrefix: 'Il motore',
+      managedHintSuffix: 'usa automaticamente il modello servito dalla sessione attiva.',
+      servedModelLabel: 'Nome modello servito',
+      servedModelPlaceholder: 'es. llama3.2:latest…',
+      servedModelHelp: "Inserisci l'identificativo servito dal server OpenAI-compatibile locale.",
+      emptyNoModelsTitle: 'Nessun modello scaricato',
+      emptyNoFolderTitle: 'Nessuna cartella modello scaricata',
+      emptyNoFileTitle: 'Nessun file modello scaricato',
+      emptyNoModelsHint: 'Scarica un file pesi verificato per eseguirlo con questo motore locale.',
+      emptyFolderHint:
+        'Questo motore carica la cartella completa di un modello (safetensors, AWQ, GPTQ o FP8): scaricala dal Setup.',
+      emptyFileHint:
+        'Questo motore carica un singolo file pesi (per esempio GGUF): scaricalo dal Setup.',
+      goToSetup: 'Vai al Setup',
+      downloadedModelLabel: 'Modello scaricato',
+      folderTag: 'cartella',
+      shownPrefix: 'Mostrati',
+      shownMiddle: 'di',
+      shownSuffix: 'modelli scaricati.',
+      seeFullList: 'Vedi la lista completa',
+      preRunEstimate: 'Stima pre-esecuzione',
+      calculatingEstimate: 'Calcolo stima in corso…',
+      fitUnknownNotice: 'Stima non disponibile: il repository non ha config.json.',
+      estimatedSpeed: 'Velocità stimata',
+      gpuLayers: 'Layer su GPU',
+      requiredMemory: 'Memoria richiesta',
+      contextLabel: 'Contesto',
+      tokensUnit: 'token',
+      estimateUnavailable: 'Stima non disponibile per questo modello.',
+      activeSessionsHeading: 'Sessioni motore attive',
+      stopSessionButton: 'Ferma sessione',
+      noSessionsText: 'Nessuna sessione gestita avviata al momento.',
+      installedEngineLabel: 'Motore installato',
+      sessionModelLabel: 'Modello della sessione',
+      noMatchingFilesPrefix: 'Nessun file scaricato adatto a questo motore',
+      formatsPrefix: 'formati:',
+      startingSession: 'Avvio…',
+      startSessionButton: 'Avvia sessione',
+    },
+    stream: {
+      metricsAriaLabel: 'Confronto velocità stimata e misurata',
+      speedLabel: 'Velocità',
+      estimatedBadge: 'Stimato',
+      measuredBadge: 'Misurato',
+      serverEstimateHint: 'Non calcolabile per endpoint serviti da remoto locale.',
+      localEstimateHint: 'Calcolata da banda memoria e peso del file.',
+      tokensSuffix: 'token',
+      vramCalibrated: 'Banda VRAM ricalibrata',
+      vramNotCalibrated: 'Nessuna ricalibrazione VRAM',
+      availableAfterDecode: 'Disponibile al termine della decodifica.',
+      measuredUnavailableLt2: 'Non disponibile (< 2 token)',
+      measuring: 'Misurazione…',
+      waiting: 'In attesa',
+      replyHeading: 'Risposta del modello',
+      progressAriaLabel: 'Avanzamento generazione',
+      statusCancelled: 'Annullato',
+      statusError: 'Errore',
+      statusEmptyAnswer: 'Risposta vuota',
+      statusCompleted: 'Completato',
+      statusRunning: 'In esecuzione',
+      statusQueued: 'In coda',
+      emptyAnswerTitle: 'Il modello non ha generato testo.',
+      emptyAnswerHint:
+        'Se è un modello Instruct usa il formato Chat; se è un modello base usa Testo grezzo.',
+      coldLoadStatus: 'Caricamento del modello in corso…',
+      waitingFirstTokens: 'Attesa dei primi token dal motore…',
+      noTokensGenerated: 'Nessun token generato dal modello.',
+      emptyPromptHint: 'Invia un prompt qui sotto per ricevere la prima risposta in streaming.',
+      promptLabel: 'Prompt',
+      promptPlaceholder: 'Scrivi una domanda o un prompt di prova…',
+      maxTokensLabel: 'Token massimi',
+      contextWindowLabel: 'Finestra di contesto',
+      promptFormatLegend: 'Formato prompt',
+      formatChatLabel: 'Chat (usa il template del modello)',
+      formatRawLabel: 'Testo grezzo (continua il testo)',
+      formatHelp: 'Chat va bene per i modelli Instruct; Testo grezzo per i modelli base.',
+      cancellingButton: 'Annullamento…',
+      cancelButton: 'Annulla generazione',
+      generatingButton: 'Generazione…',
+      submitButton: 'Invia prompt',
+    },
+    verdicts: {
+      allGpu: 'Tutto su GPU',
+      hybrid: 'Ibrido GPU + RAM',
+      tooBig: 'Troppo grande',
+      unknown: 'Non determinabile',
+    },
+    validation: {
+      promptRequired: 'Inserisci un prompt da inviare al modello.',
+      promptMax: 'Il prompt può contenere al massimo 8.000 caratteri.',
+      maxTokensInvalid: 'Inserisci un numero intero valido.',
+      maxTokensInt: 'Inserisci un numero intero.',
+      maxTokensMin: 'Minimo 1 token.',
+      maxTokensMax: 'Massimo 2.048 token.',
+      contextInvalid: 'Inserisci un numero intero valido.',
+      contextInt: 'Inserisci un numero intero.',
+      contextMin: 'Contesto minimo 256 token.',
+      contextMax: 'Contesto massimo 131.072 token.',
+    },
+  },
+  jobs: {
+    ariaLabel: 'Avanzamento job',
+    heading: 'Avanzamento job',
+    emptyDescription:
+      'Nessun job selezionato. Avvia o seleziona un job per seguirne lo stato in tempo reale.',
+    connectingBadge: 'Connessione…',
+    waitingBadge: 'In attesa',
+    queuedBadge: 'In coda',
+    runningBadge: 'In esecuzione',
+    succeededBadge: 'Completato',
+    failedBadge: 'Non riuscito',
+    cancelledBadge: 'Annullato',
+    connectingStream: 'Connessione allo stream del job…',
+    streamErrorHeading: 'Errore durante lo streaming',
+    completionLabel: 'Completamento',
+    progressLabel: 'Avanzamento del job',
+    connectionError:
+      'Impossibile collegarsi allo stream del job. Verifica i permessi o riprova più tardi.',
+    invalidEventError: 'Ricevuto un aggiornamento non valido dallo stream del job.',
+    genericError: "Si è verificato un errore durante l'esecuzione del job.",
+  },
+  errors: {
+    generic: 'Si è verificato un errore imprevisto.',
+    forbidden: 'Non hai i permessi per eseguire questa operazione.',
+    networkFallback: 'Errore di rete.',
+    codes: {
+      hub_access_denied:
+        'Accesso negato da Hugging Face Hub. Per i modelli riservati verifica che HF_TOKEN sia configurato sul server e che la licenza sia stata accettata.',
+      hub_unavailable:
+        'Hugging Face Hub non è raggiungibile al momento o ha restituito un errore imprevisto. Riprova tra poco.',
+      model_not_found: 'Modello non trovato su Hugging Face Hub.',
+      weight_file_not_found: 'Il file pesi selezionato non è stato trovato nel repository.',
+      machine_not_found: 'Macchina assente.',
+      invalid_model_config: 'Configurazione del modello non valida per il calcolo della stima.',
+      download_already_running:
+        'Un download per questo modello (stesso file o cartella) è già in corso.',
+      hash_unavailable:
+        'Impossibile verificare l’integrità: Hugging Face Hub non fornisce un hash SHA-256 per questo file.',
+      hash_mismatch: 'Verifica SHA-256 fallita: il file scaricato è stato eliminato.',
+      disk_full: 'Spazio su disco insufficiente per completare il download.',
+      job_not_found: 'Il job non esiste più o non è accessibile.',
+      job_already_finished: 'Il job è già terminato e non può essere annullato.',
+      job_cancelled: 'Il job è stato annullato.',
+      job_failed: "Si è verificato un errore durante l'esecuzione del job.",
+      engine_not_found: 'Motore non trovato.',
+      engine_already_installed: 'Un motore con questo nome è già installato.',
+      invalid_upload: 'Nessun file valido caricato o eseguibile mancante.',
+      invalid_local_engine: 'Eseguibile non avviabile o --host non loopback.',
+      model_file_not_found:
+        'Il file del modello selezionato non è stato trovato nella cartella locale.',
+      engine_not_installed:
+        'Il motore selezionato non è installato o non ha una sessione attiva su questa macchina.',
+      engine_start_failed: 'Impossibile avviare il motore selezionato.',
+      generation_running:
+        'È già in corso una generazione per questo utente. Attendi la fine o annullala.',
+      generation_failed: 'Errore del motore durante la generazione della risposta.',
+      invalid_model_file: 'Il percorso del file modello non è valido.',
+      invalid_model_kind:
+        'Il motore scelto non accetta questo tipo di modello (file locale vs modello servito).',
+      session_not_found: 'La sessione motore selezionata non è più attiva.',
+      csrf_invalid: 'Sessione non valida, ricarica la pagina.',
+      invalid_csrf_payload: 'Sessione non valida, ricarica la pagina.',
+      forbidden: 'Non hai i permessi per eseguire questa operazione.',
+    },
+  },
+};

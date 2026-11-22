@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { it as defaultDict, type TranslationDictionary } from '@/lib/i18n/it';
 
 export const engineSessionSchema = z.object({
   id: z.string().uuid(),
@@ -67,24 +68,28 @@ export const generationDoneLineSchema = z.object({
   }),
 });
 
-export const promptFormSchema = z.object({
-  prompt: z
-    .string()
-    .trim()
-    .min(1, 'Inserisci un prompt da inviare al modello.')
-    .max(8000, 'Il prompt può contenere al massimo 8.000 caratteri.'),
-  maxTokens: z.coerce
-    .number({ invalid_type_error: 'Inserisci un numero intero valido.' })
-    .int('Inserisci un numero intero.')
-    .min(1, 'Minimo 1 token.')
-    .max(2048, 'Massimo 2.048 token.'),
-  context: z.coerce
-    .number({ invalid_type_error: 'Inserisci un numero intero valido.' })
-    .int('Inserisci un numero intero.')
-    .min(256, 'Contesto minimo 256 token.')
-    .max(131072, 'Contesto massimo 131.072 token.'),
-  promptFormat: promptFormatSchema,
-});
+export function createPromptFormSchema(t: TranslationDictionary) {
+  return z.object({
+    prompt: z
+      .string()
+      .trim()
+      .min(1, t.chat.validation.promptRequired)
+      .max(8000, t.chat.validation.promptMax),
+    maxTokens: z.coerce
+      .number({ invalid_type_error: t.chat.validation.maxTokensInvalid })
+      .int(t.chat.validation.maxTokensInt)
+      .min(1, t.chat.validation.maxTokensMin)
+      .max(2048, t.chat.validation.maxTokensMax),
+    context: z.coerce
+      .number({ invalid_type_error: t.chat.validation.contextInvalid })
+      .int(t.chat.validation.contextInt)
+      .min(256, t.chat.validation.contextMin)
+      .max(131072, t.chat.validation.contextMax),
+    promptFormat: promptFormatSchema,
+  });
+}
+
+export const promptFormSchema = createPromptFormSchema(defaultDict);
 
 export type EngineSession = z.infer<typeof engineSessionSchema>;
 export type EngineSessionList = z.infer<typeof engineSessionListSchema>;

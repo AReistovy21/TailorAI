@@ -13,6 +13,7 @@ import {
   parseJobEventPayload,
 } from '@/features/jobs/api';
 import { ApiError } from '@/lib/http';
+import { mapErrorCodeMessage, useT } from '@/lib/i18n';
 import { mapSetupErrorMessage } from '../format';
 
 export type DownloadPhase =
@@ -27,6 +28,15 @@ export interface DownloadLogEntry {
   seq: number;
   line: string;
 }
+
+type DownloadErrorSource =
+  | { kind: 'none' }
+  | { kind: 'invalid_done' }
+  | { kind: 'stream_connection_lost' }
+  | { kind: 'stream_code'; code: string | null }
+  | { kind: 'missing_folder' }
+  | { kind: 'start_api'; error: unknown }
+  | { kind: 'cancel_api'; error: unknown };
 
 export interface UseModelDownloadResult {
   phase: DownloadPhase;
@@ -44,19 +54,6 @@ export interface UseModelDownloadResult {
   resetDownload: () => void;
 }
 
-const STREAM_ERROR_MESSAGES_IT: Partial<Record<string, string>> = {
-  job_cancelled: 'Download annullato: nessun file parziale è stato conservato.',
-  job_failed: 'Il download non è riuscito.',
-  hash_mismatch: 'Verifica SHA-256 fallita: il file scaricato è stato eliminato.',
-  hub_access_denied:
-    'Accesso negato da Hugging Face Hub. Verifica che HF_TOKEN sia configurato sul server.',
-  hub_unavailable: 'Connessione a Hugging Face Hub interrotta durante il download.',
-  disk_full: 'Spazio su disco insufficiente per completare il download.',
-};
-
-const FOLDER_NOT_FOUND_MESSAGE =
-  'Il repository non contiene una cartella modello scaricabile: servono config.json e almeno un file .safetensors.';
-
 function extractEventData(event: Event): string | null {
   if ('data' in event) {
     const candidate: unknown = Reflect.get(event, 'data');
@@ -67,14 +64,16 @@ function extractEventData(event: Event): string | null {
 
 export function useModelDownload(): UseModelDownloadResult {
   const navigate = useNavigate();
+  const t = useT();
 
   const [phase, setPhase] = useState<DownloadPhase>('idle');
   const [jobId, setJobId] = useState<string | null>(null);
   const [status, setStatus] = useState<JobStatus | null>(null);
   const [progress, setProgress] = useState<number>(0);
-  const [message, setMessage] = useState<string | null>(null);
+  const [messageKind, setMessageKind] = useState<'none' | 'starting' | 'cancelling' | 'server'>('none');
+  const [serverMessage, setServerMessage] = useState<string | null>(null);
   const [logs, setLogs] = useState<DownloadLogEntry[]>([]);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorSource, setErrorSource] = useState<DownloadErrorSource>({ kind: 'none' });
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [downloadResult, setDownloadResult] = useState<ModelDownloadRead | null>(null);
   const [isCancelling, setIsCancelling] = useState<boolean>(false);
@@ -123,7 +122,8 @@ export function useModelDownload(): UseModelDownloadResult {
       }
       setStatus(payload.status);
       setProgress(payload.progress);
-      setMessage(payload.message);
+      setMessageKind('server');
+      setServerMessage(payload.message);
     };
 
     const handleLog = (event: Event) => {
@@ -154,13 +154,14 @@ export function useModelDownload(): UseModelDownloadResult {
       if (!payload) {
         setPhase('error');
         setStatus('failed');
-        setErrorMessage('Ricevuto un evento di completamento non valido.');
+        setErrorSource({ kind: 'invalid_done' });
         return;
       }
 
       setStatus('succeeded');
       setProgress(100);
-      setMessage(payload.message);
+      setMessageKind('server');
+      setServerMessage(payload.message);
       setPhase('succeeded');
 
       void getModelDownload(jobId)
@@ -187,24 +188,21 @@ export function useModelDownload(): UseModelDownloadResult {
           setPhase('cancelled');
           setStatus('cancelled');
           setErrorCode('job_cancelled');
-          setErrorMessage(STREAM_ERROR_MESSAGES_IT.job_cancelled ?? 'Download annullato.');
+          setErrorSource({ kind: 'stream_code', code: 'job_cancelled' });
           return;
         }
 
-        const mappedMessage =
-          (payload && STREAM_ERROR_MESSAGES_IT[payload.code]) ??
-          'Si è verificato un errore durante il download del modello.';
         setPhase('error');
         setStatus('failed');
         setErrorCode(payload?.code ?? null);
-        setErrorMessage(mappedMessage);
+        setErrorSource({ kind: 'stream_code', code: payload?.code ?? null });
         return;
       }
 
       setPhase('error');
       setStatus('failed');
       setErrorCode(null);
-      setErrorMessage('Connessione allo stream di download interrotta.');
+      setErrorSource({ kind: 'stream_connection_lost' });
     };
 
     source.addEventListener('status', handleStatus);
@@ -232,9 +230,10 @@ export function useModelDownload(): UseModelDownloadResult {
       setJobId(null);
       setStatus('queued');
       setProgress(0);
-      setMessage('Avvio del download…');
+      setMessageKind('starting');
+      setServerMessage(null);
       setLogs([]);
-      setErrorMessage(null);
+      setErrorSource({ kind: 'none' });
       setErrorCode(null);
       setDownloadResult(null);
       setIsCancelling(false);
@@ -244,7 +243,8 @@ export function useModelDownload(): UseModelDownloadResult {
         setJobId(job.id);
         setStatus(job.status);
         setProgress(job.progress);
-        setMessage(job.message);
+        setMessageKind('server');
+        setServerMessage(job.message);
         setPhase('streaming');
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
@@ -258,11 +258,7 @@ export function useModelDownload(): UseModelDownloadResult {
           request.kind === 'folder' &&
           error instanceof ApiError &&
           error.code === 'weight_file_not_found';
-        setErrorMessage(
-          isMissingFolder
-            ? FOLDER_NOT_FOUND_MESSAGE
-            : mapSetupErrorMessage(error, 'Impossibile avviare il download del modello.'),
-        );
+        setErrorSource(isMissingFolder ? { kind: 'missing_folder' } : { kind: 'start_api', error });
       }
     },
     [closeActiveSource, navigate],
@@ -276,15 +272,14 @@ export function useModelDownload(): UseModelDownloadResult {
     try {
       const updated = await cancelJob(jobId);
       setStatus(updated.status);
-      setMessage('Annullamento richiesto…');
+      setMessageKind('cancelling');
+      setServerMessage(null);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         navigate('/login', { replace: true });
         return;
       }
-      setErrorMessage(
-        mapSetupErrorMessage(error, 'Impossibile annullare il download.'),
-      );
+      setErrorSource({ kind: 'cancel_api', error });
     } finally {
       setIsCancelling(false);
     }
@@ -296,13 +291,60 @@ export function useModelDownload(): UseModelDownloadResult {
     setJobId(null);
     setStatus(null);
     setProgress(0);
-    setMessage(null);
+    setMessageKind('none');
+    setServerMessage(null);
     setLogs([]);
-    setErrorMessage(null);
+    setErrorSource({ kind: 'none' });
     setErrorCode(null);
     setDownloadResult(null);
     setIsCancelling(false);
   }, [closeActiveSource]);
+
+  const message =
+    messageKind === 'starting'
+      ? t.setup.download.startingMessage
+      : messageKind === 'cancelling'
+        ? t.setup.download.cancellingMessage
+        : messageKind === 'server'
+          ? serverMessage
+          : null;
+
+  let errorMessage: string | null = null;
+  switch (errorSource.kind) {
+    case 'invalid_done':
+      errorMessage = t.setup.download.invalidDoneEvent;
+      break;
+    case 'stream_connection_lost':
+      errorMessage = t.setup.download.streamConnectionLost;
+      break;
+    case 'stream_code':
+      errorMessage = mapErrorCodeMessage(
+        errorSource.code,
+        t,
+        t.setup.download.streamFailedFallback,
+      );
+      break;
+    case 'missing_folder':
+      errorMessage = t.setup.download.folderNotFoundError;
+      break;
+    case 'start_api':
+      errorMessage = mapSetupErrorMessage(
+        errorSource.error,
+        t.setup.download.startFailedFallback,
+        t,
+      );
+      break;
+    case 'cancel_api':
+      errorMessage = mapSetupErrorMessage(
+        errorSource.error,
+        t.setup.download.cancelFailedFallback,
+        t,
+      );
+      break;
+    case 'none':
+      errorMessage = null;
+      break;
+  }
 
   return {
     phase,

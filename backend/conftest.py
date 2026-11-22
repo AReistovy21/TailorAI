@@ -2,11 +2,14 @@
 
 import asyncio
 import os
+import re
 import secrets
 import uuid
 from collections.abc import Callable, Coroutine, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlencode
 
 import pytest
 from alembic import command
@@ -17,6 +20,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.auth.models import User
+from app.core.auth.oauth_providers import OAuthError, OAuthProfile
 from app.core.security import hash_password
 from app.core.sessions import SESSION_COOKIE, SessionData, session_key
 from app.core.settings import Settings
@@ -75,6 +79,67 @@ class FakeSessionStore:
         self.values[session_key(session_id)] = data.model_dump_json(by_alias=True)
 
 
+@dataclass(frozen=True)
+class SentMail:
+    to: str
+    subject: str
+    body: str
+
+
+@dataclass
+class FakeMailer:
+    """Collects the mails the app would send; `fail` simulates a mail outage."""
+
+    sent: list[SentMail] = field(default_factory=list)
+    fail: bool = False
+
+    def send(self, to: str, subject: str, body: str) -> None:
+        if self.fail:
+            raise OSError("smtp down")
+        self.sent.append(SentMail(to, subject, body))
+
+    def last_code(self) -> str:
+        match = re.search(r"\b\d{6}\b", self.sent[-1].body)
+        assert match is not None
+        return match.group()
+
+
+@pytest.fixture
+def mailer() -> FakeMailer:
+    return FakeMailer()
+
+
+@dataclass
+class FakeOAuthProvider:
+    """Stands in for Google or GitHub: no network, the profile is set by the test."""
+
+    profile: OAuthProfile = field(
+        default_factory=lambda: OAuthProfile("sub-1", "oauth@fit.io", True)
+    )
+    calls: list[tuple[str, str, str]] = field(default_factory=list)
+
+    def authorization_url(
+        self, redirect_uri: str, state: str, code_challenge: str
+    ) -> str:
+        query = urlencode(
+            {"state": state, "challenge": code_challenge, "redirect": redirect_uri}
+        )
+        return f"https://idp.example/authorize?{query}"
+
+    def fetch_profile(
+        self, code: str, redirect_uri: str, code_verifier: str
+    ) -> OAuthProfile:
+        self.calls.append((code, redirect_uri, code_verifier))
+        if code == "bad":
+            raise OAuthError("the provider refused the code")
+        return self.profile
+
+
+@pytest.fixture
+def oauth_provider() -> FakeOAuthProvider:
+    return FakeOAuthProvider()
+
+
 @pytest.fixture(scope="session")
 def core_database_url() -> str:
     url = os.environ.get("TEST_CORE_DATABASE_URL")
@@ -93,14 +158,24 @@ def session_store() -> FakeSessionStore:
 
 
 @pytest.fixture
-def app(core_database_url: str, session_store: FakeSessionStore) -> Iterator[Flask]:
+def app(
+    core_database_url: str,
+    session_store: FakeSessionStore,
+    mailer: FakeMailer,
+    oauth_provider: FakeOAuthProvider,
+) -> Iterator[Flask]:
     settings = Settings(
         core_database_url=core_database_url,
         redis_url="redis://unused",
         allowed_origin=ALLOWED_ORIGIN,
     )
     run(_truncate(settings))
-    yield create_app(settings, session_store=session_store)
+    yield create_app(
+        settings,
+        session_store=session_store,
+        mailer=mailer,
+        oauth_providers={"google": oauth_provider},
+    )
 
 
 async def _truncate(settings: Settings) -> None:
@@ -158,7 +233,11 @@ def create_user(app: Flask, email: str, password: str) -> uuid.UUID:
 
     async def _create() -> uuid.UUID:
         async with sessionmaker_of(app)() as session:
-            user = User(email=email, password_hash=hash_password(password))
+            user = User(
+                email=email,
+                password_hash=hash_password(password),
+                email_verified_at=datetime.now(UTC),
+            )
             session.add(user)
             await session.commit()
             return user.id

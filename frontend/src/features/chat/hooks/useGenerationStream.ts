@@ -11,6 +11,7 @@ import {
   parseJobEventPayload,
 } from '@/features/jobs/api';
 import { ApiError, type ValidationErrorItem } from '@/lib/http';
+import { useT } from '@/lib/i18n';
 import { startGeneration } from '../api';
 import { mapChatErrorMessage, mapStreamErrorMessage } from '../format';
 import {
@@ -27,6 +28,14 @@ export type GenerationPhase =
   | 'succeeded'
   | 'cancelled'
   | 'error';
+
+type GenerationErrorSource =
+  | { kind: 'none' }
+  | { kind: 'invalid_done' }
+  | { kind: 'stream_connection_lost' }
+  | { kind: 'stream_code'; code: string | null }
+  | { kind: 'start_api'; error: unknown }
+  | { kind: 'cancel_api'; error: unknown };
 
 export interface UseGenerationStreamResult {
   phase: GenerationPhase;
@@ -54,15 +63,19 @@ function extractEventData(event: Event): string | null {
 
 export function useGenerationStream(): UseGenerationStreamResult {
   const navigate = useNavigate();
+  const t = useT();
 
   const [phase, setPhase] = useState<GenerationPhase>('idle');
   const [jobId, setJobId] = useState<string | null>(null);
   const [jobStatus, setJobStatus] = useState<JobStatus | null>(null);
   const [progress, setProgress] = useState<number>(0);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [statusMessageKind, setStatusMessageKind] = useState<
+    'none' | 'starting' | 'cancelling' | 'server'
+  >('none');
+  const [serverStatusMessage, setServerStatusMessage] = useState<string | null>(null);
   const [replyText, setReplyText] = useState<string>('');
   const [measurement, setMeasurement] = useState<GenerationMeasurement | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorSource, setErrorSource] = useState<GenerationErrorSource>({ kind: 'none' });
   const [validationErrors, setValidationErrors] = useState<ValidationErrorItem[]>([]);
   const [isCancelling, setIsCancelling] = useState<boolean>(false);
 
@@ -112,7 +125,8 @@ export function useGenerationStream(): UseGenerationStreamResult {
       }
       setJobStatus(payload.status);
       setProgress(payload.progress);
-      setStatusMessage(payload.message);
+      setStatusMessageKind('server');
+      setServerStatusMessage(payload.message);
     };
 
     const handleLog = (event: Event) => {
@@ -149,14 +163,15 @@ export function useGenerationStream(): UseGenerationStreamResult {
       if (!payload) {
         setPhase('error');
         setJobStatus('failed');
-        setErrorMessage('Ricevuto un evento di completamento non valido.');
+        setErrorSource({ kind: 'invalid_done' });
         return;
       }
 
       setPhase('succeeded');
       setJobStatus('succeeded');
       setProgress(100);
-      setStatusMessage(payload.message);
+      setStatusMessageKind('server');
+      setServerStatusMessage(payload.message);
     };
 
     const handleError = (event: Event) => {
@@ -172,18 +187,18 @@ export function useGenerationStream(): UseGenerationStreamResult {
         if (code === 'job_cancelled') {
           setPhase('cancelled');
           setJobStatus('cancelled');
-          setErrorMessage(mapStreamErrorMessage('job_cancelled'));
+          setErrorSource({ kind: 'stream_code', code: 'job_cancelled' });
           return;
         }
         setPhase('error');
         setJobStatus('failed');
-        setErrorMessage(mapStreamErrorMessage(code));
+        setErrorSource({ kind: 'stream_code', code });
         return;
       }
 
       setPhase('error');
       setJobStatus('failed');
-      setErrorMessage('Connessione allo stream di generazione interrotta.');
+      setErrorSource({ kind: 'stream_connection_lost' });
     };
 
     source.addEventListener('status', handleStatus);
@@ -211,10 +226,11 @@ export function useGenerationStream(): UseGenerationStreamResult {
       setJobId(null);
       setJobStatus('queued');
       setProgress(0);
-      setStatusMessage('Avvio generazione…');
+      setStatusMessageKind('starting');
+      setServerStatusMessage(null);
       setReplyText('');
       setMeasurement(null);
-      setErrorMessage(null);
+      setErrorSource({ kind: 'none' });
       setValidationErrors([]);
       setIsCancelling(false);
 
@@ -223,7 +239,8 @@ export function useGenerationStream(): UseGenerationStreamResult {
         setJobId(job.id);
         setJobStatus(job.status);
         setProgress(job.progress);
-        setStatusMessage(job.message);
+        setStatusMessageKind('server');
+        setServerStatusMessage(job.message);
         setPhase('streaming');
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
@@ -232,14 +249,16 @@ export function useGenerationStream(): UseGenerationStreamResult {
         }
         setPhase('error');
         setJobStatus('failed');
-        if (error instanceof ApiError && error.validationErrors && error.validationErrors.length > 0) {
+        if (
+          error instanceof ApiError &&
+          error.validationErrors &&
+          error.validationErrors.length > 0
+        ) {
           setValidationErrors(error.validationErrors);
-          setErrorMessage(null);
+          setErrorSource({ kind: 'none' });
           return;
         }
-        setErrorMessage(
-          mapChatErrorMessage(error, 'Impossibile avviare la generazione della risposta.'),
-        );
+        setErrorSource({ kind: 'start_api', error });
       }
     },
     [closeActiveSource, navigate],
@@ -253,13 +272,14 @@ export function useGenerationStream(): UseGenerationStreamResult {
     try {
       const updated = await cancelJob(jobId);
       setJobStatus(updated.status);
-      setStatusMessage('Annullamento richiesto…');
+      setStatusMessageKind('cancelling');
+      setServerStatusMessage(null);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         navigate('/login', { replace: true });
         return;
       }
-      setErrorMessage(mapChatErrorMessage(error, 'Impossibile annullare la generazione.'));
+      setErrorSource({ kind: 'cancel_api', error });
     } finally {
       setIsCancelling(false);
     }
@@ -271,13 +291,49 @@ export function useGenerationStream(): UseGenerationStreamResult {
     setJobId(null);
     setJobStatus(null);
     setProgress(0);
-    setStatusMessage(null);
+    setStatusMessageKind('none');
+    setServerStatusMessage(null);
     setReplyText('');
     setMeasurement(null);
-    setErrorMessage(null);
+    setErrorSource({ kind: 'none' });
     setValidationErrors([]);
     setIsCancelling(false);
   }, [closeActiveSource]);
+
+  const statusMessage =
+    statusMessageKind === 'starting'
+      ? t.chat.startingGenerationStatus
+      : statusMessageKind === 'cancelling'
+        ? t.chat.cancellingGenerationStatus
+        : statusMessageKind === 'server'
+          ? serverStatusMessage
+          : null;
+
+  let errorMessage: string | null = null;
+  switch (errorSource.kind) {
+    case 'invalid_done':
+      errorMessage = t.chat.invalidDoneEvent;
+      break;
+    case 'stream_connection_lost':
+      errorMessage = t.chat.streamConnectionLost;
+      break;
+    case 'stream_code':
+      if (errorSource.code === 'job_cancelled') {
+        errorMessage = t.chat.streamCancelledMessage;
+      } else {
+        errorMessage = mapStreamErrorMessage(errorSource.code, t);
+      }
+      break;
+    case 'start_api':
+      errorMessage = mapChatErrorMessage(errorSource.error, t.chat.startGenerationError, t);
+      break;
+    case 'cancel_api':
+      errorMessage = mapChatErrorMessage(errorSource.error, t.chat.cancelGenerationError, t);
+      break;
+    case 'none':
+      errorMessage = null;
+      break;
+  }
 
   return {
     phase,

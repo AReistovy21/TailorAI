@@ -27,7 +27,7 @@
     "/api/auth/signup": {
       "post": {
         "operationId": "signup",
-        "summary": "Open sign-up for Tailor-Fit",
+        "summary": "Open sign-up: creates an unverified account and emails a 6-digit code. A second sign-up with the same unverified email only resends the code; the first password stays",
         "security": [
           {
             "csrfToken": []
@@ -44,12 +44,12 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "Account created and signed in",
+          "202": {
+            "description": "Account waiting for the emailed code; no session yet",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserRead"
+                  "$ref": "#/components/schemas/SignupPendingRead"
                 }
               }
             }
@@ -58,10 +58,16 @@
             "description": "csrf_invalid"
           },
           "409": {
-            "description": "email_taken"
+            "description": "email_taken (a verified account already uses it)"
           },
           "422": {
-            "description": "Validation error"
+            "description": "Validation error (weak password included)"
+          },
+          "429": {
+            "description": "too_many_attempts (3 codes per 15 minutes)"
+          },
+          "503": {
+            "description": "mail_unavailable"
           }
         }
       }
@@ -100,7 +106,7 @@
             "description": "invalid_credentials"
           },
           "403": {
-            "description": "csrf_invalid"
+            "description": "csrf_invalid, or email_not_verified (right password, code not entered yet)"
           },
           "422": {
             "description": "Validation error"
@@ -227,6 +233,191 @@
           }
         }
       }
+    },
+    "/api/auth/verify-email": {
+      "post": {
+        "operationId": "verifyEmail",
+        "summary": "Enter the emailed code: verifies the account and signs in",
+        "security": [
+          {
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verified and signed in (session cookie set)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRead"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "csrf_invalid"
+          },
+          "422": {
+            "description": "invalid_code (wrong code, expired code, unknown or already verified email; one answer for all of them, with attemptsRemaining), or body validation"
+          },
+          "429": {
+            "description": "too_many_attempts (5 wrong codes block the code)"
+          }
+        }
+      }
+    },
+    "/api/auth/resend-code": {
+      "post": {
+        "operationId": "resendCode",
+        "summary": "Email a new code; always answers 204, so it reveals nothing about the email",
+        "security": [
+          {
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResendCodeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Sent if the account exists, is unverified and the 3-per-15-minutes limit allows"
+          },
+          "403": {
+            "description": "csrf_invalid"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/auth/providers": {
+      "get": {
+        "operationId": "listAuthProviders",
+        "summary": "Sign-in providers configured on this server (to show the buttons)",
+        "responses": {
+          "200": {
+            "description": "Names of the configured providers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "providers"
+                  ],
+                  "properties": {
+                    "providers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "google",
+                          "github"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/oauth/{provider}/start": {
+      "get": {
+        "operationId": "oauthStart",
+        "summary": "Browser navigation (not fetch): redirects to the provider's consent page",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "google",
+                "github"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to the provider; sets the oauth_state cookie"
+          },
+          "404": {
+            "description": "provider_not_found (unknown or not configured)"
+          }
+        }
+      }
+    },
+    "/api/auth/oauth/{provider}/callback": {
+      "get": {
+        "operationId": "oauthCallback",
+        "summary": "Where the provider sends the browser back; never called by the frontend",
+        "description": "Redirect URI to register with the provider: <frontend origin>/api/auth/oauth/<provider>/callback. Success: 302 to <frontend origin>/ with the session cookie set. Failure: 302 to <frontend origin>/login?error=<code>&provider=<provider> with code one of oauth_state_invalid, oauth_failed, oauth_email_unverified.",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "google",
+                "github"
+              ]
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to the frontend (see description)"
+          },
+          "404": {
+            "description": "provider_not_found"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -302,7 +493,8 @@
           "password": {
             "type": "string",
             "minLength": 8,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "At least one uppercase letter and one special character (non-alphanumeric, non-space)."
           }
         }
       },
@@ -372,6 +564,11 @@
               },
               "message": {
                 "type": "string"
+              },
+              "attemptsRemaining": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Only on invalid_code of POST /api/auth/verify-email: guesses left before too_many_attempts. Also sent for an unknown email, so the reply never reveals whether an account exists."
               }
             }
           }
@@ -499,6 +696,56 @@
       "JobEventStream": {
         "description": "Text of a Server-Sent Events stream: 'event: status|done|error' followed by 'data: <JSON>' lines, blank-line separated.",
         "type": "string"
+      },
+      "VerifyEmailRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "email",
+          "code"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$"
+          }
+        }
+      },
+      "ResendCodeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          }
+        }
+      },
+      "SignupPendingRead": {
+        "type": "object",
+        "required": [
+          "email",
+          "verificationRequired"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "verificationRequired": {
+            "type": "boolean",
+            "const": true
+          }
+        }
       }
     }
   }

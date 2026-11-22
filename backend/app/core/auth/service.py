@@ -1,41 +1,41 @@
-"""Signup, login with attempt limits, and user lookup."""
+"""Signup with an emailed code, login with attempt limits, and user lookup."""
 
+import asyncio
+import logging
 import secrets
 import uuid
+from datetime import UTC, datetime
 from functools import cache
-from typing import Protocol
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth.models import User
-from app.core.auth.schemas import LoginRequest, SignupRequest
+from app.core.auth.schemas import LoginRequest, SignupRequest, VerifyEmailRequest
+from app.core.auth.stores import AttemptCounter, LoginStore
+from app.core.auth.verification import (
+    CODE_TTL_SECONDS,
+    check_code,
+    issue_code,
+    reject_unknown,
+    reserve_send,
+)
 from app.core.errors import (
     ConflictError,
     NotAuthenticatedError,
+    PermissionDeniedError,
+    ServiceUnavailableError,
     TooManyRequestsError,
 )
+from app.core.mail import Mailer
 from app.core.security import hash_password, verify_password
-from app.core.sessions import SessionStore, create_session
+from app.core.sessions import create_session
 
 MAX_FAILED_ATTEMPTS = 5
 ATTEMPT_WINDOW_SECONDS = 15 * 60
 
-
-class AttemptCounter(Protocol):
-    """Counters that expire a fixed time after their first increment."""
-
-    def get(self, key: str) -> str | None: ...
-
-    def incr(self, key: str, ttl_seconds: int) -> int: ...
-
-    def ttl(self, key: str) -> int: ...
-
-
-class LoginStore(SessionStore, AttemptCounter, Protocol):
-    """What login needs from Redis: sessions and attempt counters."""
-
+logger = logging.getLogger(__name__)
 
 _EMAIL_TAKEN = ("email_taken", "A user with this email already exists")
 
@@ -60,18 +60,72 @@ async def get_user_by_email(session: AsyncSession, email: str) -> User | None:
 
 
 async def signup(
-    session: AsyncSession, store: LoginStore, data: SignupRequest
-) -> tuple[User, str]:
-    if await get_user_by_email(session, data.email) is not None:
+    session: AsyncSession, store: LoginStore, mailer: Mailer, data: SignupRequest
+) -> User:
+    """Create the account unverified and email its code; no session yet."""
+    user = await get_user_by_email(session, data.email)
+    if user is not None and user.email_verified_at is not None:
         raise ConflictError(*_EMAIL_TAKEN)
-    user = User(email=data.email, password_hash=hash_password(data.password))
-    session.add(user)
-    try:
-        await session.commit()
-    except IntegrityError as error:
-        raise ConflictError(*_EMAIL_TAKEN) from error
+    reserve_send(store, data.email)
+    if user is None:
+        user = User(email=data.email, password_hash=hash_password(data.password))
+        session.add(user)
+        try:
+            await session.commit()
+        except IntegrityError as error:
+            raise ConflictError(*_EMAIL_TAKEN) from error
+        await session.refresh(user)
+    # An account still waiting for its code keeps its first password: a second
+    # signup with the same email must not be able to change it.
+    await _send_code(mailer, user.email, issue_code(store, user.id))
+    return user
+
+
+async def verify_email(
+    session: AsyncSession, store: LoginStore, data: VerifyEmailRequest
+) -> tuple[User, str]:
+    """Check the emailed code, mark the account verified and sign it in."""
+    user = await get_user_by_email(session, data.email)
+    if user is None or user.email_verified_at is not None:
+        reject_unknown(store, data.email)
+    check_code(store, user.id, data.code)
+    user.email_verified_at = datetime.now(UTC)
+    await session.commit()
     await session.refresh(user)
     return user, create_session(store, user.id)
+
+
+async def resend_code(
+    session: AsyncSession, store: LoginStore, mailer: Mailer, email: str
+) -> None:
+    """Email a new code; always ends quietly, so it reveals nothing about the email."""
+    try:
+        reserve_send(store, email)
+    except TooManyRequestsError:
+        return
+    user = await get_user_by_email(session, email)
+    if user is None or user.email_verified_at is not None:
+        return
+    try:
+        await _send_code(mailer, user.email, issue_code(store, user.id))
+    except ServiceUnavailableError:
+        return  # already logged; a visible failure would reveal the account exists
+
+
+async def _send_code(mailer: Mailer, to: str, code: str) -> None:
+    minutes = CODE_TTL_SECONDS // 60
+    body = (
+        f"Your TailorAI verification code is {code}. It expires in {minutes} "
+        "minutes. If you did not sign up, ignore this email."
+    )
+    subject = "Your TailorAI verification code"
+    try:
+        await asyncio.to_thread(mailer.send, to, subject, body)
+    except OSError as error:
+        logger.warning("Verification email failed: %s", type(error).__name__)
+        raise ServiceUnavailableError(
+            "mail_unavailable", "Could not send the email, try again later"
+        ) from error
 
 
 async def login(
@@ -87,6 +141,10 @@ async def login(
         for key in keys:
             store.incr(key, ATTEMPT_WINDOW_SECONDS)
         raise NotAuthenticatedError("invalid_credentials", "Invalid email or password")
+    if user.email_verified_at is None:
+        raise PermissionDeniedError(
+            "email_not_verified", "Enter the code we emailed you first"
+        )
     return user, create_session(store, user.id)
 
 

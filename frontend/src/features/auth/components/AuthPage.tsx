@@ -1,27 +1,31 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Lock, Mail } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/lib/http';
+import { useT } from '@/lib/i18n';
+import { getOAuthStartUrl, listAuthProviders, resendCode } from '../api';
 import {
+  type AuthProvider,
+  createLoginRequestSchema,
+  createSignupRequestSchema,
+  evaluatePasswordPolicy,
   type LoginRequest,
-  loginRequestSchema,
   type SignupRequest,
-  signupRequestSchema,
 } from '../schemas';
 import { useAuth } from '../useAuth';
+import { mapAuthErrorToNotice } from '../notice-mapping';
+import { AuthGlassFrame } from './AuthGlassFrame';
+import { AuthNotice } from './AuthNotice';
 
 export interface AuthPageProps {
   initialMode?: 'login' | 'signup';
 }
 
-function formatRetryWait(seconds: number): string {
-  if (seconds >= 60) {
-    const minutes = Math.ceil(seconds / 60);
-    return minutes === 1 ? '1 minuto' : `${minutes} minuti`;
-  }
-  return seconds === 1 ? '1 secondo' : `${seconds} secondi`;
+interface NoticeDescriptor {
+  code: string;
+  context?: 'login' | 'signup' | 'verify';
+  provider?: AuthProvider;
 }
 
 function mapValidationField(loc: Array<string | number>): 'email' | 'password' | null {
@@ -32,30 +36,127 @@ function mapValidationField(loc: Array<string | number>): 'email' | 'password' |
   return null;
 }
 
+function parseProviderParam(raw: string | null): AuthProvider | undefined {
+  if (raw === 'google' || raw === 'github') {
+    return raw;
+  }
+  return undefined;
+}
+
+function GithubMark() {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4 shrink-0" aria-hidden="true">
+      <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+    </svg>
+  );
+}
+
+function GoogleMark() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
+      <path
+        fill="#EA4335"
+        d="M12 5.04c1.64 0 3.12.56 4.28 1.66l3.2-3.2C17.54 1.68 14.98.6 12 .6 7.46.6 3.55 3.2 1.66 7l3.73 2.9C6.28 7.2 8.91 5.04 12 5.04z"
+      />
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.31h6.44a5.5 5.5 0 01-2.39 3.61l3.67 2.85c2.14-1.97 3.77-4.88 3.77-8.5z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.39 14.1a6.94 6.94 0 010-4.2L1.66 7a11.39 11.39 0 000 10l3.73-2.9z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 23.4c3.06 0 5.63-1.01 7.51-2.74l-3.67-2.85c-1.01.68-2.31 1.09-3.84 1.09-3.09 0-5.72-2.16-6.61-5.05L1.66 17c1.89 3.8 5.8 6.4 10.34 6.4z"
+      />
+    </svg>
+  );
+}
+
 export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
   const { status, login, signup } = useAuth();
+  const t = useT();
   const navigate = useNavigate();
-  const [formError, setFormError] = useState<string | null>(null);
-  const [retryAfterSeconds, setRetryAfterSeconds] = useState<number>(0);
+  const [searchParams, setSearchParams] = useSearchParams();
 
+  const [noticeDescriptor, setNoticeDescriptor] = useState<NoticeDescriptor | null>(null);
+  const [credentialsInvalid, setCredentialsInvalid] = useState(false);
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
+  const [isResendingForLogin, setIsResendingForLogin] = useState(false);
+  const [retryAfterSeconds, setRetryAfterSeconds] = useState<number>(0);
+  const [providers, setProviders] = useState<AuthProvider[]>([]);
+
+  const noticeRef = useRef<HTMLDivElement | null>(null);
   const isSignup = initialMode === 'signup';
+
+  const activeSchema = useMemo(
+    () => (isSignup ? createSignupRequestSchema(t) : createLoginRequestSchema(t)),
+    [isSignup, t],
+  );
 
   const {
     register,
     handleSubmit,
     reset,
+    watch,
     setError,
+    setFocus,
     formState: { errors, isSubmitting },
   } = useForm<SignupRequest | LoginRequest>({
-    resolver: zodResolver(isSignup ? signupRequestSchema : loginRequestSchema),
+    resolver: zodResolver(activeSchema),
     defaultValues: { email: '', password: '' },
   });
 
+  const watchedPassword = watch('password');
+  const policyStatus = useMemo(
+    () => evaluatePasswordPolicy(watchedPassword ?? ''),
+    [watchedPassword],
+  );
+
   useEffect(() => {
-    setFormError(null);
+    let cancelled = false;
+    void listAuthProviders()
+      .then((list) => {
+        if (!cancelled) {
+          setProviders(list);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setProviders([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    setCredentialsInvalid(false);
+    setUnverifiedEmail(null);
     setRetryAfterSeconds(0);
     reset({ email: '', password: '' });
+    setNoticeDescriptor(null);
   }, [initialMode, reset]);
+
+  useEffect(() => {
+    const queryError = searchParams.get('error');
+    if (!queryError || isSignup) {
+      return;
+    }
+    const queryProvider = parseProviderParam(searchParams.get('provider'));
+    setNoticeDescriptor({
+      code: queryError,
+      context: 'login',
+      provider: queryProvider,
+    });
+
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('error');
+    nextParams.delete('provider');
+    setSearchParams(nextParams, { replace: true });
+  }, [isSignup, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (retryAfterSeconds <= 0) {
@@ -69,184 +170,319 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
     };
   }, [retryAfterSeconds]);
 
+  const notice = useMemo(
+    () =>
+      noticeDescriptor
+        ? mapAuthErrorToNotice(noticeDescriptor.code, t, {
+            context: noticeDescriptor.context,
+            provider: noticeDescriptor.provider,
+          })
+        : null,
+    [noticeDescriptor, t],
+  );
+
+  useEffect(() => {
+    if (notice) {
+      noticeRef.current?.focus();
+    }
+  }, [notice]);
+
   if (status === 'authenticated') {
     return <Navigate to="/setup" replace />;
   }
 
+  const handleInvalidSubmit = () => {
+    if (errors.email) {
+      setFocus('email');
+    } else if (errors.password) {
+      setFocus('password');
+    }
+  };
+
   const onSubmit = handleSubmit(async (values) => {
-    setFormError(null);
+    setNoticeDescriptor(null);
+    setCredentialsInvalid(false);
+    setUnverifiedEmail(null);
+
     try {
       if (isSignup) {
-        await signup(values);
-      } else {
-        await login(values);
+        const pending = await signup(values);
+        navigate('/verify-email', {
+          replace: true,
+          state: { email: pending.email, codeSentAt: Date.now() },
+        });
+        return;
       }
+
+      await login(values);
       navigate('/setup', { replace: true });
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.status === 401) {
-          setFormError('Email o password non validi.');
+          setCredentialsInvalid(true);
+          setNoticeDescriptor({ code: 'invalid_credentials', context: 'login' });
+          return;
+        }
+        if (error.status === 403 && error.code === 'email_not_verified') {
+          setUnverifiedEmail(values.email);
+          setNoticeDescriptor({ code: 'email_not_verified', context: 'login' });
           return;
         }
         if (error.status === 409 && error.code === 'email_taken') {
-          setFormError('Esiste già un account con questa email.');
+          setNoticeDescriptor({ code: 'email_taken', context: 'signup' });
           return;
         }
         if (error.status === 429) {
-          const wait = error.retryAfterSeconds ?? 60;
-          setRetryAfterSeconds(wait);
-          setFormError(`Troppi tentativi falliti. Riprova tra ${formatRetryWait(wait)}.`);
+          setRetryAfterSeconds(error.retryAfterSeconds ?? 60);
+          setNoticeDescriptor({
+            code: 'too_many_attempts',
+            context: isSignup ? 'signup' : 'login',
+          });
           return;
         }
         if (error.status === 422 && error.validationErrors) {
-          let mappedAny = false;
+          let firstField: 'email' | 'password' | null = null;
           for (const item of error.validationErrors) {
             const field = mapValidationField(item.loc);
             if (field) {
               setError(field, { type: 'server', message: item.msg });
-              mappedAny = true;
+              if (!firstField) {
+                firstField = field;
+              }
             }
           }
-          if (!mappedAny) {
-            setFormError(error.message);
+          if (firstField) {
+            setFocus(firstField);
+          } else {
+            setNoticeDescriptor({ code: error.code });
           }
           return;
         }
-        setFormError(error.message);
+        setNoticeDescriptor({ code: error.code, context: isSignup ? 'signup' : 'login' });
         return;
       }
-      setFormError('Errore imprevisto. Riprova.');
+      setNoticeDescriptor({ code: 'unknown_error' });
     }
-  });
+  }, handleInvalidSubmit);
+
+  const handleGoToVerifyFromLogin = async () => {
+    if (!unverifiedEmail) {
+      return;
+    }
+    setIsResendingForLogin(true);
+    try {
+      await resendCode({ email: unverifiedEmail });
+      navigate('/verify-email', { state: { email: unverifiedEmail, codeSentAt: Date.now() } });
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setNoticeDescriptor({ code: error.code, context: 'login' });
+      } else {
+        setNoticeDescriptor({ code: 'unknown_error' });
+      }
+    } finally {
+      setIsResendingForLogin(false);
+    }
+  };
 
   const isRateLimited = retryAfterSeconds > 0;
+  const emailHasError = Boolean(errors.email) || credentialsInvalid;
+  const passwordHasError = Boolean(errors.password) || credentialsInvalid;
+
+  const passwordHints = [
+    { label: t.auth.hintMinLength, met: policyStatus.hasMinLength },
+    { label: t.auth.hintUppercase, met: policyStatus.hasUppercase },
+    { label: t.auth.hintSpecialChar, met: policyStatus.hasSpecialChar },
+  ];
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12">
-      <section className="w-full max-w-md rounded-2xl border border-borderSubtle bg-surface p-6 sm:p-8">
-        <header className="mb-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold tracking-tight text-[#F8FAFC]">
-              TailorAI
-            </span>
-          </div>
+    <AuthGlassFrame subtitle={isSignup ? t.auth.signUpSubtitle : t.auth.signInSubtitle}>
+      <h1 className="sr-only">{isSignup ? t.auth.signUpTitle : t.auth.signInTitle}</h1>
 
-          <nav
-            aria-label="Modalità di accesso"
-            className="grid grid-cols-2 rounded-full border border-borderSubtle bg-elevated p-1"
-          >
-            <Link
-              to="/login"
-              aria-current={!isSignup ? 'page' : undefined}
-              className={`rounded-full px-3 py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright ${
-                !isSignup ? 'bg-primary text-white' : 'text-[#94A3B8] hover:text-[#F8FAFC]'
-              }`}
-            >
-              Accedi
-            </Link>
-            <Link
-              to="/signup"
-              aria-current={isSignup ? 'page' : undefined}
-              className={`rounded-full px-3 py-1.5 text-center text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright ${
-                isSignup ? 'bg-primary text-white' : 'text-[#94A3B8] hover:text-[#F8FAFC]'
-              }`}
-            >
-              Registrati
-            </Link>
-          </nav>
+      <nav
+        aria-label={t.auth.modeNavLabel}
+        className="mb-5 grid grid-cols-2 rounded-field border border-border bg-page p-1"
+      >
+        <Link
+          to="/login"
+          aria-current={!isSignup ? 'page' : undefined}
+          className={`rounded-control px-3 py-1.5 text-center text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+            !isSignup ? 'bg-raised text-ink' : 'text-muted hover:text-ink'
+          }`}
+        >
+          {t.auth.signInTitle}
+        </Link>
+        <Link
+          to="/signup"
+          aria-current={isSignup ? 'page' : undefined}
+          className={`rounded-control px-3 py-1.5 text-center text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+            isSignup ? 'bg-raised text-ink' : 'text-muted hover:text-ink'
+          }`}
+        >
+          {t.auth.signUpTitle}
+        </Link>
+      </nav>
 
-          <h1 className="text-balance text-2xl font-semibold tracking-tight text-[#F8FAFC]">
-            {isSignup ? 'Crea account' : 'Accedi'}
-          </h1>
-        </header>
+      <form onSubmit={(event) => void onSubmit(event)} noValidate className="space-y-4">
+        {notice ? (
+          <AuthNotice
+            ref={noticeRef}
+            notice={notice}
+            onAction={unverifiedEmail ? () => void handleGoToVerifyFromLogin() : undefined}
+            actionDisabled={isResendingForLogin}
+            footnote={isRateLimited ? `${t.auth.retryPrefix} ${retryAfterSeconds}s` : undefined}
+          />
+        ) : null}
 
-        <form onSubmit={(event) => void onSubmit(event)} noValidate className="space-y-4">
-          {formError !== null ? (
-            <div
-              role="alert"
-              aria-live="polite"
-              className="flex items-start gap-3 rounded-xl border border-statusDanger/40 bg-statusDanger/10 px-4 py-3 text-sm text-[#F8FAFC]"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-statusDanger" aria-hidden="true" />
-              <div className="space-y-1">
-                <p>{formError}</p>
-                {isRateLimited ? (
-                  <p className="font-mono text-xs tabular-nums text-[#94A3B8]">
-                    Attesa residua: {retryAfterSeconds}s
-                  </p>
-                ) : null}
-              </div>
-            </div>
+        <div className="space-y-1.5">
+          <label htmlFor="auth-email" className="block text-[12.5px] font-medium text-ink">
+            {t.auth.emailLabel}
+          </label>
+          <input
+            id="auth-email"
+            type="email"
+            autoComplete="email"
+            spellCheck={false}
+            aria-invalid={emailHasError ? 'true' : 'false'}
+            aria-describedby={errors.email ? 'auth-email-error' : undefined}
+            {...register('email')}
+            placeholder={t.auth.emailPlaceholder}
+            className={`w-full rounded-field border bg-page px-3.5 py-2.5 text-[13px] text-ink placeholder:text-faint transition-colors focus:outline-none focus:ring-2 focus:ring-accent/30 ${
+              emailHasError
+                ? 'border-danger focus:border-danger'
+                : 'border-border focus:border-accent'
+            }`}
+          />
+          {errors.email ? (
+            <p id="auth-email-error" className="text-[12px] text-danger">
+              {errors.email.message}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="auth-password" className="block text-[12.5px] font-medium text-ink">
+            {t.auth.passwordLabel}
+          </label>
+          <input
+            id="auth-password"
+            type="password"
+            autoComplete={isSignup ? 'new-password' : 'current-password'}
+            aria-invalid={passwordHasError ? 'true' : 'false'}
+            aria-describedby={
+              errors.password
+                ? 'auth-password-error'
+                : isSignup
+                  ? 'auth-password-hints'
+                  : undefined
+            }
+            {...register('password')}
+            placeholder={
+              isSignup ? t.auth.passwordSignupPlaceholder : t.auth.passwordLoginPlaceholder
+            }
+            className={`w-full rounded-field border bg-page px-3.5 py-2.5 text-[13px] text-ink placeholder:text-faint transition-colors focus:outline-none focus:ring-2 focus:ring-accent/30 ${
+              passwordHasError
+                ? 'border-danger focus:border-danger'
+                : 'border-border focus:border-accent'
+            }`}
+          />
+          {errors.password ? (
+            <p id="auth-password-error" className="text-[12px] text-danger">
+              {errors.password.message}
+            </p>
           ) : null}
 
-          <div className="space-y-1.5">
-            <label htmlFor="auth-email" className="block text-sm font-medium text-[#F8FAFC]">
-              Email
-            </label>
-            <div className="relative">
-              <Mail
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
-                aria-hidden="true"
-              />
-              <input
-                id="auth-email"
-                type="email"
-                autoComplete="email"
-                spellCheck={false}
-                aria-invalid={errors.email ? 'true' : 'false'}
-                aria-describedby={errors.email ? 'auth-email-error' : undefined}
-                {...register('email')}
-                placeholder="nome@esempio.it…"
-                className="w-full rounded-lg border border-borderSubtle bg-elevated py-2.5 pl-10 pr-3 text-sm text-[#F8FAFC] placeholder:text-[#64748B] transition-colors focus:border-primaryBright focus:outline-none focus:ring-2 focus:ring-primaryBright/30"
-              />
-            </div>
-            {errors.email ? (
-              <p id="auth-email-error" className="text-xs text-statusDanger">
-                {errors.email.message}
-              </p>
-            ) : null}
-          </div>
+          {isSignup ? (
+            <ul id="auth-password-hints" className="space-y-1 pt-1">
+              {passwordHints.map((hint) => (
+                <li
+                  key={hint.label}
+                  data-met={hint.met ? 'true' : 'false'}
+                  className={`flex items-center gap-2 text-[12px] transition-colors ${
+                    hint.met ? 'text-ok' : 'text-muted'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`inline-block h-2 w-2 shrink-0 rounded-full border ${
+                      hint.met ? 'border-ok bg-ok' : 'border-faint bg-transparent'
+                    }`}
+                  />
+                  <span>{hint.label}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="auth-password" className="block text-sm font-medium text-[#F8FAFC]">
-              Password
-            </label>
-            <div className="relative">
-              <Lock
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
-                aria-hidden="true"
-              />
-              <input
-                id="auth-password"
-                type="password"
-                autoComplete={isSignup ? 'new-password' : 'current-password'}
-                aria-invalid={errors.password ? 'true' : 'false'}
-                aria-describedby={errors.password ? 'auth-password-error' : undefined}
-                {...register('password')}
-                placeholder={isSignup ? 'Almeno 8 caratteri…' : 'Inserisci la password…'}
-                className="w-full rounded-lg border border-borderSubtle bg-elevated py-2.5 pl-10 pr-3 text-sm text-[#F8FAFC] placeholder:text-[#64748B] transition-colors focus:border-primaryBright focus:outline-none focus:ring-2 focus:ring-primaryBright/30"
-              />
-            </div>
-            {errors.password ? (
-              <p id="auth-password-error" className="text-xs text-statusDanger">
-                {errors.password.message}
-              </p>
-            ) : null}
-          </div>
+        <button
+          type="submit"
+          disabled={isSubmitting || isRateLimited}
+          className="inline-flex w-full items-center justify-center rounded-field bg-accent px-4 py-2.5 text-[13px] font-semibold text-page transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isSubmitting
+            ? t.auth.submitting
+            : isSignup
+              ? t.auth.submitSignUp
+              : t.auth.submitSignIn}
+        </button>
 
-          <button
-            type="submit"
-            disabled={isSubmitting || isRateLimited}
-            className="inline-flex w-full items-center justify-center rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-primaryBright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isSubmitting
-              ? 'Attendere…'
-              : isSignup
-                ? 'Crea account'
-                : 'Accedi'}
-          </button>
-        </form>
-      </section>
-    </main>
+        {providers.length > 0 ? (
+          <>
+            <div className="relative flex items-center py-1">
+              <div className="flex-grow border-t border-border" />
+              <span className="mx-3 shrink-0 text-[12px] text-muted">{t.common.orSeparator}</span>
+              <div className="flex-grow border-t border-border" />
+            </div>
+
+            <div className="space-y-2.5">
+              {providers.includes('github') ? (
+                <button
+                  type="button"
+                  onClick={() => window.location.assign(getOAuthStartUrl('github'))}
+                  className="inline-flex w-full items-center justify-center gap-2.5 rounded-field border border-borderRaised bg-raised px-4 py-2.5 text-[13px] font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <GithubMark />
+                  <span>{t.auth.continueWithGithub}</span>
+                </button>
+              ) : null}
+              {providers.includes('google') ? (
+                <button
+                  type="button"
+                  onClick={() => window.location.assign(getOAuthStartUrl('google'))}
+                  className="inline-flex w-full items-center justify-center gap-2.5 rounded-field border border-borderRaised bg-raised px-4 py-2.5 text-[13px] font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <GoogleMark />
+                  <span>{t.auth.continueWithGoogle}</span>
+                </button>
+              ) : null}
+            </div>
+          </>
+        ) : null}
+
+        <p className="pt-1 text-center text-[12.5px] text-muted">
+          {isSignup ? (
+            <>
+              {t.auth.alreadyHaveAccount}{' '}
+              <Link
+                to="/login"
+                className="font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                {t.auth.signInLink}
+              </Link>
+            </>
+          ) : (
+            <>
+              {t.auth.noAccount}{' '}
+              <Link
+                to="/signup"
+                className="font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                {t.auth.createAccountLink}
+              </Link>
+            </>
+          )}
+        </p>
+      </form>
+    </AuthGlassFrame>
   );
 }

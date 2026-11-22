@@ -3,26 +3,33 @@ import { AuthProvider } from '@/features/auth/AuthContext';
 import { AppShell } from '@/features/auth/components/AppShell';
 import { AuthPage } from '@/features/auth/components/AuthPage';
 import { RequireAuth } from '@/features/auth/components/RequireAuth';
+import { VerifyEmailPage } from '@/features/auth/components/VerifyEmailPage';
 import { FirstAnswerPage } from '@/features/chat/components/FirstAnswerPage';
 import { MachinesPage } from '@/features/machines/components/MachinesPage';
+import { ModelDetailPage } from '@/features/setup/components/ModelDetailPage';
 import { SetupPage } from '@/features/setup/components/SetupPage';
+import { I18nProvider } from '@/lib/i18n';
 
 export function AppRoutes() {
   return (
-    <AuthProvider>
-      <Routes>
-        <Route path="/login" element={<AuthPage initialMode="login" />} />
-        <Route path="/signup" element={<AuthPage initialMode="signup" />} />
-        <Route element={<RequireAuth />}>
-          <Route element={<AppShell />}>
-            <Route path="/setup" element={<SetupPage />} />
-            <Route path="/machines" element={<MachinesPage />} />
-            <Route path="/first-answer" element={<FirstAnswerPage />} />
+    <I18nProvider>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<AuthPage initialMode="login" />} />
+          <Route path="/signup" element={<AuthPage initialMode="signup" />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route element={<RequireAuth />}>
+            <Route element={<AppShell />}>
+              <Route path="/setup" element={<SetupPage />} />
+              <Route path="/setup/:org/:name" element={<ModelDetailPage />} />
+              <Route path="/machines" element={<MachinesPage />} />
+              <Route path="/first-answer" element={<FirstAnswerPage />} />
+            </Route>
           </Route>
-        </Route>
-        <Route path="*" element={<Navigate to="/setup" replace />} />
-      </Routes>
-    </AuthProvider>
+          <Route path="*" element={<Navigate to="/setup" replace />} />
+        </Routes>
+      </AuthProvider>
+    </I18nProvider>
   );
 }
 

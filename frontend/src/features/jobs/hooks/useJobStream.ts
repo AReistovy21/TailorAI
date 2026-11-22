@@ -7,6 +7,7 @@ import {
   parseJobEventPayload,
   type JobStatus,
 } from '@/features/jobs/api';
+import { mapErrorCodeMessage, useT } from '@/lib/i18n';
 
 export interface JobStreamError {
   code: string | null;
@@ -24,23 +25,18 @@ export interface UseJobStreamResult {
   isEmpty: boolean;
 }
 
-const GENERIC_CONNECTION_ERROR_IT =
-  'Impossibile collegarsi allo stream del job. Verifica i permessi o riprova più tardi.';
-const INVALID_EVENT_ERROR_IT = 'Ricevuto un aggiornamento non valido dallo stream del job.';
-const GENERIC_JOB_ERROR_IT = "Si è verificato un errore durante l'esecuzione del job.";
-// The backend's messages are English: show the Italian text for its code instead.
-const JOB_ERROR_MESSAGES_IT: Partial<Record<string, string>> = {
-  job_failed: GENERIC_JOB_ERROR_IT,
-  job_not_found: 'Il job non esiste più o non è accessibile.',
-  job_cancelled: 'Il job è stato annullato.',
-};
+type RawStreamError =
+  | { kind: 'connection' }
+  | { kind: 'invalid_event' }
+  | { kind: 'server_code'; code: string | null }
+  | null;
 
 interface InternalStreamState {
   activeJobId: string | null;
   status: JobStatus | null;
   progress: number;
   message: string | null;
-  error: JobStreamError | null;
+  rawError: RawStreamError;
   isLoading: boolean;
   isComplete: boolean;
 }
@@ -51,7 +47,7 @@ function createInitialState(jobId: string | null): InternalStreamState {
     status: null,
     progress: 0,
     message: null,
-    error: null,
+    rawError: null,
     isLoading: jobId !== null,
     isComplete: false,
   };
@@ -66,6 +62,7 @@ function extractEventData(event: Event): string | null {
 }
 
 export function useJobStream(jobId: string | null | undefined): UseJobStreamResult {
+  const t = useT();
   const normalizedJobId = jobId && jobId.trim().length > 0 ? jobId.trim() : null;
   const [state, setState] = useState<InternalStreamState>(() =>
     createInitialState(normalizedJobId),
@@ -101,7 +98,7 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
           status: 'failed',
           progress: 0,
           message: null,
-          error: { code: null, message: INVALID_EVENT_ERROR_IT },
+          rawError: { kind: 'invalid_event' },
           isLoading: false,
           isComplete: false,
         });
@@ -113,7 +110,7 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
         status: payload.status,
         progress: payload.progress,
         message: payload.message,
-        error: null,
+        rawError: null,
         isLoading: false,
         isComplete: false,
       });
@@ -134,7 +131,7 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
           status: 'failed',
           progress: 0,
           message: null,
-          error: { code: null, message: INVALID_EVENT_ERROR_IT },
+          rawError: { kind: 'invalid_event' },
           isLoading: false,
           isComplete: false,
         });
@@ -146,7 +143,7 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
         status: payload.status,
         progress: payload.progress,
         message: payload.message,
-        error: null,
+        rawError: null,
         isLoading: false,
         isComplete: true,
       });
@@ -158,7 +155,6 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
       }
 
       const rawData = extractEventData(event);
-      // Server-sent 'error' SSE event carries JSON data; connection failures (401/403/404) do not.
       if (rawData !== null && rawData.length > 0) {
         const payload = parseJobEventPayload(rawData, jobErrorEventSchema);
         closeStream();
@@ -168,27 +164,20 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
           status: payload?.code === 'job_cancelled' ? 'cancelled' : 'failed',
           progress: prev.activeJobId === normalizedJobId ? prev.progress : 0,
           message: null,
-          error: {
-            code: payload ? payload.code : null,
-            message: (payload && JOB_ERROR_MESSAGES_IT[payload.code]) ?? GENERIC_JOB_ERROR_IT,
-          },
+          rawError: { kind: 'server_code', code: payload ? payload.code : null },
           isLoading: false,
           isComplete: false,
         }));
         return;
       }
 
-      // Close immediately to prevent EventSource from auto-reconnecting forever on 401/403/404.
       closeStream();
       setState((prev) => ({
         activeJobId: normalizedJobId,
         status: 'failed',
         progress: prev.activeJobId === normalizedJobId ? prev.progress : 0,
         message: null,
-        error: {
-          code: null,
-          message: GENERIC_CONNECTION_ERROR_IT,
-        },
+        rawError: { kind: 'connection' },
         isLoading: false,
         isComplete: false,
       }));
@@ -220,7 +209,6 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
     };
   }
 
-  // Derive loading if jobId changed before effect flushed.
   const isStale = state.activeJobId !== normalizedJobId;
   if (isStale) {
     return {
@@ -235,14 +223,28 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
     };
   }
 
+  let error: JobStreamError | null = null;
+  if (state.rawError) {
+    if (state.rawError.kind === 'connection') {
+      error = { code: null, message: t.jobs.connectionError };
+    } else if (state.rawError.kind === 'invalid_event') {
+      error = { code: null, message: t.jobs.invalidEventError };
+    } else {
+      error = {
+        code: state.rawError.code,
+        message: mapErrorCodeMessage(state.rawError.code, t, t.jobs.genericError),
+      };
+    }
+  }
+
   return {
     status: state.status,
     progress: state.progress,
     message: state.message,
-    error: state.error,
+    error,
     isLoading: state.isLoading,
     isComplete: state.isComplete,
-    isError: state.error !== null,
+    isError: error !== null,
     isEmpty: false,
   };
 }

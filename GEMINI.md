@@ -70,7 +70,7 @@ frontend/src/
 - Tailwind utility classes; inline `style` only for dynamic values.
 - Every screen handles **loading, empty and error** states.
 - Accessibility: semantic elements, a label on every input, keyboard navigation, visible focus, sufficient contrast.
-- User-facing texts in Italian unless the phase says otherwise.
+- User-facing texts come from one dictionary per language (Italian and English), picked with a language switch built as radio buttons (owner, 2026-11-22). Italian is the default; the choice is kept in `localStorage` as a per-viewer preference. No string is written inline in a component, and no i18n dependency is added for this.
 - Never put a business rule in the UI that the backend does not also enforce.
 
 ### Visual quality & verification (from `cook` & `DESIGN.md`)

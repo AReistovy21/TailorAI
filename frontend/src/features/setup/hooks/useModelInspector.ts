@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '@/lib/http';
+import { useT } from '@/lib/i18n';
 import { getFitEstimate, getModelRequirements } from '../api';
 import { mapSetupErrorMessage } from '../format';
 import type { FitEstimate, KvBits, ModelRequirements } from '../schemas';
@@ -60,12 +61,14 @@ function pickInitialWeightFile(
 
 export function useModelInspector(): UseModelInspectorResult {
   const navigate = useNavigate();
+  const t = useT();
 
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
   const [selectedModelGated, setSelectedModelGated] = useState<boolean>(false);
 
   const [requirementsStatus, setRequirementsStatus] = useState<InspectorStatus>('idle');
-  const [requirementsError, setRequirementsError] = useState<string | null>(null);
+  const [requirementsErrorVal, setRequirementsErrorVal] = useState<unknown>(null);
+  const [hasRequirementsError, setHasRequirementsError] = useState(false);
   const [requirements, setRequirements] = useState<ModelRequirements | null>(null);
 
   const [selectedWeightFile, setSelectedWeightFile] = useState<string>('');
@@ -73,7 +76,8 @@ export function useModelInspector(): UseModelInspectorResult {
   const [kvBits, setKvBits] = useState<KvBits>(DEFAULT_KV_BITS);
 
   const [fitStatus, setFitStatus] = useState<InspectorStatus>('idle');
-  const [fitError, setFitError] = useState<string | null>(null);
+  const [fitErrorVal, setFitErrorVal] = useState<unknown>(null);
+  const [hasFitError, setHasFitError] = useState(false);
   const [fitEstimate, setFitEstimate] = useState<FitEstimate | null>(null);
 
   const requestSeq = useRef(0);
@@ -87,7 +91,8 @@ export function useModelInspector(): UseModelInspectorResult {
       seqId: number,
     ) => {
       setFitStatus('loading');
-      setFitError(null);
+      setHasFitError(false);
+      setFitErrorVal(null);
       try {
         const estimate = await getFitEstimate({
           modelId,
@@ -108,9 +113,8 @@ export function useModelInspector(): UseModelInspectorResult {
           navigate('/login', { replace: true });
           return;
         }
-        setFitError(
-          mapSetupErrorMessage(error, 'Impossibile calcolare la stima delle risorse.'),
-        );
+        setFitErrorVal(error);
+        setHasFitError(true);
         setFitStatus('error');
       }
     },
@@ -128,18 +132,21 @@ export function useModelInspector(): UseModelInspectorResult {
       setContext(nextContext);
       setKvBits(nextKvBits);
       setRequirementsStatus('loading');
-      setRequirementsError(null);
+      setHasRequirementsError(false);
+      setRequirementsErrorVal(null);
       setRequirements(null);
       setSelectedWeightFile(options.initialWeightFile ?? '');
 
       if (options.initialFit) {
         setFitEstimate(options.initialFit);
         setFitStatus('ready');
-        setFitError(null);
+        setHasFitError(false);
+        setFitErrorVal(null);
       } else {
         setFitEstimate(null);
         setFitStatus('loading');
-        setFitError(null);
+        setHasFitError(false);
+        setFitErrorVal(null);
       }
 
       try {
@@ -158,7 +165,8 @@ export function useModelInspector(): UseModelInspectorResult {
           if (!options.initialFit) {
             setFitEstimate(null);
             setFitStatus('idle');
-            setFitError(null);
+            setHasFitError(false);
+            setFitErrorVal(null);
           }
           return;
         }
@@ -172,11 +180,8 @@ export function useModelInspector(): UseModelInspectorResult {
           navigate('/login', { replace: true });
           return;
         }
-        const message = mapSetupErrorMessage(
-          error,
-          'Impossibile leggere i requisiti del modello.',
-        );
-        setRequirementsError(message);
+        setRequirementsErrorVal(error);
+        setHasRequirementsError(true);
         setRequirementsStatus('error');
         if (!options.initialFit) {
           setFitStatus('idle');
@@ -206,13 +211,22 @@ export function useModelInspector(): UseModelInspectorResult {
     setSelectedModelId(null);
     setSelectedModelGated(false);
     setRequirementsStatus('idle');
-    setRequirementsError(null);
+    setHasRequirementsError(false);
+    setRequirementsErrorVal(null);
     setRequirements(null);
     setSelectedWeightFile('');
     setFitStatus('idle');
-    setFitError(null);
+    setHasFitError(false);
+    setFitErrorVal(null);
     setFitEstimate(null);
   }, []);
+
+  const requirementsError = hasRequirementsError
+    ? mapSetupErrorMessage(requirementsErrorVal, t.setup.detail.requirementsErrorFallback, t)
+    : null;
+  const fitError = hasFitError
+    ? mapSetupErrorMessage(fitErrorVal, t.setup.detail.fitErrorFallback, t)
+    : null;
 
   return {
     selectedModelId,

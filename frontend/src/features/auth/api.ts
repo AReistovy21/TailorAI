@@ -5,14 +5,31 @@ import {
   refreshCsrfToken,
 } from '@/lib/http';
 import {
+  type AuthProvider,
+  authProvidersResponseSchema,
   type LoginRequest,
+  type ResendCodeRequest,
+  type SignupPendingRead,
+  signupPendingReadSchema,
   type SignupRequest,
   type UserRead,
   userReadSchema,
+  type VerifyEmailRequest,
 } from './schemas';
 
-export async function signup(payload: SignupRequest): Promise<UserRead> {
-  const user = await apiRequest('/api/auth/signup', userReadSchema, {
+export async function signup(payload: SignupRequest): Promise<SignupPendingRead> {
+  return apiRequest('/api/auth/signup', signupPendingReadSchema, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function verifyEmail(payload: VerifyEmailRequest): Promise<UserRead> {
+  const user = await apiRequest('/api/auth/verify-email', userReadSchema, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -22,6 +39,28 @@ export async function signup(payload: SignupRequest): Promise<UserRead> {
   });
   await refreshCsrfToken().catch(() => undefined);
   return user;
+}
+
+export async function resendCode(payload: ResendCodeRequest): Promise<void> {
+  await apiRequestVoid('/api/auth/resend-code', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function listAuthProviders(): Promise<AuthProvider[]> {
+  const res = await apiRequest('/api/auth/providers', authProvidersResponseSchema, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  return res.providers;
+}
+
+export function getOAuthStartUrl(provider: AuthProvider): string {
+  return `/api/auth/oauth/${encodeURIComponent(provider)}/start`;
 }
 
 export async function login(payload: LoginRequest): Promise<UserRead> {
