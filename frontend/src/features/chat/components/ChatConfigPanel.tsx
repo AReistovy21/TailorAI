@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { buildModelFilePath, type ModelDownloadRead } from '@/features/downloads/schemas';
 import { engineTakesFolder, installedEngineTakesFile } from '@/features/engines/format';
 import type { InstalledEngine, RegisteredEngine } from '@/features/engines/schemas';
+import { useLanguage } from '@/lib/i18n';
 import {
   describeFitVerdict,
   formatBytes,
@@ -71,6 +72,7 @@ export function ChatConfigPanel({
   onStartSession,
   isGenerating,
 }: ChatConfigPanelProps) {
+  const { language, t } = useLanguage();
   const [sessionEngineId, setSessionEngineId] = useState<string>('');
   const effectiveSessionEngineId =
     sessionEngineId && installedEngines.some((item) => item.id === sessionEngineId)
@@ -93,18 +95,18 @@ export function ChatConfigPanel({
   const takesFolder = selectedEngine ? engineTakesFolder(selectedEngine) : false;
   const emptyTitle =
     loadedDownloadsCount === 0
-      ? 'Nessun modello scaricato'
+      ? t.chat.config.emptyNoModelsTitle
       : takesFolder
-        ? 'Nessuna cartella modello scaricata'
-        : 'Nessun file modello scaricato';
+        ? t.chat.config.emptyNoFolderTitle
+        : t.chat.config.emptyNoFileTitle;
   const emptyHint =
     loadedDownloadsCount === 0
-      ? 'Scarica un file pesi verificato per eseguirlo con questo motore locale.'
+      ? t.chat.config.emptyNoModelsHint
       : takesFolder
-        ? 'Questo motore carica la cartella completa di un modello (safetensors, AWQ, GPTQ o FP8): scaricala dal Setup.'
-        : 'Questo motore carica un singolo file pesi (per esempio GGUF): scaricalo dal Setup.';
+        ? t.chat.config.emptyFolderHint
+        : t.chat.config.emptyFileHint;
 
-  const verdictMeta = fitEstimate ? describeFitVerdict(fitEstimate.verdict) : null;
+  const verdictMeta = fitEstimate ? describeFitVerdict(fitEstimate.verdict, t) : null;
 
   return (
     <div className="space-y-4">
@@ -119,12 +121,14 @@ export function ChatConfigPanel({
               id="chat-config-heading"
               className="text-balance text-sm font-semibold text-[#F8FAFC]"
             >
-              Motore e modello
+              {t.chat.config.heading}
             </h2>
           </div>
           {selectedEngine ? (
             <Badge variant={selectedEngine.installed ? 'success' : 'warning'}>
-              {selectedEngine.installed ? 'Installato' : 'Non installato'}
+              {selectedEngine.installed
+                ? t.chat.config.installedBadge
+                : t.chat.config.notInstalledBadge}
             </Badge>
           ) : null}
         </div>
@@ -135,7 +139,7 @@ export function ChatConfigPanel({
               htmlFor="chat-engine"
               className="block text-xs font-medium text-[#94A3B8]"
             >
-              Motore di inferenza
+              {t.chat.config.engineLabel}
             </label>
             <select
               id="chat-engine"
@@ -147,18 +151,19 @@ export function ChatConfigPanel({
             >
               {engines.map((engine) => (
                 <option key={engine.name} value={engine.name}>
-                  {engine.name} ({engine.version}){engine.installed ? '' : ' [non installato]'}
+                  {engine.name} ({engine.version})
+                  {engine.installed ? '' : ` ${t.chat.config.notInstalledSuffix}`}
                 </option>
               ))}
             </select>
             {selectedEngine && !selectedEngine.installed ? (
               <p className="mt-1.5 text-xs text-statusWarning">
-                Questo motore è solo dichiarato e non risulta installato su questa macchina.{' '}
+                {t.chat.config.declaredOnlyWarning}{' '}
                 <Link
                   to="/machines"
                   className="underline hover:text-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"
                 >
-                  Verifica su Macchine
+                  {t.chat.config.verifyOnMachines}
                 </Link>
               </p>
             ) : null}
@@ -166,8 +171,11 @@ export function ChatConfigPanel({
 
           {isSelfServedEngine ? (
             <div className="rounded-xl border border-borderSubtle bg-elevated p-3.5 text-xs text-[#94A3B8]">
-              Il motore <span translate="no" className="font-mono text-[#F8FAFC]">managed</span> usa
-              automaticamente il modello servito dalla sessione attiva.
+              {t.chat.config.managedHintPrefix}{' '}
+              <span translate="no" className="font-mono text-[#F8FAFC]">
+                managed
+              </span>{' '}
+              {t.chat.config.managedHintSuffix}
             </div>
           ) : isServerEngine ? (
             <div>
@@ -175,7 +183,7 @@ export function ChatConfigPanel({
                 htmlFor="chat-model-name"
                 className="block text-xs font-medium text-[#94A3B8]"
               >
-                Nome modello servito
+                {t.chat.config.servedModelLabel}
               </label>
               <input
                 id="chat-model-name"
@@ -186,7 +194,7 @@ export function ChatConfigPanel({
                 disabled={isGenerating}
                 value={modelName}
                 onChange={(event) => onModelNameChange(event.target.value)}
-                placeholder="es. llama3.2:latest…"
+                placeholder={t.chat.config.servedModelPlaceholder}
                 aria-invalid={modelNameError ? true : undefined}
                 aria-describedby={modelNameError ? 'chat-model-name-error' : undefined}
                 className="mt-1.5 w-full rounded-lg border border-borderSubtle bg-elevated px-3 py-2 font-mono text-sm text-[#F8FAFC] placeholder:text-[#64748B] transition-colors hover:border-borderHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright disabled:opacity-60"
@@ -196,9 +204,7 @@ export function ChatConfigPanel({
                   {modelNameError}
                 </p>
               ) : (
-                <p className="mt-1 text-xs text-[#64748B]">
-                  Inserisci l&apos;identificativo servito dal server OpenAI-compatibile locale.
-                </p>
+                <p className="mt-1 text-xs text-[#64748B]">{t.chat.config.servedModelHelp}</p>
               )}
             </div>
           ) : downloads.length === 0 ? (
@@ -215,7 +221,7 @@ export function ChatConfigPanel({
                     to="/setup"
                     className="inline-flex items-center rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-primaryBright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"
                   >
-                    Vai al Setup
+                    {t.chat.config.goToSetup}
                   </Link>
                 </div>
               </div>
@@ -226,7 +232,7 @@ export function ChatConfigPanel({
                 htmlFor="chat-model-file"
                 className="block text-xs font-medium text-[#94A3B8]"
               >
-                Modello scaricato
+                {t.chat.config.downloadedModelLabel}
               </label>
               <select
                 id="chat-model-file"
@@ -240,20 +246,21 @@ export function ChatConfigPanel({
                   const path = buildModelFilePath(download);
                   return (
                     <option key={download.id} value={path}>
-                      {path} ({download.kind === 'folder' ? 'cartella, ' : ''}
-                      {formatBytes(download.sizeBytes)})
+                      {path} ({download.kind === 'folder' ? `${t.chat.config.folderTag}, ` : ''}
+                      {formatBytes(download.sizeBytes, language, t)})
                     </option>
                   );
                 })}
               </select>
               {downloadsTotal > loadedDownloadsCount ? (
                 <p className="mt-1 text-xs text-[#94A3B8]">
-                  Mostrati {loadedDownloadsCount} di {downloadsTotal} modelli scaricati.{' '}
+                  {t.chat.config.shownPrefix} {loadedDownloadsCount} {t.chat.config.shownMiddle}{' '}
+                  {downloadsTotal} {t.chat.config.shownSuffix}{' '}
                   <Link
                     to="/machines"
                     className="text-primaryBright underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"
                   >
-                    Vedi la lista completa
+                    {t.chat.config.seeFullList}
                   </Link>
                 </p>
               ) : null}
@@ -264,7 +271,7 @@ export function ChatConfigPanel({
             <div className="rounded-xl border border-borderSubtle bg-elevated p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-[#94A3B8]">
-                  Stima pre-esecuzione
+                  {t.chat.config.preRunEstimate}
                 </span>
                 {verdictMeta ? (
                   <Badge variant={verdictMeta.variant}>{verdictMeta.label}</Badge>
@@ -272,41 +279,39 @@ export function ChatConfigPanel({
               </div>
 
               {fitStatus === 'loading' ? (
-                <p className="mt-2 text-xs text-[#94A3B8]">Calcolo stima in corso…</p>
+                <p className="mt-2 text-xs text-[#94A3B8]">{t.chat.config.calculatingEstimate}</p>
               ) : fitStatus === 'unknown' ? (
-                <p className="mt-2 text-xs text-[#94A3B8]">
-                  Stima non disponibile: il repository non ha config.json.
-                </p>
+                <p className="mt-2 text-xs text-[#94A3B8]">{t.chat.config.fitUnknownNotice}</p>
               ) : fitEstimate ? (
                 <dl className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
                   <div>
-                    <dt className="text-[#64748B]">Velocità stimata</dt>
+                    <dt className="text-[#64748B]">{t.chat.config.estimatedSpeed}</dt>
                     <dd className="mt-0.5 font-mono font-medium tabular-nums text-[#F8FAFC]">
-                      {formatTokensPerSecond(fitEstimate.tokensPerSecond)}
+                      {formatTokensPerSecond(fitEstimate.tokensPerSecond, language, t)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[#64748B]">Layer su GPU</dt>
+                    <dt className="text-[#64748B]">{t.chat.config.gpuLayers}</dt>
                     <dd className="mt-0.5 font-mono font-medium tabular-nums text-[#F8FAFC]">
                       {fitEstimate.gpuLayers} / {fitEstimate.totalLayers}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[#64748B]">Memoria richiesta</dt>
+                    <dt className="text-[#64748B]">{t.chat.config.requiredMemory}</dt>
                     <dd className="mt-0.5 font-mono font-medium tabular-nums text-[#F8FAFC]">
-                      {formatBytes(fitEstimate.requiredBytes)}
+                      {formatBytes(fitEstimate.requiredBytes, language, t)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[#64748B]">Contesto</dt>
+                    <dt className="text-[#64748B]">{t.chat.config.contextLabel}</dt>
                     <dd className="mt-0.5 font-mono font-medium tabular-nums text-[#F8FAFC]">
-                      {fitEstimate.context} token
+                      {fitEstimate.context} {t.chat.config.tokensUnit}
                     </dd>
                   </div>
                 </dl>
               ) : (
                 <p className="mt-2 text-xs text-[#64748B]">
-                  {fitError ?? 'Stima non disponibile per questo modello.'}
+                  {fitError ?? t.chat.config.estimateUnavailable}
                 </p>
               )}
             </div>
@@ -324,7 +329,7 @@ export function ChatConfigPanel({
             id="chat-sessions-heading"
             className="text-balance text-sm font-semibold text-[#F8FAFC]"
           >
-            Sessioni motore attive
+            {t.chat.config.activeSessionsHeading}
           </h2>
         </div>
 
@@ -356,16 +361,14 @@ export function ChatConfigPanel({
                   className="inline-flex items-center gap-1.5 rounded-lg border border-borderSubtle bg-surface px-2.5 py-1.5 text-xs font-medium text-[#F8FAFC] transition-colors hover:border-borderHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright disabled:opacity-50"
                 >
                   <Square className="h-3 w-3" aria-hidden="true" />
-                  <span>Ferma sessione</span>
+                  <span>{t.chat.config.stopSessionButton}</span>
                 </button>
               </li>
             ))}
           </ul>
         ) : (
           <div className="mt-3 space-y-3">
-            <p className="text-xs text-[#94A3B8]">
-              Nessuna sessione gestita avviata al momento.
-            </p>
+            <p className="text-xs text-[#94A3B8]">{t.chat.config.noSessionsText}</p>
             {installedEngines.length > 0 ? (
               <div className="flex flex-wrap items-end gap-2">
                 <div className="min-w-0 flex-1">
@@ -373,7 +376,7 @@ export function ChatConfigPanel({
                     htmlFor="chat-session-engine"
                     className="block text-xs font-medium text-[#94A3B8]"
                   >
-                    Motore installato
+                    {t.chat.config.installedEngineLabel}
                   </label>
                   <select
                     id="chat-session-engine"
@@ -396,7 +399,7 @@ export function ChatConfigPanel({
                       htmlFor="chat-session-model"
                       className="block text-xs font-medium text-[#94A3B8]"
                     >
-                      Modello della sessione
+                      {t.chat.config.sessionModelLabel}
                     </label>
                     <select
                       id="chat-session-model"
@@ -415,8 +418,11 @@ export function ChatConfigPanel({
                   </div>
                 ) : (
                   <p className="w-full text-xs text-statusWarning">
-                    Nessun file scaricato adatto a questo motore
-                    {sessionEngine ? ` (formati: ${sessionEngine.supportedFormats.join(', ')})` : ''}.
+                    {t.chat.config.noMatchingFilesPrefix}
+                    {sessionEngine
+                      ? ` (${t.chat.config.formatsPrefix} ${sessionEngine.supportedFormats.join(', ')})`
+                      : ''}
+                    .
                   </p>
                 )}
                 <button
@@ -430,7 +436,11 @@ export function ChatConfigPanel({
                   className="inline-flex items-center gap-1.5 rounded-lg border border-borderSubtle bg-elevated px-3 py-1.5 text-xs font-medium text-[#F8FAFC] transition-colors hover:border-borderHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright disabled:opacity-50"
                 >
                   <Play className="h-3 w-3" aria-hidden="true" />
-                  <span>{sessionActionPending ? 'Avvio…' : 'Avvia sessione'}</span>
+                  <span>
+                    {sessionActionPending
+                      ? t.chat.config.startingSession
+                      : t.chat.config.startSessionButton}
+                  </span>
                 </button>
               </div>
             ) : null}

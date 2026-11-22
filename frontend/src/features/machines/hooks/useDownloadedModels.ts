@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { listModelDownloads } from '@/features/downloads/api';
 import type { ModelDownloadRead } from '@/features/downloads/schemas';
+import { useT } from '@/lib/i18n';
 import { type LabQueryStatus, useLabQuery } from './useLabQuery';
 
 export const DOWNLOADED_MODELS_PAGE_SIZE = 50;
@@ -19,6 +20,7 @@ export interface UseDownloadedModelsResult {
 }
 
 export function useDownloadedModels(): UseDownloadedModelsResult {
+  const t = useT();
   const [offset, setOffset] = useState(0);
 
   const fetchDownloads = useCallback(
@@ -28,8 +30,8 @@ export function useDownloadedModels(): UseDownloadedModelsResult {
 
   const { data, status, errorMessage, refresh } = useLabQuery(
     fetchDownloads,
-    'Non hai i permessi per visualizzare i modelli scaricati.',
-    'Impossibile caricare i modelli scaricati.',
+    t.machines.downloadedForbidden,
+    t.machines.downloadedLoadError,
   );
 
   return {

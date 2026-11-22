@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '@/lib/http';
+import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 
 export type LabQueryStatus = 'loading' | 'ready' | 'error';
 
@@ -17,40 +18,43 @@ export function useLabQuery<T>(
   fallbackMessage: string,
 ): UseLabQueryResult<T> {
   const navigate = useNavigate();
+  const t = useT();
   const [data, setData] = useState<T | null>(null);
   const [status, setStatus] = useState<LabQueryStatus>('loading');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorVal, setErrorVal] = useState<unknown>(null);
+  const [hasError, setHasError] = useState(false);
 
   const refresh = useCallback(async () => {
     setStatus('loading');
-    setErrorMessage(null);
+    setHasError(false);
+    setErrorVal(null);
     try {
       const next = await fetcher();
       setData(next);
       setStatus('ready');
     } catch (error) {
-      if (error instanceof ApiError) {
-        if (error.status === 401) {
-          navigate('/login', { replace: true });
-          return;
-        }
-        if (error.status === 403) {
-          setErrorMessage(forbiddenMessage);
-          setStatus('error');
-          return;
-        }
-        setErrorMessage(error.message);
-        setStatus('error');
+      if (error instanceof ApiError && error.status === 401) {
+        navigate('/login', { replace: true });
         return;
       }
-      setErrorMessage(fallbackMessage);
+      setErrorVal(error);
+      setHasError(true);
       setStatus('error');
     }
-  }, [fetcher, forbiddenMessage, fallbackMessage, navigate]);
+  }, [fetcher, navigate]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  let errorMessage: string | null = null;
+  if (hasError) {
+    if (errorVal instanceof ApiError && errorVal.status === 403) {
+      errorMessage = forbiddenMessage;
+    } else {
+      errorMessage = mapDomainErrorMessage(errorVal, t, fallbackMessage);
+    }
+  }
 
   return { data, status, errorMessage, refresh };
 }

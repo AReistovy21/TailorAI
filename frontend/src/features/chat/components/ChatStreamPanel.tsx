@@ -1,17 +1,19 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, Gauge, Send, Square } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
+import type { JobStatus } from '@/features/jobs/api';
 import type { ValidationErrorItem } from '@/lib/http';
+import { useLanguage } from '@/lib/i18n';
+import type { TranslationDictionary } from '@/lib/i18n/it';
 import { formatCount, formatTokensPerSecond } from '../format';
 import type { GenerationPhase } from '../hooks/useGenerationStream';
-import type { JobStatus } from '@/features/jobs/api';
 import {
+  createPromptFormSchema,
   type GenerationMeasurement,
   type PromptFormValues,
-  promptFormSchema,
 } from '../schemas';
 
 export interface ChatStreamPanelProps {
@@ -36,23 +38,24 @@ function resolveStatusBadge(
   phase: GenerationPhase,
   jobStatus: JobStatus | null,
   measurement: GenerationMeasurement | null,
+  t: TranslationDictionary,
 ): { label: string; variant: BadgeVariant } {
   if (phase === 'cancelled' || jobStatus === 'cancelled') {
-    return { label: 'Annullato', variant: 'warning' };
+    return { label: t.chat.stream.statusCancelled, variant: 'warning' };
   }
   if (phase === 'error' || jobStatus === 'failed') {
-    return { label: 'Errore', variant: 'danger' };
+    return { label: t.chat.stream.statusError, variant: 'danger' };
   }
   if (phase === 'succeeded' || jobStatus === 'succeeded') {
     if (measurement?.warning === 'empty_answer') {
-      return { label: 'Risposta vuota', variant: 'warning' };
+      return { label: t.chat.stream.statusEmptyAnswer, variant: 'warning' };
     }
-    return { label: 'Completato', variant: 'success' };
+    return { label: t.chat.stream.statusCompleted, variant: 'success' };
   }
   if (jobStatus === 'running' || phase === 'streaming') {
-    return { label: 'In esecuzione', variant: 'info' };
+    return { label: t.chat.stream.statusRunning, variant: 'info' };
   }
-  return { label: 'In coda', variant: 'neutral' };
+  return { label: t.chat.stream.statusQueued, variant: 'neutral' };
 }
 
 export function ChatStreamPanel({
@@ -72,6 +75,9 @@ export function ChatStreamPanel({
   onSubmitPrompt,
   onCancelGeneration,
 }: ChatStreamPanelProps) {
+  const { language, t } = useLanguage();
+  const schema = useMemo(() => createPromptFormSchema(t), [t]);
+
   const {
     register,
     handleSubmit,
@@ -79,7 +85,7 @@ export function ChatStreamPanel({
     watch,
     formState: { errors },
   } = useForm<PromptFormValues>({
-    resolver: zodResolver(promptFormSchema),
+    resolver: zodResolver(schema),
     defaultValues: {
       prompt: '',
       maxTokens: 256,
@@ -113,19 +119,19 @@ export function ChatStreamPanel({
   const isRunning = phase === 'starting' || phase === 'streaming';
   const hasEmptyAnswerWarning =
     phase === 'succeeded' && measurement?.warning === 'empty_answer';
-  const statusBadge = resolveStatusBadge(phase, jobStatus, measurement);
+  const statusBadge = resolveStatusBadge(phase, jobStatus, measurement, t);
 
   const estimatedLabel = isServerEngine
-    ? 'Non disponibile'
-    : formatTokensPerSecond(estimatedTokensPerSecond);
+    ? t.common.unavailable
+    : formatTokensPerSecond(estimatedTokensPerSecond, language, t);
 
   const measuredLabel = measurement
     ? measurement.tokensPerSecond !== null
-      ? formatTokensPerSecond(measurement.tokensPerSecond)
-      : 'Non disponibile (< 2 token)'
+      ? formatTokensPerSecond(measurement.tokensPerSecond, language, t)
+      : t.chat.stream.measuredUnavailableLt2
     : isRunning
-      ? 'Misurazione…'
-      : 'In attesa';
+      ? t.chat.stream.measuring
+      : t.chat.stream.waiting;
 
   return (
     <div className="space-y-4">
@@ -134,23 +140,21 @@ export function ChatStreamPanel({
         className="grid gap-3 sm:grid-cols-2"
       >
         <h2 id="chat-metrics-heading" className="sr-only">
-          Confronto velocità stimata e misurata
+          {t.chat.stream.metricsAriaLabel}
         </h2>
         <div className="rounded-2xl border border-borderSubtle bg-surface p-4">
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-xs font-medium text-[#94A3B8]">
               <Gauge className="h-3.5 w-3.5 text-primaryBright" aria-hidden="true" />
-              <span>Velocità</span>
+              <span>{t.chat.stream.speedLabel}</span>
             </span>
-            <Badge variant="info">Stimato</Badge>
+            <Badge variant="info">{t.chat.stream.estimatedBadge}</Badge>
           </div>
           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-[#F8FAFC]">
             {estimatedLabel}
           </p>
           <p className="mt-1 text-xs text-[#64748B]">
-            {isServerEngine
-              ? 'Non calcolabile per endpoint serviti da remoto locale.'
-              : 'Calcolata da banda memoria e peso del file.'}
+            {isServerEngine ? t.chat.stream.serverEstimateHint : t.chat.stream.localEstimateHint}
           </p>
         </div>
 
@@ -158,9 +162,11 @@ export function ChatStreamPanel({
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-xs font-medium text-[#94A3B8]">
               <Gauge className="h-3.5 w-3.5 text-statusSuccess" aria-hidden="true" />
-              <span>Velocità</span>
+              <span>{t.chat.stream.speedLabel}</span>
             </span>
-            <Badge variant={measurement ? 'success' : 'neutral'}>Misurato</Badge>
+            <Badge variant={measurement ? 'success' : 'neutral'}>
+              {t.chat.stream.measuredBadge}
+            </Badge>
           </div>
           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-[#F8FAFC]">
             {measuredLabel}
@@ -168,18 +174,16 @@ export function ChatStreamPanel({
           {measurement ? (
             <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[#94A3B8]">
               <span className="font-mono tabular-nums">
-                {formatCount(measurement.tokens)} token
+                {formatCount(measurement.tokens, language)} {t.chat.stream.tokensSuffix}
               </span>
               <Badge variant={measurement.calibrated ? 'success' : 'neutral'}>
                 {measurement.calibrated
-                  ? 'Banda VRAM ricalibrata'
-                  : 'Nessuna ricalibrazione VRAM'}
+                  ? t.chat.stream.vramCalibrated
+                  : t.chat.stream.vramNotCalibrated}
               </Badge>
             </div>
           ) : (
-            <p className="mt-1 text-xs text-[#64748B]">
-              Disponibile al termine della decodifica.
-            </p>
+            <p className="mt-1 text-xs text-[#64748B]">{t.chat.stream.availableAfterDecode}</p>
           )}
         </div>
       </section>
@@ -193,7 +197,7 @@ export function ChatStreamPanel({
             id="chat-reply-heading"
             className="text-balance text-sm font-semibold text-[#F8FAFC]"
           >
-            Risposta del modello
+            {t.chat.stream.replyHeading}
           </h2>
           {phase !== 'idle' ? (
             <div className="flex items-center gap-2">
@@ -207,7 +211,7 @@ export function ChatStreamPanel({
 
         {phase !== 'idle' ? (
           <div className="mt-3 space-y-1.5">
-            <Progress value={progress} label="Avanzamento generazione" />
+            <Progress value={progress} label={t.chat.stream.progressAriaLabel} />
             {statusMessage && !(hasEmptyAnswerWarning && statusMessage === 'Completato') ? (
               <p className="text-xs text-[#94A3B8]">{statusMessage}</p>
             ) : null}
@@ -241,10 +245,8 @@ export function ChatStreamPanel({
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div className="space-y-1">
-              <p className="font-medium">Il modello non ha generato testo.</p>
-              <p className="text-xs text-amber-200/90">
-                Se è un modello Instruct usa il formato Chat; se è un modello base usa Testo grezzo.
-              </p>
+              <p className="font-medium">{t.chat.stream.emptyAnswerTitle}</p>
+              <p className="text-xs text-amber-200/90">{t.chat.stream.emptyAnswerHint}</p>
             </div>
           </div>
         ) : null}
@@ -265,16 +267,12 @@ export function ChatStreamPanel({
             </p>
           ) : isRunning ? (
             <p className="text-[#94A3B8]">
-              {progress === 0
-                ? 'Caricamento del modello in corso…'
-                : 'Attesa dei primi token dal motore…'}
+              {progress === 0 ? t.chat.stream.coldLoadStatus : t.chat.stream.waitingFirstTokens}
             </p>
           ) : hasEmptyAnswerWarning ? (
-            <p className="text-[#94A3B8]">Nessun token generato dal modello.</p>
+            <p className="text-[#94A3B8]">{t.chat.stream.noTokensGenerated}</p>
           ) : (
-            <p className="text-[#64748B]">
-              Invia un prompt qui sotto per ricevere la prima risposta in streaming.
-            </p>
+            <p className="text-[#64748B]">{t.chat.stream.emptyPromptHint}</p>
           )}
         </div>
 
@@ -288,13 +286,13 @@ export function ChatStreamPanel({
               htmlFor="chat-prompt"
               className="block text-xs font-medium text-[#94A3B8]"
             >
-              Prompt
+              {t.chat.stream.promptLabel}
             </label>
             <textarea
               id="chat-prompt"
               rows={3}
               autoComplete="off"
-              placeholder="Scrivi una domanda o un prompt di prova…"
+              placeholder={t.chat.stream.promptPlaceholder}
               aria-invalid={errors.prompt ? true : undefined}
               aria-describedby={errors.prompt ? 'chat-prompt-error' : undefined}
               {...register('prompt')}
@@ -313,7 +311,7 @@ export function ChatStreamPanel({
                 htmlFor="chat-max-tokens"
                 className="block text-xs font-medium text-[#94A3B8]"
               >
-                Token massimi
+                {t.chat.stream.maxTokensLabel}
               </label>
               <input
                 id="chat-max-tokens"
@@ -339,7 +337,7 @@ export function ChatStreamPanel({
                 htmlFor="chat-context"
                 className="block text-xs font-medium text-[#94A3B8]"
               >
-                Finestra di contesto
+                {t.chat.stream.contextWindowLabel}
               </label>
               <input
                 id="chat-context"
@@ -363,7 +361,7 @@ export function ChatStreamPanel({
 
           <fieldset aria-describedby="chat-prompt-format-help" className="space-y-2">
             <legend className="block text-xs font-medium text-[#94A3B8]">
-              Formato prompt
+              {t.chat.stream.promptFormatLegend}
             </legend>
             <div className="grid gap-2 sm:grid-cols-2">
               <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-borderSubtle bg-elevated px-3 py-2 text-xs text-[#F8FAFC] transition-colors hover:border-borderHover has-[:checked]:border-primary has-[:checked]:bg-primary/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primaryBright">
@@ -373,7 +371,7 @@ export function ChatStreamPanel({
                   {...register('promptFormat')}
                   className="h-3.5 w-3.5 accent-primary focus-visible:outline-none"
                 />
-                <span>Chat (usa il template del modello)</span>
+                <span>{t.chat.stream.formatChatLabel}</span>
               </label>
               <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-borderSubtle bg-elevated px-3 py-2 text-xs text-[#F8FAFC] transition-colors hover:border-borderHover has-[:checked]:border-primary has-[:checked]:bg-primary/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primaryBright">
                 <input
@@ -382,11 +380,11 @@ export function ChatStreamPanel({
                   {...register('promptFormat')}
                   className="h-3.5 w-3.5 accent-primary focus-visible:outline-none"
                 />
-                <span>Testo grezzo (continua il testo)</span>
+                <span>{t.chat.stream.formatRawLabel}</span>
               </label>
             </div>
             <p id="chat-prompt-format-help" className="text-xs text-[#64748B]">
-              Chat va bene per i modelli Instruct; Testo grezzo per i modelli base.
+              {t.chat.stream.formatHelp}
             </p>
             {errors.promptFormat ? (
               <p className="text-xs text-statusDanger">{errors.promptFormat.message}</p>
@@ -402,7 +400,9 @@ export function ChatStreamPanel({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-statusDanger/50 bg-statusDanger/15 px-4 py-2 text-xs font-medium text-statusDanger transition-colors hover:bg-statusDanger/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-statusDanger disabled:opacity-50"
               >
                 <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{isCancelling ? 'Annullamento…' : 'Annulla generazione'}</span>
+                <span>
+                  {isCancelling ? t.chat.stream.cancellingButton : t.chat.stream.cancelButton}
+                </span>
               </button>
             ) : null}
             <button
@@ -411,7 +411,9 @@ export function ChatStreamPanel({
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-primaryBright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright disabled:opacity-50"
             >
               <Send className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isRunning ? 'Generazione…' : 'Invia prompt'}</span>
+              <span>
+                {isRunning ? t.chat.stream.generatingButton : t.chat.stream.submitButton}
+              </span>
             </button>
           </div>
         </form>

@@ -13,6 +13,7 @@ export const domainErrorSchema = z.object({
   detail: z.object({
     code: z.string(),
     message: z.string(),
+    attemptsRemaining: z.number().int().min(0).optional(),
   }),
 });
 
@@ -32,6 +33,7 @@ export class ApiError extends Error {
   readonly code: string;
   readonly validationErrors?: ValidationErrorItem[];
   readonly retryAfterSeconds?: number;
+  readonly attemptsRemaining?: number;
 
   constructor(params: {
     status: number;
@@ -39,6 +41,7 @@ export class ApiError extends Error {
     message: string;
     validationErrors?: ValidationErrorItem[];
     retryAfterSeconds?: number;
+    attemptsRemaining?: number;
   }) {
     super(params.message);
     this.name = 'ApiError';
@@ -46,6 +49,7 @@ export class ApiError extends Error {
     this.code = params.code;
     this.validationErrors = params.validationErrors;
     this.retryAfterSeconds = params.retryAfterSeconds;
+    this.attemptsRemaining = params.attemptsRemaining;
   }
 }
 
@@ -99,6 +103,7 @@ export async function parseErrorResponse(response: Response): Promise<ApiError> 
       code: domainParsed.data.detail.code,
       message: domainParsed.data.detail.message,
       retryAfterSeconds,
+      attemptsRemaining: domainParsed.data.detail.attemptsRemaining,
     });
   }
 

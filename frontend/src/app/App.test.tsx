@@ -19,11 +19,12 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-describe('App routing (P1.0f)', () => {
+describe('App routing & i18n (P1b.4 + P1c pass 2)', () => {
   let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
 
   beforeEach(() => {
     clearCsrfToken();
+    localStorage.clear();
     fetchMock = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', fetchMock);
   });
@@ -33,11 +34,15 @@ describe('App routing (P1.0f)', () => {
   });
 
   it('redirects unauthenticated users from /setup to /login', async () => {
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({ csrfToken: 'startup-csrf' }))
-      .mockResolvedValueOnce(
-        jsonResponse({ detail: { code: 'not_authenticated', message: 'Sign in first' } }, 401),
-      );
+    fetchMock.mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/auth/csrf') return jsonResponse({ csrfToken: 'startup-csrf' });
+      if (url === '/api/auth/me') {
+        return jsonResponse({ detail: { code: 'not_authenticated', message: 'Sign in first' } }, 401);
+      }
+      if (url === '/api/auth/providers') return jsonResponse({ providers: [] });
+      return jsonResponse({ detail: { code: 'not_found', message: 'Not found' } }, 404);
+    });
 
     render(
       <MemoryRouter initialEntries={['/setup']}>
@@ -49,39 +54,34 @@ describe('App routing (P1.0f)', () => {
     expect(document.body.textContent).not.toMatch(/\b(Suite|Fit)\b/);
   });
 
-  it('redirects unauthenticated users from /machines to /login', async () => {
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({ csrfToken: 'startup-csrf' }))
-      .mockResolvedValueOnce(
-        jsonResponse({ detail: { code: 'not_authenticated', message: 'Sign in first' } }, 401),
-      );
+  it('redirects unauthenticated users from /machines and /first-answer to /login', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/auth/csrf') return jsonResponse({ csrfToken: 'startup-csrf' });
+      if (url === '/api/auth/me') {
+        return jsonResponse({ detail: { code: 'not_authenticated', message: 'Sign in first' } }, 401);
+      }
+      if (url === '/api/auth/providers') return jsonResponse({ providers: [] });
+      return jsonResponse({ detail: { code: 'not_found', message: 'Not found' } }, 404);
+    });
 
-    render(
+    const first = render(
       <MemoryRouter initialEntries={['/machines']}>
         <AppRoutes />
       </MemoryRouter>,
     );
-
     expect(await screen.findByRole('heading', { name: 'Accedi' })).toBeInTheDocument();
-  });
-
-  it('redirects unauthenticated users from /first-answer to /login', async () => {
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({ csrfToken: 'startup-csrf' }))
-      .mockResolvedValueOnce(
-        jsonResponse({ detail: { code: 'not_authenticated', message: 'Sign in first' } }, 401),
-      );
+    first.unmount();
 
     render(
       <MemoryRouter initialEntries={['/first-answer']}>
         <AppRoutes />
       </MemoryRouter>,
     );
-
     expect(await screen.findByRole('heading', { name: 'Accedi' })).toBeInTheDocument();
   });
 
-  it('renders /setup when authenticated, navigates to /machines and /first-answer, and logs out to /login', async () => {
+  it('renders /setup in Italian by default, switches language via sidebar footer without reload, navigates, and signs out', async () => {
     const user = userEvent.setup();
     const csrfResponses = [
       jsonResponse({ csrfToken: 'startup-csrf' }),
@@ -94,6 +94,9 @@ describe('App routing (P1.0f)', () => {
       }
       if (url === '/api/auth/me') {
         return jsonResponse(USER_FIXTURE, 200);
+      }
+      if (url === '/api/auth/providers') {
+        return jsonResponse({ providers: [] });
       }
       if (url === '/api/auth/logout') {
         return new Response(null, { status: 204 });
@@ -110,17 +113,21 @@ describe('App routing (P1.0f)', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('user@tailorai.local')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Setup' })).toBeInTheDocument();
+    expect((await screen.findAllByText('user@tailorai.local')).length).toBeGreaterThan(0);
+    expect(screen.getByRole('heading', { name: 'Modelli' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('link', { name: 'Vai a Prima risposta' }));
+    await user.click(screen.getByRole('link', { name: 'Prima risposta' }));
     expect(await screen.findByRole('heading', { name: 'Prima risposta' })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('link', { name: 'Macchine' }));
-    expect(await screen.findByRole('heading', { name: 'Macchine' })).toBeInTheDocument();
+    // Switch language in sidebar footer without reload
+    await user.click(screen.getByRole('radio', { name: 'EN' }));
+    expect(await screen.findByRole('heading', { name: 'First answer' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Machines' }));
+    expect(await screen.findByRole('heading', { name: 'Machines' })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\b(Suite|Fit)\b/);
 
-    await user.click(screen.getByRole('button', { name: 'Esci' }));
-    expect(await screen.findByRole('heading', { name: 'Accedi' })).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'Sign out' })[0]!);
+    expect(await screen.findByRole('heading', { name: 'Sign In' })).toBeInTheDocument();
   });
 });

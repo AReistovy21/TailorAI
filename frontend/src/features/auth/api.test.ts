@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getMe, login, logout, signup } from '@/features/auth/api';
+import {
+  getMe,
+  listAuthProviders,
+  login,
+  logout,
+  resendCode,
+  signup,
+  verifyEmail,
+} from '@/features/auth/api';
 import { ApiError, clearCsrfToken, getCsrfToken, refreshCsrfToken } from '@/lib/http';
 
 const USER_FIXTURE = {
@@ -20,7 +28,7 @@ function jsonResponse(
   });
 }
 
-describe('auth api (P01.0)', () => {
+describe('auth api (P01.0 + P1b)', () => {
   let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
 
   beforeEach(async () => {
@@ -35,20 +43,52 @@ describe('auth api (P01.0)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('signs up via POST /api/auth/signup with credentials and X-CSRF-Token, then refreshes CSRF', async () => {
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse(USER_FIXTURE, 201))
-      .mockResolvedValueOnce(jsonResponse({ csrfToken: 'rotated-csrf' }, 200));
+  it('signs up via POST /api/auth/signup returning 202 SignupPendingRead without rotating session', async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ email: 'user@tailorai.local', verificationRequired: true }, 202),
+    );
 
-    const user = await signup({ email: 'user@tailorai.local', password: 'strong-password-1' });
+    const pending = await signup({ email: 'user@tailorai.local', password: 'Strong-password-1!' });
 
-    expect(user).toEqual(USER_FIXTURE);
-    expect(getCsrfToken()).toBe('rotated-csrf');
+    expect(pending).toEqual({ email: 'user@tailorai.local', verificationRequired: true });
     const signupCall = fetchMock.mock.calls[1];
     expect(signupCall?.[0]).toBe('/api/auth/signup');
     expect(signupCall?.[1]?.method).toBe('POST');
     expect(signupCall?.[1]?.credentials).toBe('include');
     expect(new Headers(signupCall?.[1]?.headers).get('X-CSRF-Token')).toBe('initial-csrf');
+  });
+
+  it('verifies email via POST /api/auth/verify-email and refreshes CSRF', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(USER_FIXTURE, 200))
+      .mockResolvedValueOnce(jsonResponse({ csrfToken: 'rotated-csrf' }, 200));
+
+    const user = await verifyEmail({ email: 'user@tailorai.local', code: '482190' });
+
+    expect(user).toEqual(USER_FIXTURE);
+    expect(getCsrfToken()).toBe('rotated-csrf');
+    const call = fetchMock.mock.calls[1];
+    expect(call?.[0]).toBe('/api/auth/verify-email');
+    expect(call?.[1]?.method).toBe('POST');
+  });
+
+  it('resends code via POST /api/auth/resend-code returning 204', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    await resendCode({ email: 'user@tailorai.local' });
+
+    const call = fetchMock.mock.calls[1];
+    expect(call?.[0]).toBe('/api/auth/resend-code');
+    expect(call?.[1]?.method).toBe('POST');
+  });
+
+  it('lists configured OAuth providers via GET /api/auth/providers', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ providers: ['google', 'github'] }, 200));
+
+    const providers = await listAuthProviders();
+
+    expect(providers).toEqual(['google', 'github']);
+    expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/auth/providers');
   });
 
   it('logs in via POST /api/auth/login with credentials and X-CSRF-Token, then refreshes CSRF', async () => {

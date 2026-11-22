@@ -3,6 +3,8 @@ import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import type { JobStatus } from '@/features/jobs/api';
 import type { JobStreamError } from '@/features/jobs/hooks/useJobStream';
+import { useT } from '@/lib/i18n';
+import type { TranslationDictionary } from '@/lib/i18n/it';
 
 export interface JobProgressCardProps {
   jobId: string | null | undefined;
@@ -16,33 +18,34 @@ export interface JobProgressCardProps {
   isEmpty: boolean;
 }
 
-const STATUS_META: Record<JobStatus, { label: string; variant: BadgeVariant }> = {
-  queued: { label: 'In coda', variant: 'neutral' },
-  running: { label: 'In esecuzione', variant: 'info' },
-  succeeded: { label: 'Completato', variant: 'success' },
-  failed: { label: 'Non riuscito', variant: 'danger' },
-  cancelled: { label: 'Annullato', variant: 'warning' },
-};
-
 function resolveBadge(
   status: JobStatus | null,
   isLoading: boolean,
   isComplete: boolean,
   isError: boolean,
+  t: TranslationDictionary,
 ): { label: string; variant: BadgeVariant } {
+  const statusMeta: Record<JobStatus, { label: string; variant: BadgeVariant }> = {
+    queued: { label: t.jobs.queuedBadge, variant: 'neutral' },
+    running: { label: t.jobs.runningBadge, variant: 'info' },
+    succeeded: { label: t.jobs.succeededBadge, variant: 'success' },
+    failed: { label: t.jobs.failedBadge, variant: 'danger' },
+    cancelled: { label: t.jobs.cancelledBadge, variant: 'warning' },
+  };
+
   if (isError) {
-    return status === 'cancelled' ? STATUS_META.cancelled : STATUS_META.failed;
+    return status === 'cancelled' ? statusMeta.cancelled : statusMeta.failed;
   }
   if (isComplete) {
-    return STATUS_META.succeeded;
+    return statusMeta.succeeded;
   }
   if (isLoading) {
-    return { label: 'Connessione…', variant: 'info' };
+    return { label: t.jobs.connectingBadge, variant: 'info' };
   }
   if (status) {
-    return STATUS_META[status];
+    return statusMeta[status];
   }
-  return { label: 'In attesa', variant: 'neutral' };
+  return { label: t.jobs.waitingBadge, variant: 'neutral' };
 }
 
 export function JobProgressCard({
@@ -56,26 +59,26 @@ export function JobProgressCard({
   isError,
   isEmpty,
 }: JobProgressCardProps) {
+  const t = useT();
+
   if (isEmpty) {
     return (
       <section
-        aria-label="Avanzamento job"
+        aria-label={t.jobs.ariaLabel}
         className="rounded-2xl border border-borderSubtle bg-surface p-6"
       >
         <div className="flex items-center gap-3 text-slate-300">
           <Clock className="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
           <div className="min-w-0">
-            <h2 className="text-[15px] font-semibold text-slate-50">Avanzamento job</h2>
-            <p className="mt-1 text-sm text-slate-400">
-              Nessun job selezionato. Avvia o seleziona un job per seguirne lo stato in tempo reale.
-            </p>
+            <h2 className="text-[15px] font-semibold text-slate-50">{t.jobs.heading}</h2>
+            <p className="mt-1 text-sm text-slate-400">{t.jobs.emptyDescription}</p>
           </div>
         </div>
       </section>
     );
   }
 
-  const badge = resolveBadge(status, isLoading, isComplete, isError);
+  const badge = resolveBadge(status, isLoading, isComplete, isError, t);
   const clampedProgress = Math.min(100, Math.max(0, Math.round(progress)));
   const indicatorClassName = isError
     ? 'bg-statusDanger'
@@ -85,13 +88,13 @@ export function JobProgressCard({
 
   return (
     <section
-      aria-label="Avanzamento job"
+      aria-label={t.jobs.ariaLabel}
       aria-live="polite"
       className="rounded-2xl border border-borderSubtle bg-surface p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-[15px] font-semibold text-slate-50">Avanzamento job</h2>
+          <h2 className="text-[15px] font-semibold text-slate-50">{t.jobs.heading}</h2>
           {jobId ? (
             <p className="mt-1 truncate font-mono text-xs text-slate-400" translate="no">
               {jobId}
@@ -115,7 +118,7 @@ export function JobProgressCard({
           role="status"
           className="mt-5 rounded-xl border border-borderSubtle bg-elevated px-4 py-3 text-sm text-slate-300"
         >
-          Connessione allo stream del job…
+          {t.jobs.connectingStream}
         </div>
       ) : null}
 
@@ -124,7 +127,7 @@ export function JobProgressCard({
           role="alert"
           className="mt-5 rounded-xl border border-statusDanger/30 bg-statusDanger/10 px-4 py-3 text-sm text-red-200"
         >
-          <p className="font-medium text-slate-50">Errore durante lo streaming</p>
+          <p className="font-medium text-slate-50">{t.jobs.streamErrorHeading}</p>
           <p className="mt-1 break-words text-red-200">{error.message}</p>
           {error.code ? (
             <p className="mt-1 font-mono text-xs text-red-300/80" translate="no">
@@ -137,14 +140,14 @@ export function JobProgressCard({
       {!isLoading && !isError ? (
         <div className="mt-5 space-y-3">
           <div className="flex items-center justify-between gap-2 text-sm">
-            <span className="text-slate-400">Completamento</span>
+            <span className="text-slate-400">{t.jobs.completionLabel}</span>
             <span className="font-mono font-semibold tabular-nums text-slate-50">
               {clampedProgress}%
             </span>
           </div>
           <Progress
             value={clampedProgress}
-            label="Avanzamento del job"
+            label={t.jobs.progressLabel}
             indicatorClassName={indicatorClassName}
           />
           {message ? (

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '@/lib/http';
+import { useT } from '@/lib/i18n';
 import { listCatalogFamilies, listRunnableModels, searchCatalogModels } from '../api';
 import { mapSetupErrorMessage } from '../format';
 import type { CatalogModel, Family, FamilyId, KvBits, RunnableModel } from '../schemas';
@@ -53,10 +54,12 @@ export interface UseCatalogBrowserResult {
 
 export function useCatalogBrowser(): UseCatalogBrowserResult {
   const navigate = useNavigate();
+  const t = useT();
 
   const [families, setFamilies] = useState<Family[]>([]);
   const [familiesStatus, setFamiliesStatus] = useState<AsyncStatus>('loading');
-  const [familiesError, setFamiliesError] = useState<string | null>(null);
+  const [familiesErrorVal, setFamiliesErrorVal] = useState<unknown>(null);
+  const [hasFamiliesError, setHasFamiliesError] = useState(false);
   const [selectedFamily, setSelectedFamily] = useState<FamilyId | null>(null);
 
   const [mode, setModeState] = useState<CatalogMode>('runnable');
@@ -67,7 +70,8 @@ export function useCatalogBrowser(): UseCatalogBrowserResult {
   const [offset, setOffset] = useState<number>(0);
 
   const [modelsStatus, setModelsStatus] = useState<AsyncStatus>('idle');
-  const [modelsError, setModelsError] = useState<string | null>(null);
+  const [modelsErrorVal, setModelsErrorVal] = useState<unknown>(null);
+  const [hasModelsError, setHasModelsError] = useState(false);
   const [runnableModels, setRunnableModels] = useState<RunnableModel[]>([]);
   const [catalogModels, setCatalogModels] = useState<CatalogModel[]>([]);
   const [scanSummary, setScanSummary] = useState<ScanSummary | null>(null);
@@ -77,7 +81,8 @@ export function useCatalogBrowser(): UseCatalogBrowserResult {
 
   const loadFamilies = useCallback(async () => {
     setFamiliesStatus('loading');
-    setFamiliesError(null);
+    setHasFamiliesError(false);
+    setFamiliesErrorVal(null);
     try {
       const response = await listCatalogFamilies();
       setFamilies(response.items);
@@ -93,9 +98,8 @@ export function useCatalogBrowser(): UseCatalogBrowserResult {
         navigate('/login', { replace: true });
         return;
       }
-      setFamiliesError(
-        mapSetupErrorMessage(error, 'Impossibile caricare le famiglie di modelli.'),
-      );
+      setFamiliesErrorVal(error);
+      setHasFamiliesError(true);
       setFamiliesStatus('error');
     }
   }, [navigate]);
@@ -116,7 +120,8 @@ export function useCatalogBrowser(): UseCatalogBrowserResult {
 
     const requestId = ++modelsRequestSeq.current;
     setModelsStatus('loading');
-    setModelsError(null);
+    setHasModelsError(false);
+    setModelsErrorVal(null);
 
     try {
       if (mode === 'runnable') {
@@ -140,8 +145,7 @@ export function useCatalogBrowser(): UseCatalogBrowserResult {
         setCatalogTotal(result.total);
         setModelsStatus('ready');
       } else {
-        const gatedParam =
-          gatedFilter === 'all' ? undefined : gatedFilter === 'true';
+        const gatedParam = gatedFilter === 'all' ? undefined : gatedFilter === 'true';
         const result = await searchCatalogModels({
           family: selectedFamily,
           q: searchQuery,
@@ -166,9 +170,8 @@ export function useCatalogBrowser(): UseCatalogBrowserResult {
         navigate('/login', { replace: true });
         return;
       }
-      setModelsError(
-        mapSetupErrorMessage(error, 'Impossibile caricare il catalogo dei modelli.'),
-      );
+      setModelsErrorVal(error);
+      setHasModelsError(true);
       setModelsStatus('error');
     }
   }, [selectedFamily, mode, context, kvBits, searchQuery, gatedFilter, offset, navigate]);
@@ -198,6 +201,13 @@ export function useCatalogBrowser(): UseCatalogBrowserResult {
     setGatedFilter(nextGated);
     setOffset(0);
   }, []);
+
+  const familiesError = hasFamiliesError
+    ? mapSetupErrorMessage(familiesErrorVal, t.setup.familiesErrorFallback, t)
+    : null;
+  const modelsError = hasModelsError
+    ? mapSetupErrorMessage(modelsErrorVal, t.setup.modelsErrorFallback, t)
+    : null;
 
   return {
     families,

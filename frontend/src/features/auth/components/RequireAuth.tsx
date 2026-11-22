@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { useT } from '@/lib/i18n';
 import { useAuth } from '../useAuth';
 
 export interface RequireAuthProps {
@@ -8,6 +9,7 @@ export interface RequireAuthProps {
 
 export function RequireAuth({ children }: RequireAuthProps) {
   const { status, errorMessage, refreshUser } = useAuth();
+  const t = useT();
   const location = useLocation();
 
   if (status === 'loading') {
@@ -15,9 +17,9 @@ export function RequireAuth({ children }: RequireAuthProps) {
       <div
         role="status"
         aria-live="polite"
-        className="flex min-h-[40vh] items-center justify-center px-4 text-sm text-[#94A3B8]"
+        className="flex min-h-[40vh] items-center justify-center px-4 text-sm text-muted"
       >
-        Verifica sessione…
+        {t.nav.checkingSession}
       </div>
     );
   }
@@ -25,15 +27,15 @@ export function RequireAuth({ children }: RequireAuthProps) {
   if (status === 'error') {
     return (
       <div className="mx-auto flex min-h-[40vh] max-w-md flex-col items-center justify-center gap-4 px-4 text-center">
-        <p className="text-sm text-[#94A3B8]">
-          {errorMessage ?? 'Impossibile verificare la sessione.'}
+        <p className="text-sm text-muted">
+          {errorMessage ?? t.nav.sessionVerifyError}
         </p>
         <button
           type="button"
           onClick={() => void refreshUser()}
-          className="rounded-lg border border-borderSubtle bg-elevated px-4 py-2 text-sm font-medium text-[#F8FAFC] transition-colors hover:border-borderHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaryBright"
+          className="rounded-control border border-borderRaised bg-raised px-4 py-2 text-sm font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
-          Riprova
+          {t.common.tryAgain}
         </button>
       </div>
     );

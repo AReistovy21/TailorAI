@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { it as defaultDict, type TranslationDictionary } from '@/lib/i18n/it';
 
 export const SUPPORTED_ENGINE_FORMATS = ['gguf', 'safetensors', 'awq', 'gptq'] as const;
 export type SupportedEngineFormat = (typeof SUPPORTED_ENGINE_FORMATS)[number];
@@ -20,65 +21,69 @@ export function parseCustomArgs(raw: string): string[] {
     .filter((token) => token.length > 0);
 }
 
-export const importEngineFormSchema = z
-  .object({
-    name: z
-      .string()
-      .trim()
-      .min(1, 'Inserisci il nome del motore.')
-      .max(100, 'Il nome non può superare 100 caratteri.'),
-    supportedFormats: z
-      .array(z.enum(SUPPORTED_ENGINE_FORMATS))
-      .min(1, 'Seleziona almeno un formato supportato.')
-      .max(10, 'Puoi selezionare al massimo 10 formati.'),
-    presetType: z.enum(ENGINE_PRESETS),
-    customArgsText: z.string(),
-    files: z
-      .array(z.custom<File>((val) => val instanceof File, 'File non valido.'))
-      .min(1, 'Seleziona almeno un file.'),
-    executable: z
-      .string()
-      .min(1, 'Seleziona il file eseguibile.')
-      .max(255, 'Il nome del file non può superare 255 caratteri.'),
-  })
-  .superRefine((data, ctx) => {
-    if (data.files.length > 0 && data.executable.length > 0) {
-      const hasExecutable = data.files.some((file) => file.name === data.executable);
-      if (!hasExecutable) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['executable'],
-          message: "L'eseguibile selezionato deve far parte dei file caricati.",
-        });
+export function createImportEngineFormSchema(t: TranslationDictionary) {
+  return z
+    .object({
+      name: z
+        .string()
+        .trim()
+        .min(1, t.machines.validation.engineNameRequired)
+        .max(100, t.machines.validation.engineNameMax),
+      supportedFormats: z
+        .array(z.enum(SUPPORTED_ENGINE_FORMATS))
+        .min(1, t.machines.validation.formatsMin)
+        .max(10, t.machines.validation.formatsMax),
+      presetType: z.enum(ENGINE_PRESETS),
+      customArgsText: z.string(),
+      files: z
+        .array(z.custom<File>((val) => val instanceof File, t.machines.validation.invalidFile))
+        .min(1, t.machines.validation.filesMin),
+      executable: z
+        .string()
+        .min(1, t.machines.validation.executableRequired)
+        .max(255, t.machines.validation.executableMax),
+    })
+    .superRefine((data, ctx) => {
+      if (data.files.length > 0 && data.executable.length > 0) {
+        const hasExecutable = data.files.some((file) => file.name === data.executable);
+        if (!hasExecutable) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['executable'],
+            message: t.machines.validation.executableMustBeInFiles,
+          });
+        }
       }
-    }
 
-    if (data.presetType === 'custom') {
-      const args = parseCustomArgs(data.customArgsText);
-      if (args.length === 0) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['customArgsText'],
-          message: 'Inserisci gli argomenti di avvio per il preset custom.',
-        });
-        return;
+      if (data.presetType === 'custom') {
+        const args = parseCustomArgs(data.customArgsText);
+        if (args.length === 0) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['customArgsText'],
+            message: t.machines.validation.customArgsRequired,
+          });
+          return;
+        }
+        if (args.length > 50) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['customArgsText'],
+            message: t.machines.validation.customArgsMaxCount,
+          });
+        }
+        if (args.some((arg) => arg.length > 200)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['customArgsText'],
+            message: t.machines.validation.customArgsMaxLen,
+          });
+        }
       }
-      if (args.length > 50) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['customArgsText'],
-          message: 'Puoi inserire al massimo 50 argomenti.',
-        });
-      }
-      if (args.some((arg) => arg.length > 200)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['customArgsText'],
-          message: 'Ogni argomento non può superare 200 caratteri.',
-        });
-      }
-    }
-  });
+    });
+}
+
+export const importEngineFormSchema = createImportEngineFormSchema(defaultDict);
 
 export type ImportEngineFormValues = z.infer<typeof importEngineFormSchema>;
 
@@ -139,19 +144,23 @@ export const compatibilitySchema = z.object({
 
 export type Compatibility = z.infer<typeof compatibilitySchema>;
 
-export const compatibilityCheckFormSchema = z.object({
-  weightFile: z
-    .string()
-    .trim()
-    .min(1, 'Inserisci il nome del file pesi per verificare la compatibilità.')
-    .max(300, 'Il nome del file non può superare 300 caratteri.'),
-  gpuArch: z
-    .string()
-    .trim()
-    .refine(
-      (value) => value.length === 0 || /^[0-9]+\.[0-9]+$/.test(value),
-      'Inserisci una compute capability valida (es. 8.6).',
-    ),
-});
+export function createCompatibilityCheckFormSchema(t: TranslationDictionary) {
+  return z.object({
+    weightFile: z
+      .string()
+      .trim()
+      .min(1, t.machines.validation.weightFileRequired)
+      .max(300, t.machines.validation.weightFileMax),
+    gpuArch: z
+      .string()
+      .trim()
+      .refine(
+        (value) => value.length === 0 || /^[0-9]+\.[0-9]+$/.test(value),
+        t.machines.validation.gpuArchInvalid,
+      ),
+  });
+}
+
+export const compatibilityCheckFormSchema = createCompatibilityCheckFormSchema(defaultDict);
 
 export type CompatibilityCheckFormValues = z.infer<typeof compatibilityCheckFormSchema>;

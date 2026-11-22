@@ -174,4 +174,35 @@ describe('http CSRF client', () => {
       }
     }
   });
+
+  it('parses attemptsRemaining on 422 invalid_code DomainError into ApiError', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ csrfToken: 'token-1' }))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            detail: {
+              code: 'invalid_code',
+              message: 'Wrong or expired code',
+              attemptsRemaining: 3,
+            },
+          },
+          422,
+        ),
+      );
+
+    await refreshCsrfToken();
+
+    try {
+      await apiRequestVoid('/api/auth/verify-email', { method: 'POST', body: '{}' });
+      expect.unreachable('Expected ApiError');
+    } catch (error) {
+      expect(error).toBeInstanceOf(ApiError);
+      if (error instanceof ApiError) {
+        expect(error.status).toBe(422);
+        expect(error.code).toBe('invalid_code');
+        expect(error.attemptsRemaining).toBe(3);
+      }
+    }
+  });
 });

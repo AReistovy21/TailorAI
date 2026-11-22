@@ -19,6 +19,7 @@ import {
 import { getModelRequirements } from '@/features/setup/api';
 import type { RequirementsFitStatus } from '@/features/setup/schemas';
 import { ApiError } from '@/lib/http';
+import { useT } from '@/lib/i18n';
 import {
   getFitEstimate,
   listEngineSessions,
@@ -72,9 +73,11 @@ function extractEventData(event: Event): string | null {
 
 export function useChatSetup(): UseChatSetupResult {
   const navigate = useNavigate();
+  const t = useT();
 
   const [loadStatus, setLoadStatus] = useState<SetupLoadStatus>('loading');
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadErrorVal, setLoadErrorVal] = useState<unknown>(null);
+  const [hasLoadError, setHasLoadError] = useState(false);
   const [engines, setEngines] = useState<RegisteredEngine[]>([]);
   const [installedEngines, setInstalledEngines] = useState<InstalledEngine[]>([]);
   const [sessions, setSessions] = useState<EngineSession[]>([]);
@@ -88,10 +91,13 @@ export function useChatSetup(): UseChatSetupResult {
 
   const [fitStatus, setFitStatus] = useState<FitLoadStatus>('idle');
   const [fitEstimate, setFitEstimate] = useState<FitEstimate | null>(null);
-  const [fitError, setFitError] = useState<string | null>(null);
+  const [fitErrorVal, setFitErrorVal] = useState<unknown>(null);
+  const [hasFitError, setHasFitError] = useState(false);
 
   const [sessionActionPending, setSessionActionPending] = useState<boolean>(false);
-  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [sessionErrorSource, setSessionErrorSource] = useState<
+    { kind: 'none' } | { kind: 'stop'; error: unknown } | { kind: 'start'; error: unknown }
+  >({ kind: 'none' });
 
   const loadRequestIdRef = useRef(0);
   const fitRequestIdRef = useRef(0);
@@ -115,7 +121,8 @@ export function useChatSetup(): UseChatSetupResult {
     const requestId = ++loadRequestIdRef.current;
     fitStatusCacheRef.current.clear();
     setLoadStatus('loading');
-    setLoadError(null);
+    setHasLoadError(false);
+    setLoadErrorVal(null);
 
     try {
       const [enginesRes, installedRes, sessionsRes, downloadsRes] = await Promise.all([
@@ -153,9 +160,8 @@ export function useChatSetup(): UseChatSetupResult {
         return;
       }
       setLoadStatus('error');
-      setLoadError(
-        mapChatErrorMessage(error, 'Impossibile caricare motori e modelli scaricati.'),
-      );
+      setLoadErrorVal(error);
+      setHasLoadError(true);
     }
   }, [navigate]);
 
@@ -210,14 +216,16 @@ export function useChatSetup(): UseChatSetupResult {
     if (loadStatus !== 'ready' || isServerEngine || !selectedDownload) {
       setFitStatus('idle');
       setFitEstimate(null);
-      setFitError(null);
+      setHasFitError(false);
+      setFitErrorVal(null);
       return;
     }
 
     const requestId = ++fitRequestIdRef.current;
     setFitStatus('loading');
     setFitEstimate(null);
-    setFitError(null);
+    setHasFitError(false);
+    setFitErrorVal(null);
 
     void (async () => {
       try {
@@ -236,7 +244,8 @@ export function useChatSetup(): UseChatSetupResult {
         if (modelFitStatus === 'unknown') {
           setFitEstimate(null);
           setFitStatus('unknown');
-          setFitError(null);
+          setHasFitError(false);
+          setFitErrorVal(null);
           return;
         }
 
@@ -260,9 +269,8 @@ export function useChatSetup(): UseChatSetupResult {
         }
         setFitEstimate(null);
         setFitStatus('error');
-        setFitError(
-          mapChatErrorMessage(error, 'Stima di velocità non disponibile al momento.'),
-        );
+        setFitErrorVal(error);
+        setHasFitError(true);
       }
     })();
   }, [loadStatus, isServerEngine, selectedDownload, fitContext, navigate]);
@@ -275,7 +283,7 @@ export function useChatSetup(): UseChatSetupResult {
   const stopSession = useCallback(
     async (sessionId: string) => {
       setSessionActionPending(true);
-      setSessionError(null);
+      setSessionErrorSource({ kind: 'none' });
       try {
         await stopEngineSession(sessionId);
         await refreshSessions();
@@ -284,9 +292,7 @@ export function useChatSetup(): UseChatSetupResult {
           navigate('/login', { replace: true });
           return;
         }
-        setSessionError(
-          mapChatErrorMessage(error, 'Impossibile fermare la sessione del motore.'),
-        );
+        setSessionErrorSource({ kind: 'stop', error });
       } finally {
         setSessionActionPending(false);
       }
@@ -298,7 +304,7 @@ export function useChatSetup(): UseChatSetupResult {
     async (engineId: string, modelFile: string) => {
       closeSessionStream();
       setSessionActionPending(true);
-      setSessionError(null);
+      setSessionErrorSource({ kind: 'none' });
       try {
         const job = await startEngineSession({ engineId, modelFile });
         await new Promise<void>((resolve, reject) => {
@@ -331,7 +337,7 @@ export function useChatSetup(): UseChatSetupResult {
               new ApiError({
                 status: 500,
                 code: parsed?.code ?? 'engine_start_failed',
-                message: parsed?.message ?? 'Impossibile avviare la sessione del motore.',
+                message: parsed?.message ?? 'engine_start_failed',
               }),
             );
           });
@@ -342,15 +348,26 @@ export function useChatSetup(): UseChatSetupResult {
           navigate('/login', { replace: true });
           return;
         }
-        setSessionError(
-          mapChatErrorMessage(error, 'Impossibile avviare la sessione del motore.'),
-        );
+        setSessionErrorSource({ kind: 'start', error });
       } finally {
         setSessionActionPending(false);
       }
     },
     [closeSessionStream, navigate, refreshSessions],
   );
+
+  const loadError = hasLoadError
+    ? mapChatErrorMessage(loadErrorVal, t.chat.loadSetupFallback, t)
+    : null;
+  const fitError = hasFitError
+    ? mapChatErrorMessage(fitErrorVal, t.chat.fitUnavailableFallback, t)
+    : null;
+  const sessionError =
+    sessionErrorSource.kind === 'stop'
+      ? mapChatErrorMessage(sessionErrorSource.error, t.chat.stopSessionError, t)
+      : sessionErrorSource.kind === 'start'
+        ? mapChatErrorMessage(sessionErrorSource.error, t.chat.startSessionError, t)
+        : null;
 
   return {
     loadStatus,

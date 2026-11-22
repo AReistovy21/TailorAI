@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { useT } from '@/lib/i18n';
 import { listMachines } from '../api';
 import type { Machine } from '../schemas';
 import { type LabQueryStatus, useLabQuery } from './useLabQuery';
@@ -13,6 +14,7 @@ export interface UseMachinesResult {
 }
 
 export function useMachines(): UseMachinesResult {
+  const t = useT();
   const fetchMachines = useCallback(async () => {
     const response = await listMachines();
     return response.items;
@@ -20,8 +22,8 @@ export function useMachines(): UseMachinesResult {
 
   const { data, status, errorMessage, refresh } = useLabQuery(
     fetchMachines,
-    'Non hai i permessi per visualizzare le macchine.',
-    'Impossibile caricare le macchine e il relativo inventario hardware.',
+    t.machines.hardwareForbidden,
+    t.machines.hardwareLoadError,
   );
 
   return {
