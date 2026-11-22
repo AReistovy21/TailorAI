@@ -16,6 +16,8 @@ import {
   openJobStream,
   parseJobEventPayload,
 } from '@/features/jobs/api';
+import { getModelRequirements } from '@/features/setup/api';
+import type { RequirementsFitStatus } from '@/features/setup/schemas';
 import { ApiError } from '@/lib/http';
 import {
   getFitEstimate,
@@ -27,7 +29,7 @@ import { mapChatErrorMessage } from '../format';
 import type { EngineSession, FitEstimate } from '../schemas';
 
 export type SetupLoadStatus = 'loading' | 'ready' | 'error';
-export type FitLoadStatus = 'idle' | 'loading' | 'ready' | 'error';
+export type FitLoadStatus = 'idle' | 'loading' | 'ready' | 'unknown' | 'error';
 
 export interface UseChatSetupResult {
   loadStatus: SetupLoadStatus;
@@ -93,6 +95,7 @@ export function useChatSetup(): UseChatSetupResult {
 
   const loadRequestIdRef = useRef(0);
   const fitRequestIdRef = useRef(0);
+  const fitStatusCacheRef = useRef<Map<string, RequirementsFitStatus>>(new Map());
   const sessionSourceRef = useRef<EventSource | null>(null);
 
   const closeSessionStream = useCallback(() => {
@@ -110,6 +113,7 @@ export function useChatSetup(): UseChatSetupResult {
 
   const reload = useCallback(async () => {
     const requestId = ++loadRequestIdRef.current;
+    fitStatusCacheRef.current.clear();
     setLoadStatus('loading');
     setLoadError(null);
 
@@ -212,21 +216,41 @@ export function useChatSetup(): UseChatSetupResult {
 
     const requestId = ++fitRequestIdRef.current;
     setFitStatus('loading');
+    setFitEstimate(null);
     setFitError(null);
 
-    void getFitEstimate({
-      modelId: selectedDownload.modelId,
-      weightFile: selectedDownload.fileName,
-      context: fitContext,
-    })
-      .then((estimate) => {
+    void (async () => {
+      try {
+        // P1.27 N1: check requirements fitStatus first so GGUF repos without config.json
+        // do not trigger a 422 on GET /api/lab/fit; cache by modelId across context edits.
+        let modelFitStatus = fitStatusCacheRef.current.get(selectedDownload.modelId);
+        if (!modelFitStatus) {
+          const requirements = await getModelRequirements(selectedDownload.modelId);
+          if (fitRequestIdRef.current !== requestId) {
+            return;
+          }
+          modelFitStatus = requirements.fitStatus;
+          fitStatusCacheRef.current.set(selectedDownload.modelId, modelFitStatus);
+        }
+
+        if (modelFitStatus === 'unknown') {
+          setFitEstimate(null);
+          setFitStatus('unknown');
+          setFitError(null);
+          return;
+        }
+
+        const estimate = await getFitEstimate({
+          modelId: selectedDownload.modelId,
+          weightFile: selectedDownload.fileName,
+          context: fitContext,
+        });
         if (fitRequestIdRef.current !== requestId) {
           return;
         }
         setFitEstimate(estimate);
         setFitStatus('ready');
-      })
-      .catch((error: unknown) => {
+      } catch (error: unknown) {
         if (fitRequestIdRef.current !== requestId) {
           return;
         }
@@ -239,7 +263,8 @@ export function useChatSetup(): UseChatSetupResult {
         setFitError(
           mapChatErrorMessage(error, 'Stima di velocità non disponibile al momento.'),
         );
-      });
+      }
+    })();
   }, [loadStatus, isServerEngine, selectedDownload, fitContext, navigate]);
 
   const refreshSessions = useCallback(async () => {

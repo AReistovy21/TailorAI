@@ -273,6 +273,10 @@ export function ChatConfigPanel({
 
               {fitStatus === 'loading' ? (
                 <p className="mt-2 text-xs text-[#94A3B8]">Calcolo stima in corso…</p>
+              ) : fitStatus === 'unknown' ? (
+                <p className="mt-2 text-xs text-[#94A3B8]">
+                  Stima non disponibile: il repository non ha config.json.
+                </p>
               ) : fitEstimate ? (
                 <dl className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
                   <div>

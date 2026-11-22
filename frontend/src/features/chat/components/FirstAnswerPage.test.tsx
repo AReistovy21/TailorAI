@@ -156,6 +156,47 @@ const FIT_FIXTURE = {
   reason: null,
 };
 
+function makeRequirementsFixture(modelId: string, fitStatus: 'available' | 'unknown' = 'available') {
+  if (fitStatus === 'unknown') {
+    return {
+      modelId,
+      numHiddenLayers: null,
+      numKeyValueHeads: null,
+      headDim: null,
+      maxPositionEmbeddings: null,
+      gated: false,
+      license: 'apache-2.0',
+      weightFiles: [
+        { name: 'qwen2.5-0.5b-instruct-q4_k_m.gguf', sizeBytes: 491000000, format: 'gguf' as const },
+      ],
+      totalParameters: null,
+      activeParameters: null,
+      isMoe: false,
+      numExperts: null,
+      expertsPerToken: null,
+      fitStatus: 'unknown' as const,
+    };
+  }
+  return {
+    modelId,
+    numHiddenLayers: 28,
+    numKeyValueHeads: 8,
+    headDim: 64,
+    maxPositionEmbeddings: 32768,
+    gated: false,
+    license: 'apache-2.0',
+    weightFiles: [
+      { name: 'qwen3-0.6b-Q4_K_M.gguf', sizeBytes: 450000000, format: 'gguf' as const },
+    ],
+    totalParameters: 600000000,
+    activeParameters: 600000000,
+    isMoe: false,
+    numExperts: null,
+    expertsPerToken: null,
+    fitStatus: 'available' as const,
+  };
+}
+
 const JOB_FIXTURE = {
   id: '55555555-5555-4555-8555-555555555555',
   kind: 'generation' as const,
@@ -206,6 +247,10 @@ function setupChatFetchMock(
     }
     if (url.startsWith('/api/lab/models/downloads')) {
       return jsonResponse(DOWNLOADS_FIXTURE);
+    }
+    if (url.startsWith('/api/lab/catalog/requirements')) {
+      const query = new URLSearchParams(url.split('?')[1] ?? '');
+      return jsonResponse(makeRequirementsFixture(query.get('modelId') ?? 'Qwen/Qwen3-0.6B'));
     }
     if (url.startsWith('/api/lab/fit')) {
       return jsonResponse(FIT_FIXTURE);
@@ -938,5 +983,173 @@ describe('FirstAnswerPage (P1.18)', () => {
     });
 
     expect(await screen.findByText('Pronto!')).toBeInTheDocument();
+  });
+
+  it('skips /api/lab/fit and shows config.json notice when model fitStatus is unknown, while still allowing generation (P1.27 N1)', async () => {
+    const user = userEvent.setup();
+    let fitCalls = 0;
+    let capturedGenerateBody: unknown = null;
+
+    const unknownDownload = {
+      id: '99999999-9999-4999-8999-999999999999',
+      modelId: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF',
+      fileName: 'qwen2.5-0.5b-instruct-q4_k_m.gguf',
+      kind: 'file' as const,
+      sizeBytes: 491000000,
+      sha256: 'f'.repeat(64),
+      status: 'succeeded' as const,
+    };
+
+    setupChatFetchMock(fetchMock, {
+      '/api/lab/models/downloads?limit=100&offset=0': () =>
+        jsonResponse({ items: [unknownDownload], total: 1 }),
+      '/api/lab/catalog/requirements?modelId=Qwen%2FQwen2.5-0.5B-Instruct-GGUF': () =>
+        jsonResponse(makeRequirementsFixture('Qwen/Qwen2.5-0.5B-Instruct-GGUF', 'unknown')),
+      '/api/lab/fit?modelId=Qwen%2FQwen2.5-0.5B-Instruct-GGUF&weightFile=qwen2.5-0.5b-instruct-q4_k_m.gguf&context=4096':
+        () => {
+          fitCalls += 1;
+          return jsonResponse(
+            { detail: { code: 'invalid_model_config', message: 'No config.json' } },
+            422,
+          );
+        },
+      '/api/lab/fit?modelId=Qwen%2FQwen2.5-0.5B-Instruct-GGUF&weightFile=qwen2.5-0.5b-instruct-q4_k_m.gguf&context=8192':
+        () => {
+          fitCalls += 1;
+          return jsonResponse(
+            { detail: { code: 'invalid_model_config', message: 'No config.json' } },
+            422,
+          );
+        },
+      '/api/lab/generate': async (_url, init) => {
+        capturedGenerateBody = JSON.parse(String(init?.body ?? '{}'));
+        return jsonResponse(JOB_FIXTURE, 202);
+      },
+    });
+
+    renderFirstAnswerPage();
+
+    expect(
+      await screen.findByText('Stima non disponibile: il repository non ha config.json.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Configurazione del modello non valida per il calcolo della stima.'),
+    ).not.toBeInTheDocument();
+    expect(fitCalls).toBe(0);
+
+    const contextInput = screen.getByLabelText('Finestra di contesto');
+    await user.clear(contextInput);
+    await user.type(contextInput, '8192');
+    await user.type(screen.getByLabelText('Prompt'), 'Ciao!');
+    await user.click(screen.getByRole('button', { name: 'Invia prompt' }));
+
+    await waitFor(() => {
+      expect(capturedGenerateBody).toEqual({
+        engine: 'llama.cpp',
+        modelFile: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF/qwen2.5-0.5b-instruct-q4_k_m.gguf',
+        prompt: 'Ciao!',
+        maxTokens: 256,
+        context: 8192,
+        promptFormat: 'chat',
+      });
+    });
+    expect(fitCalls).toBe(0);
+  });
+
+  it('clears previous fit estimate when switching to an unknown-fit model and caches requirements per modelId (P1.27 N1)', async () => {
+    const user = userEvent.setup();
+    let fitCalls = 0;
+    let availableReqCalls = 0;
+    let unknownReqCalls = 0;
+
+    const unknownDownload = {
+      id: '99999999-9999-4999-8999-999999999999',
+      modelId: 'Qwen/Qwen2.5-0.5B-Instruct-GGUF',
+      fileName: 'qwen2.5-0.5b-instruct-q4_k_m.gguf',
+      kind: 'file' as const,
+      sizeBytes: 491000000,
+      sha256: 'f'.repeat(64),
+      status: 'succeeded' as const,
+    };
+
+    setupChatFetchMock(fetchMock, {
+      '/api/lab/models/downloads?limit=100&offset=0': () =>
+        jsonResponse({ items: [DOWNLOADS_FIXTURE.items[0]!, unknownDownload], total: 2 }),
+      '/api/lab/catalog/requirements?modelId=Qwen%2FQwen3-0.6B': () => {
+        availableReqCalls += 1;
+        return jsonResponse(makeRequirementsFixture('Qwen/Qwen3-0.6B', 'available'));
+      },
+      '/api/lab/catalog/requirements?modelId=Qwen%2FQwen2.5-0.5B-Instruct-GGUF': () => {
+        unknownReqCalls += 1;
+        return jsonResponse(makeRequirementsFixture('Qwen/Qwen2.5-0.5B-Instruct-GGUF', 'unknown'));
+      },
+      '/api/lab/fit?modelId=Qwen%2FQwen3-0.6B&weightFile=qwen3-0.6b-Q4_K_M.gguf&context=4096':
+        () => {
+          fitCalls += 1;
+          return jsonResponse(FIT_FIXTURE);
+        },
+      '/api/lab/fit?modelId=Qwen%2FQwen2.5-0.5B-Instruct-GGUF&weightFile=qwen2.5-0.5b-instruct-q4_k_m.gguf&context=4096':
+        () => {
+          fitCalls += 1;
+          return jsonResponse(
+            { detail: { code: 'invalid_model_config', message: 'No config.json' } },
+            422,
+          );
+        },
+    });
+
+    renderFirstAnswerPage();
+
+    expect(await screen.findByText('Tutto su GPU')).toBeInTheDocument();
+    expect(fitCalls).toBe(1);
+    expect(availableReqCalls).toBe(1);
+
+    await user.selectOptions(
+      screen.getByLabelText('Modello scaricato'),
+      'Qwen/Qwen2.5-0.5B-Instruct-GGUF/qwen2.5-0.5b-instruct-q4_k_m.gguf',
+    );
+
+    expect(
+      await screen.findByText('Stima non disponibile: il repository non ha config.json.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Tutto su GPU')).not.toBeInTheDocument();
+    expect(fitCalls).toBe(1);
+    expect(unknownReqCalls).toBe(1);
+
+    await user.selectOptions(
+      screen.getByLabelText('Modello scaricato'),
+      'Qwen/Qwen3-0.6B/qwen3-0.6b-Q4_K_M.gguf',
+    );
+
+    expect(await screen.findByText('Tutto su GPU')).toBeInTheDocument();
+    expect(availableReqCalls).toBe(1);
+    expect(fitCalls).toBe(2);
+  });
+
+  it('shows mapped error without calling /api/lab/fit when requirements returns 422 invalid_model_config (P1.27 N1)', async () => {
+    let fitCalls = 0;
+
+    setupChatFetchMock(fetchMock, {
+      '/api/lab/catalog/requirements?modelId=Qwen%2FQwen3-0.6B': () =>
+        jsonResponse(
+          { detail: { code: 'invalid_model_config', message: 'Missing config.json' } },
+          422,
+        ),
+      '/api/lab/fit?modelId=Qwen%2FQwen3-0.6B&weightFile=qwen3-0.6b-Q4_K_M.gguf&context=4096':
+        () => {
+          fitCalls += 1;
+          return jsonResponse(FIT_FIXTURE);
+        },
+    });
+
+    renderFirstAnswerPage();
+
+    expect(
+      await screen.findByText('Configurazione del modello non valida per il calcolo della stima.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Stima non disponibile: il repository non ha config.json.'),
+    ).not.toBeInTheDocument();
+    expect(fitCalls).toBe(0);
   });
 });
