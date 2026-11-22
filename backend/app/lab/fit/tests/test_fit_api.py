@@ -160,3 +160,19 @@ def test_get_fit_given_bad_query_returns_422(
 
 def test_get_fit_given_no_session_returns_401(app: Flask, client: FlaskClient) -> None:
     assert client.get("/api/lab/fit?modelId=org/m").status_code == 401
+
+
+class NoConfigHub(FakeHub):
+    def get_json_file(self, model_id: str, filename: str) -> JsonObject | None:
+        return None
+
+
+def test_get_fit_given_gguf_repo_without_config_returns_422_invalid_model_config(
+    app: Flask, client: FlaskClient, session_store: FakeSessionStore, tmp_path: Path
+) -> None:
+    _logged_in(app, client, session_store, tmp_path, NoConfigHub())
+
+    response = client.get("/api/lab/fit?modelId=org/m&weightFile=m-Q4_K_M.gguf")
+
+    assert response.status_code == 422
+    assert response.get_json()["detail"]["code"] == "invalid_model_config"

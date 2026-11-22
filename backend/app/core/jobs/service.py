@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from typing import Protocol
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
@@ -27,6 +27,27 @@ async def get_job(
     return await session.scalar(
         select(Job).where(Job.id == job_id, Job.owner_id == owner_id)
     )
+
+
+async def list_jobs(
+    session: AsyncSession,
+    owner_id: uuid.UUID,
+    kind: str,
+    status: JobStatus,
+    limit: int,
+    offset: int,
+) -> tuple[list[Job], int]:
+    """A page of the owner's jobs of a kind and status, newest first, and the total."""
+    match = (Job.owner_id == owner_id, Job.kind == kind, Job.status == status)
+    total = await session.scalar(select(func.count()).select_from(Job).where(*match))
+    rows = await session.scalars(
+        select(Job)
+        .where(*match)
+        .order_by(Job.created_at.desc(), Job.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(rows), total or 0
 
 
 async def logs_after(

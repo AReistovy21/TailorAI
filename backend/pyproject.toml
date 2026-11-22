@@ -15,12 +15,20 @@ dependencies = [
 [project.optional-dependencies]
 # Native llama.cpp runtime for local Gemma-2-2B-IT inference (Lab); tests mock it.
 llm = ["llama-cpp-python>=0.3"]
+transformers = [
+    "tokenizers>=0.23.3",
+    "torch>=2.15.0",
+    "transformers>=5.24.0",
+]
 
 [dependency-groups]
 dev = [
     "pytest>=8.3",
     "ruff>=0.8",
     "mypy>=1.13",
+    "torch>=2.15.0",
+    "transformers>=5.24.0",
+    "tokenizers>=0.23.3",
 ]
 
 [tool.uv]

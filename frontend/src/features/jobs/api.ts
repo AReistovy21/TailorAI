@@ -1,11 +1,19 @@
 import { z } from 'zod';
+import { apiRequest } from '@/lib/http';
 
-export const jobStatusSchema = z.enum(['queued', 'running', 'succeeded', 'failed']);
+// Job stream of P01.3: `status` and `log` events, then one final `done` or `error`.
+// A cancelled job sends status `cancelled`, then `error` with code job_cancelled.
+export const jobStatusSchema = z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']);
 
 export const jobStatusEventSchema = z.object({
   status: jobStatusSchema,
   progress: z.number().int().min(0).max(100),
   message: z.string().nullable(),
+});
+
+export const jobLogEventSchema = z.object({
+  seq: z.number().int().min(0),
+  line: z.string(),
 });
 
 export const jobDoneEventSchema = z.object({
@@ -16,12 +24,24 @@ export const jobDoneEventSchema = z.object({
 
 export const jobErrorEventSchema = z.object({
   status: z.literal('failed'),
-  code: z.string().regex(/^[a-z][a-z0-9_]*$/),
+  code: z.string(),
   message: z.string(),
 });
 
+export const jobReadSchema = z.object({
+  id: z.string().uuid(),
+  kind: z.string(),
+  machineId: z.string().uuid(),
+  status: jobStatusSchema,
+  progress: z.number().int().min(0).max(100),
+  message: z.string().nullable(),
+  createdAt: z.string(),
+});
+
 export type JobStatus = z.infer<typeof jobStatusSchema>;
+export type JobRead = z.infer<typeof jobReadSchema>;
 export type JobStatusEvent = z.infer<typeof jobStatusEventSchema>;
+export type JobLogEvent = z.infer<typeof jobLogEventSchema>;
 export type JobDoneEvent = z.infer<typeof jobDoneEventSchema>;
 export type JobErrorEvent = z.infer<typeof jobErrorEventSchema>;
 
@@ -41,4 +61,11 @@ export function parseJobEventPayload<T>(rawData: string, schema: z.ZodType<T>): 
   } catch {
     return null;
   }
+}
+
+export async function cancelJob(jobId: string): Promise<JobRead> {
+  return apiRequest(`/api/lab/jobs/${encodeURIComponent(jobId)}/cancel`, jobReadSchema, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+  });
 }

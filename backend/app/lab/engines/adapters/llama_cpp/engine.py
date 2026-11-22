@@ -1,25 +1,24 @@
-"""llama.cpp adapter: runs `llama-server` as a subprocess and streams `/completion`."""
+"""llama.cpp adapter: runs `llama-server` as a subprocess and streams `/completion`.
+
+A chat request is first turned into a prompt by `/apply-template`, which uses the
+chat template stored in the GGUF; a build without that endpoint gets the raw prompt.
+"""
 
 import http.client
 import json
-import os
-import signal
-import socket
-import subprocess
-import sys
 import threading
 import time
 from collections.abc import Callable, Generator, Sequence
 from pathlib import Path
-from typing import IO
 
 from app.lab.engines.contract import GenerationRequest, TokenEvent, TokenLogprob
+from app.lab.engines.process import STOP_GRACE_S, ProcessTree, free_port, pump
 
 HOST = "127.0.0.1"
 HEALTH_TIMEOUT_S = 1.0
 # Seconds without a byte before a stream is declared dead (long prompts are slow).
 READ_TIMEOUT_S = 300.0
-STOP_GRACE_S = 5.0
+TEMPLATE_TIMEOUT_S = 30.0
 
 
 class LlamaCppError(Exception):
@@ -28,18 +27,6 @@ class LlamaCppError(Exception):
 
 def _no_log(line: str) -> None:
     return
-
-
-def _free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-        probe.bind((HOST, 0))
-        port: int = probe.getsockname()[1]
-        return port
-
-
-def _pump(stream: IO[str], log: Callable[[str], None]) -> None:
-    for line in stream:
-        log(line.rstrip("\r\n"))
 
 
 def _malformed() -> LlamaCppError:
@@ -94,26 +81,17 @@ class LlamaCppEngine:
         path = Path(model_path)
         if not path.is_file():
             raise LlamaCppError(f"model file not found: {path.name}")
-        self._port = _free_port()
+        self._port = free_port(HOST)
         argv = [
             *command,
             *("--model", str(path), "--ctx-size", str(context)),
             *("--host", HOST, "--port", str(self._port)),
         ]
         self._closed = False
-        self._process = subprocess.Popen(
-            argv,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            start_new_session=True,  # own process group, so close() reaches children
-        )
-        assert self._process.stdout is not None  # set by stdout=PIPE
+        self._tree = ProcessTree(argv)
+        assert self._tree.process.stdout is not None  # set by stdout=PIPE
         self._reader = threading.Thread(
-            target=_pump, args=(self._process.stdout, log), daemon=True
+            target=pump, args=(self._tree.process.stdout, log), daemon=True
         )
         self._reader.start()
         try:
@@ -125,7 +103,7 @@ class LlamaCppEngine:
     def _wait_healthy(self, timeout_s: float) -> None:
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
-            code = self._process.poll()
+            code = self._tree.process.poll()
             if code is not None:
                 raise LlamaCppError(f"llama-server exited with code {code}")
             if self._health_ok():
@@ -146,8 +124,9 @@ class LlamaCppEngine:
     def stream(self, request: GenerationRequest) -> Generator[TokenEvent, None, None]:
         if self._closed:
             raise LlamaCppError("engine is closed")
+        prompt = self._chat_prompt(request.prompt) if request.chat else None
         body: dict[str, object] = {
-            "prompt": request.prompt,
+            "prompt": request.prompt if prompt is None else prompt,
             "n_predict": request.max_tokens,
             "stream": True,
         }
@@ -160,6 +139,27 @@ class LlamaCppEngine:
             raise LlamaCppError(f"llama-server stream failed: {error}") from error
         finally:
             conn.close()  # closing the generator lands here: drops the request
+
+    def _chat_prompt(self, text: str) -> str | None:
+        """The prompt rendered by the model's chat template, None when unavailable."""
+        conn = http.client.HTTPConnection(HOST, self._port, timeout=TEMPLATE_TIMEOUT_S)
+        messages = [{"role": "user", "content": text}]
+        try:
+            conn.request(
+                "POST",
+                "/apply-template",
+                body=json.dumps({"messages": messages}),
+                headers={"Content-Type": "application/json"},
+            )
+            response = conn.getresponse()
+            if response.status != http.client.OK:
+                return None
+            prompt = json.load(response).get("prompt")
+        except (OSError, http.client.HTTPException, ValueError, AttributeError):
+            return None
+        finally:
+            conn.close()
+        return prompt if isinstance(prompt, str) and prompt else None
 
     def _completion(
         self, conn: http.client.HTTPConnection, body: dict[str, object]
@@ -189,26 +189,5 @@ class LlamaCppEngine:
 
     def close(self) -> None:
         self._closed = True
-        if self._process.poll() is None:
-            _stop_tree(self._process)
+        self._tree.stop()  # also when the server died: its children may live on
         self._reader.join(STOP_GRACE_S)
-
-
-def _stop_tree(process: subprocess.Popen[str]) -> None:
-    """Stop the server and its children: a wrapper script must not leave orphans."""
-    if sys.platform == "win32":
-        subprocess.run(
-            ["taskkill", "/T", "/F", "/PID", str(process.pid)],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
-    else:
-        os.killpg(process.pid, signal.SIGTERM)
-    try:
-        process.wait(STOP_GRACE_S)
-    except subprocess.TimeoutExpired:
-        if sys.platform != "win32":
-            os.killpg(process.pid, signal.SIGKILL)
-        process.kill()
-        process.wait()

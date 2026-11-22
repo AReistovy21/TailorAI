@@ -1,0 +1,68 @@
+import { type InstalledEngine, installedEngineSchema } from '@/features/engines/schemas';
+import { apiRequest } from '@/lib/http';
+import {
+  type Compatibility,
+  compatibilitySchema,
+  type LocalEngineUploadInput,
+  type MachineList,
+  machineListSchema,
+} from './schemas';
+
+export interface CheckCompatibilityParams {
+  engine: string;
+  weightFile: string;
+  gpuArch?: string;
+  machineId?: string;
+}
+
+export async function listMachines(): Promise<MachineList> {
+  return apiRequest('/api/lab/machines', machineListSchema, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+}
+
+export async function checkCompatibility(params: CheckCompatibilityParams): Promise<Compatibility> {
+  const searchParams = new URLSearchParams({
+    engine: params.engine,
+    weightFile: params.weightFile,
+  });
+  if (params.gpuArch) {
+    searchParams.set('gpuArch', params.gpuArch);
+  }
+  if (params.machineId) {
+    searchParams.set('machineId', params.machineId);
+  }
+  return apiRequest(`/api/lab/compatibility?${searchParams.toString()}`, compatibilitySchema, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+}
+
+export async function uploadLocalEngine(input: LocalEngineUploadInput): Promise<InstalledEngine> {
+  const formData = new FormData();
+  formData.append('name', input.name);
+
+  for (const format of input.supportedFormats) {
+    formData.append('supportedFormats', format);
+  }
+
+  formData.append('presetType', input.presetType);
+  formData.append('executable', input.executable);
+
+  if (input.presetType === 'custom') {
+    for (const arg of input.customArgs) {
+      formData.append('customArgs', arg);
+    }
+  }
+
+  for (const file of input.files) {
+    formData.append('files', file);
+  }
+
+  return apiRequest('/api/lab/engine-manager/local/upload', installedEngineSchema, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+    body: formData,
+  });
+}

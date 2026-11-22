@@ -8,7 +8,7 @@
     "/api/lab/models/downloads": {
       "post": {
         "operationId": "startModelDownload",
-        "summary": "Download one weight file of a Hub model into the data directory as a job (kind model_download). Follow it with the job stream of P01.3. The file is checked against the SHA-256 the Hub reports; a mismatch fails the job and deletes the file.",
+        "summary": "Download one weight file, or the whole model folder (kind folder), of a Hub model into the data directory as a job (kind model_download). Follow it with the job stream of P01.3. Every file is checked against the hash the Hub reports; a mismatch fails the job and installs nothing.",
         "requestBody": {
           "required": true,
           "content": {
@@ -51,7 +51,7 @@
             }
           },
           "404": {
-            "description": "code model_not_found, weight_file_not_found or machine_not_found",
+            "description": "code model_not_found, weight_file_not_found (no such file, an unsafe path, a folder without config.json and .safetensors weights, a folder of more than 1000 files, two names that differ only by case, or a Windows device name such as CON or NUL) or machine_not_found",
             "content": {
               "application/json": {
                 "schema": {
@@ -61,7 +61,7 @@
             }
           },
           "409": {
-            "description": "code download_already_running (same model and file already downloading for this user)",
+            "description": "code download_already_running (same model and file, or same model folder, already downloading for this user)",
             "content": {
               "application/json": {
                 "schema": {
@@ -89,6 +89,58 @@
                 }
               }
             }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listModelDownloads",
+        "summary": "The user's finished downloads (ready to run), newest first. Failed, cancelled and running ones are left out.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of finished downloads; total counts all of them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelDownloadList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "limit or offset out of range"
           }
         }
       }
@@ -173,8 +225,7 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "modelId",
-          "fileName"
+          "modelId"
         ],
         "properties": {
           "modelId": {
@@ -182,10 +233,20 @@
             "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
             "maxLength": 200
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "file",
+              "folder"
+            ],
+            "default": "file",
+            "description": "file: one weight file (fileName required). folder: the whole model folder a safetensors, AWQ, GPTQ or FP8 engine loads (top-level *.safetensors, *.json such as config.json and tokenizer files, tokenizer.model, merges.txt, vocab.txt, *.tiktoken, *.jinja); fileName must be absent. A folder needs config.json and at least one .safetensors."
+          },
           "fileName": {
             "type": "string",
             "maxLength": 300,
-            "description": "One of the weightFiles of P01.5"
+            "description": "One of the weightFiles of P01.5; required when kind is file, absent when kind is folder",
+            "minLength": 1
           },
           "machineId": {
             "type": [
@@ -252,6 +313,7 @@
           "id",
           "modelId",
           "fileName",
+          "kind",
           "sizeBytes",
           "sha256",
           "status"
@@ -265,13 +327,23 @@
             "type": "string"
           },
           "fileName": {
-            "type": "string"
+            "type": "string",
+            "description": "The weight file; empty string for a folder"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "file",
+              "folder"
+            ],
+            "description": "file: send modelId/fileName as modelFile of P01.15 to a file engine (llama.cpp). folder: send modelId to a folder engine (transformers, vllm)"
           },
           "sizeBytes": {
             "type": [
               "integer",
               "null"
-            ]
+            ],
+            "description": "For a folder: the sum of its files"
           },
           "sha256": {
             "type": [
@@ -279,7 +351,7 @@
               "null"
             ],
             "pattern": "^[0-9a-f]{64}$",
-            "description": "Hash computed while downloading and equal to the Hub's; null until the job succeeds"
+            "description": "Hash computed while downloading and equal to the Hub's; null until the job succeeds. For a folder: SHA-256 of its manifest, one '<sha256>  <fileName>\\n' line per file sorted by fileName (sha256sum format); every file is checked against the Hub (its LFS SHA-256, or its git blob id for small files the Hub keeps outside LFS)"
           },
           "status": {
             "type": "string",
@@ -290,6 +362,24 @@
               "failed",
               "cancelled"
             ]
+          }
+        }
+      },
+      "ModelDownloadList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelDownloadRead"
+            }
+          },
+          "total": {
+            "type": "integer"
           }
         }
       }

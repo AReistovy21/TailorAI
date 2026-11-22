@@ -21,6 +21,7 @@ const STATUS_META: Record<JobStatus, { label: string; variant: BadgeVariant }> =
   running: { label: 'In esecuzione', variant: 'info' },
   succeeded: { label: 'Completato', variant: 'success' },
   failed: { label: 'Non riuscito', variant: 'danger' },
+  cancelled: { label: 'Annullato', variant: 'warning' },
 };
 
 function resolveBadge(
@@ -30,7 +31,7 @@ function resolveBadge(
   isError: boolean,
 ): { label: string; variant: BadgeVariant } {
   if (isError) {
-    return STATUS_META.failed;
+    return status === 'cancelled' ? STATUS_META.cancelled : STATUS_META.failed;
   }
   if (isComplete) {
     return STATUS_META.succeeded;

@@ -32,6 +32,7 @@ const GENERIC_JOB_ERROR_IT = "Si è verificato un errore durante l'esecuzione de
 const JOB_ERROR_MESSAGES_IT: Partial<Record<string, string>> = {
   job_failed: GENERIC_JOB_ERROR_IT,
   job_not_found: 'Il job non esiste più o non è accessibile.',
+  job_cancelled: 'Il job è stato annullato.',
 };
 
 interface InternalStreamState {
@@ -164,7 +165,7 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
 
         setState((prev) => ({
           activeJobId: normalizedJobId,
-          status: 'failed',
+          status: payload?.code === 'job_cancelled' ? 'cancelled' : 'failed',
           progress: prev.activeJobId === normalizedJobId ? prev.progress : 0,
           message: null,
           error: {
