@@ -132,8 +132,10 @@ def test_callback_given_no_state_cookie_is_refused(
 def test_callback_given_replayed_state_is_refused(client: FlaskClient) -> None:
     state = _start(client)
     assert _callback(client, "ok", state).headers["Location"] == f"{ORIGIN}/"
-    client.get("/api/auth/me")
     client.delete_cookie(SESSION_COOKIE)
+    client.set_cookie(
+        "oauth_state", state
+    )  # the cookie is right: only the server refuses
 
     replay = _callback(client, "ok", state)
 

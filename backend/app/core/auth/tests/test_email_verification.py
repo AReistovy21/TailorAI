@@ -1,5 +1,6 @@
 """Sign-up needs an emailed code before the account can sign in (P1b.2)."""
 
+import pytest
 from flask import Flask
 from flask.testing import FlaskClient
 from sqlalchemy import text
@@ -169,33 +170,56 @@ def test_login_given_verified_account_signs_in(
     assert _login(client).status_code == 200
 
 
-def test_signup_given_unverified_email_resets_password_and_resends(
+def test_signup_given_unverified_email_keeps_the_first_password_and_resends(
     client: FlaskClient, mailer: FakeMailer
 ) -> None:
-    _signup(client)
+    """An attacker re-signing up a victim's pending email must not set the password."""
+    _signup(client)  # the victim
 
-    assert _signup(client, NEW_PASSWORD) == 202
+    assert _signup(client, NEW_PASSWORD) == 202  # the attacker
     assert len(mailer.sent) == 2
     _verify(client, mailer.last_code())
     client.post("/api/auth/logout", headers=_headers(client))
 
-    assert _login(client, PASSWORD).status_code == 401
-    assert _login(client, NEW_PASSWORD).status_code == 200
+    assert _login(client, NEW_PASSWORD).status_code == 401
+    assert _login(client, PASSWORD).status_code == 200
+
+
+def _fixed_codes(monkeypatch: pytest.MonkeyPatch, *codes: int) -> None:
+    values = iter(codes)
+    monkeypatch.setattr(
+        "app.core.auth.verification.secrets.randbelow", lambda _limit: next(values)
+    )
 
 
 def test_resend_given_unverified_email_sends_new_code_and_invalidates_old(
-    client: FlaskClient, mailer: FakeMailer
+    client: FlaskClient, mailer: FakeMailer, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _fixed_codes(monkeypatch, 111111, 222222)
     _signup(client)
-    first = mailer.last_code()
 
     assert _resend(client).status_code == 204
-    second = mailer.last_code()
 
-    assert len(mailer.sent) == 2
-    if first != second:
-        assert _verify(client, first).status_code == 422
-    assert _verify(client, second).status_code == 200
+    assert [mail.body.count("222222") for mail in mailer.sent] == [0, 1]
+    assert _verify(client, "111111").status_code == 422
+    assert _verify(client, "222222").status_code == 200
+
+
+def test_verify_given_wrong_guesses_before_a_resend_still_count_after_it(
+    client: FlaskClient, mailer: FakeMailer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _fixed_codes(monkeypatch, 111111, 222222)
+    _signup(client)
+    for _ in range(3):
+        _verify(client, "000000")
+    _resend(client)
+    for _ in range(2):
+        _verify(client, "000000")
+
+    response = _verify(client, "222222")
+
+    assert response.status_code == 429
+    assert client.get_cookie(SESSION_COOKIE) is None
 
 
 def test_resend_given_unknown_or_verified_email_answers_204_and_sends_nothing(
@@ -208,17 +232,34 @@ def test_resend_given_unknown_or_verified_email_answers_204_and_sends_nothing(
     assert mailer.sent == []
 
 
-def test_resend_given_3_mails_in_the_window_returns_429(
+def test_resend_given_3_mails_in_the_window_still_answers_204_but_sends_no_more(
     client: FlaskClient, mailer: FakeMailer
 ) -> None:
+    """Over the limit looks like an unknown email: no way to probe accounts."""
     _signup(client)  # first mail
     assert _resend(client).status_code == 204  # second
     assert _resend(client).status_code == 204  # third
 
-    response = _resend(client)
+    assert _resend(client).status_code == 204
+    assert len(mailer.sent) == 3
 
-    assert response.status_code == 429
-    assert response.get_json()["detail"]["code"] == "too_many_attempts"
+
+def test_resend_given_mail_outage_still_answers_204(
+    client: FlaskClient, mailer: FakeMailer
+) -> None:
+    _signup(client)
+    mailer.fail = True
+
+    assert _resend(client).status_code == 204
+
+
+def test_signup_given_4th_attempt_in_the_window_returns_429(
+    client: FlaskClient, mailer: FakeMailer
+) -> None:
+    for _ in range(3):
+        assert _signup(client) == 202
+
+    assert _signup(client) == 429
     assert len(mailer.sent) == 3
 
 
