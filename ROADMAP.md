@@ -57,8 +57,8 @@ Backend work is large, so `agy` takes the steps that are easy to specify and che
 |----|-------|----|-----------|--------|
 | P0 | Foundations and cleanup | no | none | done |
 | P1 | Local setup | yes | P0 | done |
-| P1b | Auth rework: password policy, email code, Google and GitHub sign-in | yes | P1 | doing (P1b.1 to P1b.3 done, P1b.4 waits for the Figma designs) |
-| P1c | UI redo (scope to be defined by the owner when it starts) | yes | P1b | todo |
+| P1b | Auth rework: password policy, email code, Google and GitHub sign-in | yes | P1 | doing (P1b.1 to P1b.4 done and merged; the `revisore` review and a live Google/GitHub test are left) |
+| P1c | UI redo (Figma designs by the owner) | yes | P1b | doing (first pass done and merged; placeholders and backend gaps listed in the phase) |
 | P2 | Post-training quantization | yes | P1 | todo |
 | P3 | Evaluation | yes | P2 | todo |
 | P4 | Degradation analysis | yes | P3 | todo |
@@ -159,7 +159,8 @@ Comes before P2. All in `backend/app/core/auth` (and its migration in the Core D
 | P1b.1 | Password policy at signup: at least 8 characters, one uppercase letter, one special character; same rule in the schema (422) and in the Zod form | P1 | C (+ A-fe form) | done |
 | P1b.2 | Email verification code: `Mailer` Protocol with an SMTP adapter (settings from env) and a log fallback for development; signup creates an unverified user and sends a 6-digit code (hash in Redis, 10 min, 5 attempts, resend limit); `POST /api/auth/verify-email` creates the session; login of an unverified user is refused | P1b.1 | C | done |
 | P1b.3 | Sign in with Google and GitHub (OAuth 2.0 / OIDC, `state` and PKCE, redirect on localhost): `identities` table; an existing account is linked only when the provider says the email is verified, otherwise the sign-in is refused | P1b.2 | C | done |
-| P1b.4 | Screens: signup with the policy hints, code entry, "Continue with Google / GitHub" buttons, error states | P1b.1 to P1b.3 contracts | A-fe | todo |
+| P1b.4 | Screens: signup with the policy hints, code entry, "Continue with Google / GitHub" buttons, error states. Built from the Figma frames (`view/figma/`) with liquid glass; IT/EN radio switch; `attemptsRemaining`, 10 minute client-side expiry, `provider` in the OAuth failure redirect. PR #44; brief and report in `docs/steps/P1b.4*.md` | P1b.1 to P1b.3 contracts | A-fe | done |
+| P1b.5 | Phase close: `revisore` review of P1b; try Google and GitHub with real accounts; rotate the OAuth secrets used in tests; sections 3 and 4 (endpoints table, C3 diagram) of the P1b.4 report from `agy` | P1b.4 | C + `revisore` | todo |
 
 Done: a new user signs up with a valid password, receives a code by email, enters it and lands signed in; the same user can sign in with Google or GitHub; a wrong or expired code never opens a session.
 
@@ -170,6 +171,24 @@ Designs are made by the owner in FigCraft (inspired by Hugging Face: smaller ele
 - **First answer moves into the single page of a model:** next to the benchmarks already shown, the page can run one on this machine to see how the model does, and saves the result on that same model card.
 - **Weights and download made less problematic:** choosing a weight file and downloading it becomes a simpler flow (detail in the Figma file). It changes `/setup`, not only auth.
 - Steps are written when the designs are final and checked against the backend contracts.
+
+First pass (owner, 2026-11-22; built with P1b.4 in PR #44). Designs in `view/figma/`, brief in `docs/steps/P1b.4-brief.md` and `-brief-2.md`.
+
+| Step | What | Needs | Owner | Status |
+|------|------|-------|-------|--------|
+| P1c.1 | Models browser: family tags in the search bar; fit shows the backend verdict (all on GPU, hybrid, too big, unknown), always marked "estimated", no invented percentage | P1.7 contract | A-fe | done |
+| P1c.2 | Model page with "Try on this machine" (reuses the chat generate stream); the result is kept only in component state | P1.18 | A-fe | done (UI only) |
+| P1c.3 | Weight download: four states (ready, downloading, done, gated) | P1.5 | A-fe | done (UI only) |
+| P1c.4 | Machines restyle; engine and model sections open and close with a button | P1.2 | A-fe | done |
+| P1c.5 | TailorAI logo (Horizontal lockup) and favicon; IT/EN dictionaries with a radio switch (`GEMINI.md`, `.claude/rules/frontend.md`) | none | A-fe | done |
+| P1c.6 | Placeholder to fill: KLD and Top-1 chart on the model page ("Evaluation results arrive with phase P3") | P3 | A-fe | todo |
+| P1c.7 | Placeholder to fill: save the "try" answer and its measured speed on the model card (needs a table and an endpoint) | P2.4 | C + A-fe | todo |
+| P1c.8 | Placeholder to fill: token entry for gated models (security-sensitive: token storage, never in `localStorage`); today the form is disabled | P1.5 | C + A-fe | todo |
+| P1c.9 | Backend gaps the frames show: download speed and ETA in the job event; GGUF header metadata; live machine telemetry (CPU %, RAM used, job slots); parameter-range and sort filters on the catalog | P1 contracts | A-be + A-fe | todo (owner decides which) |
+| P1c.10 | Not built on purpose: "Forgot password" and "Keep me signed in" (no contract); Model Tree. Decide if and when | none | owner | todo |
+| P1c.11 | Check every changed screen with Playwright against the real backend (loading, empty, error, populated); apply the glass look to the app screens if wanted | P1c.1 to P1c.5 | A-fe | todo |
+
+P1c.1 to P1c.5 stay `done`; the `todo` rows are the placeholders and gaps to turn into tasks.
 
 ### P2 Post-training quantization
 
