@@ -1,4 +1,4 @@
-"""API tests for open sign-up, login, logout and /me."""
+"""API tests for sign-up validation, login, logout and /me."""
 
 import pytest
 from flask import Flask
@@ -6,13 +6,14 @@ from flask.testing import FlaskClient
 from sqlalchemy import text
 
 from app.core.sessions import SESSION_COOKIE
-from conftest import run, sessionmaker_of
+from conftest import FakeSessionStore, create_user, run, sessionmaker_of, sign_in
 
 CSRF_URL = "/api/auth/csrf"
 SIGNUP_URL = "/api/auth/signup"
 LOGIN_URL = "/api/auth/login"
 LOGOUT_URL = "/api/auth/logout"
 ME_URL = "/api/auth/me"
+PASSWORD = "Strong-password-1!"
 
 
 def _csrf(client: FlaskClient) -> str:
@@ -20,20 +21,12 @@ def _csrf(client: FlaskClient) -> str:
     return token
 
 
-def test_signup_given_valid_payload_creates_user_and_sets_session(
-    client: FlaskClient,
-) -> None:
-    response = client.post(
-        SIGNUP_URL,
-        json={"email": "Trader@Fit.io", "password": "Strong-password-1!"},
+def _login(client: FlaskClient, email: str, password: str = PASSWORD) -> int:
+    return client.post(
+        LOGIN_URL,
+        json={"email": email, "password": password},
         headers={"X-CSRF-Token": _csrf(client)},
-    )
-
-    assert response.status_code == 201
-    body = response.get_json()
-    assert body["email"] == "trader@fit.io"
-    assert client.get_cookie(SESSION_COOKIE) is not None
-    assert client.get(ME_URL).status_code == 200
+    ).status_code
 
 
 @pytest.mark.parametrize(
@@ -55,74 +48,44 @@ def test_signup_given_weak_password_returns_422_and_creates_nothing(
     assert client.get_cookie(SESSION_COOKIE) is None
 
 
+def test_signup_given_verified_email_returns_409(
+    app: Flask, client: FlaskClient
+) -> None:
+    create_user(app, "dup@fit.io", PASSWORD)
+
+    response = client.post(
+        SIGNUP_URL,
+        json={"email": "DUP@fit.io", "password": PASSWORD},
+        headers={"X-CSRF-Token": _csrf(client)},
+    )
+
+    assert response.status_code == 409
+    assert response.get_json()["detail"]["code"] == "email_taken"
+
+
 def test_login_given_legacy_weak_password_is_not_policed(client: FlaskClient) -> None:
     """The policy applies to new passwords only: login just checks the hash."""
-    response = client.post(
-        LOGIN_URL,
-        json={"email": "old@fit.io", "password": "weak"},
-        headers={"X-CSRF-Token": _csrf(client)},
-    )
-
-    assert response.status_code == 401
+    assert _login(client, "old@fit.io", "weak") == 401
 
 
-def test_signup_given_duplicate_email_returns_409(client: FlaskClient) -> None:
-    csrf = _csrf(client)
-    assert (
-        client.post(
-            SIGNUP_URL,
-            json={"email": "dup@fit.io", "password": "Strong-password-1!"},
-            headers={"X-CSRF-Token": csrf},
-        ).status_code
-        == 201
-    )
+def test_login_logout_and_me_flow(app: Flask, client: FlaskClient) -> None:
+    create_user(app, "user@fit.io", PASSWORD)
 
-    dup = client.post(
-        SIGNUP_URL,
-        json={"email": "DUP@fit.io", "password": "Strong-password-1!"},
-        headers={"X-CSRF-Token": _csrf(client)},
-    )
-    assert dup.status_code == 409
-    assert dup.get_json()["detail"]["code"] == "email_taken"
-
-
-def test_login_logout_and_me_flow(client: FlaskClient) -> None:
-    client.post(
-        SIGNUP_URL,
-        json={"email": "user@fit.io", "password": "Strong-password-1!"},
-        headers={"X-CSRF-Token": _csrf(client)},
-    )
+    assert _login(client, "user@fit.io") == 200
+    assert client.get(ME_URL).get_json()["email"] == "user@fit.io"
     client.post(LOGOUT_URL, headers={"X-CSRF-Token": _csrf(client)})
     assert client.get(ME_URL).status_code == 401
 
-    login_res = client.post(
-        LOGIN_URL,
-        json={"email": "user@fit.io", "password": "Strong-password-1!"},
-        headers={"X-CSRF-Token": _csrf(client)},
-    )
-    assert login_res.status_code == 200
-    assert client.get(ME_URL).get_json()["email"] == "user@fit.io"
 
-
-def test_login_given_5_failures_returns_429(client: FlaskClient) -> None:
-    client.post(
-        SIGNUP_URL,
-        json={"email": "rate@fit.io", "password": "Strong-password-1!"},
-        headers={"X-CSRF-Token": _csrf(client)},
-    )
-    client.post(LOGOUT_URL, headers={"X-CSRF-Token": _csrf(client)})
+def test_login_given_5_failures_returns_429(app: Flask, client: FlaskClient) -> None:
+    create_user(app, "rate@fit.io", PASSWORD)
 
     for _ in range(5):
-        res = client.post(
-            LOGIN_URL,
-            json={"email": "rate@fit.io", "password": "wrong-password"},
-            headers={"X-CSRF-Token": _csrf(client)},
-        )
-        assert res.status_code == 401
+        assert _login(client, "rate@fit.io", "wrong-password") == 401
 
     blocked = client.post(
         LOGIN_URL,
-        json={"email": "rate@fit.io", "password": "Strong-password-1!"},
+        json={"email": "rate@fit.io", "password": PASSWORD},
         headers={"X-CSRF-Token": _csrf(client)},
     )
     assert blocked.status_code == 429
@@ -131,13 +94,10 @@ def test_login_given_5_failures_returns_429(client: FlaskClient) -> None:
 
 
 def test_me_given_session_of_deleted_user_returns_401(
-    app: Flask, client: FlaskClient
+    app: Flask, client: FlaskClient, session_store: FakeSessionStore
 ) -> None:
-    client.post(
-        SIGNUP_URL,
-        json={"email": "gone@fit.io", "password": "Strong-password-1!"},
-        headers={"X-CSRF-Token": _csrf(client)},
-    )
+    user_id = create_user(app, "gone@fit.io", PASSWORD)
+    sign_in(client, session_store, user_id)
     run(_truncate(app))
 
     assert client.get(ME_URL).status_code == 401

@@ -2,10 +2,12 @@
 
 import asyncio
 import os
+import re
 import secrets
 import uuid
 from collections.abc import Callable, Coroutine, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -75,6 +77,36 @@ class FakeSessionStore:
         self.values[session_key(session_id)] = data.model_dump_json(by_alias=True)
 
 
+@dataclass(frozen=True)
+class SentMail:
+    to: str
+    subject: str
+    body: str
+
+
+@dataclass
+class FakeMailer:
+    """Collects the mails the app would send; `fail` simulates a mail outage."""
+
+    sent: list[SentMail] = field(default_factory=list)
+    fail: bool = False
+
+    def send(self, to: str, subject: str, body: str) -> None:
+        if self.fail:
+            raise OSError("smtp down")
+        self.sent.append(SentMail(to, subject, body))
+
+    def last_code(self) -> str:
+        match = re.search(r"\d{6}", self.sent[-1].body)
+        assert match is not None
+        return match.group()
+
+
+@pytest.fixture
+def mailer() -> FakeMailer:
+    return FakeMailer()
+
+
 @pytest.fixture(scope="session")
 def core_database_url() -> str:
     url = os.environ.get("TEST_CORE_DATABASE_URL")
@@ -93,14 +125,16 @@ def session_store() -> FakeSessionStore:
 
 
 @pytest.fixture
-def app(core_database_url: str, session_store: FakeSessionStore) -> Iterator[Flask]:
+def app(
+    core_database_url: str, session_store: FakeSessionStore, mailer: FakeMailer
+) -> Iterator[Flask]:
     settings = Settings(
         core_database_url=core_database_url,
         redis_url="redis://unused",
         allowed_origin=ALLOWED_ORIGIN,
     )
     run(_truncate(settings))
-    yield create_app(settings, session_store=session_store)
+    yield create_app(settings, session_store=session_store, mailer=mailer)
 
 
 async def _truncate(settings: Settings) -> None:
@@ -158,7 +192,11 @@ def create_user(app: Flask, email: str, password: str) -> uuid.UUID:
 
     async def _create() -> uuid.UUID:
         async with sessionmaker_of(app)() as session:
-            user = User(email=email, password_hash=hash_password(password))
+            user = User(
+                email=email,
+                password_hash=hash_password(password),
+                email_verified_at=datetime.now(UTC),
+            )
             session.add(user)
             await session.commit()
             return user.id
