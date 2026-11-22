@@ -27,7 +27,7 @@
     "/api/auth/signup": {
       "post": {
         "operationId": "signup",
-        "summary": "Open sign-up: creates an unverified account and emails a 6-digit code",
+        "summary": "Open sign-up: creates an unverified account and emails a 6-digit code. A second sign-up with the same unverified email only resends the code; the first password stays",
         "security": [
           {
             "csrfToken": []
@@ -279,7 +279,7 @@
     "/api/auth/resend-code": {
       "post": {
         "operationId": "resendCode",
-        "summary": "Email a new code; answers 204 even for unknown or verified emails",
+        "summary": "Email a new code; always answers 204, so it reveals nothing about the email",
         "security": [
           {
             "csrfToken": []
@@ -297,19 +297,13 @@
         },
         "responses": {
           "204": {
-            "description": "Sent if the account exists and is unverified"
+            "description": "Sent if the account exists, is unverified and the 3-per-15-minutes limit allows"
           },
           "403": {
             "description": "csrf_invalid"
           },
           "422": {
             "description": "Validation error"
-          },
-          "429": {
-            "description": "too_many_attempts (3 codes per 15 minutes)"
-          },
-          "503": {
-            "description": "mail_unavailable"
           }
         }
       }

@@ -14,7 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth.models import User
 from app.core.auth.schemas import LoginRequest, SignupRequest, VerifyEmailRequest
 from app.core.auth.stores import AttemptCounter, LoginStore
-from app.core.auth.verification import CODE_TTL_SECONDS, check_code, issue_code
+from app.core.auth.verification import (
+    CODE_TTL_SECONDS,
+    check_code,
+    issue_code,
+    reserve_send,
+)
 from app.core.errors import (
     ConflictError,
     NotAuthenticatedError,
@@ -60,6 +65,9 @@ async def signup(
 ) -> User:
     """Create the account unverified and email its code; no session yet."""
     user = await get_user_by_email(session, data.email)
+    if user is not None and user.email_verified_at is not None:
+        raise ConflictError(*_EMAIL_TAKEN)
+    reserve_send(store, data.email)
     if user is None:
         user = User(email=data.email, password_hash=hash_password(data.password))
         session.add(user)
@@ -68,15 +76,9 @@ async def signup(
         except IntegrityError as error:
             raise ConflictError(*_EMAIL_TAKEN) from error
         await session.refresh(user)
-        code = issue_code(store, user.id)
-    elif user.email_verified_at is not None:
-        raise ConflictError(*_EMAIL_TAKEN)
-    else:
-        # Not verified yet: a new attempt replaces the password and the code.
-        code = issue_code(store, user.id)
-        user.password_hash = hash_password(data.password)
-        await session.commit()
-    await _send_code(mailer, user.email, code)
+    # An account still waiting for its code keeps its first password: a second
+    # signup with the same email must not be able to change it.
+    await _send_code(mailer, user.email, issue_code(store, user.id))
     return user
 
 
@@ -97,11 +99,18 @@ async def verify_email(
 async def resend_code(
     session: AsyncSession, store: LoginStore, mailer: Mailer, email: str
 ) -> None:
-    """Email a new code; says nothing about unknown or verified accounts."""
+    """Email a new code; always ends quietly, so it reveals nothing about the email."""
+    try:
+        reserve_send(store, email)
+    except TooManyRequestsError:
+        return
     user = await get_user_by_email(session, email)
     if user is None or user.email_verified_at is not None:
         return
-    await _send_code(mailer, user.email, issue_code(store, user.id))
+    try:
+        await _send_code(mailer, user.email, issue_code(store, user.id))
+    except ServiceUnavailableError:
+        return  # already logged; a visible failure would reveal the account exists
 
 
 async def _send_code(mailer: Mailer, to: str, code: str) -> None:
