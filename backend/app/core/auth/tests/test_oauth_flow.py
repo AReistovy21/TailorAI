@@ -192,7 +192,7 @@ def test_callback_given_existing_verified_account_links_the_same_user(
 def test_callback_given_unverified_signup_verifies_it_and_voids_its_password(
     client: FlaskClient,
 ) -> None:
-    """Someone who pre-registered an email must not keep access once the owner arrives."""
+    """A pre-registered email must not keep its password once the owner arrives."""
     token = client.get("/api/auth/csrf").get_json()["csrfToken"]
     client.post(
         "/api/auth/signup",

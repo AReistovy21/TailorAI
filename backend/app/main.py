@@ -3,6 +3,7 @@
 from flask import Flask
 
 from app.core.auth.csrf import verify_csrf
+from app.core.auth.oauth_providers import OAuthProvider, build_oauth_providers
 from app.core.auth.router import blueprint as auth_blueprint
 from app.core.cors import register_cors
 from app.core.errors import register_error_handlers
@@ -41,6 +42,7 @@ def create_app(
     settings: Settings | None = None,
     session_store: SessionStore | None = None,
     mailer: Mailer | None = None,
+    oauth_providers: dict[str, OAuthProvider] | None = None,
 ) -> Flask:
     """Build the TailorAI Flask application."""
     settings = settings or Settings.from_env()
@@ -55,6 +57,12 @@ def create_app(
         settings.redis_url
     )
     app.extensions["mailer"] = mailer or build_mailer(settings)
+    app.extensions["oauth_providers"] = (
+        oauth_providers
+        if oauth_providers is not None
+        else build_oauth_providers(settings)
+    )
+    app.extensions["frontend_origin"] = settings.allowed_origin
     # Validated here so a malformed catalog stops the app at startup.
     app.extensions["lab_gpu_catalog"] = GpuCatalog.load(settings.gpu_catalog_path)
     app.extensions["lab_hardware_probe"] = SystemProbe()

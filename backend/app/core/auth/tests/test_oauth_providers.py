@@ -7,29 +7,28 @@ import pytest
 from app.core.auth.oauth_providers import (
     GithubProvider,
     GoogleProvider,
+    JsonValue,
     OAuthError,
     build_oauth_providers,
 )
 from app.core.settings import Settings
 
-type Json = dict[str, object] | list[dict[str, object]]
-
 
 class FakeHttp:
     """Answers by URL and records what was sent."""
 
-    def __init__(self, answers: dict[str, Json]) -> None:
+    def __init__(self, answers: dict[str, JsonValue]) -> None:
         self.answers = answers
         self.posts: list[tuple[str, dict[str, str], dict[str, str]]] = []
         self.gets: list[tuple[str, dict[str, str]]] = []
 
     def post_form(
         self, url: str, data: dict[str, str], headers: dict[str, str]
-    ) -> Json:
+    ) -> JsonValue:
         self.posts.append((url, data, headers))
         return self.answers[url]
 
-    def get_json(self, url: str, headers: dict[str, str]) -> Json:
+    def get_json(self, url: str, headers: dict[str, str]) -> JsonValue:
         self.gets.append((url, headers))
         return self.answers[url]
 
@@ -127,7 +126,7 @@ def test_github_authorization_url_asks_for_user_emails() -> None:
     assert query["code_challenge_method"] == ["S256"]
 
 
-def _github_http(emails: list[dict[str, object]]) -> FakeHttp:
+def _github_http(emails: list[object]) -> FakeHttp:
     return FakeHttp(
         {
             "https://github.com/login/oauth/access_token": {"access_token": "gh-tok"},
@@ -171,12 +170,19 @@ def test_github_fetch_profile_given_no_email_at_all_raises() -> None:
         )
 
 
-def _settings(**keys: str) -> Settings:
+def _settings(
+    *,
+    github_client_id: str | None = None,
+    github_client_secret: str | None = None,
+    google_client_secret: str | None = None,
+) -> Settings:
     return Settings(
         core_database_url="postgresql+asyncpg://x",
         redis_url="redis://x",
         allowed_origin="http://localhost:5173",
-        **keys,
+        github_client_id=github_client_id,
+        github_client_secret=github_client_secret,
+        google_client_secret=google_client_secret,
     )
 
 

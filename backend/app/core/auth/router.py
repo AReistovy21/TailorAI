@@ -1,11 +1,14 @@
 """HTTP routes of authentication."""
 
+from urllib.parse import urlencode
+
 from flask import Blueprint, Response, current_app, jsonify, request
 
-from app.core.auth import service
+from app.core.auth import oauth_service, service
 from app.core.auth.csrf import issue_token, set_anonymous_cookie
 from app.core.auth.guard import require_login
 from app.core.auth.models import User
+from app.core.auth.oauth_providers import OAuthProvider
 from app.core.auth.schemas import (
     CsrfTokenRead,
     LoginRequest,
@@ -16,7 +19,7 @@ from app.core.auth.schemas import (
     VerifyEmailRequest,
 )
 from app.core.auth.stores import LoginStore
-from app.core.errors import NotAuthenticatedError
+from app.core.errors import NotAuthenticatedError, NotFoundError
 from app.core.mail import Mailer
 from app.core.schemas import parse
 from app.core.sessions import (
@@ -96,6 +99,80 @@ async def resend_code() -> Response:
     async with get_core_session() as session:
         await service.resend_code(session, _store(), _mailer(), data.email)
     return Response(status=204)
+
+
+OAUTH_STATE_COOKIE = "oauth_state"
+
+
+def _oauth_provider(name: str) -> OAuthProvider:
+    providers: dict[str, OAuthProvider] = current_app.extensions["oauth_providers"]
+    provider = providers.get(name)
+    if provider is None:
+        raise NotFoundError("provider_not_found", "Unknown sign-in provider")
+    return provider
+
+
+def _redirect(url: str) -> Response:
+    return Response(status=302, headers={"Location": url})
+
+
+def _origin() -> str:
+    origin: str = current_app.extensions["frontend_origin"]
+    return origin
+
+
+def _oauth_redirect_uri(name: str) -> str:
+    # The browser talks to the frontend origin, which proxies /api to this server.
+    return f"{_origin()}/api/auth/oauth/{name}/callback"
+
+
+@blueprint.get("/providers")
+async def list_providers() -> Response:
+    providers: dict[str, OAuthProvider] = current_app.extensions["oauth_providers"]
+    return jsonify({"providers": sorted(providers)})
+
+
+@blueprint.get("/oauth/<provider>/start")
+async def oauth_start(provider: str) -> Response:
+    impl = _oauth_provider(provider)
+    url, state = oauth_service.start_oauth(
+        _store(), impl, provider, _oauth_redirect_uri(provider)
+    )
+    response = _redirect(url)
+    response.set_cookie(
+        OAUTH_STATE_COOKIE,
+        state,
+        max_age=oauth_service.STATE_TTL_SECONDS,
+        httponly=True,
+        secure=request.is_secure,
+        samesite="Lax",
+    )
+    return response
+
+
+@blueprint.get("/oauth/<provider>/callback")
+async def oauth_callback(provider: str) -> Response:
+    impl = _oauth_provider(provider)
+    try:
+        async with get_core_session() as session:
+            _, session_id = await oauth_service.finish_oauth(
+                session,
+                _store(),
+                impl,
+                provider,
+                _oauth_redirect_uri(provider),
+                code=request.args.get("code"),
+                state=request.args.get("state"),
+                cookie_state=request.cookies.get(OAUTH_STATE_COOKIE),
+                provider_error=request.args.get("error"),
+            )
+    except oauth_service.OAuthFlowError as error:
+        response = _redirect(f"{_origin()}/login?{urlencode({'error': error.code})}")
+    else:
+        response = _redirect(f"{_origin()}/")
+        _set_session_cookie(response, session_id)
+    response.delete_cookie(OAUTH_STATE_COOKIE)
+    return response
 
 
 @blueprint.post("/login")

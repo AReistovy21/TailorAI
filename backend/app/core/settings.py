@@ -33,6 +33,11 @@ class Settings:
     smtp_user: str | None = None
     smtp_password: str | None = field(default=None, repr=False)
     mail_from: str | None = None
+    # Sign-in with Google / GitHub; a provider is offered only when both are set.
+    google_client_id: str | None = None
+    google_client_secret: str | None = field(default=None, repr=False)
+    github_client_id: str | None = None
+    github_client_secret: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         _check_origin(self.allowed_origin)
@@ -56,6 +61,10 @@ class Settings:
             smtp_user=os.environ.get("SMTP_USER") or None,
             smtp_password=os.environ.get("SMTP_PASSWORD") or None,
             mail_from=os.environ.get("MAIL_FROM") or None,
+            google_client_id=os.environ.get("GOOGLE_CLIENT_ID") or None,
+            google_client_secret=os.environ.get("GOOGLE_CLIENT_SECRET") or None,
+            github_client_id=os.environ.get("GITHUB_CLIENT_ID") or None,
+            github_client_secret=os.environ.get("GITHUB_CLIENT_SECRET") or None,
         )
 
 
