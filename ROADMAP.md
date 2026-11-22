@@ -57,7 +57,7 @@ Backend work is large, so `agy` takes the steps that are easy to specify and che
 |----|-------|----|-----------|--------|
 | P0 | Foundations and cleanup | no | none | done |
 | P1 | Local setup | yes | P0 | done |
-| P1b | Auth rework: password policy, email code, Google and GitHub sign-in | yes | P1 | todo |
+| P1b | Auth rework: password policy, email code, Google and GitHub sign-in | yes | P1 | doing (P1b.1 to P1b.3 done, P1b.4 waits for the Figma designs) |
 | P1c | UI redo (scope to be defined by the owner when it starts) | yes | P1b | todo |
 | P2 | Post-training quantization | yes | P1 | todo |
 | P3 | Evaluation | yes | P2 | todo |
@@ -156,16 +156,20 @@ Comes before P2. All in `backend/app/core/auth` (and its migration in the Core D
 
 | Step | What | Needs | Owner | Status |
 |------|------|-------|-------|--------|
-| P1b.1 | Password policy at signup: at least 8 characters, one uppercase letter, one special character; same rule in the schema (422) and in the Zod form | P1 | C (+ A-fe form) | todo |
-| P1b.2 | Email verification code: `Mailer` Protocol with an SMTP adapter (settings from env) and a log fallback for development; signup creates an unverified user and sends a 6-digit code (hash in Redis, 10 min, 5 attempts, resend limit); `POST /api/auth/verify-email` creates the session; login of an unverified user is refused | P1b.1 | C | todo |
-| P1b.3 | Sign in with Google and GitHub (OAuth 2.0 / OIDC, `state` and PKCE, redirect on localhost): `identities` table; an existing account is linked only when the provider says the email is verified, otherwise the sign-in is refused | P1b.2 | C | todo |
+| P1b.1 | Password policy at signup: at least 8 characters, one uppercase letter, one special character; same rule in the schema (422) and in the Zod form | P1 | C (+ A-fe form) | done |
+| P1b.2 | Email verification code: `Mailer` Protocol with an SMTP adapter (settings from env) and a log fallback for development; signup creates an unverified user and sends a 6-digit code (hash in Redis, 10 min, 5 attempts, resend limit); `POST /api/auth/verify-email` creates the session; login of an unverified user is refused | P1b.1 | C | done |
+| P1b.3 | Sign in with Google and GitHub (OAuth 2.0 / OIDC, `state` and PKCE, redirect on localhost): `identities` table; an existing account is linked only when the provider says the email is verified, otherwise the sign-in is refused | P1b.2 | C | done |
 | P1b.4 | Screens: signup with the policy hints, code entry, "Continue with Google / GitHub" buttons, error states | P1b.1 to P1b.3 contracts | A-fe | todo |
 
 Done: a new user signs up with a valid password, receives a code by email, enters it and lands signed in; the same user can sign in with Google or GitHub; a wrong or expired code never opens a session.
 
 ### P1c UI redo
 
-Scope and steps are defined by the owner when P1b is done.
+Designs are made by the owner in FigCraft (inspired by Hugging Face: smaller elements on screen) and read through the `figcraft` MCP server of `.mcp.json`; `agy` builds the screens from them. Decisions so far (owner, 2026-11-22):
+
+- **First answer moves into the single page of a model:** next to the benchmarks already shown, the page can run one on this machine to see how the model does, and saves the result on that same model card.
+- **Weights and download made less problematic:** choosing a weight file and downloading it becomes a simpler flow (detail in the Figma file). It changes `/setup`, not only auth.
+- Steps are written when the designs are final and checked against the backend contracts.
 
 ### P2 Post-training quantization
 

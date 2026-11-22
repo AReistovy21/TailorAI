@@ -1,5 +1,16 @@
 # Stato delle attività (2026-11-22)
 
+## P1b Auth: backend fatto, in attesa del Figma
+
+Branch `feat/P1b-auth` (da `test/p1-integration`, non spinto, nessuna PR). P1b.1 password (8 caratteri, maiuscola, speciale), P1b.2 codice di 6 cifre per email, P1b.3 Google e GitHub: committati, revisione `revisore` (Sonnet) fatta e corretta. Report: `docs/steps/P1b.md`. Controlli: 915 passati, 9 saltati, ruff e mypy strict verdi.
+
+- **Da fare:** P1b.4 (schermate, `agy`) dopo i design FigCraft del proprietario. Il proprietario riavvia la sessione per abilitare i server MCP `figcraft` e `figcraft-app` di `.mcp.json`; poi si controlla che le viste coprano i casi del backend e si scrive il brief per `agy` dal contratto `contracts/P01.0.openapi.json`.
+- **Decisione aperta:** `POST /signup` risponde ancora 409 per una email già registrata (si può sapere quali email hanno un account). Alternativa: sempre 202 più email al proprietario.
+- **Nuove variabili d'ambiente:** `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`. Redirect da registrare: `http://localhost:5173/api/auth/oauth/<google|github>/callback`. Senza SMTP il codice va nel log del backend.
+- **Ambiente locale (non nel repo):** container `tailor-test-pg2` (porta 56432, database `core_dev` migrato alla 0004, `core_test_p1b` per i test) e `tailor-dev-redis` (porta 56379, immagine locale `redis:7-alpine`). Backend con `python -m scripts.dev` dal venv, frontend con `node node_modules/vite/bin/vite.js` (pnpm non è nel PATH di Git Bash).
+- **P1c (UI rifatta):** vedi `ROADMAP.md`. La first answer passa nella pagina singola del modello, con un benchmark eseguibile e salvato su quella scheda; scelta dei pesi e download semplificati.
+- Con la UI attuale l'iscrizione non funziona (si aspetta la sessione subito dopo `POST /signup`).
+
 Branch di integrazione: `test/p1-integration`, PR verso `new-scope` (mai `main`).
 
 ## P1: chiusa
