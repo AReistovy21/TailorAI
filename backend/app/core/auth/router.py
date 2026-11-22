@@ -6,9 +6,18 @@ from app.core.auth import service
 from app.core.auth.csrf import issue_token, set_anonymous_cookie
 from app.core.auth.guard import require_login
 from app.core.auth.models import User
-from app.core.auth.schemas import CsrfTokenRead, LoginRequest, SignupRequest, UserRead
-from app.core.auth.service import LoginStore
+from app.core.auth.schemas import (
+    CsrfTokenRead,
+    LoginRequest,
+    ResendCodeRequest,
+    SignupPendingRead,
+    SignupRequest,
+    UserRead,
+    VerifyEmailRequest,
+)
+from app.core.auth.stores import LoginStore
 from app.core.errors import NotAuthenticatedError
+from app.core.mail import Mailer
 from app.core.schemas import parse
 from app.core.sessions import (
     SESSION_COOKIE,
@@ -24,6 +33,11 @@ blueprint = Blueprint("auth", __name__, url_prefix="/api/auth")
 def _store() -> LoginStore:
     store: LoginStore = current_app.extensions["session_store"]
     return store
+
+
+def _mailer() -> Mailer:
+    mailer: Mailer = current_app.extensions["mailer"]
+    return mailer
 
 
 def _user_response(user: User, status: int = 200) -> tuple[Response, int]:
@@ -59,10 +73,29 @@ async def get_csrf_token() -> Response:
 async def signup() -> tuple[Response, int]:
     data = parse(SignupRequest, request.get_json(silent=True), "body")
     async with get_core_session() as session:
-        user, session_id = await service.signup(session, _store(), data)
-        response, status = _user_response(user, 201)
+        user = await service.signup(session, _store(), _mailer(), data)
+    pending = SignupPendingRead(email=user.email)
+    response = jsonify(pending.model_dump(mode="json", by_alias=True))
+    response.headers["Cache-Control"] = "no-store"
+    return response, 202
+
+
+@blueprint.post("/verify-email")
+async def verify_email() -> tuple[Response, int]:
+    data = parse(VerifyEmailRequest, request.get_json(silent=True), "body")
+    async with get_core_session() as session:
+        user, session_id = await service.verify_email(session, _store(), data)
+        response, status = _user_response(user, 200)
     _set_session_cookie(response, session_id)
     return response, status
+
+
+@blueprint.post("/resend-code")
+async def resend_code() -> Response:
+    data = parse(ResendCodeRequest, request.get_json(silent=True), "body")
+    async with get_core_session() as session:
+        await service.resend_code(session, _store(), _mailer(), data.email)
+    return Response(status=204)
 
 
 @blueprint.post("/login")

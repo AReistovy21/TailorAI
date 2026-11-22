@@ -8,6 +8,7 @@ from app.core.cors import register_cors
 from app.core.errors import register_error_handlers
 from app.core.jobs.router import blueprint as jobs_blueprint
 from app.core.jobs.runner import JobRunner
+from app.core.mail import Mailer, build_mailer
 from app.core.sessions import RedisSessionStore, SessionStore
 from app.core.settings import Settings
 from app.db.core import build_core_sessionmaker
@@ -37,7 +38,9 @@ from app.lab.machines.target import resolve_machine_target
 
 
 def create_app(
-    settings: Settings | None = None, session_store: SessionStore | None = None
+    settings: Settings | None = None,
+    session_store: SessionStore | None = None,
+    mailer: Mailer | None = None,
 ) -> Flask:
     """Build the TailorAI Flask application."""
     settings = settings or Settings.from_env()
@@ -51,6 +54,7 @@ def create_app(
     app.extensions["session_store"] = session_store or RedisSessionStore.from_url(
         settings.redis_url
     )
+    app.extensions["mailer"] = mailer or build_mailer(settings)
     # Validated here so a malformed catalog stops the app at startup.
     app.extensions["lab_gpu_catalog"] = GpuCatalog.load(settings.gpu_catalog_path)
     app.extensions["lab_hardware_probe"] = SystemProbe()

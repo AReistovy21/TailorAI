@@ -97,7 +97,7 @@ class FakeMailer:
         self.sent.append(SentMail(to, subject, body))
 
     def last_code(self) -> str:
-        match = re.search(r"\d{6}", self.sent[-1].body)
+        match = re.search(r"\b\d{6}\b", self.sent[-1].body)
         assert match is not None
         return match.group()
 

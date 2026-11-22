@@ -27,6 +27,12 @@ class Settings:
     local_model_path: str = DEFAULT_LOCAL_MODEL_PATH
     # Company HF token (gated models); repr=False keeps it out of logs.
     hf_token: str | None = field(default=None, repr=False)
+    # Email for sign-up codes; without smtp_host the code goes to the log (development).
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = field(default=None, repr=False)
+    mail_from: str | None = None
 
     def __post_init__(self) -> None:
         _check_origin(self.allowed_origin)
@@ -45,6 +51,11 @@ class Settings:
             local_model_path=os.environ.get("LOCAL_MODEL_PATH")
             or DEFAULT_LOCAL_MODEL_PATH,
             hf_token=os.environ.get("HF_TOKEN") or None,
+            smtp_host=os.environ.get("SMTP_HOST") or None,
+            smtp_port=int(os.environ.get("SMTP_PORT") or 587),
+            smtp_user=os.environ.get("SMTP_USER") or None,
+            smtp_password=os.environ.get("SMTP_PASSWORD") or None,
+            mail_from=os.environ.get("MAIL_FROM") or None,
         )
 
 

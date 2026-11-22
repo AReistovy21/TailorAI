@@ -27,7 +27,7 @@
     "/api/auth/signup": {
       "post": {
         "operationId": "signup",
-        "summary": "Open sign-up for Tailor-Fit",
+        "summary": "Open sign-up: creates an unverified account and emails a 6-digit code",
         "security": [
           {
             "csrfToken": []
@@ -44,12 +44,12 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "Account created and signed in",
+          "202": {
+            "description": "Account waiting for the emailed code; no session yet",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserRead"
+                  "$ref": "#/components/schemas/SignupPendingRead"
                 }
               }
             }
@@ -58,10 +58,16 @@
             "description": "csrf_invalid"
           },
           "409": {
-            "description": "email_taken"
+            "description": "email_taken (a verified account already uses it)"
           },
           "422": {
-            "description": "Validation error"
+            "description": "Validation error (weak password included)"
+          },
+          "429": {
+            "description": "too_many_attempts (3 codes per 15 minutes)"
+          },
+          "503": {
+            "description": "mail_unavailable"
           }
         }
       }
@@ -100,7 +106,7 @@
             "description": "invalid_credentials"
           },
           "403": {
-            "description": "csrf_invalid"
+            "description": "csrf_invalid, or email_not_verified (right password, code not entered yet)"
           },
           "422": {
             "description": "Validation error"
@@ -224,6 +230,86 @@
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/api/auth/verify-email": {
+      "post": {
+        "operationId": "verifyEmail",
+        "summary": "Enter the emailed code: verifies the account and signs in",
+        "security": [
+          {
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Verified and signed in (session cookie set)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRead"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "csrf_invalid"
+          },
+          "422": {
+            "description": "invalid_code (wrong, expired or unknown account), or body validation"
+          },
+          "429": {
+            "description": "too_many_attempts (5 wrong codes block the code)"
+          }
+        }
+      }
+    },
+    "/api/auth/resend-code": {
+      "post": {
+        "operationId": "resendCode",
+        "summary": "Email a new code; answers 204 even for unknown or verified emails",
+        "security": [
+          {
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResendCodeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Sent if the account exists and is unverified"
+          },
+          "403": {
+            "description": "csrf_invalid"
+          },
+          "422": {
+            "description": "Validation error"
+          },
+          "429": {
+            "description": "too_many_attempts (3 codes per 15 minutes)"
+          },
+          "503": {
+            "description": "mail_unavailable"
           }
         }
       }
@@ -500,6 +586,56 @@
       "JobEventStream": {
         "description": "Text of a Server-Sent Events stream: 'event: status|done|error' followed by 'data: <JSON>' lines, blank-line separated.",
         "type": "string"
+      },
+      "VerifyEmailRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "email",
+          "code"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$"
+          }
+        }
+      },
+      "ResendCodeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          }
+        }
+      },
+      "SignupPendingRead": {
+        "type": "object",
+        "required": [
+          "email",
+          "verificationRequired"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "verificationRequired": {
+            "type": "boolean",
+            "const": true
+          }
+        }
       }
     }
   }

@@ -31,6 +31,26 @@ class LoginRequest(ApiModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class VerifyEmailRequest(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: Email
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class ResendCodeRequest(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: Email
+
+
+class SignupPendingRead(ApiModel):
+    """Sign-up accepted: the account waits for the emailed code."""
+
+    email: str
+    verification_required: bool = True
+
+
 class UserRead(ApiModel):
     model_config = ConfigDict(from_attributes=True)
 

@@ -35,6 +35,12 @@ class UnprocessableError(DomainError):
     status = 422
 
 
+class ServiceUnavailableError(DomainError):
+    """An outside service the request needs (such as email) is down."""
+
+    status = 503
+
+
 class TooManyRequestsError(DomainError):
     """Rate limit hit; the client may retry after `retry_after` seconds."""
 
