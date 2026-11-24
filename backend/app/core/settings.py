@@ -22,6 +22,8 @@ class Settings:
     core_database_url: str
     redis_url: str
     allowed_origin: str
+    # Lab database (decision D1); unset until a feature needs it.
+    lab_database_url: str | None = None
     gpu_catalog_path: Path = DEFAULT_GPU_CATALOG_PATH
     lab_data_dir: Path = DEFAULT_LAB_DATA_DIR
     local_model_path: str = DEFAULT_LOCAL_MODEL_PATH
@@ -52,6 +54,7 @@ class Settings:
             core_database_url=_required("CORE_DATABASE_URL"),
             redis_url=_required("REDIS_URL"),
             allowed_origin=_required("ALLOWED_ORIGIN"),
+            lab_database_url=os.environ.get("LAB_DATABASE_URL") or None,
             gpu_catalog_path=Path(
                 os.environ.get("GPU_CATALOG_PATH") or DEFAULT_GPU_CATALOG_PATH
             ),

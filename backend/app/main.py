@@ -16,6 +16,7 @@ from app.core.mail import Mailer, build_mailer
 from app.core.sessions import RedisSessionStore, SessionStore
 from app.core.settings import Settings
 from app.db.core import build_core_sessionmaker
+from app.db.lab import build_lab_sessionmaker
 from app.lab.catalog.router import blueprint as lab_catalog_blueprint
 from app.lab.compatibility.router import blueprint as lab_compatibility_blueprint
 from app.lab.downloads.router import blueprint as lab_downloads_blueprint
@@ -57,6 +58,10 @@ def create_app(
     app.extensions["core_sessionmaker"] = build_core_sessionmaker(
         settings.core_database_url
     )
+    if settings.lab_database_url:
+        app.extensions["lab_sessionmaker"] = build_lab_sessionmaker(
+            settings.lab_database_url
+        )
     app.extensions["jobs_runner"] = JobRunner(app.extensions["core_sessionmaker"])
     app.extensions["lab_job_handlers"] = {}  # downloads build their handler per request
     app.extensions["jobs_machine_resolver"] = resolve_machine_target
