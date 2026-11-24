@@ -205,7 +205,7 @@ The target format is not fixed to GGUF: it follows the engine the user chose (GG
 
 | Step | What | Needs | Status |
 |------|------|-------|--------|
-| P2.1 | Immutable recipe schema with a canonical hash (TAILOR-169); the schema already has the optional fields `tensor_overrides` (bits per tensor, used by P5.3) and `pre_transforms` (for example a Hadamard rotation, used by P5.3b), so P5 does not break it | P1.12 | todo |
+| P2.1 | Immutable recipe schema with a canonical hash (TAILOR-169); the schema already has the optional fields `tensor_overrides` (bits per tensor, used by P5.3) and `pre_transforms` (for example a Hadamard rotation, used by P5.3b), so P5 does not break it | P1.12 | done |
 | P2.2 | Plugin contracts `can_handle(recipe)`, `estimate(recipe)`, `execute(job)`, `verify(artifact)` plus declared metadata (formats, calibration none/optional/required, hardware, typical time) and a registry; registering a plugin that misses a method fails at once (TAILOR-171) | P2.1 | todo |
 | P2.3 | Recipe validity: valid only inside engine capabilities (snapshot) ∩ local GPU architecture ∩ the user's goal; the reason is shown when it is not (TAILOR-172) | P2.1, P1.12 | todo |
 | P2.4 | **Lab database starts here** (the Core DB already exists from P1.0): `app/db/lab.py`, `migrations/lab`, artifact table (source model, method, size, file hash, recipe hash, format, checksum) | P2.1 | todo |
