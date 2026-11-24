@@ -7,11 +7,12 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import type { ModelDownloadCreate, ModelDownloadRead } from '@/features/downloads/schemas';
 import type { JobStatus } from '@/features/jobs/api';
+import { formatEta, formatSpeed } from '@/lib/format';
 import { useLanguage } from '@/lib/i18n';
 import { formatBytes } from '../format';
 import type { DownloadLogEntry, DownloadPhase } from '../hooks/useModelDownload';
@@ -27,9 +28,12 @@ export interface WeightDownloadBannerProps {
   downloadPhase: DownloadPhase;
   downloadStatus: JobStatus | null;
   downloadProgress: number;
+  downloadBytesPerSecond?: number | null;
+  downloadEtaSeconds?: number | null;
   downloadMessage: string | null;
   downloadLogs: DownloadLogEntry[];
   downloadError: string | null;
+  gatedTokenMissing?: boolean;
   downloadResult: ModelDownloadRead | null;
   isCancelling: boolean;
   onStartDownload: (request: ModelDownloadCreate) => Promise<void>;
@@ -46,9 +50,12 @@ export function WeightDownloadBanner({
   downloadPhase,
   downloadStatus,
   downloadProgress,
+  downloadBytesPerSecond = null,
+  downloadEtaSeconds = null,
   downloadMessage,
   downloadLogs,
   downloadError,
+  gatedTokenMissing = false,
   downloadResult,
   isCancelling,
   onStartDownload,
@@ -56,7 +63,6 @@ export function WeightDownloadBanner({
   onTryOnMachineClick,
 }: WeightDownloadBannerProps) {
   const { language, t } = useLanguage();
-  const [showTokenCard, setShowTokenCard] = useState(true);
 
   const selectedFile = requirements?.weightFiles.find((f) => f.name === selectedWeightFile);
   const canDownloadFolder =
@@ -64,7 +70,6 @@ export function WeightDownloadBanner({
   const isDownloading = downloadPhase === 'starting' || downloadPhase === 'streaming';
   const isDone = downloadPhase === 'succeeded' && downloadResult !== null;
   const canStartDownload =
-    !isGated &&
     Boolean(selectedWeightFile) &&
     requirementsStatus === 'ready' &&
     !isDownloading;
@@ -75,99 +80,53 @@ export function WeightDownloadBanner({
 
   const clampedProgress = Math.min(100, Math.max(0, Math.round(downloadProgress)));
   const displayName = selectedWeightFile || modelId;
+  const speedText = formatSpeed(downloadBytesPerSecond, language);
+  const etaText = formatEta(downloadEtaSeconds, t);
 
-  if (isGated) {
+  if (gatedTokenMissing) {
     return (
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-panel border border-border bg-surface px-5 py-4">
-          <div className="flex min-w-0 items-center gap-3.5">
-            <div
-              aria-hidden="true"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-warn text-page"
-            >
-              <ShieldAlert className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <p translate="no" className="truncate text-[14px] font-semibold text-ink">
-                {displayName}
-              </p>
-              <p className="text-[12.5px] text-warn">{t.setup.download.gatedSubtitle}</p>
-            </div>
+      <div
+        role="alert"
+        aria-live="polite"
+        className="flex flex-wrap items-center justify-between gap-4 rounded-panel border border-bannerWarnBorder bg-surface px-5 py-4"
+      >
+        <div className="flex min-w-0 items-center gap-3.5">
+          <div
+            aria-hidden="true"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-warn text-page"
+          >
+            <ShieldAlert className="h-5 w-5" />
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled
-              className="rounded-control bg-accent/40 px-4 py-2 text-xs font-semibold text-page opacity-60"
-            >
-              {t.setup.download.downloadButton}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowTokenCard((prev) => !prev)}
-              className="rounded-control border border-borderRaised bg-raised px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              {t.setup.download.addHfTokenButton}
-            </button>
+          <div className="min-w-0 space-y-0.5">
+            <p translate="no" className="truncate text-[14px] font-semibold text-ink">
+              {displayName}
+            </p>
+            <p className="text-[12.5px] font-medium text-warn">
+              {t.setup.download.gatedSubtitle}
+            </p>
+            <p className="text-[12px] text-muted">
+              {t.setup.download.gatedNoticeDescription}
+            </p>
           </div>
         </div>
 
-        {showTokenCard ? (
-          <section
-            aria-label={t.setup.download.gatedDialogTitle}
-            className="max-w-lg space-y-4 rounded-panel border border-border bg-surface p-5"
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/settings"
+            className="rounded-control bg-accent px-4 py-2 text-xs font-semibold text-page transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-[15px] font-semibold text-ink">
-                  {t.setup.download.gatedDialogTitle}
-                </h2>
-                <span className="rounded-full border border-bannerWarnBorder bg-bannerWarnBg px-2.5 py-0.5 text-[11px] font-medium text-bannerWarnTitle">
-                  {t.setup.download.gatedUnavailableBadge}
-                </span>
-              </div>
-              <p className="text-[12.5px] text-muted">{t.setup.download.gatedDescription}</p>
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="hf-token-placeholder"
-                className="block text-[12px] font-medium text-muted"
-              >
-                {t.setup.download.accessTokenLabel}
-              </label>
-              <input
-                id="hf-token-placeholder"
-                type="password"
-                disabled
-                readOnly
-                value=""
-                placeholder="hf_••••••••••••••••••••••"
-                className="w-full cursor-not-allowed rounded-field border border-border bg-page px-3.5 py-2.5 font-mono text-[13px] text-faint opacity-70"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                disabled
-                className="cursor-not-allowed rounded-control bg-accent/50 px-4 py-2 text-xs font-semibold text-page opacity-60"
-              >
-                {t.setup.download.saveAndDownloadButton}
-              </button>
-              <a
-                href={`https://huggingface.co/${modelId}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <span>{t.setup.download.openLicensePageButton}</span>
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
-            </div>
-          </section>
-        ) : null}
+            {t.setup.download.gatedSettingsLink}
+          </Link>
+          <a
+            href={`https://huggingface.co/${modelId}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <span>{t.setup.download.openLicensePageButton}</span>
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
+        </div>
       </div>
     );
   }
@@ -191,9 +150,28 @@ export function WeightDownloadBanner({
                 <p translate="no" className="truncate text-[14px] font-semibold text-ink">
                   {displayName}
                 </p>
-                <p className="font-mono text-[12px] tabular-nums text-accent">
-                  {t.setup.download.downloadingPrefix} · {clampedProgress}%
-                  {downloadMessage ? ` · ${downloadMessage}` : ''}
+                <p className="flex flex-wrap items-center gap-x-1.5 font-mono text-[12px] tabular-nums text-accent">
+                  <span>
+                    {t.setup.download.downloadingPrefix} · {clampedProgress}%
+                  </span>
+                  {speedText ? (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{speedText}</span>
+                    </>
+                  ) : null}
+                  {etaText ? (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{etaText}</span>
+                    </>
+                  ) : null}
+                  {downloadMessage ? (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{downloadMessage}</span>
+                    </>
+                  ) : null}
                 </p>
               </div>
               <Progress value={clampedProgress} label={t.setup.download.progressLabel} />
@@ -292,9 +270,12 @@ export function WeightDownloadBanner({
             <Download className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p translate="no" className="truncate text-[14px] font-semibold text-ink">
-              {displayName}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p translate="no" className="truncate text-[14px] font-semibold text-ink">
+                {displayName}
+              </p>
+              {isGated ? <Badge variant="warning">{t.setup.gatedBadge}</Badge> : null}
+            </div>
             <p className="text-[12.5px] text-ok">
               {t.setup.download.readyToDownload}
               {selectedFile

@@ -3,7 +3,7 @@
 import uuid
 from enum import StrEnum
 
-from sqlalchemy import ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import BigInteger, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.core import CoreBase, Timestamps
@@ -41,6 +41,9 @@ class Job(Timestamps, CoreBase):
     status: Mapped[str] = mapped_column(String(20), default=JobStatus.QUEUED)
     progress: Mapped[int] = mapped_column(Integer, default=0)
     message: Mapped[str | None] = mapped_column(String(500))
+    # Live transfer figures of a download; cleared when the job ends.
+    bytes_per_second: Mapped[int | None] = mapped_column(BigInteger)
+    eta_seconds: Mapped[int | None] = mapped_column(BigInteger)
     error_code: Mapped[str | None] = mapped_column(String(100))
 
 

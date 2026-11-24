@@ -8,7 +8,7 @@ If a request conflicts with this file, stop and ask. When a phase or step change
 
 A local-first lab to run, compress and evaluate language models on the user's own machine. The product has no name yet (D5 proposes TailorAI).
 
-- Everything runs on **machines the user owns**: this one, or remote ones they connect (section **Machines**). No cloud rental, no price scraping.
+- Everything runs on **machines the user owns**: this one, or remote ones they connect (section **Machines**). The only paid service is GPU the user rents from a cloud provider they connect with their own key (D9); no price scraping.
 - **Machines:** a section that lists the devices, local and remote. On a connected remote machine the user can do every operation the web app offers (download, quantize, evaluate, fine-tune, run the harness) on that machine's resources.
 - **Quantization** tailored to the user's domain, measured against the original model.
 - **LoRA / QLoRA** as an optional tool the user can use when needed (domain adaptation, recovery after compression), not as the core.
@@ -29,7 +29,7 @@ Every phase is cut into **steps** `P<phase>.<n>` (for example `P1.4`). A step is
 | Gemini / Antigravity (`agy`), frontend | Builds the screens of a phase from its contracts. | `frontend/` only (steps marked `A-fe`) | `GEMINI.md`, `.agents/skills/` |
 | `esploratore`, `test-runner` (Claude subagents in `.claude/agents/`) | Read-only search; running ruff, mypy, pytest and reporting only the failures. | nothing | the repo |
 
-**Owner mark in the step tables:** `C` Claude, `A-be` agy backend, `A-fe` agy frontend.
+**Owner mark in the step tables:** `C` Claude, `A-be` agy backend, `A-fe` agy frontend, `AM` the owner writes it; an Opus implementer only helps when the owner asks (used for the CUDA kernels: P1.28, P3.1b, P5.2b, P5.3b).
 
 ### Step handoff
 
@@ -68,7 +68,7 @@ Backend work is large, so `agy` takes the steps that are easy to specify and che
 | P8 | Harness (mini software factory) | yes | P5, P6, P7 | todo |
 | P9 | Fit to this machine | partly | P1, P3 | todo |
 | P10 | KV cache transfer | partly | P2, P3 | todo |
-| P11 | Machines: remote devices | yes | P1, P2 | todo |
+| P11 | Machines: remote devices | yes | P1, P2 | todo (P11.8 cloud GPU providers first, before P2: owner, 2026-11-23) |
 
 Not scheduled (research): non-uniform quantization (AQLM, QuIP#), KV transfer across model families.
 
@@ -85,6 +85,7 @@ Resolve these before the phase that needs them.
 | D5 | **Proposed:** TailorAI, keeping the existing `TAILOR-*` contract prefixes and the idea of tailoring models to local hardware and user domains. | P1 (UI copy) |
 | D6 | **Proposed:** a lightweight Python agent on the remote device connects outbound to the main Lab server over a TLS WebSocket or gRPC channel, authenticated by a per-node token or mTLS (no inbound firewall or NAT setup). Heavy artifacts (weights, Parquet) move by chunked HTTP/2 with mandatory SHA-256 verification. `HF_TOKEN` stays in volatile memory on the remote and only when the user explicitly allows it. | P11 |
 | D8 | How later sections attach to the core: **microkernel** (plugins loaded in the same process, a `Protocol` + registry, as D2 already does for engines) or **microservices** (separate processes talking over HTTP, as D6 does for remote machines). Open; leaning microkernel first, with plugin boundaries clean enough to extract one later. | P2 |
+| D9 | **Decided (owner, 2026-11-23):** besides machines the user owns (D6), the Machines section can connect GPU rented from cloud providers: RunPod, Vast.ai and Modal, each behind a `MachineProvider` `Protocol` + registry like D2. The user's own API key is stored encrypted at rest (same scheme as P1c.8a) and never returned. This is the only place where the app calls a paid service, and only after the user connects a provider. Starting an instance costs the user money: the UI says so before the call. | P11.8 |
 | D7 | **Decided (2026-11-18):** `agy` builds the backend steps marked `A-be`, tests first, with a pilot on P1.7. | P1.7 |
 
 ## Architecture direction (decided 2026-11-18)
@@ -136,6 +137,7 @@ Two data groups decide whether a model is worth downloading: (1) the **machine c
 | P1.17 | **UI: Machines and engines** (this machine, hardware, engine list, load custom engine, blocked options with reason) | | uses P1.2, P1.9, P1.11 | A-fe | contracts done | done |
 | P1.18 | **UI: first answer** (engine choice, streamed reply, measured vs estimated tokens/s) | | uses P1.15 | A-fe | P1.15 | done |
 | P1.19 | **`TransformersAdapter`** (PyTorch safetensors, universal fallback; needed by BERT and Laya). After "Done", not blocking it | Adapter | internal | A-be | P1.9 | done |
+| P1.28 | **VRAM bandwidth benchmark in plain CUDA:** a small standalone program (`vram_bench.cu`, vectorized `float4` copy and triad) that the profiler daemon runs first in the bandwidth fallback chain, so PyTorch stays optional; it falls back to the existing sources when no CUDA GPU or compiler exists. Reference: the PyTorch copy test | Strategy (bandwidth sources), Adapter | internal | AM (Opus helps) | P1.1 | todo |
 | P1.20 | **`VLLMAdapter`** (AWQ, GPTQ, FP8, KV cache transfer). After "Done", not blocking it | Adapter | internal | A-be | P1.9 | done |
 | P1.18b | **List the finished downloads** (`GET /api/lab/models/downloads`, found missing while building P1.18; extends P1.6) | Service | `P01.6` | C | P1.6 | done |
 | P1.21 | **Folder models for Transformers and vLLM:** download a whole safetensors/AWQ/GPTQ folder as one job and let `POST /api/lab/generate` resolve a folder (today `resolve_model` accepts files only, so these two adapters are listed but a generation fails with `engine_start_failed`); register the Transformers factory only when `torch` can be imported. Found by the P1 review | Adapter | extends `P01.6`, `P01.15` | A-be | P1.19, P1.20 | done |
@@ -183,12 +185,15 @@ First pass (owner, 2026-11-22; built with P1b.4 in PR #44). Designs in `view/fig
 | P1c.5 | TailorAI logo (Horizontal lockup) and favicon; IT/EN dictionaries with a radio switch (`GEMINI.md`, `.claude/rules/frontend.md`) | none | A-fe | done |
 | P1c.6 | KLD and Top-1 chart on the model page shown as a placeholder ("Evaluation results arrive with phase P3"); the real data is filled in by P3 | P3 | A-fe | done (placeholder) |
 | P1c.7 | Placeholder to fill: save the "try" answer and its measured speed on the model card (needs a table and an endpoint) | P2.4 | C + A-fe | todo |
-| P1c.8a | Hugging Face token in the account: store one token per user encrypted at rest (key from env), `GET` says only whether it is set, `PUT` saves it after checking it with the Hub, `DELETE` removes it; the token is never returned or logged; the downloader and the catalog use the user's token before the server `HF_TOKEN`. Security-sensitive: ends with the `revisore` | P1.5 | C | todo |
-| P1c.8b | Settings page (sidebar "Settings") with a "Hugging Face token" entry (save, replace, remove, status); needs a Figma frame first | P1c.8a | A-fe | todo |
-| P1c.8c | Gated model without a token: when the user starts a download, a notice at the top of the page says in a few words why it cannot start and links to Settings; replaces today's disabled form | P1c.8b | A-fe | todo |
-| P1c.9 | Backend gaps the frames show: download speed and ETA in the job event; GGUF header metadata; live machine telemetry (CPU %, RAM used, job slots); parameter-range and sort filters on the catalog | P1 contracts | A-be + A-fe | todo (owner decides which) |
-| P1c.10a | "Forgot password": emailed reset code or link (reuses the `Mailer`), single use, short life, rate limited, same answer for unknown emails; screens already in the Figma sign-in frame. Security-sensitive: ends with the `revisore` | P1b.2 | C + A-fe | todo |
-| P1c.10b | "Keep me signed in on this machine": a longer session lifetime chosen at login (`LoginRequest` gets an optional flag); the contract changes | P1b | C + A-fe | todo |
+| P1c.8a | Hugging Face token in the account: store one token per user encrypted at rest (key from env), `GET` says only whether it is set, `PUT` saves it after checking it with the Hub, `DELETE` removes it; the token is never returned or logged; the downloader and the catalog use the user's token before the server `HF_TOKEN`. Security-sensitive: ends with the `revisore` | P1.5 | C | backend built, not committed; `revisore` done |
+| P1c.8b | Settings page (sidebar "Settings") with a "Hugging Face token" entry (save, replace, remove, status); needs a Figma frame first | P1c.8a | A-fe | built by `agy`, not committed |
+| P1c.8c | Gated model without a token: when the user starts a download, a notice at the top of the page says in a few words why it cannot start and links to Settings; replaces today's disabled form | P1c.8b | A-fe | built by `agy`, not committed |
+| P1c.9a | Download speed and time left: the job event gets `bytesPerSecond` and `etaSeconds` (contract change); the download screens show them | P1.5 | C + A-fe | backend built, not committed |
+| P1c.9b | Catalog filters: parameter-count range and sort on `GET /api/lab/catalog/models`; the Figma filter row becomes real. Can wait until after P2 | P1.5 | A-be + A-fe | todo |
+| P1c.9c | Live machine telemetry (CPU %, RAM used, job slots): moved to P11 where a machine agent reads it; until then the numbers are removed from the Machines frame and screen | P11 | A-fe | deferred to P11 |
+| P1c.9d | GGUF header metadata (tensor count, key-value count): removed from the download frames; added back when a phase needs it | none | A-fe | dropped for now |
+| P1c.10a | "Forgot password": emailed reset code or link (reuses the `Mailer`), single use, short life, rate limited, same answer for unknown emails; screens already in the Figma sign-in frame. Security-sensitive: ends with the `revisore` | P1b.2 | C + A-fe | backend built, not committed; `revisore` done |
+| P1c.10b | "Keep me signed in on this machine": a longer session lifetime chosen at login (`LoginRequest` gets an optional flag); the contract changes | P1b | C + A-fe | backend built, not committed; `revisore` done |
 | P1c.10c | Model Tree: dropped by the owner (2026-11-22), not built | none | none | dropped |
 | P1c.11 | Check every changed screen with Playwright against the real backend (loading, empty, error, populated); apply the glass look to the app screens if wanted | P1c.1 to P1c.5 | A-fe | todo |
 
@@ -200,14 +205,16 @@ The target format is not fixed to GGUF: it follows the engine the user chose (GG
 
 | Step | What | Needs | Status |
 |------|------|-------|--------|
-| P2.1 | Immutable recipe schema with a canonical hash (TAILOR-169) | P1.12 | todo |
+| P2.1 | Immutable recipe schema with a canonical hash (TAILOR-169); the schema already has the optional fields `tensor_overrides` (bits per tensor, used by P5.3) and `pre_transforms` (for example a Hadamard rotation, used by P5.3b), so P5 does not break it | P1.12 | todo |
 | P2.2 | Plugin contracts `can_handle(recipe)`, `estimate(recipe)`, `execute(job)`, `verify(artifact)` plus declared metadata (formats, calibration none/optional/required, hardware, typical time) and a registry; registering a plugin that misses a method fails at once (TAILOR-171) | P2.1 | todo |
 | P2.3 | Recipe validity: valid only inside engine capabilities (snapshot) ∩ local GPU architecture ∩ the user's goal; the reason is shown when it is not (TAILOR-172) | P2.1, P1.12 | todo |
 | P2.4 | **Lab database starts here** (the Core DB already exists from P1.0): `app/db/lab.py`, `migrations/lab`, artifact table (source model, method, size, file hash, recipe hash, format, checksum) | P2.1 | todo |
 | P2.5 | First vertical slice: a tiny model, a minimal GGUF recipe, a fake quantizer in the tests, the artifact registered (TAILOR-160) | P2.2, P2.4, P1.3 | todo |
-| P2.6 | GGUF via llama.cpp: convert from the high-precision HF source, importance matrix, quantize with a check (Q4_K_M, Q5_K_S, Q8_0); each method a strategy (TAILOR-174, 175) | P2.5 | todo |
+| P2.6 | GGUF via llama.cpp: convert from the high-precision HF source, importance matrix, quantize with a check (Q4_K_M, Q5_K_S, Q8_0, and the `IQ*` formats such as IQ4_XS); each method a strategy (TAILOR-174, 175) | P2.5 | todo |
+| P2.6b | **`imatrix.dat` cache:** the importance matrix is stored once per `(model_id, dataset_hash)` and reused when only the format changes (Q4_K_M, then IQ4_XS); the file is on disk, its path, size and SHA-256 in the Lab DB | P2.6 | todo |
 | P2.7 | AWQ, GPTQ, FP8/INT8 as separate adapters after GGUF, one at a time; calibration is mandatory for AWQ and GPTQ (TAILOR-176, 177) | P2.6 | todo |
 | P2.8 | Later: reuse an already measured variant before quantizing again (TAILOR-173) | P3 | todo |
+| P2.10 | **Runtime options in the recipe or inference profile:** quantized KV cache type and CUDA graphs, shown only when the engine capability snapshot allows them (P1.12 rule); every value is measured by P3, never assumed | P2.3, P1.12 | todo |
 | P2.9 | **UI:** recipe form (blocked options with reason), live logs, artifact list | contracts done | todo |
 
 Done: a quantized file is produced from a downloaded model, with live logs and stored metadata.
@@ -217,6 +224,7 @@ Done: a quantized file is produced from a downloaded model, with live logs and s
 | Step | What | Needs | Status |
 |------|------|-------|--------|
 | P3.1 | Reference artifact: Parquet with the top-128 token ids and probabilities per position plus the residual mass `R = 1 - sum(P of the top 128)`, never dense logits; stored once per model and dataset, with the tokenizer hash (TAILOR-136) | P2.5 | todo |
+| P3.1b | (AM) **Fused kernel for top-128, residual mass and KL divergence:** from the raw logits on the GPU (softmax, top-128, `R`, KL) so only 128 values per position cross to the CPU; CUDA or Triton behind an adapter, tested against the plain PyTorch/NumPy computation of P3.1 and P3.2; optional speed-up, the CPU path stays | P3.1, P3.2 | todo |
 | P3.2 | Metrics against the reference: KL divergence declared as a lower bound (`sum P log(P/Q)` over the top 128 plus the residual-mass term), mean, median and P99, Top-1 agreement, perplexity, retention; a different tokenizer hash blocks the comparison (TAILOR-137) | P3.1 | todo |
 | P3.3 | System metrics: TTFT, TPOT (inter-token latency), throughput with P50/P90/P95/P99; request lengths follow the user's own length distribution; optional capacity scan and soak test when the engine exposes its metrics (TAILOR-132, 133, 134) | P1.15 | todo |
 | P3.4 | Reproducibility: before each run an immutable `env_json` (driver, CUDA, engine version and flags, GPU model, commit) and its SHA-256; GPU telemetry (peak VRAM, utilisation, temperature, power) sampled in a non-blocking thread, with the hardware profiler daemon as the source and `pynvml` only if needed (TAILOR-128) | P1.1 | todo |
@@ -242,10 +250,13 @@ Done: a report per artifact, comparable across artifacts.
 
 | Step | What | Needs | Status |
 |------|------|-------|--------|
-| P5.1 | Calibration sets per profile (programmer, finance, HR), imatrix generation | P3.6 | todo |
+| P5.1 | Calibration sets per profile (programmer, finance, HR), imatrix generation; rule: every set mixes about 70% domain data and 30% general text, to avoid a quantization that overfits the domain (the ratio is a setting, and P3 checks general quality) | P3.6 | todo |
 | P5.2 | **Layer contribution:** run the calibration set and measure, per layer, how much it changes the hidden state (input/output similarity). For MoE models, also expert routing frequency. In a dense transformer every layer runs on every token, so "unused" means low contribution, not skipped | P5.1 | todo |
+| P5.2b | (AM) **Fused kernel for layer metrics:** cosine similarity, L2 norm of the delta and per-channel kurtosis in one reduction on the GPU, without intermediate tensors; behind an adapter, tested against the PyTorch reference of P5.2 | P5.2 | todo |
 | P5.3 | Mixed precision per tensor: sensitive tensors (embeddings, `lm_head`, first and last blocks, `v_proj`, `o_proj`) stay high precision; low-contribution layers get stronger compression | P5.2, P2.2 | todo |
+| P5.3b | (AM) **Pre-transform by rotation** (QuaRot/SpinQuant idea): a Fast Walsh-Hadamard Transform applied to weight blocks before 4-bit or lower quantization, to spread outliers; written as a CUDA kernel (`fwht_rotate.cu`, warp shuffle and shared memory) behind an adapter, with a plain PyTorch reference to test it against; it is a `pre_transforms` value of the recipe (P2.1) | P5.3, P2.1 | todo |
 | P5.4 | Layer removal or compression: experimental, behind an explicit option, always followed by a P3 evaluation | P5.3 | todo |
+| P5.4b | **QDA loop (closed-loop quantization agent):** given a hardware budget (VRAM and latency from P1/P9) and a quality threshold (KL divergence and Top-1 from P3), an agent changes the recipe step by step (bits per layer, `tensor_overrides`, `pre_transforms`) and keeps the best result on the domain. Each iteration is a P2 job plus a P3 evaluation; limits: maximum iterations and maximum time, set by the user; the agent only edits recipes, it runs no model-written code (D3 stays untouched) | P5.3, P5.3b, P3.7 | todo |
 | P5.5 | **UI** | contracts done | todo |
 
 Done: at equal file size, the domain-aware result has lower KL divergence on the domain set than uniform quantization.
@@ -260,6 +271,7 @@ Optional. Fine-tune on user data (domain adaptation) or recover quality after P5
 | P6.2 | Dataset import | P1.3 | todo |
 | P6.3 | LoRA / QLoRA training as a job with live logs | P6.1, P6.2 | todo |
 | P6.4 | Adapter merge and export in the format of the engine the user chose (`ExporterPlugin` from P2, GGUF is only one case) | P6.3, P2.2 | todo |
+| P6.4b | **Multi-LoRA at runtime:** export the adapter without merging (`convert_lora_to_gguf.py` for llama.cpp) and load several adapters on one `llama-server`, with a `scale` per request; the engine capability snapshot says whether the engine supports it. Used by P8 to run several specialised agents on one GPU | P6.3, P1.13 | todo |
 | P6.5 | Evaluation with P3 | P6.4, P3.7 | todo |
 | P6.6 | **UI** | contracts done | todo |
 
@@ -324,5 +336,15 @@ Done: a context prefilled on one model continues on another compatible model wit
 | P11.5 | Parity: every operation of the web app can target a remote machine and uses its resources; fit estimate and engine registry are per machine | P11.3, P2.5 | todo |
 | P11.6 | Secrets (`HF_TOKEN`) never copied without the user's choice | P11.2 | todo |
 | P11.7 | **UI** | contracts done | todo |
+| P11.8a | **Providers: `Protocol`, DTOs, registry and contract:** `backend/app/lab/machines/providers/{protocol,registry}.py`; `MachineProvider` (`metadata`, `validate_credentials`, `list_instances`, `start_instance`, `stop_instance`, `get_connection_info`), immutable DTOs (`ProviderMetadata`, `RemoteInstance`, `ProviderAccountStatus`, `ConnectionInfo`); contract `contracts/P11.providers.openapi.json` | Strategy + Registry, Adapter | `P11.providers` | C | P1.2, D9 | built, not committed (owner commits after the local test) |
+| P11.8b | **Provider credentials:** `app/core/provider_credentials/` (Core DB, like the Hugging Face token), table `provider_credentials` (Core DB, one row per user and provider, JSON encrypted with the P1c.8a cipher), save, read, delete; never returned or logged. Security-sensitive: ends with the `revisore` | Adapter | internal | C | P11.8a, P1c.8a | built, not committed (owner commits after the local test) |
+| P11.8c | **`RunPodAdapter`** (REST API, Pods): the implementer reads the current official docs first; the HTTP client sits behind a small `Protocol` and the tests use a local fake server | Adapter | internal | A-be (Sonnet) | P11.8a | built, not committed (owner commits after the local test) |
+| P11.8d | **`VastAiAdapter`** (REST API v0): same rules as P11.8c | Adapter | internal | A-be (Sonnet) | P11.8a | built, not committed (owner commits after the local test) |
+| P11.8e | **`ModalAdapter`** (Python SDK: `Client.from_credentials`, `Sandbox`): the `modal` package is a new dependency, optional extra; the factory is registered only when it can be imported; a Sandbox has no stop/start, so `supports_stop_start` is false | Adapter | internal | A-be (Opus) | P11.8a | built, not committed; start creates a Sandbox from the presets cpu and gpu-small (app `tailorai`, 1 h, owner 2026-11-23); not tried on the real service |
+| P11.8f | **Provider routes** under `/api/lab/machines/providers` (list with `isConnected`, `PUT`/`DELETE` credentials, list instances, start, stop); validation rate-limited like P1c.8a; start and stop are jobs only if they can exceed a request, otherwise plain calls | Router + Service | `P11.providers` | C | P11.8a, P11.8b | built, not committed (owner commits after the local test) |
+| P11.8g | **UI: cloud providers** in Machines: glass tiles that open (hover light), connect with key, instance table with the extra columns and the row detail, start and stop with a cost notice. Frames in `view/figma/machines-providers-glass-*.png`; Terminate, Use and the models list wait for P11.8i and P11.8j | | `P11.providers` | A-fe | P11.8f | `agy` working on the first pass (2026-11-23) |
+| P11.8h | **Instance details:** the adapters fill the optional `RemoteInstance` fields they can (GPU count, RAM, vCPU, disk, uptime, CUDA image, region, network); when the provider gives no VRAM it comes from `gpu_catalog` (marked "from catalog" in the UI); reports where the provider's docs differ | Adapter | `P11.providers` | A-be (Sonnet) | P11.8c, P11.8d | todo |
+| P11.8i | **Terminate an instance:** `terminate_instance` in the `Protocol`, `DELETE /api/lab/machines/providers/{providerId}/instances/{instanceId}` (added to the contract in the same step), adapters; a stopped instance still bills its volume until terminated; the UI asks for a confirmation | Adapter + Router | `P11.providers` | C | P11.8h | todo |
+| P11.8j | **Agent status, "Use" and models on the GPU:** needs the D6 agent (P11.2): `agentStatus` (ready, busy, offline), a button Use or Connect to pick the instance as the active machine, and the list of models sharing the GPU with their VRAM; until P11.2 the UI shows Offline and no models | Router + Service | `P11.providers` | C | P11.2 | todo |
 
 Done: the user connects a second machine and runs a quantization and an evaluation on it from the web app, with live logs.

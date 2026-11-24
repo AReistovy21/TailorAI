@@ -2,6 +2,7 @@ import { CollapsibleSection } from './CollapsibleSection';
 import { AlertCircle, Plus, RefreshCw } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
+import { CloudProvidersSection } from '@/features/providers/components/CloudProvidersSection';
 import { useT } from '@/lib/i18n';
 import { useCompatibilityCheck } from '../hooks/useCompatibilityCheck';
 import { useDownloadedModels } from '../hooks/useDownloadedModels';
@@ -81,6 +82,8 @@ export function MachinesPage() {
           <span>{t.common.refresh}</span>
         </button>
       </header>
+
+      <CloudProvidersSection />
 
       <MachinesHardwareSection
         machines={machines}

@@ -8,7 +8,9 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
 import app.core.auth.models
+import app.core.hf_token.models  # noqa: F401
 import app.core.jobs.models  # noqa: F401  # registers the tables on the metadata
+import app.core.provider_credentials.models  # noqa: F401
 from app.db.core import CoreBase
 
 target_metadata = CoreBase.metadata

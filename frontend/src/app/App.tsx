@@ -2,10 +2,12 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '@/features/auth/AuthContext';
 import { AppShell } from '@/features/auth/components/AppShell';
 import { AuthPage } from '@/features/auth/components/AuthPage';
+import { ForgotPasswordPage } from '@/features/auth/components/ForgotPasswordPage';
 import { RequireAuth } from '@/features/auth/components/RequireAuth';
 import { VerifyEmailPage } from '@/features/auth/components/VerifyEmailPage';
 import { FirstAnswerPage } from '@/features/chat/components/FirstAnswerPage';
 import { MachinesPage } from '@/features/machines/components/MachinesPage';
+import { SettingsPage } from '@/features/settings/components/SettingsPage';
 import { ModelDetailPage } from '@/features/setup/components/ModelDetailPage';
 import { SetupPage } from '@/features/setup/components/SetupPage';
 import { I18nProvider } from '@/lib/i18n';
@@ -17,6 +19,7 @@ export function AppRoutes() {
         <Routes>
           <Route path="/login" element={<AuthPage initialMode="login" />} />
           <Route path="/signup" element={<AuthPage initialMode="signup" />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route element={<RequireAuth />}>
             <Route element={<AppShell />}>
@@ -24,6 +27,7 @@ export function AppRoutes() {
               <Route path="/setup/:org/:name" element={<ModelDetailPage />} />
               <Route path="/machines" element={<MachinesPage />} />
               <Route path="/first-answer" element={<FirstAnswerPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/setup" replace />} />

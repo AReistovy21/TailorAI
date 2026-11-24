@@ -141,4 +141,42 @@ describe('JobProgressTracker', () => {
     expect(alert).toHaveTextContent('Impossibile collegarsi allo stream del job');
     expect(source.close).toHaveBeenCalledTimes(1);
   });
+
+  it('renders speed and ETA when provided and omits them when null or zero (P1c.9a)', () => {
+    render(<JobProgressTracker jobId="550e8400-e29b-41d4-a716-446655440000" />);
+    const source = MockEventSource.instances[0];
+
+    act(() => {
+      source.emit(
+        'status',
+        JSON.stringify({
+          status: 'running',
+          progress: 44,
+          message: 'Download',
+          bytesPerSecond: 38000000,
+          etaSeconds: 112,
+        }),
+      );
+    });
+
+    expect(screen.getByText(/38/)).toBeInTheDocument();
+    expect(screen.getByText(/MB\/s/)).toBeInTheDocument();
+    expect(screen.getByText(/1 min 52 s/)).toBeInTheDocument();
+
+    act(() => {
+      source.emit(
+        'status',
+        JSON.stringify({
+          status: 'running',
+          progress: 50,
+          message: 'Verifica',
+          bytesPerSecond: null,
+          etaSeconds: 0,
+        }),
+      );
+    });
+
+    expect(screen.queryByText(/MB\/s|KB\/s|B\/s|GB\/s/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/rimasti|NaN/)).not.toBeInTheDocument();
+  });
 });

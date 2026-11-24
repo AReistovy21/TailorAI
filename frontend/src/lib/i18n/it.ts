@@ -26,11 +26,51 @@ export interface TranslationDictionary {
     models: string;
     machines: string;
     firstAnswer: string;
+    settings: string;
     activeSession: string;
     signOut: string;
     signingOut: string;
     checkingSession: string;
     sessionVerifyError: string;
+  };
+  settings: {
+    heading: string;
+    subtitle: string;
+    loadingStatus: string;
+    loadErrorFallback: string;
+    hfToken: {
+      title: string;
+      description: string;
+      notSetPill: string;
+      savedPill: string;
+      savedTitle: string;
+      accessTokenLabel: string;
+      accessTokenPlaceholder: string;
+      encryptionNote: string;
+      saveButton: string;
+      savingButton: string;
+      replaceButton: string;
+      removeButton: string;
+      removingButton: string;
+      createTokenPrefix: string;
+      manageTokenPrefix: string;
+      tokenLinkText: string;
+      rejectedTitle: string;
+      rejectedHelper: string;
+      unavailableTitle: string;
+      unavailableHelper: string;
+      hubUnavailableTitle: string;
+      hubUnavailableHelper: string;
+      forbiddenTitle: string;
+      forbiddenHelper: string;
+      rateLimitedTitle: string;
+      rateLimitedHelper: string;
+      genericErrorTitle: string;
+      genericErrorHelper: string;
+      validationRequired: string;
+      validationMax: string;
+      validationNoSpaces: string;
+    };
   };
   auth: {
     signInTitle: string;
@@ -47,6 +87,8 @@ export interface TranslationDictionary {
     submitSignIn: string;
     submitSignUp: string;
     submitting: string;
+    forgotPasswordLink: string;
+    rememberMeLabel: string;
     continueWithGithub: string;
     continueWithGoogle: string;
     alreadyHaveAccount: string;
@@ -57,6 +99,21 @@ export interface TranslationDictionary {
     hintMinLength: string;
     hintUppercase: string;
     hintSpecialChar: string;
+    forgot: {
+      subtitle: string;
+      heading: string;
+      description: string;
+      submitEmailButton: string;
+      sendingCodeButton: string;
+      backToSignIn: string;
+      codeHeading: string;
+      neutralSentLead: string;
+      neutralSentTrail: string;
+      newPasswordLabel: string;
+      newPasswordPlaceholder: string;
+      resetButton: string;
+      resettingButton: string;
+    };
     validation: {
       emailRequired: string;
       emailMax: string;
@@ -119,6 +176,8 @@ export interface TranslationDictionary {
       csrfInvalidDesc: string;
       invalidCodeTitle: string;
       invalidCodeDesc: string;
+      passwordResetSuccessTitle: string;
+      passwordResetSuccessDesc: string;
       unknownTitle: string;
       unknownDesc: string;
     };
@@ -226,6 +285,9 @@ export interface TranslationDictionary {
     };
     download: {
       gatedSubtitle: string;
+      gatedNoticeDescription: string;
+      gatedSettingsLink: string;
+      gatedTokenCheckError: string;
       downloadButton: string;
       addHfTokenButton: string;
       gatedDialogTitle: string;
@@ -235,6 +297,10 @@ export interface TranslationDictionary {
       saveAndDownloadButton: string;
       openLicensePageButton: string;
       downloadingPrefix: string;
+      etaLeftSuffix: string;
+      etaSecondsUnit: string;
+      etaMinutesUnit: string;
+      etaHoursUnit: string;
       progressLabel: string;
       downloadedVerifiedPrefix: string;
       tryOnMachineButton: string;
@@ -398,6 +464,119 @@ export interface TranslationDictionary {
       customArgsRequired: string;
       customArgsMaxCount: string;
       customArgsMaxLen: string;
+    };
+  };
+  providers: {
+    title: string;
+    subtitle: string;
+    loadingProviders: string;
+    loadProvidersError: string;
+    providersForbidden: string;
+    moreProvidersSoon: string;
+    statusConnected: string;
+    statusNotConnected: string;
+    instanceSingular: string;
+    instancePlural: string;
+    sandboxSingular: string;
+    sandboxPlural: string;
+    summaryStopStartSupported: string;
+    summaryEphemeral: string;
+    refreshButton: string;
+    replaceKeysButton: string;
+    disconnectButton: string;
+    disconnectingButton: string;
+    connectTitlePrefix: string;
+    replaceKeysTitlePrefix: string;
+    connectGenericHint: string;
+    runpodFormHint: string;
+    vastaiFormHint: string;
+    modalFormHint: string;
+    runpodKeyLinkPrefix: string;
+    modalKeyLinkPrefix: string;
+    encryptionNote: string;
+    saveButton: string;
+    savingButton: string;
+    authFields: {
+      api_key: string;
+      token_id: string;
+      token_secret: string;
+    };
+    validation: {
+      required: string;
+      max: string;
+      noSpaces: string;
+    };
+    errors: {
+      invalidCredentialsTitle: string;
+      invalidCredentialsHelper: string;
+      connectAgainButton: string;
+      invalidCredentialFields: string;
+      tooManyAttemptsPrefix: string;
+      retryAfterPrefix: string;
+      retrySecondsSuffix: string;
+      credentialsUnavailable: string;
+      providerUnavailable: string;
+      providerNotFound: string;
+      providerNotConnected: string;
+      instanceNotFound: string;
+      operationNotSupported: string;
+      forbidden: string;
+      genericError: string;
+    };
+    costNoticeTitle: string;
+    costNoticeText: string;
+    modalNoticeTitle: string;
+    modalNoticeText: string;
+    loadingInstances: string;
+    loadingSandboxes: string;
+    emptyInstances: string;
+    emptySandboxes: string;
+    table: {
+      colInstance: string;
+      colSandbox: string;
+      colGpu: string;
+      colDisk: string;
+      colStatus: string;
+      colCost: string;
+      colActions: string;
+      noSshHost: string;
+      soFarSuffix: string;
+      perHourSuffix: string;
+      vramUnit: string;
+      diskUsedSuffix: string;
+      copySshHostAria: string;
+      copySshCmdButton: string;
+      copiedButton: string;
+      detailsToggleAria: string;
+      status: {
+        running: string;
+        stopped: string;
+        starting: string;
+        error: string;
+      };
+      startButton: string;
+      startingButton: string;
+      stopButton: string;
+      stoppingButton: string;
+      endSandboxButton: string;
+      endingSandboxButton: string;
+    };
+    detail: {
+      systemLabel: string;
+      regionNetworkLabel: string;
+      sshLabel: string;
+      ramUnit: string;
+      vcpuUnit: string;
+      cudaPrefix: string;
+      downSuffix: string;
+      noExtraDetails: string;
+    };
+    dialogs: {
+      disconnectTitle: string;
+      disconnectText: string;
+      endSandboxTitle: string;
+      endSandboxText: string;
+      closeAria: string;
     };
   };
   chat: {
@@ -610,11 +789,56 @@ export const it: TranslationDictionary = {
     models: 'Modelli',
     machines: 'Macchine',
     firstAnswer: 'Prima risposta',
+    settings: 'Impostazioni',
     activeSession: 'Sessione attiva',
     signOut: 'Esci',
     signingOut: 'Uscita…',
     checkingSession: 'Verifica della sessione…',
     sessionVerifyError: 'Impossibile verificare la sessione.',
+  },
+  settings: {
+    heading: 'Impostazioni',
+    subtitle: "Gestisci le preferenze dell'account e i token per i servizi esterni.",
+    loadingStatus: 'Verifica dello stato del token…',
+    loadErrorFallback: 'Impossibile leggere lo stato del token Hugging Face.',
+    hfToken: {
+      title: 'Token Hugging Face',
+      description:
+        'Necessario per scaricare modelli ad accesso riservato dopo aver accettato la licenza su Hugging Face.',
+      notSetPill: 'Non impostato',
+      savedPill: 'Token salvato',
+      savedTitle: 'Token salvato',
+      accessTokenLabel: 'Token di accesso',
+      accessTokenPlaceholder: 'hf_••••••••••••••••••••',
+      encryptionNote:
+        'Salvato cifrato sul server. Dopo il salvataggio, il token non viene più mostrato.',
+      saveButton: 'Salva',
+      savingButton: 'Salvataggio…',
+      replaceButton: 'Sostituisci',
+      removeButton: 'Rimuovi',
+      removingButton: 'Rimozione…',
+      createTokenPrefix: 'Crea un token su',
+      manageTokenPrefix: 'Gestisci su',
+      tokenLinkText: 'huggingface.co/settings/tokens',
+      rejectedTitle: 'Hugging Face non ha accettato questo token',
+      rejectedHelper:
+        'Controlla che il token sia attivo e abbia accesso in lettura, poi incollalo di nuovo.',
+      unavailableTitle: 'Archiviazione token non disponibile su questo server',
+      unavailableHelper:
+        'La chiave di cifratura del server (HF_TOKEN_KEY) non è configurata.',
+      hubUnavailableTitle: 'Hugging Face Hub non raggiungibile',
+      hubUnavailableHelper:
+        'Impossibile contattare Hugging Face Hub per verificare il token. Riprova tra poco.',
+      forbiddenTitle: 'Permesso negato',
+      forbiddenHelper: 'Ricarica la pagina e riprova.',
+      rateLimitedTitle: 'Troppi tentativi',
+      rateLimitedHelper: 'Puoi salvare un token 10 volte ogni 15 minuti. Attendi un attimo e riprova.',
+      genericErrorTitle: 'Impossibile aggiornare il token',
+      genericErrorHelper: 'Riprova tra un momento.',
+      validationRequired: 'Inserisci un token di accesso.',
+      validationMax: 'Il token deve avere al massimo 256 caratteri.',
+      validationNoSpaces: 'Il token non può contenere spazi.',
+    },
   },
   auth: {
     signInTitle: 'Accedi',
@@ -631,6 +855,8 @@ export const it: TranslationDictionary = {
     submitSignIn: 'Accedi',
     submitSignUp: 'Crea account',
     submitting: 'Attendere…',
+    forgotPasswordLink: 'Password dimenticata?',
+    rememberMeLabel: 'Resta connesso su questo dispositivo',
     continueWithGithub: 'Continua con GitHub',
     continueWithGoogle: 'Continua con Google',
     alreadyHaveAccount: 'Hai già un account?',
@@ -641,6 +867,23 @@ export const it: TranslationDictionary = {
     hintMinLength: 'Almeno 8 caratteri',
     hintUppercase: 'Una lettera maiuscola',
     hintSpecialChar: 'Un carattere speciale (es. ! ? # $)',
+    forgot: {
+      subtitle: 'Laboratorio locale · Ripristina password',
+      heading: 'Password dimenticata',
+      description:
+        'Inserisci il tuo indirizzo email per ricevere un codice a 6 cifre e impostare una nuova password.',
+      submitEmailButton: 'Invia codice di ripristino',
+      sendingCodeButton: 'Invio…',
+      backToSignIn: 'Torna al login',
+      codeHeading: 'Inserisci il codice e la nuova password',
+      neutralSentLead: 'Se esiste un account per ',
+      neutralSentTrail:
+        ', abbiamo inviato un codice a 6 cifre. Inseriscilo qui sotto con la nuova password.',
+      newPasswordLabel: 'Nuova password',
+      newPasswordPlaceholder: 'Almeno 8 caratteri…',
+      resetButton: 'Ripristina password',
+      resettingButton: 'Ripristino…',
+    },
     validation: {
       emailRequired: 'Inserisci il tuo indirizzo email.',
       emailMax: "L'email deve avere al massimo 254 caratteri.",
@@ -705,6 +948,8 @@ export const it: TranslationDictionary = {
       csrfInvalidDesc: 'Ricarica la pagina e riprova.',
       invalidCodeTitle: 'Codice errato o scaduto',
       invalidCodeDesc: 'Controlla le 6 cifre o richiedi un nuovo codice.',
+      passwordResetSuccessTitle: 'Password aggiornata',
+      passwordResetSuccessDesc: 'La tua password è stata modificata. Accedi con la nuova password.',
       unknownTitle: 'Impossibile completare la richiesta',
       unknownDesc: 'Riprova tra un momento.',
     },
@@ -814,6 +1059,11 @@ export const it: TranslationDictionary = {
     },
     download: {
       gatedSubtitle: 'Modello riservato · accetta la licenza su Hugging Face, poi aggiungi il token',
+      gatedNoticeDescription:
+        'Aggiungi un token Hugging Face nelle Impostazioni per scaricare i modelli ad accesso riservato.',
+      gatedSettingsLink: 'Aggiungi token HF',
+      gatedTokenCheckError:
+        'Impossibile verificare lo stato del token Hugging Face in questo momento.',
       downloadButton: 'Scarica',
       addHfTokenButton: 'Aggiungi token HF',
       gatedDialogTitle: 'Accesso Hugging Face richiesto',
@@ -824,6 +1074,10 @@ export const it: TranslationDictionary = {
       saveAndDownloadButton: 'Salva e scarica',
       openLicensePageButton: 'Apri pagina licenza',
       downloadingPrefix: 'Download in corso',
+      etaLeftSuffix: 'rimasti',
+      etaSecondsUnit: 's',
+      etaMinutesUnit: 'min',
+      etaHoursUnit: 'h',
       progressLabel: 'Avanzamento download pesi modello',
       downloadedVerifiedPrefix: 'Scaricato · SHA-256 verificato',
       tryOnMachineButton: 'Prova su questa macchina',
@@ -989,6 +1243,127 @@ export const it: TranslationDictionary = {
       customArgsRequired: 'Inserisci gli argomenti di avvio per il preset custom.',
       customArgsMaxCount: 'Puoi inserire al massimo 50 argomenti.',
       customArgsMaxLen: 'Ogni argomento non può superare 200 caratteri.',
+    },
+  },
+  providers: {
+    title: 'Provider cloud',
+    subtitle: 'Noleggia GPU da un provider che colleghi con la tua chiave. Ti fattura il provider, non TailorAI.',
+    loadingProviders: 'Caricamento provider cloud…',
+    loadProvidersError: 'Impossibile caricare i provider cloud.',
+    providersForbidden: 'Non hai i permessi per visualizzare i provider cloud.',
+    moreProvidersSoon: 'Altri provider in arrivo',
+    statusConnected: 'Collegato',
+    statusNotConnected: 'Non collegato',
+    instanceSingular: 'istanza',
+    instancePlural: 'istanze',
+    sandboxSingular: 'sandbox',
+    sandboxPlural: 'sandbox',
+    summaryStopStartSupported: 'Avvio e arresto supportati',
+    summaryEphemeral: 'Esecuzione temporanea',
+    refreshButton: 'Aggiorna',
+    replaceKeysButton: 'Sostituisci chiavi',
+    disconnectButton: 'Scollega',
+    disconnectingButton: 'Scollegamento…',
+    connectTitlePrefix: 'Collega',
+    replaceKeysTitlePrefix: 'Sostituisci chiavi ·',
+    connectGenericHint: 'Collega questo provider con le tue chiavi API.',
+    runpodFormHint: 'Crea una chiave con accesso in lettura e scrittura nelle impostazioni di RunPod.',
+    vastaiFormHint: 'Inserisci la tua chiave API Vast.ai per gestire le tue istanze GPU.',
+    modalFormHint: 'Modal richiede due chiavi. Creale nelle impostazioni di Modal.',
+    runpodKeyLinkPrefix: 'Crea una chiave su',
+    modalKeyLinkPrefix: 'Crea i token su',
+    encryptionNote: 'Salvate cifrate sul server. Dopo il salvataggio le chiavi non si vedono più.',
+    saveButton: 'Salva',
+    savingButton: 'Salvataggio…',
+    authFields: {
+      api_key: 'Chiave API',
+      token_id: 'ID token',
+      token_secret: 'Segreto del token',
+    },
+    validation: {
+      required: 'Inserisci un valore.',
+      max: 'Massimo 512 caratteri.',
+      noSpaces: 'Non può contenere spazi.',
+    },
+    errors: {
+      invalidCredentialsTitle: 'Il provider non ha accettato queste chiavi',
+      invalidCredentialsHelper:
+        'Controlla le chiavi nelle impostazioni del provider e collegalo di nuovo.',
+      connectAgainButton: 'Ricollega',
+      invalidCredentialFields:
+        'I campi delle credenziali non corrispondono a quelli richiesti dal provider.',
+      tooManyAttemptsPrefix: 'Troppi tentativi di salvataggio delle chiavi.',
+      retryAfterPrefix: 'Riprova tra',
+      retrySecondsSuffix: 'secondi',
+      credentialsUnavailable:
+        'Archiviazione delle credenziali non disponibile su questo server (chiave di cifratura non configurata).',
+      providerUnavailable:
+        'Il provider non è raggiungibile in questo momento. Riprova tra poco.',
+      providerNotFound: 'Provider non trovato.',
+      providerNotConnected:
+        'Questo provider non è collegato. Inserisci le chiavi per continuare.',
+      instanceNotFound: 'Istanza non trovata presso il provider. Aggiorna la lista.',
+      operationNotSupported: 'Il provider non supporta o ha rifiutato questo cambio di stato.',
+      forbidden: 'Non hai i permessi per eseguire questa operazione.',
+      genericError: 'Impossibile completare la richiesta del provider.',
+    },
+    costNoticeTitle: "L'avvio di un'istanza è fatturato dal provider.",
+    costNoticeText:
+      'Le tariffe orarie maturano sul tuo account {provider} finché l’istanza è in esecuzione. Fermala a lavoro finito per chiudere la fatturazione GPU.',
+    modalNoticeTitle: 'Una Sandbox non si può riavviare',
+    modalNoticeText:
+      'Finisce quando ha finito il lavoro. "Termina sandbox" la chiude subito per sempre, senza annullamento.',
+    loadingInstances: 'Caricamento istanze…',
+    loadingSandboxes: 'Caricamento sandbox…',
+    emptyInstances: 'Nessuna istanza trovata su questo provider.',
+    emptySandboxes: 'Nessuna sandbox attiva su questo provider.',
+    table: {
+      colInstance: 'Istanza',
+      colSandbox: 'Sandbox',
+      colGpu: 'GPU',
+      colDisk: 'Disco',
+      colStatus: 'Stato',
+      colCost: 'Costo / ora',
+      colActions: 'Azioni',
+      noSshHost: 'Nessun host SSH',
+      soFarSuffix: 'finora',
+      perHourSuffix: '/ora',
+      vramUnit: 'GB VRAM',
+      diskUsedSuffix: 'usati',
+      copySshHostAria: 'Copia host SSH per',
+      copySshCmdButton: 'Copia',
+      copiedButton: 'Copiato',
+      detailsToggleAria: 'Dettagli per',
+      status: {
+        running: 'in esecuzione',
+        stopped: 'fermo',
+        starting: 'in avvio',
+        error: 'errore',
+      },
+      startButton: 'Avvia',
+      startingButton: 'Avvio…',
+      stopButton: 'Ferma',
+      stoppingButton: 'Arresto…',
+      endSandboxButton: 'Termina sandbox',
+      endingSandboxButton: 'Chiusura…',
+    },
+    detail: {
+      systemLabel: 'Sistema',
+      regionNetworkLabel: 'Regione · rete',
+      sshLabel: 'SSH',
+      ramUnit: 'GB RAM',
+      vcpuUnit: 'vCPU',
+      cudaPrefix: 'CUDA',
+      downSuffix: 'down',
+      noExtraDetails: 'Nessun dettaglio hardware o SSH aggiuntivo comunicato.',
+    },
+    dialogs: {
+      disconnectTitle: 'Scollegare {provider}?',
+      disconnectText:
+        'Le chiavi salvate verranno rimosse dal server. Le istanze sul tuo account non verranno fermate.',
+      endSandboxTitle: 'Terminare questa Sandbox?',
+      endSandboxText: 'Questo termina la Sandbox e non si può annullare.',
+      closeAria: 'Chiudi finestra',
     },
   },
   chat: {

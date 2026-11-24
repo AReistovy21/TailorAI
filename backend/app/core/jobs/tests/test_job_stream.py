@@ -115,7 +115,16 @@ def test_stream_given_succeeded_job_sends_status_then_done_and_closes(
     assert response.status_code == 200
     assert response.mimetype == "text/event-stream"
     assert _events(response) == [
-        ("status", {"status": "succeeded", "progress": 100, "message": "All good"}),
+        (
+            "status",
+            {
+                "status": "succeeded",
+                "progress": 100,
+                "message": "All good",
+                "bytesPerSecond": None,
+                "etaSeconds": None,
+            },
+        ),
         ("done", {"status": "succeeded", "progress": 100, "message": "All good"}),
     ]
 
@@ -134,7 +143,13 @@ def test_stream_given_failed_job_sends_status_then_error_with_code(
     assert _events(client.get(_stream_url(job_id))) == [
         (
             "status",
-            {"status": "failed", "progress": 40, "message": "Out of GPU memory"},
+            {
+                "status": "failed",
+                "progress": 40,
+                "message": "Out of GPU memory",
+                "bytesPerSecond": None,
+                "etaSeconds": None,
+            },
         ),
         (
             "error",
@@ -180,9 +195,36 @@ def test_stream_given_running_job_sends_each_change_until_done(
     monkeypatch.setattr(router, "sleep", _advance)
     events = _events(client.get(_stream_url(job_id)))
     assert events == [
-        ("status", {"status": "queued", "progress": 0, "message": None}),
-        ("status", {"status": "running", "progress": 50, "message": "Halfway"}),
-        ("status", {"status": "succeeded", "progress": 100, "message": None}),
+        (
+            "status",
+            {
+                "status": "queued",
+                "progress": 0,
+                "message": None,
+                "bytesPerSecond": None,
+                "etaSeconds": None,
+            },
+        ),
+        (
+            "status",
+            {
+                "status": "running",
+                "progress": 50,
+                "message": "Halfway",
+                "bytesPerSecond": None,
+                "etaSeconds": None,
+            },
+        ),
+        (
+            "status",
+            {
+                "status": "succeeded",
+                "progress": 100,
+                "message": None,
+                "bytesPerSecond": None,
+                "etaSeconds": None,
+            },
+        ),
         ("done", {"status": "succeeded", "progress": 100, "message": None}),
     ]
 
@@ -240,3 +282,21 @@ def test_stream_given_other_origin_sends_no_cors_headers(
     response = client.get(_stream_url(uuid.uuid4()), headers={"Origin": origin})
     assert "Access-Control-Allow-Origin" not in response.headers
     assert "Access-Control-Allow-Credentials" not in response.headers
+
+
+def test_stream_given_a_very_slow_download_keeps_an_eta_beyond_32_bits(
+    app: Flask, client: FlaskClient, reader: Login
+) -> None:
+    job_id = _add_job(
+        app,
+        reader.user_id,
+        status="succeeded",
+        progress=100,
+        bytes_per_second=40,
+        eta_seconds=3_000_000_000,
+    )
+
+    status = _events(client.get(_stream_url(job_id)))[0][1]
+
+    assert status["bytesPerSecond"] == 40
+    assert status["etaSeconds"] == 3_000_000_000

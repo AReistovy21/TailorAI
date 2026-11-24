@@ -146,3 +146,51 @@ def test_open_file_given_an_error_status_raises_the_matching_hub_error(
         client.open_file("org/name", "model.gguf")
 
     assert TOKEN not in str(caught.value)
+
+
+JSON_PATH = "/org/name/resolve/main/config.json"
+
+
+def test_get_json_file_given_a_redirect_to_another_host_drops_the_token(
+    servers: list[Server],
+) -> None:
+    cdn = _start(servers, {"/blob": (200, {}, b'{"a": 1}')})
+    hub = _start(servers, {JSON_PATH: (302, {"Location": cdn.url + "/blob"}, b"")})
+    client = UrllibHubClient(TOKEN, base_url=hub.url)
+
+    assert client.get_json_file("org/name", "config.json") == {"a": 1}
+
+    assert hub.seen == [(JSON_PATH, f"Bearer {TOKEN}")]
+    assert cdn.seen == [("/blob", None)]
+
+
+def test_model_info_given_a_redirect_to_another_host_drops_the_token(
+    servers: list[Server],
+) -> None:
+    cdn = _start(servers, {"/info": (200, {}, b"{}")})
+    info_path = "/api/models/org/name?blobs=true"
+    hub = _start(servers, {info_path: (302, {"Location": cdn.url + "/info"}, b"")})
+
+    UrllibHubClient(TOKEN, base_url=hub.url).model_info("org/name")
+
+    assert cdn.seen == [("/info", None)]
+
+
+def test_token_is_valid_given_a_refusal_says_false_and_a_success_true(
+    servers: list[Server],
+) -> None:
+    good = _start(servers, {"/api/whoami-v2": (200, {}, b"{}")})
+    bad = _start(servers, {"/api/whoami-v2": (401, {}, b"")})
+
+    assert UrllibHubClient(TOKEN, base_url=good.url).token_is_valid()
+    assert not UrllibHubClient(TOKEN, base_url=bad.url).token_is_valid()
+
+
+def test_get_json_file_given_a_missing_file_returns_none(
+    servers: list[Server],
+) -> None:
+    hub = _start(servers, {})
+
+    assert (
+        UrllibHubClient(TOKEN, base_url=hub.url).get_json_file("a/b", "x.json") is None
+    )

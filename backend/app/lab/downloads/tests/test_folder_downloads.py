@@ -390,14 +390,22 @@ class FakeCtx:
         self.job_id = uuid.uuid4()
         self.logs: list[str] = []
         self.progress: list[int] = []
+        self.speeds: list[tuple[int | None, int | None]] = []
         self.reads = 0
         self.cancel_after_reads = cancel_after_reads
 
     def log(self, line: str) -> None:
         self.logs.append(line)
 
-    def set_progress(self, percent: int, message: str | None = None) -> None:
+    def set_progress(
+        self,
+        percent: int,
+        message: str | None = None,
+        bytes_per_second: int | None = None,
+        eta_seconds: int | None = None,
+    ) -> None:
         self.progress.append(percent)
+        self.speeds.append((bytes_per_second, eta_seconds))
 
     def is_cancelled(self) -> bool:
         return (

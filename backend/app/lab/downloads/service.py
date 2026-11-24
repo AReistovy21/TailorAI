@@ -55,7 +55,13 @@ class DownloadContext(Protocol):
 
     def log(self, line: str) -> None: ...
 
-    def set_progress(self, percent: int, message: str | None = None) -> None: ...
+    def set_progress(
+        self,
+        percent: int,
+        message: str | None = None,
+        bytes_per_second: int | None = None,
+        eta_seconds: int | None = None,
+    ) -> None: ...
 
     def is_cancelled(self) -> bool: ...
 
@@ -312,6 +318,7 @@ def _stream_to(
     Progress is `done_before + written` out of `total` (a folder spans several files).
     """
     digest, written, last_check = hashlib.sha256(), 0, time.monotonic()
+    last_written = 0
     git = hashlib.sha1(b"blob %d\0" % plan.size_bytes, usedforsecurity=False)
     try:
         with closing(source.open_file(plan.model_id, plan.file_name)) as stream:
@@ -326,11 +333,20 @@ def _stream_to(
                     digest.update(chunk)
                     if plan.git_sha1 is not None:
                         git.update(chunk)
-                    if time.monotonic() - last_check >= check_interval_s:
-                        last_check = time.monotonic()
+                    now = time.monotonic()
+                    if now - last_check >= check_interval_s:
                         if ctx.is_cancelled():
                             return None
-                        ctx.set_progress(_percent(done_before + written, total))
+                        speed = int(
+                            (written - last_written) / max(now - last_check, 1e-9)
+                        )
+                        left = total - done_before - written
+                        ctx.set_progress(
+                            _percent(done_before + written, total),
+                            bytes_per_second=speed,
+                            eta_seconds=-(-left // speed) if speed > 0 else None,
+                        )
+                        last_check, last_written = now, written
     except (HubError, OSError):
         raise JobFailure(
             "download_interrupted", "The download was interrupted."

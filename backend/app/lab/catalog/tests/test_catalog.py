@@ -244,7 +244,7 @@ def test_client_search_models_builds_encoded_url_and_hides_token(
         seen.append(request)
         return _Response(json.dumps([{"id": "org/a"}]).encode())
 
-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("app.lab.hf_connector.client._OPENER.open", fake_urlopen)
 
     hits = UrllibHubClient(TOKEN).search_models(
         pipeline_tag="text-generation", tags=["bert", "a b"], search="q&x=1", limit=5

@@ -515,6 +515,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 128
+          },
+          "rememberMe": {
+            "type": "boolean",
+            "default": false,
+            "description": "P1c.10b: keep the session 30 days (cookie and server) instead of 8 hours"
           }
         }
       },
@@ -637,6 +642,20 @@
               "string",
               "null"
             ]
+          },
+          "bytesPerSecond": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "P1c.9a: current download speed; null when the job is not a running download"
+          },
+          "etaSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "P1c.9a: estimated seconds left at the current speed; null when unknown"
           }
         }
       },

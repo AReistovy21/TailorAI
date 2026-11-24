@@ -4,6 +4,7 @@ import asyncio
 import logging
 import secrets
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from functools import cache
 
@@ -12,10 +13,17 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth.models import User
-from app.core.auth.schemas import LoginRequest, SignupRequest, VerifyEmailRequest
+from app.core.auth.schemas import (
+    LoginRequest,
+    ResetPasswordRequest,
+    SignupRequest,
+    VerifyEmailRequest,
+)
 from app.core.auth.stores import AttemptCounter, LoginStore
 from app.core.auth.verification import (
     CODE_TTL_SECONDS,
+    RESET,
+    VERIFY,
     check_code,
     issue_code,
     reject_unknown,
@@ -30,12 +38,16 @@ from app.core.errors import (
 )
 from app.core.mail import Mailer
 from app.core.security import hash_password, verify_password
-from app.core.sessions import create_session
+from app.core.sessions import create_session, revoke_user_sessions
 
 MAX_FAILED_ATTEMPTS = 5
 ATTEMPT_WINDOW_SECONDS = 15 * 60
 
 logger = logging.getLogger(__name__)
+
+# Quiet flows (resend, forgot password) send in the background: waiting for SMTP
+# only when the account exists would let response time reveal it.
+_MAIL_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="mail")
 
 _EMAIL_TAKEN = ("email_taken", "A user with this email already exists")
 
@@ -106,26 +118,74 @@ async def resend_code(
     user = await get_user_by_email(session, email)
     if user is None or user.email_verified_at is not None:
         return
+    _send_later(mailer, user.email, issue_code(store, user.id), VERIFY)
+
+
+async def forgot_password(
+    session: AsyncSession, store: LoginStore, mailer: Mailer, email: str
+) -> None:
+    """Email a reset code; ends quietly, so it reveals nothing about the email."""
     try:
-        await _send_code(mailer, user.email, issue_code(store, user.id))
-    except ServiceUnavailableError:
-        return  # already logged; a visible failure would reveal the account exists
+        reserve_send(store, email, RESET)
+    except TooManyRequestsError:
+        return
+    user = await get_user_by_email(session, email)
+    if user is None or user.email_verified_at is None:
+        return
+    _send_later(mailer, user.email, issue_code(store, user.id, RESET), RESET)
 
 
-async def _send_code(mailer: Mailer, to: str, code: str) -> None:
+async def reset_password(
+    session: AsyncSession, store: LoginStore, data: ResetPasswordRequest
+) -> None:
+    """Check the reset code, set the new password and end every session."""
+    user = await get_user_by_email(session, data.email)
+    if user is None or user.email_verified_at is None:
+        reject_unknown(store, data.email, RESET)
+    check_code(store, user.id, data.code, RESET)
+    user.password_hash = hash_password(data.new_password)
+    await session.commit()
+    revoke_user_sessions(store, user.id)
+
+
+def _compose(code: str, purpose: str) -> tuple[str, str]:
     minutes = CODE_TTL_SECONDS // 60
-    body = (
+    if purpose == RESET:
+        return (
+            "Your TailorAI password reset code",
+            f"Your TailorAI password reset code is {code}. It expires in {minutes} "
+            "minutes. If you did not ask for it, ignore this email.",
+        )
+    return (
+        "Your TailorAI verification code",
         f"Your TailorAI verification code is {code}. It expires in {minutes} "
-        "minutes. If you did not sign up, ignore this email."
+        "minutes. If you did not sign up, ignore this email.",
     )
-    subject = "Your TailorAI verification code"
+
+
+def _deliver(mailer: Mailer, to: str, code: str, purpose: str) -> None:
+    subject, body = _compose(code, purpose)
     try:
-        await asyncio.to_thread(mailer.send, to, subject, body)
+        mailer.send(to, subject, body)
     except OSError as error:
-        logger.warning("Verification email failed: %s", type(error).__name__)
+        logger.warning("Code email failed: %s", type(error).__name__)
         raise ServiceUnavailableError(
             "mail_unavailable", "Could not send the email, try again later"
         ) from error
+
+
+def _send_later(mailer: Mailer, to: str, code: str, purpose: str) -> None:
+    def _run() -> None:
+        try:
+            _deliver(mailer, to, code, purpose)
+        except ServiceUnavailableError:
+            return  # already logged; the caller must not learn the account exists
+
+    _MAIL_POOL.submit(_run)
+
+
+async def _send_code(mailer: Mailer, to: str, code: str, purpose: str = VERIFY) -> None:
+    await asyncio.to_thread(_deliver, mailer, to, code, purpose)
 
 
 async def login(
@@ -145,7 +205,7 @@ async def login(
         raise PermissionDeniedError(
             "email_not_verified", "Enter the code we emailed you first"
         )
-    return user, create_session(store, user.id)
+    return user, create_session(store, user.id, data.remember_me)
 
 
 def _ensure_not_blocked(counter: AttemptCounter, keys: tuple[str, ...]) -> None:

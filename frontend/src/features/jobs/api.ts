@@ -9,6 +9,8 @@ export const jobStatusEventSchema = z.object({
   status: jobStatusSchema,
   progress: z.number().int().min(0).max(100),
   message: z.string().nullable(),
+  bytesPerSecond: z.number().int().nullable().optional(),
+  etaSeconds: z.number().int().nullable().optional(),
 });
 
 export const jobLogEventSchema = z.object({

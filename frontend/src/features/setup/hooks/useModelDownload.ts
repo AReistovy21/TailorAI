@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { getHfTokenStatus } from '@/features/auth/api';
 import { getModelDownload, startModelDownload } from '@/features/downloads/api';
 import type { ModelDownloadCreate, ModelDownloadRead } from '@/features/downloads/schemas';
 import {
@@ -35,21 +36,29 @@ type DownloadErrorSource =
   | { kind: 'stream_connection_lost' }
   | { kind: 'stream_code'; code: string | null }
   | { kind: 'missing_folder' }
+  | { kind: 'gated_check_error' }
   | { kind: 'start_api'; error: unknown }
   | { kind: 'cancel_api'; error: unknown };
+
+export interface StartDownloadOptions {
+  isGated?: boolean;
+}
 
 export interface UseModelDownloadResult {
   phase: DownloadPhase;
   jobId: string | null;
   status: JobStatus | null;
   progress: number;
+  bytesPerSecond: number | null;
+  etaSeconds: number | null;
   message: string | null;
   logs: DownloadLogEntry[];
   errorMessage: string | null;
   errorCode: string | null;
+  gatedTokenMissing: boolean;
   downloadResult: ModelDownloadRead | null;
   isCancelling: boolean;
-  startDownload: (request: ModelDownloadCreate) => Promise<void>;
+  startDownload: (request: ModelDownloadCreate, options?: StartDownloadOptions) => Promise<void>;
   cancelDownload: () => Promise<void>;
   resetDownload: () => void;
 }
@@ -70,11 +79,14 @@ export function useModelDownload(): UseModelDownloadResult {
   const [jobId, setJobId] = useState<string | null>(null);
   const [status, setStatus] = useState<JobStatus | null>(null);
   const [progress, setProgress] = useState<number>(0);
+  const [bytesPerSecond, setBytesPerSecond] = useState<number | null>(null);
+  const [etaSeconds, setEtaSeconds] = useState<number | null>(null);
   const [messageKind, setMessageKind] = useState<'none' | 'starting' | 'cancelling' | 'server'>('none');
   const [serverMessage, setServerMessage] = useState<string | null>(null);
   const [logs, setLogs] = useState<DownloadLogEntry[]>([]);
   const [errorSource, setErrorSource] = useState<DownloadErrorSource>({ kind: 'none' });
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [gatedTokenMissing, setGatedTokenMissing] = useState<boolean>(false);
   const [downloadResult, setDownloadResult] = useState<ModelDownloadRead | null>(null);
   const [isCancelling, setIsCancelling] = useState<boolean>(false);
 
@@ -122,6 +134,8 @@ export function useModelDownload(): UseModelDownloadResult {
       }
       setStatus(payload.status);
       setProgress(payload.progress);
+      setBytesPerSecond(payload.bytesPerSecond ?? null);
+      setEtaSeconds(payload.etaSeconds ?? null);
       setMessageKind('server');
       setServerMessage(payload.message);
     };
@@ -160,6 +174,8 @@ export function useModelDownload(): UseModelDownloadResult {
 
       setStatus('succeeded');
       setProgress(100);
+      setBytesPerSecond(null);
+      setEtaSeconds(null);
       setMessageKind('server');
       setServerMessage(payload.message);
       setPhase('succeeded');
@@ -181,6 +197,8 @@ export function useModelDownload(): UseModelDownloadResult {
       }
       const raw = extractEventData(event);
       closeStream();
+      setBytesPerSecond(null);
+      setEtaSeconds(null);
 
       if (raw !== null && raw.length > 0) {
         const payload = parseJobEventPayload(raw, jobErrorEventSchema);
@@ -224,19 +242,44 @@ export function useModelDownload(): UseModelDownloadResult {
   }, [jobId, closeActiveSource, navigate]);
 
   const startDownload = useCallback(
-    async (request: ModelDownloadCreate) => {
+    async (request: ModelDownloadCreate, options?: StartDownloadOptions) => {
       closeActiveSource();
       setPhase('starting');
       setJobId(null);
       setStatus('queued');
       setProgress(0);
+      setBytesPerSecond(null);
+      setEtaSeconds(null);
       setMessageKind('starting');
       setServerMessage(null);
       setLogs([]);
       setErrorSource({ kind: 'none' });
       setErrorCode(null);
+      setGatedTokenMissing(false);
       setDownloadResult(null);
       setIsCancelling(false);
+
+      if (options?.isGated) {
+        try {
+          const tokenStatus = await getHfTokenStatus();
+          if (!tokenStatus.isSet) {
+            setPhase('idle');
+            setStatus(null);
+            setMessageKind('none');
+            setGatedTokenMissing(true);
+            return;
+          }
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 401) {
+            navigate('/login', { replace: true });
+            return;
+          }
+          setPhase('error');
+          setStatus('failed');
+          setErrorSource({ kind: 'gated_check_error' });
+          return;
+        }
+      }
 
       try {
         const job = await startModelDownload(request);
@@ -291,11 +334,14 @@ export function useModelDownload(): UseModelDownloadResult {
     setJobId(null);
     setStatus(null);
     setProgress(0);
+    setBytesPerSecond(null);
+    setEtaSeconds(null);
     setMessageKind('none');
     setServerMessage(null);
     setLogs([]);
     setErrorSource({ kind: 'none' });
     setErrorCode(null);
+    setGatedTokenMissing(false);
     setDownloadResult(null);
     setIsCancelling(false);
   }, [closeActiveSource]);
@@ -327,6 +373,9 @@ export function useModelDownload(): UseModelDownloadResult {
     case 'missing_folder':
       errorMessage = t.setup.download.folderNotFoundError;
       break;
+    case 'gated_check_error':
+      errorMessage = t.setup.download.gatedTokenCheckError;
+      break;
     case 'start_api':
       errorMessage = mapSetupErrorMessage(
         errorSource.error,
@@ -351,10 +400,13 @@ export function useModelDownload(): UseModelDownloadResult {
     jobId,
     status,
     progress,
+    bytesPerSecond,
+    etaSeconds,
     message,
     logs,
     errorMessage,
     errorCode,
+    gatedTokenMissing,
     downloadResult,
     isCancelling,
     startDownload,

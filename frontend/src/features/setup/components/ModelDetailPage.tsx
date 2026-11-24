@@ -134,12 +134,17 @@ export function ModelDetailPage() {
         downloadPhase={download.phase}
         downloadStatus={download.status}
         downloadProgress={download.progress}
+        downloadBytesPerSecond={download.bytesPerSecond}
+        downloadEtaSeconds={download.etaSeconds}
         downloadMessage={download.message}
         downloadLogs={download.logs}
         downloadError={download.errorMessage}
+        gatedTokenMissing={download.gatedTokenMissing}
         downloadResult={download.downloadResult}
         isCancelling={download.isCancelling}
-        onStartDownload={download.startDownload}
+        onStartDownload={(request) =>
+          download.startDownload(request, { isGated: inspector.selectedModelGated })
+        }
         onCancelDownload={download.cancelDownload}
         onTryOnMachineClick={handleTryFocus}
       />

@@ -67,11 +67,17 @@ class UrllibHubClient:
         self._base_url = base_url
 
     def open_file(self, model_id: str, file_name: str) -> IO[bytes]:
-        url = f"{self._base_url}/{quote(model_id)}/resolve/main/{quote(file_name)}"
+        return self._open(
+            f"{self._base_url}/{quote(model_id)}/resolve/main/{quote(file_name)}"
+        )
+
+    def _open(self, url: str) -> IO[bytes]:
+        """GET `url`, following redirects by hand so the token never leaves the Hub."""
         hub = _origin(self._base_url)
         for _ in range(MAX_REDIRECTS + 1):
             request = urllib.request.Request(url)
-            if self._token and _origin(url) == hub:  # the token stays on the Hub
+            # Same origin only: the scheme is part of it, so https -> http drops it too.
+            if self._token and _origin(url) == hub:
                 request.add_header("Authorization", f"Bearer {self._token}")
             try:
                 return _OPENER.open(request, timeout=TIMEOUT_SECONDS)  # type: ignore[no-any-return]  # urllib types the stream loosely
@@ -93,6 +99,13 @@ class UrllibHubClient:
             except (OSError, ValueError):
                 raise HubError("Hub request failed") from None
         raise HubError("Hub redirected too many times")
+
+    def token_is_valid(self) -> bool:
+        """Whether the Hub accepts this client's token."""
+        try:
+            return self._get_json("/api/whoami-v2") is not None
+        except HubAccessError:
+            return False
 
     def model_info(self, model_id: str) -> JsonObject:
         result = self._get_json(f"/api/models/{quote(model_id)}?blobs=true")
@@ -129,18 +142,11 @@ class UrllibHubClient:
         return hits
 
     def _get_json(self, path: str) -> JsonObject | list[JsonObject] | None:
-        request = urllib.request.Request(self._base_url + path)
-        if self._token:
-            request.add_header("Authorization", f"Bearer {self._token}")
         try:
-            with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+            with self._open(self._base_url + path) as response:
                 data = json.loads(response.read())
-        except urllib.error.HTTPError as error:
-            if error.code in (401, 403):
-                raise HubAccessError(error.code) from None
-            if error.code == 404:
-                return None
-            raise HubError(f"Hub returned HTTP {error.code}") from None
+        except ModelNotFoundError:
+            return None
         except (OSError, ValueError):
             raise HubError("Hub request failed") from None
         if not isinstance(data, dict | list):
