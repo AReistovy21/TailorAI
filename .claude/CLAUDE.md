@@ -39,7 +39,7 @@ A local-first lab to run, compress and evaluate language models (quantization, L
 - **Context pruning:** Claude Code compacts the lead's context by itself, and a subagent starts fresh, so the levers we control are: one subagent per step, handoff through the brief and the step report, `/clear` between phases, and never feeding a subagent the lead's chat.
 - **Tool output shaping:** read file ranges (Grep, then Read with `offset` and `limit`), pipe logs through `tail`, `head_limit` on searches, only failures from `test-runner`; the rules are in `.claude/agents/implementatore.md` and `revisore.md` ("Token discipline").
 - **Tokens:** keep the prefix of every call stable (`CLAUDE.md`, rules, brief first; diff and logs last); hand work over through the brief and the step report, not through chat; skip checks whose git tree hash already passed; one subagent per step, not per small task.
-- The loop stops and asks the owner when: a step touches an open decision (D3-D8); checks fail twice in a row; the context gets long (ask for `/clear`). It never  merges into `main`.
+- The loop stops and asks the owner when: a step touches an open decision (D3-D8); checks fail twice in a row; the context gets long (ask for `/clear`). The lead commits, pushes the branch and opens the PR itself with `gh pr create --base new-scope` (the owner does not do it, and never needs to be asked for the link); it never merges into `main`.
 
 ### Calling `agy` from here
 
