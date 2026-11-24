@@ -27,6 +27,9 @@ class Settings:
     local_model_path: str = DEFAULT_LOCAL_MODEL_PATH
     # Company HF token (gated models); repr=False keeps it out of logs.
     hf_token: str | None = field(default=None, repr=False)
+    # Fernet key for users' HF tokens and cloud provider keys; without it they
+    # cannot be saved.
+    hf_token_key: str | None = field(default=None, repr=False)
     # Email for sign-up codes; without smtp_host the code goes to the log (development).
     smtp_host: str | None = None
     smtp_port: int = 587
@@ -56,6 +59,7 @@ class Settings:
             local_model_path=os.environ.get("LOCAL_MODEL_PATH")
             or DEFAULT_LOCAL_MODEL_PATH,
             hf_token=os.environ.get("HF_TOKEN") or None,
+            hf_token_key=os.environ.get("HF_TOKEN_KEY") or None,
             smtp_host=os.environ.get("SMTP_HOST") or None,
             smtp_port=int(os.environ.get("SMTP_PORT") or 587),
             smtp_user=os.environ.get("SMTP_USER") or None,

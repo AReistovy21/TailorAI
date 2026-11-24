@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/lib/http';
 import { useT } from '@/lib/i18n';
 import { getOAuthStartUrl, listAuthProviders, resendCode } from '../api';
@@ -9,23 +9,38 @@ import {
   type AuthProvider,
   createLoginRequestSchema,
   createSignupRequestSchema,
-  evaluatePasswordPolicy,
   type LoginRequest,
   type SignupRequest,
 } from '../schemas';
 import { useAuth } from '../useAuth';
-import { mapAuthErrorToNotice } from '../notice-mapping';
+import {
+  createPasswordResetSuccessNotice,
+  mapAuthErrorToNotice,
+} from '../notice-mapping';
 import { AuthGlassFrame } from './AuthGlassFrame';
 import { AuthNotice } from './AuthNotice';
+import { PasswordPolicyHints } from './PasswordPolicyHints';
 
 export interface AuthPageProps {
   initialMode?: 'login' | 'signup';
 }
 
 interface NoticeDescriptor {
-  code: string;
+  kind: 'error' | 'password_reset_success';
+  code?: string;
   context?: 'login' | 'signup' | 'verify';
   provider?: AuthProvider;
+}
+
+interface LoginLocationState {
+  passwordResetSuccess?: boolean;
+}
+
+function readPasswordResetSuccess(state: unknown): boolean {
+  if (state && typeof state === 'object' && 'passwordResetSuccess' in state) {
+    return (state as LoginLocationState).passwordResetSuccess === true;
+  }
+  return false;
 }
 
 function mapValidationField(loc: Array<string | number>): 'email' | 'password' | null {
@@ -77,6 +92,7 @@ function GoogleMark() {
 export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
   const { status, login, signup } = useAuth();
   const t = useT();
+  const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -105,14 +121,10 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
     formState: { errors, isSubmitting },
   } = useForm<SignupRequest | LoginRequest>({
     resolver: zodResolver(activeSchema),
-    defaultValues: { email: '', password: '' },
+    defaultValues: { email: '', password: '', rememberMe: false },
   });
 
   const watchedPassword = watch('password');
-  const policyStatus = useMemo(
-    () => evaluatePasswordPolicy(watchedPassword ?? ''),
-    [watchedPassword],
-  );
 
   useEffect(() => {
     let cancelled = false;
@@ -136,9 +148,13 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
     setCredentialsInvalid(false);
     setUnverifiedEmail(null);
     setRetryAfterSeconds(0);
-    reset({ email: '', password: '' });
-    setNoticeDescriptor(null);
-  }, [initialMode, reset]);
+    reset({ email: '', password: '', rememberMe: false });
+    setNoticeDescriptor(
+      !isSignup && readPasswordResetSuccess(location.state)
+        ? { kind: 'password_reset_success' }
+        : null,
+    );
+  }, [initialMode, isSignup, location.state, reset]);
 
   useEffect(() => {
     const queryError = searchParams.get('error');
@@ -147,6 +163,7 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
     }
     const queryProvider = parseProviderParam(searchParams.get('provider'));
     setNoticeDescriptor({
+      kind: 'error',
       code: queryError,
       context: 'login',
       provider: queryProvider,
@@ -170,16 +187,18 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
     };
   }, [retryAfterSeconds]);
 
-  const notice = useMemo(
-    () =>
-      noticeDescriptor
-        ? mapAuthErrorToNotice(noticeDescriptor.code, t, {
-            context: noticeDescriptor.context,
-            provider: noticeDescriptor.provider,
-          })
-        : null,
-    [noticeDescriptor, t],
-  );
+  const notice = useMemo(() => {
+    if (!noticeDescriptor) {
+      return null;
+    }
+    if (noticeDescriptor.kind === 'password_reset_success') {
+      return createPasswordResetSuccessNotice(t);
+    }
+    return mapAuthErrorToNotice(noticeDescriptor.code ?? 'unknown_error', t, {
+      context: noticeDescriptor.context,
+      provider: noticeDescriptor.provider,
+    });
+  }, [noticeDescriptor, t]);
 
   useEffect(() => {
     if (notice) {
@@ -206,7 +225,7 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
 
     try {
       if (isSignup) {
-        const pending = await signup(values);
+        const pending = await signup({ email: values.email, password: values.password });
         navigate('/verify-email', {
           replace: true,
           state: { email: pending.email, codeSentAt: Date.now() },
@@ -214,27 +233,29 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
         return;
       }
 
-      await login(values);
+      const rememberMe = 'rememberMe' in values ? Boolean(values.rememberMe) : false;
+      await login({ email: values.email, password: values.password, rememberMe });
       navigate('/setup', { replace: true });
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.status === 401) {
           setCredentialsInvalid(true);
-          setNoticeDescriptor({ code: 'invalid_credentials', context: 'login' });
+          setNoticeDescriptor({ kind: 'error', code: 'invalid_credentials', context: 'login' });
           return;
         }
         if (error.status === 403 && error.code === 'email_not_verified') {
           setUnverifiedEmail(values.email);
-          setNoticeDescriptor({ code: 'email_not_verified', context: 'login' });
+          setNoticeDescriptor({ kind: 'error', code: 'email_not_verified', context: 'login' });
           return;
         }
         if (error.status === 409 && error.code === 'email_taken') {
-          setNoticeDescriptor({ code: 'email_taken', context: 'signup' });
+          setNoticeDescriptor({ kind: 'error', code: 'email_taken', context: 'signup' });
           return;
         }
         if (error.status === 429) {
           setRetryAfterSeconds(error.retryAfterSeconds ?? 60);
           setNoticeDescriptor({
+            kind: 'error',
             code: 'too_many_attempts',
             context: isSignup ? 'signup' : 'login',
           });
@@ -254,14 +275,18 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
           if (firstField) {
             setFocus(firstField);
           } else {
-            setNoticeDescriptor({ code: error.code });
+            setNoticeDescriptor({ kind: 'error', code: error.code });
           }
           return;
         }
-        setNoticeDescriptor({ code: error.code, context: isSignup ? 'signup' : 'login' });
+        setNoticeDescriptor({
+          kind: 'error',
+          code: error.code,
+          context: isSignup ? 'signup' : 'login',
+        });
         return;
       }
-      setNoticeDescriptor({ code: 'unknown_error' });
+      setNoticeDescriptor({ kind: 'error', code: 'unknown_error' });
     }
   }, handleInvalidSubmit);
 
@@ -275,9 +300,9 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
       navigate('/verify-email', { state: { email: unverifiedEmail, codeSentAt: Date.now() } });
     } catch (error) {
       if (error instanceof ApiError) {
-        setNoticeDescriptor({ code: error.code, context: 'login' });
+        setNoticeDescriptor({ kind: 'error', code: error.code, context: 'login' });
       } else {
-        setNoticeDescriptor({ code: 'unknown_error' });
+        setNoticeDescriptor({ kind: 'error', code: 'unknown_error' });
       }
     } finally {
       setIsResendingForLogin(false);
@@ -287,12 +312,6 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
   const isRateLimited = retryAfterSeconds > 0;
   const emailHasError = Boolean(errors.email) || credentialsInvalid;
   const passwordHasError = Boolean(errors.password) || credentialsInvalid;
-
-  const passwordHints = [
-    { label: t.auth.hintMinLength, met: policyStatus.hasMinLength },
-    { label: t.auth.hintUppercase, met: policyStatus.hasUppercase },
-    { label: t.auth.hintSpecialChar, met: policyStatus.hasSpecialChar },
-  ];
 
   return (
     <AuthGlassFrame subtitle={isSignup ? t.auth.signUpSubtitle : t.auth.signInSubtitle}>
@@ -360,9 +379,19 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
         </div>
 
         <div className="space-y-1.5">
-          <label htmlFor="auth-password" className="block text-[12.5px] font-medium text-ink">
-            {t.auth.passwordLabel}
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="auth-password" className="block text-[12.5px] font-medium text-ink">
+              {t.auth.passwordLabel}
+            </label>
+            {!isSignup ? (
+              <Link
+                to="/forgot-password"
+                className="text-[12px] font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                {t.auth.forgotPasswordLink}
+              </Link>
+            ) : null}
+          </div>
           <input
             id="auth-password"
             type="password"
@@ -392,27 +421,24 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
           ) : null}
 
           {isSignup ? (
-            <ul id="auth-password-hints" className="space-y-1 pt-1">
-              {passwordHints.map((hint) => (
-                <li
-                  key={hint.label}
-                  data-met={hint.met ? 'true' : 'false'}
-                  className={`flex items-center gap-2 text-[12px] transition-colors ${
-                    hint.met ? 'text-ok' : 'text-muted'
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`inline-block h-2 w-2 shrink-0 rounded-full border ${
-                      hint.met ? 'border-ok bg-ok' : 'border-faint bg-transparent'
-                    }`}
-                  />
-                  <span>{hint.label}</span>
-                </li>
-              ))}
-            </ul>
+            <PasswordPolicyHints id="auth-password-hints" password={watchedPassword ?? ''} />
           ) : null}
         </div>
+
+        {!isSignup ? (
+          <label
+            htmlFor="auth-remember-me"
+            className="flex cursor-pointer items-center gap-2.5 text-[12.5px] text-muted select-none"
+          >
+            <input
+              id="auth-remember-me"
+              type="checkbox"
+              {...register('rememberMe')}
+              className="h-4 w-4 rounded border border-border bg-page accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            />
+            <span>{t.auth.rememberMeLabel}</span>
+          </label>
+        ) : null}
 
         <button
           type="submit"

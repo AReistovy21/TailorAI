@@ -11,6 +11,7 @@ from app.core.schemas import ApiModel
 
 SESSION_COOKIE = "session"
 SESSION_TTL_SECONDS = 8 * 60 * 60
+REMEMBER_TTL_SECONDS = 30 * 24 * 60 * 60  # "keep me signed in"
 
 
 class SessionData(ApiModel):
@@ -91,16 +92,24 @@ def user_sessions_key(user_id: uuid.UUID) -> str:
     return f"user_sessions:{user_id}"
 
 
-def create_session(store: SessionStore, user_id: uuid.UUID) -> str:
+def session_ttl(remember: bool) -> int:
+    """Lifetime in seconds of a session, for the store and for the cookie."""
+    return REMEMBER_TTL_SECONDS if remember else SESSION_TTL_SECONDS
+
+
+def create_session(
+    store: SessionStore, user_id: uuid.UUID, remember: bool = False
+) -> str:
     """Store a new session with its own CSRF token; return its id."""
     session_id = secrets.token_urlsafe(32)
     data = SessionData(user_id=user_id, csrf_token=secrets.token_urlsafe(32))
     store.set(
         session_key(session_id),
         data.model_dump_json(by_alias=True),
-        SESSION_TTL_SECONDS,
+        session_ttl(remember),
     )
-    store.add_member(user_sessions_key(user_id), session_id, SESSION_TTL_SECONDS)
+    # The index lives as long as the longest session, so a short one never cuts it.
+    store.add_member(user_sessions_key(user_id), session_id, REMEMBER_TTL_SECONDS)
     return session_id
 
 

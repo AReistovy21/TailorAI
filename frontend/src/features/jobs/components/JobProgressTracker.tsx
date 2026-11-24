@@ -14,6 +14,8 @@ export function JobProgressTracker({ jobId }: JobProgressTrackerProps) {
       status={stream.status}
       progress={stream.progress}
       message={stream.message}
+      bytesPerSecond={stream.bytesPerSecond}
+      etaSeconds={stream.etaSeconds}
       error={stream.error}
       isLoading={stream.isLoading}
       isComplete={stream.isComplete}

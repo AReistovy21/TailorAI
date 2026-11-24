@@ -1,7 +1,7 @@
 import type { TranslationDictionary } from '@/lib/i18n/it';
 import type { AuthProvider } from './schemas';
 
-export type AuthNoticeVariant = 'error' | 'warn';
+export type AuthNoticeVariant = 'error' | 'warn' | 'success';
 
 export interface AuthNoticeData {
   variant: AuthNoticeVariant;
@@ -13,6 +13,14 @@ export interface AuthNoticeData {
 export interface MapAuthErrorOptions {
   context?: 'login' | 'signup' | 'verify';
   provider?: AuthProvider;
+}
+
+export function createPasswordResetSuccessNotice(t: TranslationDictionary): AuthNoticeData {
+  return {
+    variant: 'success',
+    title: t.auth.notices.passwordResetSuccessTitle,
+    description: t.auth.notices.passwordResetSuccessDesc,
+  };
 }
 
 /**

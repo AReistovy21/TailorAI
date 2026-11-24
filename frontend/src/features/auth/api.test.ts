@@ -1,10 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  deleteHfToken,
+  forgotPassword,
+  getHfTokenStatus,
   getMe,
   listAuthProviders,
   login,
   logout,
+  putHfToken,
   resendCode,
+  resetPassword,
   signup,
   verifyEmail,
 } from '@/features/auth/api';
@@ -157,5 +162,52 @@ describe('auth api (P01.0 + P1b)', () => {
     const meCall = fetchMock.mock.calls[1];
     expect(meCall?.[0]).toBe('/api/auth/me');
     expect(meCall?.[1]?.credentials).toBe('include');
+  });
+
+  it('reads, saves, and deletes Hugging Face token via /api/auth/hf-token (P1c.8a)', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ isSet: false }, 200))
+      .mockResolvedValueOnce(jsonResponse({ isSet: true }, 200))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    expect(await getHfTokenStatus()).toEqual({ isSet: false });
+    expect(await putHfToken({ token: 'hf_test_123' })).toEqual({ isSet: true });
+    await deleteHfToken();
+
+    const putCall = fetchMock.mock.calls[2];
+    expect(putCall?.[0]).toBe('/api/auth/hf-token');
+    expect(putCall?.[1]?.method).toBe('PUT');
+    expect(new Headers(putCall?.[1]?.headers).get('X-CSRF-Token')).toBe('initial-csrf');
+
+    const delCall = fetchMock.mock.calls[3];
+    expect(delCall?.[0]).toBe('/api/auth/hf-token');
+    expect(delCall?.[1]?.method).toBe('DELETE');
+  });
+
+  it('calls forgot-password and reset-password with CSRF and parses rememberMe in login (P1c.10a/10b)', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(jsonResponse(USER_FIXTURE, 200))
+      .mockResolvedValueOnce(jsonResponse({ csrfToken: 'rotated-csrf' }, 200));
+
+    await forgotPassword({ email: 'user@tailorai.local' });
+    await resetPassword({ email: 'user@tailorai.local', code: '123456', newPassword: 'StrongPass1!' });
+    await login({ email: 'user@tailorai.local', password: 'secret-password', rememberMe: true });
+
+    const forgotCall = fetchMock.mock.calls[1];
+    expect(forgotCall?.[0]).toBe('/api/auth/forgot-password');
+    expect(forgotCall?.[1]?.method).toBe('POST');
+
+    const resetCall = fetchMock.mock.calls[2];
+    expect(resetCall?.[0]).toBe('/api/auth/reset-password');
+    expect(resetCall?.[1]?.body).toBe(
+      JSON.stringify({ email: 'user@tailorai.local', code: '123456', newPassword: 'StrongPass1!' }),
+    );
+
+    const loginCall = fetchMock.mock.calls[3];
+    expect(loginCall?.[1]?.body).toBe(
+      JSON.stringify({ email: 'user@tailorai.local', password: 'secret-password', rememberMe: true }),
+    );
   });
 });

@@ -81,6 +81,25 @@ describe('App routing & i18n (P1b.4 + P1c pass 2)', () => {
     expect(await screen.findByRole('heading', { name: 'Accedi' })).toBeInTheDocument();
   });
 
+  it('redirects unauthenticated users from /settings to /login', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/auth/csrf') return jsonResponse({ csrfToken: 'startup-csrf' });
+      if (url === '/api/auth/me') {
+        return jsonResponse({ detail: { code: 'not_authenticated', message: 'Sign in first' } }, 401);
+      }
+      if (url === '/api/auth/providers') return jsonResponse({ providers: [] });
+      return jsonResponse({ detail: { code: 'not_found', message: 'Not found' } }, 404);
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('heading', { name: 'Accedi' })).toBeInTheDocument();
+  });
+
   it('renders /setup in Italian by default, switches language via sidebar footer without reload, navigates, and signs out', async () => {
     const user = userEvent.setup();
     const csrfResponses = [
@@ -100,6 +119,9 @@ describe('App routing & i18n (P1b.4 + P1c pass 2)', () => {
       }
       if (url === '/api/auth/logout') {
         return new Response(null, { status: 204 });
+      }
+      if (url === '/api/auth/hf-token') {
+        return jsonResponse({ isSet: false }, 200);
       }
       if (url.startsWith('/api/lab/')) {
         return jsonResponse({ items: [], total: 0 }, 200);
@@ -122,6 +144,9 @@ describe('App routing & i18n (P1b.4 + P1c pass 2)', () => {
     // Switch language in sidebar footer without reload
     await user.click(screen.getByRole('radio', { name: 'EN' }));
     expect(await screen.findByRole('heading', { name: 'First answer' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Settings' }));
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('link', { name: 'Machines' }));
     expect(await screen.findByRole('heading', { name: 'Machines' })).toBeInTheDocument();

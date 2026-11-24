@@ -11,8 +11,10 @@ from app.core.auth.models import User
 from app.core.auth.oauth_providers import OAuthProvider
 from app.core.auth.schemas import (
     CsrfTokenRead,
+    ForgotPasswordRequest,
     LoginRequest,
     ResendCodeRequest,
+    ResetPasswordRequest,
     SignupPendingRead,
     SignupRequest,
     UserRead,
@@ -24,9 +26,9 @@ from app.core.mail import Mailer
 from app.core.schemas import parse
 from app.core.sessions import (
     SESSION_COOKIE,
-    SESSION_TTL_SECONDS,
     delete_session,
     load_session,
+    session_ttl,
 )
 from app.db.core import get_core_session
 
@@ -51,11 +53,13 @@ def _user_response(user: User, status: int = 200) -> tuple[Response, int]:
     return response, status
 
 
-def _set_session_cookie(response: Response, session_id: str) -> None:
+def _set_session_cookie(
+    response: Response, session_id: str, remember: bool = False
+) -> None:
     response.set_cookie(
         SESSION_COOKIE,
         session_id,
-        max_age=SESSION_TTL_SECONDS,
+        max_age=session_ttl(remember),
         httponly=True,
         secure=request.is_secure,
         samesite="Lax",
@@ -98,6 +102,22 @@ async def resend_code() -> Response:
     data = parse(ResendCodeRequest, request.get_json(silent=True), "body")
     async with get_core_session() as session:
         await service.resend_code(session, _store(), _mailer(), data.email)
+    return Response(status=204)
+
+
+@blueprint.post("/forgot-password")
+async def forgot_password() -> Response:
+    data = parse(ForgotPasswordRequest, request.get_json(silent=True), "body")
+    async with get_core_session() as session:
+        await service.forgot_password(session, _store(), _mailer(), data.email)
+    return Response(status=204)
+
+
+@blueprint.post("/reset-password")
+async def reset_password() -> Response:
+    data = parse(ResetPasswordRequest, request.get_json(silent=True), "body")
+    async with get_core_session() as session:
+        await service.reset_password(session, _store(), data)
     return Response(status=204)
 
 
@@ -184,7 +204,7 @@ async def login() -> tuple[Response, int]:
             session, _store(), data, request.remote_addr or "unknown"
         )
         response, status = _user_response(user, 200)
-    _set_session_cookie(response, session_id)
+    _set_session_cookie(response, session_id, data.remember_me)
     return response, status
 
 

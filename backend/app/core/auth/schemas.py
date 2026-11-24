@@ -8,20 +8,37 @@ from pydantic import ConfigDict, Field, field_validator
 from app.core.schemas import ApiModel, Email
 
 
+def _check_policy(value: str) -> str:
+    if not any(c.isupper() for c in value):
+        raise ValueError("Password needs at least one uppercase letter")
+    if not any(not c.isalnum() and not c.isspace() for c in value):
+        raise ValueError("Password needs at least one special character")
+    return value
+
+
 class SignupRequest(ApiModel):
     model_config = ConfigDict(extra="forbid")
 
     email: Email
     password: str = Field(min_length=8, max_length=128)
 
-    @field_validator("password")
-    @classmethod
-    def _check_policy(cls, value: str) -> str:
-        if not any(c.isupper() for c in value):
-            raise ValueError("Password needs at least one uppercase letter")
-        if not any(not c.isalnum() and not c.isspace() for c in value):
-            raise ValueError("Password needs at least one special character")
-        return value
+    _policy = field_validator("password")(_check_policy)
+
+
+class ForgotPasswordRequest(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: Email
+
+
+class ResetPasswordRequest(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: Email
+    code: str = Field(pattern=r"^\d{6}$")
+    new_password: str = Field(min_length=8, max_length=128)
+
+    _policy = field_validator("new_password")(_check_policy)
 
 
 class LoginRequest(ApiModel):
@@ -29,6 +46,7 @@ class LoginRequest(ApiModel):
 
     email: Email
     password: str = Field(min_length=1, max_length=128)
+    remember_me: bool = False
 
 
 class VerifyEmailRequest(ApiModel):

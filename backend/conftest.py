@@ -14,6 +14,7 @@ from urllib.parse import urlencode
 import pytest
 from alembic import command
 from alembic.config import Config
+from cryptography.fernet import Fernet
 from flask import Flask
 from flask.testing import FlaskClient
 from sqlalchemy import text
@@ -55,6 +56,7 @@ class FakeSessionStore:
 
     def set(self, key: str, value: str, ttl_seconds: int) -> None:
         self.values[key] = value
+        self.ttls[key] = ttl_seconds
 
     def delete(self, *keys: str) -> None:
         for key in keys:
@@ -63,6 +65,7 @@ class FakeSessionStore:
 
     def add_member(self, key: str, member: str, ttl_seconds: int) -> None:
         self.sets.setdefault(key, set()).add(member)
+        self.ttls[key] = ttl_seconds
 
     def members(self, key: str) -> frozenset[str]:
         return frozenset(self.sets.get(key, ()))
@@ -152,6 +155,18 @@ def core_database_url() -> str:
     return url
 
 
+class _InlineExecutor:
+    """Runs submitted mail jobs at once, so tests can read the mailer right after."""
+
+    def submit(self, fn: Callable[[], None]) -> None:
+        fn()
+
+
+@pytest.fixture(autouse=True)
+def inline_mail(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.core.auth.service._MAIL_POOL", _InlineExecutor())
+
+
 @pytest.fixture
 def session_store() -> FakeSessionStore:
     return FakeSessionStore()
@@ -168,6 +183,7 @@ def app(
         core_database_url=core_database_url,
         redis_url="redis://unused",
         allowed_origin=ALLOWED_ORIGIN,
+        hf_token_key=Fernet.generate_key().decode(),
     )
     run(_truncate(settings))
     yield create_app(
@@ -175,6 +191,7 @@ def app(
         session_store=session_store,
         mailer=mailer,
         oauth_providers={"google": oauth_provider},
+        hf_token_validator=lambda token: token.startswith("hf_"),
     )
 
 

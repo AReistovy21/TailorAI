@@ -153,7 +153,7 @@ def test_client_sends_token_only_as_authorization_header(
         seen.append(request)
         return _Response(b"{}")
 
-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("app.lab.hf_connector.client._OPENER.open", fake_urlopen)
     UrllibHubClient(TOKEN).model_info("org/a")
     assert seen[0].get_header("Authorization") == f"Bearer {TOKEN}"
     assert TOKEN not in seen[0].full_url
@@ -166,7 +166,7 @@ def test_client_given_refusal_raises_access_error_without_token(
     def refuse(request: urllib.request.Request, timeout: float) -> _Response:
         raise urllib.error.HTTPError(request.full_url, status, "no", {}, None)  # type: ignore[arg-type] # no headers/body needed
 
-    monkeypatch.setattr("urllib.request.urlopen", refuse)
+    monkeypatch.setattr("app.lab.hf_connector.client._OPENER.open", refuse)
     with pytest.raises(HubAccessError) as raised:
         UrllibHubClient(TOKEN).model_info("org/gated")
     assert TOKEN not in str(raised.value) and TOKEN not in repr(raised.value)
@@ -178,7 +178,7 @@ def test_client_given_missing_file_returns_none(
     def missing(request: urllib.request.Request, timeout: float) -> _Response:
         raise urllib.error.HTTPError(request.full_url, 404, "nf", {}, None)  # type: ignore[arg-type] # no headers/body needed
 
-    monkeypatch.setattr("urllib.request.urlopen", missing)
+    monkeypatch.setattr("app.lab.hf_connector.client._OPENER.open", missing)
     client = UrllibHubClient(TOKEN)
     assert client.get_json_file("org/a", "tokenizer_config.json") is None
 

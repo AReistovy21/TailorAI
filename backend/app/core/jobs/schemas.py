@@ -18,6 +18,9 @@ class JobStatusEvent(ApiModel):
     status: JobStatus
     progress: int = Field(ge=0, le=100)
     message: str | None
+    # Set only while a download runs.
+    bytes_per_second: int | None = None
+    eta_seconds: int | None = None
 
 
 class JobDoneEvent(ApiModel):

@@ -97,6 +97,7 @@ function renderModelDetail(path = '/setup/unsloth/Inkling-2-Mini-GGUF') {
           <Route path="/setup/:org/:name" element={<ModelDetailPage />} />
           <Route path="/setup" element={<div>Setup browser</div>} />
           <Route path="/machines" element={<div>Machines page</div>} />
+          <Route path="/settings" element={<div>Settings page</div>} />
           <Route path="/login" element={<div>Login page</div>} />
         </Routes>
       </MemoryRouter>
@@ -150,10 +151,14 @@ describe('ModelDetailPage (P1c pass 2)', () => {
     );
   });
 
-  it('shows gated placeholder form with "Token entry is not available yet" and sends no token request', async () => {
+  it('shows gated notice linking to /settings when starting download without a saved HF token, and allows download when isSet is true (P1c.8c)', async () => {
     const user = userEvent.setup();
-    fetchMock.mockImplementation(async (input) => {
+    let isSet = false;
+
+    fetchMock.mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/auth/csrf') return jsonResponse({ csrfToken: 'csrf-gated' });
+      if (url === '/api/auth/hf-token') return jsonResponse({ isSet });
       if (url.startsWith('/api/lab/catalog/requirements')) {
         return jsonResponse({ ...REQUIREMENTS_OPEN, gated: true });
       }
@@ -162,20 +167,53 @@ describe('ModelDetailPage (P1c pass 2)', () => {
       if (url.startsWith('/api/lab/engines')) return jsonResponse({ items: [], total: 0 });
       if (url.startsWith('/api/lab/engine-manager/installed')) return jsonResponse({ items: [], total: 0 });
       if (url.startsWith('/api/lab/engine-manager/sessions')) return jsonResponse({ items: [], total: 0 });
+      if (url === '/api/lab/models/downloads' && init?.method === 'POST') {
+        return jsonResponse(
+          {
+            id: DOWNLOAD_JOB_ID,
+            kind: 'model_download',
+            machineId: '00000000-0000-0000-0000-000000000001',
+            status: 'queued',
+            progress: 0,
+            message: 'In coda',
+            createdAt: '2026-11-22T12:00:00Z',
+          },
+          202,
+        );
+      }
       if (url.startsWith('/api/lab/models/downloads')) return jsonResponse({ items: [], total: 0 });
       return jsonResponse({ detail: { code: 'not_found', message: 'Not found' } }, 404);
     });
 
-    renderModelDetail();
+    const first = renderModelDetail();
     await user.click(screen.getByRole('radio', { name: 'EN' }));
 
-    expect(await screen.findByText(/Token entry is not available yet/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save and download' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Add HF token' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Download' })).toBeInTheDocument();
+    expect(screen.queryByText(/Token entry is not available yet/i)).not.toBeInTheDocument();
 
-    const callsBefore = fetchMock.mock.calls.length;
-    await user.click(screen.getByRole('button', { name: 'Add HF token' }));
-    expect(fetchMock.mock.calls.length).toBe(callsBefore);
+    await user.click(screen.getByRole('button', { name: 'Download' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/Gated model/i);
+    expect(screen.getByRole('link', { name: /Add HF token|Settings/i })).toHaveAttribute(
+      'href',
+      '/settings',
+    );
+    expect(
+      fetchMock.mock.calls.some(([u, init]) => u === '/api/lab/models/downloads' && init?.method === 'POST'),
+    ).toBe(false);
+    first.unmount();
+
+    isSet = true;
+    renderModelDetail();
+    await user.click(screen.getByRole('radio', { name: 'EN' }));
+    await user.click(await screen.findByRole('button', { name: 'Download' }));
+
+    await waitFor(() => {
+      expect(
+        fetchMock.mock.calls.some(([u, init]) => u === '/api/lab/models/downloads' && init?.method === 'POST'),
+      ).toBe(true);
+    });
   });
 
   it('drives ready -> downloading -> done SHA-256 verified weight states via SSE', async () => {
@@ -230,10 +268,37 @@ describe('ModelDetailPage (P1c pass 2)', () => {
 
     const stream = MockEventSource.instances[0]!;
     act(() => {
-      stream.emit('status', JSON.stringify({ status: 'running', progress: 44, message: '38 MB/s' }));
+      stream.emit(
+        'status',
+        JSON.stringify({
+          status: 'running',
+          progress: 44,
+          message: 'Downloading',
+          bytesPerSecond: 38000000,
+          etaSeconds: 112,
+        }),
+      );
     });
     expect(await screen.findByText(/44%/)).toBeInTheDocument();
+    expect(screen.getByText(/38\.0 MB\/s|38 MB\/s/)).toBeInTheDocument();
+    expect(screen.getByText(/1 min 52 s left/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+
+    act(() => {
+      stream.emit(
+        'status',
+        JSON.stringify({
+          status: 'running',
+          progress: 50,
+          message: 'Working',
+          bytesPerSecond: null,
+          etaSeconds: null,
+        }),
+      );
+    });
+    expect(await screen.findByText(/50%/)).toBeInTheDocument();
+    expect(screen.queryByText(/MB\/s|KB\/s|B\/s|GB\/s/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/left|NaN/i)).not.toBeInTheDocument();
 
     act(() => {
       stream.emit('done', JSON.stringify({ status: 'succeeded', progress: 100, message: 'Verified' }));

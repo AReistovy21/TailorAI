@@ -1,22 +1,14 @@
-import {
-  type ClipboardEvent,
-  type KeyboardEvent,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '@/lib/http';
 import { useT } from '@/lib/i18n';
 import { resendCode } from '../api';
-import { useAuth } from '../useAuth';
 import { createCodeExpiredNotice, mapAuthErrorToNotice } from '../notice-mapping';
+import { useAuth } from '../useAuth';
 import { AuthGlassFrame } from './AuthGlassFrame';
 import { AuthNotice } from './AuthNotice';
+import { OTP_CODE_LENGTH, OtpCodeInput, type OtpCodeInputHandle } from './OtpCodeInput';
 
-const CODE_LENGTH = 6;
 const RESEND_COOLDOWN_SECONDS = 60;
 const CODE_EXPIRY_MS = 10 * 60 * 1000;
 
@@ -74,7 +66,7 @@ export function VerifyEmailPage() {
   );
   const [isExpired, setIsExpired] = useState(false);
 
-  const [digits, setDigits] = useState<string[]>(() => Array(CODE_LENGTH).fill(''));
+  const [digits, setDigits] = useState<string[]>(() => Array(OTP_CODE_LENGTH).fill(''));
   const [inlineErrorState, setInlineErrorState] = useState<InlineErrorState>(null);
   const [hasCodeError, setHasCodeError] = useState(false);
   const [noticeState, setNoticeState] = useState<VerifyNoticeState>(null);
@@ -83,7 +75,7 @@ export function VerifyEmailPage() {
   const [resendSeconds, setResendSeconds] = useState(0);
   const [retryAfterSeconds, setRetryAfterSeconds] = useState(0);
 
-  const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const otpRef = useRef<OtpCodeInputHandle | null>(null);
   const noticeRef = useRef<HTMLDivElement | null>(null);
 
   // Client-side 10-minute expiry timer when the send time is known in component state.
@@ -197,112 +189,10 @@ export function VerifyEmailPage() {
   const isLockedOut = retryAfterSeconds > 0;
   const boxesDisabled = isLockedOut || isSubmitting;
 
-  const focusBox = (index: number) => {
-    const clamped = Math.max(0, Math.min(CODE_LENGTH - 1, index));
-    inputRefs.current[clamped]?.focus();
-  };
-
   const clearNonExpiryNotices = () => {
     setInlineErrorState(null);
     setHasCodeError(false);
     setNoticeState((prev) => (prev?.kind === 'expired' ? prev : null));
-  };
-
-  const handleDigitChange = (index: number, rawValue: string) => {
-    if (isLockedOut) {
-      return;
-    }
-    const clean = rawValue.replace(/\D/g, '');
-    clearNonExpiryNotices();
-
-    if (clean.length === 0) {
-      setDigits((prev) => {
-        const next = [...prev];
-        next[index] = '';
-        return next;
-      });
-      return;
-    }
-
-    if (clean.length > 1) {
-      const chars = clean.slice(0, CODE_LENGTH - index).split('');
-      setDigits((prev) => {
-        const next = [...prev];
-        chars.forEach((ch, offset) => {
-          next[index + offset] = ch;
-        });
-        return next;
-      });
-      focusBox(Math.min(CODE_LENGTH - 1, index + chars.length));
-      return;
-    }
-
-    setDigits((prev) => {
-      const next = [...prev];
-      next[index] = clean;
-      return next;
-    });
-    if (index < CODE_LENGTH - 1) {
-      focusBox(index + 1);
-    }
-  };
-
-  const handleKeyDown = (index: number, event: KeyboardEvent<HTMLInputElement>) => {
-    if (isLockedOut) {
-      return;
-    }
-    if (event.key === 'Backspace') {
-      if (digits[index]) {
-        event.preventDefault();
-        setDigits((prev) => {
-          const next = [...prev];
-          next[index] = '';
-          return next;
-        });
-        return;
-      }
-      if (index > 0) {
-        event.preventDefault();
-        setDigits((prev) => {
-          const next = [...prev];
-          next[index - 1] = '';
-          return next;
-        });
-        focusBox(index - 1);
-      }
-      return;
-    }
-
-    if (event.key === 'ArrowLeft' && index > 0) {
-      event.preventDefault();
-      focusBox(index - 1);
-    } else if (event.key === 'ArrowRight' && index < CODE_LENGTH - 1) {
-      event.preventDefault();
-      focusBox(index + 1);
-    }
-  };
-
-  const handlePaste = (index: number, event: ClipboardEvent<HTMLInputElement>) => {
-    if (isLockedOut) {
-      return;
-    }
-    const pasted = event.clipboardData.getData('text').replace(/\D/g, '');
-    if (pasted.length === 0) {
-      return;
-    }
-    event.preventDefault();
-    clearNonExpiryNotices();
-
-    const start = pasted.length >= CODE_LENGTH ? 0 : index;
-    const chars = pasted.slice(0, CODE_LENGTH - start).split('');
-    setDigits((prev) => {
-      const next = [...prev];
-      chars.forEach((ch, offset) => {
-        next[start + offset] = ch;
-      });
-      return next;
-    });
-    focusBox(Math.min(CODE_LENGTH - 1, start + chars.length - 1));
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -315,7 +205,7 @@ export function VerifyEmailPage() {
       setHasCodeError(true);
       setInlineErrorState({ kind: 'required' });
       const firstEmpty = digits.findIndex((d) => d === '');
-      focusBox(firstEmpty >= 0 ? firstEmpty : 0);
+      otpRef.current?.focusBox(firstEmpty >= 0 ? firstEmpty : 0);
       return;
     }
 
@@ -336,7 +226,7 @@ export function VerifyEmailPage() {
           } else {
             setInlineErrorState({ kind: 'wrong_or_expired' });
           }
-          focusBox(0);
+          otpRef.current?.focusBox(0);
           return;
         }
         if (error.status === 429) {
@@ -402,34 +292,14 @@ export function VerifyEmailPage() {
         ) : null}
 
         <div className="space-y-2">
-          <div className="grid grid-cols-6 gap-2.5">
-            {digits.map((digit, index) => (
-              <input
-                key={index}
-                ref={(el) => {
-                  inputRefs.current[index] = el;
-                }}
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                autoComplete={index === 0 ? 'one-time-code' : 'off'}
-                spellCheck={false}
-                maxLength={CODE_LENGTH}
-                disabled={boxesDisabled}
-                aria-label={`${t.auth.verify.digitAriaPrefix} ${index + 1} ${t.auth.verify.digitAriaOf} ${CODE_LENGTH}`}
-                aria-invalid={hasCodeError ? 'true' : 'false'}
-                value={digit}
-                onChange={(event) => handleDigitChange(index, event.target.value)}
-                onKeyDown={(event) => handleKeyDown(index, event)}
-                onPaste={(event) => handlePaste(index, event)}
-                className={`h-12 w-full rounded-field border bg-page text-center font-mono text-lg font-semibold tabular-nums text-ink transition-colors focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-50 ${
-                  hasCodeError
-                    ? 'border-danger focus:border-danger'
-                    : 'border-border focus:border-accent'
-                }`}
-              />
-            ))}
-          </div>
+          <OtpCodeInput
+            ref={otpRef}
+            digits={digits}
+            onChange={setDigits}
+            onClearError={clearNonExpiryNotices}
+            disabled={boxesDisabled}
+            hasError={hasCodeError}
+          />
 
           {inlineError ? (
             <p role="alert" aria-live="polite" className="text-[12px] text-danger">

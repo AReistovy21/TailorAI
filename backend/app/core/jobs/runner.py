@@ -43,8 +43,18 @@ class JobContext:
             lambda s: _add_log(s, self.job_id, seq, line[:_LINE_MAX]),
         )
 
-    def set_progress(self, percent: int, message: str | None = None) -> None:
-        values: dict[str, object] = {"progress": max(0, min(100, percent))}
+    def set_progress(
+        self,
+        percent: int,
+        message: str | None = None,
+        bytes_per_second: int | None = None,
+        eta_seconds: int | None = None,
+    ) -> None:
+        values: dict[str, object] = {
+            "progress": max(0, min(100, percent)),
+            "bytes_per_second": bytes_per_second,
+            "eta_seconds": eta_seconds,
+        }
         if message is not None:
             values["message"] = message[:_MESSAGE_MAX]
         _write(self._sessions, lambda s: _update_live(s, self.job_id, **values))
@@ -152,4 +162,5 @@ async def _add_log(
 def _finish(
     sessions: Sessions, job_id: uuid.UUID, status: JobStatus, **values: object
 ) -> None:
+    values = {"bytes_per_second": None, "eta_seconds": None, **values}
     _write(sessions, lambda s: _update_live(s, job_id, status=status, **values))

@@ -3,7 +3,8 @@ import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import type { JobStatus } from '@/features/jobs/api';
 import type { JobStreamError } from '@/features/jobs/hooks/useJobStream';
-import { useT } from '@/lib/i18n';
+import { formatEta, formatSpeed } from '@/lib/format';
+import { useLanguage } from '@/lib/i18n';
 import type { TranslationDictionary } from '@/lib/i18n/it';
 
 export interface JobProgressCardProps {
@@ -11,6 +12,8 @@ export interface JobProgressCardProps {
   status: JobStatus | null;
   progress: number;
   message: string | null;
+  bytesPerSecond?: number | null;
+  etaSeconds?: number | null;
   error: JobStreamError | null;
   isLoading: boolean;
   isComplete: boolean;
@@ -53,13 +56,15 @@ export function JobProgressCard({
   status,
   progress,
   message,
+  bytesPerSecond = null,
+  etaSeconds = null,
   error,
   isLoading,
   isComplete,
   isError,
   isEmpty,
 }: JobProgressCardProps) {
-  const t = useT();
+  const { language, t } = useLanguage();
 
   if (isEmpty) {
     return (
@@ -80,6 +85,8 @@ export function JobProgressCard({
 
   const badge = resolveBadge(status, isLoading, isComplete, isError, t);
   const clampedProgress = Math.min(100, Math.max(0, Math.round(progress)));
+  const speedText = formatSpeed(bytesPerSecond, language);
+  const etaText = formatEta(etaSeconds, t);
   const indicatorClassName = isError
     ? 'bg-statusDanger'
     : isComplete
@@ -150,6 +157,13 @@ export function JobProgressCard({
             label={t.jobs.progressLabel}
             indicatorClassName={indicatorClassName}
           />
+          {speedText || etaText ? (
+            <p className="flex flex-wrap items-center gap-x-2 font-mono text-xs tabular-nums text-accent">
+              {speedText ? <span>{speedText}</span> : null}
+              {speedText && etaText ? <span aria-hidden="true">·</span> : null}
+              {etaText ? <span>{etaText}</span> : null}
+            </p>
+          ) : null}
           {message ? (
             <p className="break-words text-sm text-slate-300">{message}</p>
           ) : null}

@@ -6,7 +6,10 @@ from app.core.auth.csrf import verify_csrf
 from app.core.auth.oauth_providers import OAuthProvider, build_oauth_providers
 from app.core.auth.router import blueprint as auth_blueprint
 from app.core.cors import register_cors
-from app.core.errors import register_error_handlers
+from app.core.errors import ServiceUnavailableError, register_error_handlers
+from app.core.hf_token.crypto import TokenCipher
+from app.core.hf_token.router import blueprint as hf_token_blueprint
+from app.core.hf_token.service import TokenValidator
 from app.core.jobs.router import blueprint as jobs_blueprint
 from app.core.jobs.runner import JobRunner
 from app.core.mail import Mailer, build_mailer
@@ -33,7 +36,10 @@ from app.lab.hardware.probe import SystemProbe
 from app.lab.hardware.router import blueprint as lab_hardware_blueprint
 from app.lab.hardware.store import ProfileStore
 from app.lab.hf_connector.client import UrllibHubClient
+from app.lab.hf_connector.errors import HubError
 from app.lab.local_llm.client import LlamaCppClient
+from app.lab.machines.providers.builtin import build_registry as build_provider_registry
+from app.lab.machines.providers.router import blueprint as lab_providers_blueprint
 from app.lab.machines.router import blueprint as lab_machines_blueprint
 from app.lab.machines.target import resolve_machine_target
 
@@ -43,6 +49,7 @@ def create_app(
     session_store: SessionStore | None = None,
     mailer: Mailer | None = None,
     oauth_providers: dict[str, OAuthProvider] | None = None,
+    hf_token_validator: TokenValidator | None = None,
 ) -> Flask:
     """Build the TailorAI Flask application."""
     settings = settings or Settings.from_env()
@@ -79,6 +86,11 @@ def create_app(
         app.extensions["lab_engines"], app.extensions["lab_engine_manager"]
     )
     app.extensions["lab_hub_client"] = UrllibHubClient(settings.hf_token)
+    app.extensions["hf_token_cipher"] = (
+        TokenCipher(settings.hf_token_key) if settings.hf_token_key else None
+    )
+    app.extensions["hf_token_validator"] = hf_token_validator or _hub_accepts
+    app.extensions["lab_providers"] = build_provider_registry()
     app.extensions["lab_data_dir"] = settings.lab_data_dir
     app.extensions["lab_active_downloads"] = ActiveDownloads(
         app.extensions["jobs_runner"].is_active
@@ -87,9 +99,11 @@ def create_app(
     register_cors(app, settings.allowed_origin)
     app.before_request(verify_csrf)
     app.register_blueprint(auth_blueprint)
+    app.register_blueprint(hf_token_blueprint)
     app.register_blueprint(jobs_blueprint)
     app.register_blueprint(lab_hardware_blueprint)
     app.register_blueprint(lab_machines_blueprint)
+    app.register_blueprint(lab_providers_blueprint)
     app.register_blueprint(lab_catalog_blueprint)
     app.register_blueprint(lab_downloads_blueprint)
     app.register_blueprint(lab_engines_blueprint)
@@ -100,3 +114,12 @@ def create_app(
     app.register_blueprint(lab_generation_blueprint)
     app.register_blueprint(lab_first_start_blueprint)
     return app
+
+
+def _hub_accepts(token: str) -> bool:
+    try:
+        return UrllibHubClient(token).token_is_valid()
+    except HubError:
+        raise ServiceUnavailableError(
+            "hub_unavailable", "Hugging Face cannot be reached right now"
+        ) from None

@@ -18,6 +18,8 @@ export interface UseJobStreamResult {
   status: JobStatus | null;
   progress: number;
   message: string | null;
+  bytesPerSecond: number | null;
+  etaSeconds: number | null;
   error: JobStreamError | null;
   isLoading: boolean;
   isComplete: boolean;
@@ -36,6 +38,8 @@ interface InternalStreamState {
   status: JobStatus | null;
   progress: number;
   message: string | null;
+  bytesPerSecond: number | null;
+  etaSeconds: number | null;
   rawError: RawStreamError;
   isLoading: boolean;
   isComplete: boolean;
@@ -47,6 +51,8 @@ function createInitialState(jobId: string | null): InternalStreamState {
     status: null,
     progress: 0,
     message: null,
+    bytesPerSecond: null,
+    etaSeconds: null,
     rawError: null,
     isLoading: jobId !== null,
     isComplete: false,
@@ -98,6 +104,8 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
           status: 'failed',
           progress: 0,
           message: null,
+          bytesPerSecond: null,
+          etaSeconds: null,
           rawError: { kind: 'invalid_event' },
           isLoading: false,
           isComplete: false,
@@ -110,6 +118,8 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
         status: payload.status,
         progress: payload.progress,
         message: payload.message,
+        bytesPerSecond: payload.bytesPerSecond ?? null,
+        etaSeconds: payload.etaSeconds ?? null,
         rawError: null,
         isLoading: false,
         isComplete: false,
@@ -131,6 +141,8 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
           status: 'failed',
           progress: 0,
           message: null,
+          bytesPerSecond: null,
+          etaSeconds: null,
           rawError: { kind: 'invalid_event' },
           isLoading: false,
           isComplete: false,
@@ -143,6 +155,8 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
         status: payload.status,
         progress: payload.progress,
         message: payload.message,
+        bytesPerSecond: null,
+        etaSeconds: null,
         rawError: null,
         isLoading: false,
         isComplete: true,
@@ -164,6 +178,8 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
           status: payload?.code === 'job_cancelled' ? 'cancelled' : 'failed',
           progress: prev.activeJobId === normalizedJobId ? prev.progress : 0,
           message: null,
+          bytesPerSecond: null,
+          etaSeconds: null,
           rawError: { kind: 'server_code', code: payload ? payload.code : null },
           isLoading: false,
           isComplete: false,
@@ -177,6 +193,8 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
         status: 'failed',
         progress: prev.activeJobId === normalizedJobId ? prev.progress : 0,
         message: null,
+        bytesPerSecond: null,
+        etaSeconds: null,
         rawError: { kind: 'connection' },
         isLoading: false,
         isComplete: false,
@@ -201,6 +219,8 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
       status: null,
       progress: 0,
       message: null,
+      bytesPerSecond: null,
+      etaSeconds: null,
       error: null,
       isLoading: false,
       isComplete: false,
@@ -215,6 +235,8 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
       status: null,
       progress: 0,
       message: null,
+      bytesPerSecond: null,
+      etaSeconds: null,
       error: null,
       isLoading: true,
       isComplete: false,
@@ -241,6 +263,8 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
     status: state.status,
     progress: state.progress,
     message: state.message,
+    bytesPerSecond: state.bytesPerSecond,
+    etaSeconds: state.etaSeconds,
     error,
     isLoading: state.isLoading,
     isComplete: state.isComplete,

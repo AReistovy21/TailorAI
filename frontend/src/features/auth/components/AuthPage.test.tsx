@@ -65,6 +65,7 @@ function renderAuthPage(
           <Routes>
             <Route path="/login" element={<AuthPage initialMode="login" />} />
             <Route path="/signup" element={<AuthPage initialMode="signup" />} />
+            <Route path="/forgot-password" element={<div>Forgot password page</div>} />
             <Route path="/verify-email" element={<VerifyStateProbe />} />
             <Route path="/setup" element={<div>Setup</div>} />
           </Routes>
@@ -133,7 +134,46 @@ describe('AuthPage (P1b.4 pass 2)', () => {
 
     const loginCall = fetchMock.mock.calls.find(([url]) => url === '/api/auth/login');
     expect(loginCall?.[1]?.body).toBe(
-      JSON.stringify({ email: 'user@tailorai.local', password: 'supersecret' }),
+      JSON.stringify({ email: 'user@tailorai.local', password: 'supersecret', rememberMe: false }),
+    );
+  });
+
+  it('sends rememberMe: true when Keep me signed in checkbox is checked and links to /forgot-password (P1c.10a/10b)', async () => {
+    const user = userEvent.setup();
+    renderAuthPage(fetchMock, '/login');
+
+    fetchMock.mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/auth/csrf') return jsonResponse({ csrfToken: 'rotated-csrf' });
+      if (url === '/api/auth/me') {
+        return jsonResponse({ detail: { code: 'not_authenticated', message: 'Sign in first' } }, 401);
+      }
+      if (url === '/api/auth/providers') return jsonResponse({ providers: [] });
+      if (url === '/api/auth/login') return jsonResponse(USER_FIXTURE, 200);
+      return jsonResponse({ detail: { code: 'not_found', message: 'Not found' } }, 404);
+    });
+
+    await user.click(screen.getByRole('radio', { name: 'EN' }));
+    expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute(
+      'href',
+      '/forgot-password',
+    );
+
+    const rememberCheckbox = screen.getByRole('checkbox', {
+      name: /Keep me signed in on this machine/i,
+    });
+    expect(rememberCheckbox).not.toBeChecked();
+    await user.click(rememberCheckbox);
+    expect(rememberCheckbox).toBeChecked();
+
+    await user.type(screen.getByLabelText(/Email address/i), 'user@tailorai.local');
+    await user.type(screen.getByLabelText(/Password/i), 'supersecret');
+    await user.click(screen.getByRole('button', { name: 'Sign In' }));
+
+    expect(await screen.findByText('Setup')).toBeInTheDocument();
+    const loginCall = fetchMock.mock.calls.find(([url]) => url === '/api/auth/login');
+    expect(loginCall?.[1]?.body).toBe(
+      JSON.stringify({ email: 'user@tailorai.local', password: 'supersecret', rememberMe: true }),
     );
   });
 

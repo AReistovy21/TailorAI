@@ -19,6 +19,7 @@ from app.lab.downloads.schemas import (
     ModelDownloadRead,
 )
 from app.lab.downloads.store import DownloadStore
+from app.lab.hf_connector.user_client import hub_client_for
 from app.lab.machines.target import resolve_machine_target
 
 blueprint = Blueprint("lab_downloads", __name__, url_prefix="/api/lab/models/downloads")
@@ -32,9 +33,10 @@ async def start_download() -> tuple[Response, int]:
     target = resolve_machine_target(data.machine_id)
     data_dir: Path = current_app.extensions["lab_data_dir"]
     store = DownloadStore(data_dir)
+    client = await hub_client_for(owner_id)
     prepared = service.prepare_download(
-        current_app.extensions["lab_hub_client"],
-        current_app.extensions["lab_hub_client"],
+        client,
+        client,
         store,
         data_dir / "models",
         owner_id,

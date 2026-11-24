@@ -21,14 +21,22 @@ class FakeCtx:
         self.job_id = uuid.uuid4()
         self.logs: list[str] = []
         self.progress: list[int] = []
+        self.speeds: list[tuple[int | None, int | None]] = []
         self.reads = 0
         self.cancel_after_reads = cancel_after_reads
 
     def log(self, line: str) -> None:
         self.logs.append(line)
 
-    def set_progress(self, percent: int, message: str | None = None) -> None:
+    def set_progress(
+        self,
+        percent: int,
+        message: str | None = None,
+        bytes_per_second: int | None = None,
+        eta_seconds: int | None = None,
+    ) -> None:
         self.progress.append(percent)
+        self.speeds.append((bytes_per_second, eta_seconds))
 
     def is_cancelled(self) -> bool:
         return (
@@ -239,3 +247,40 @@ def test_run_download_given_a_symlinked_org_creates_no_folder_outside(
 
     assert caught.value.code == "unsafe_path"
     assert list(outside.iterdir()) == []  # not even the `name` folder
+
+
+def test_run_download_reports_speed_and_time_left(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ticks = iter(range(1000))
+    monkeypatch.setattr(
+        "app.lab.downloads.service.time.monotonic", lambda: float(next(ticks))
+    )
+    ctx = FakeCtx()
+
+    _run(ctx, _plan(tmp_path), FakeSource())
+
+    # 100-byte chunks, one clock tick per chunk: 100 B/s, 900 B left -> 9 s.
+    assert ctx.speeds[0] == (100, 9)
+    assert ctx.speeds[1] == (100, 8)
+
+
+def test_run_download_reports_an_eta_beyond_32_bits_for_a_stalled_link(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ticks = iter(range(1000))
+    monkeypatch.setattr(
+        "app.lab.downloads.service.time.monotonic", lambda: float(next(ticks))
+    )
+    ctx = FakeCtx()
+
+    with pytest.raises(JobFailure):  # the fake serves 1000 bytes, not 1 TB
+        _run(
+            ctx,
+            _plan(tmp_path, size=10**12),
+            FakeSource(),
+            disk_free=lambda _path: 10**13,
+        )
+
+    # 100 B/s with 10**12 bytes left: ceil((10**12 - 100) / 100) seconds.
+    assert ctx.speeds[0] == (100, 9_999_999_999)

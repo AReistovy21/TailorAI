@@ -241,4 +241,42 @@ describe('useJobStream', () => {
     unmount();
     expect(MockEventSource.instances[1].close).toHaveBeenCalledTimes(1);
   });
+
+  it('tracks bytesPerSecond and etaSeconds from status events and keeps null when unknown (P1c.9a)', () => {
+    const jobId = '550e8400-e29b-41d4-a716-446655440000';
+    const { result } = renderHook(() => useJobStream(jobId));
+    const source = MockEventSource.instances[0];
+
+    act(() => {
+      source.emit(
+        'status',
+        JSON.stringify({
+          status: 'running',
+          progress: 30,
+          message: 'Downloading',
+          bytesPerSecond: 15000000,
+          etaSeconds: 75,
+        }),
+      );
+    });
+
+    expect(result.current.bytesPerSecond).toBe(15000000);
+    expect(result.current.etaSeconds).toBe(75);
+
+    act(() => {
+      source.emit(
+        'status',
+        JSON.stringify({
+          status: 'running',
+          progress: 35,
+          message: 'Verifying',
+          bytesPerSecond: null,
+          etaSeconds: null,
+        }),
+      );
+    });
+
+    expect(result.current.bytesPerSecond).toBeNull();
+    expect(result.current.etaSeconds).toBeNull();
+  });
 });

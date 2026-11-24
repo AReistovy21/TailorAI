@@ -1,8 +1,8 @@
 """HTTP routes of the model catalog."""
 
-from flask import Blueprint, Response, current_app, jsonify, request
+from flask import Blueprint, Response, jsonify, request
 
-from app.core.auth.guard import require_login
+from app.core.auth.guard import current_user, require_login
 from app.core.schemas import parse_query
 from app.lab.catalog import service
 from app.lab.catalog.errors import InvalidModelConfigError
@@ -17,6 +17,7 @@ from app.lab.catalog.schemas import (
 )
 from app.lab.hf_connector.client import HubClient, HubSearchClient
 from app.lab.hf_connector.service import InvalidConfigError
+from app.lab.hf_connector.user_client import hub_client_for
 
 blueprint = Blueprint("lab_catalog", __name__, url_prefix="/api/lab/catalog")
 
@@ -32,7 +33,7 @@ async def list_families() -> Response:
 @require_login
 async def list_models() -> Response:
     query = parse_query(CatalogQuery, request.args)
-    client: HubSearchClient = current_app.extensions["lab_hub_client"]
+    client: HubSearchClient = await hub_client_for(current_user().user_id)
     page = service.search_catalog(
         client,
         query.family,
@@ -48,7 +49,7 @@ async def list_models() -> Response:
 @require_login
 async def get_requirements() -> Response:
     query = parse_query(RequirementsQuery, request.args)
-    client: HubClient = current_app.extensions["lab_hub_client"]
+    client: HubClient = await hub_client_for(current_user().user_id)
     try:
         result = service.read_requirements(client, query.model_id)
     except InvalidConfigError:
