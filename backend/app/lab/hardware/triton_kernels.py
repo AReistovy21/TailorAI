@@ -4,7 +4,9 @@ import torch
 import triton
 import triton.language as tl
 
-BLOCK: int = 4096  # elements per program; shortcut: not tuned, tune on a real GPU
+BLOCK: int = (
+    4096  # elements per program; 1024-16384 all measure the same on an RTX 3060 Laptop
+)
 
 
 @triton.jit  # type: ignore[untyped-decorator]  # triton has no type hints
