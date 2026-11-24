@@ -24,6 +24,10 @@ transformers = [
 modal = [
     "modal>=1.6.4",
 ]
+gpu = [
+    "triton>=3.2 ; sys_platform == 'linux'",
+    "triton-windows>=3.2 ; sys_platform == 'win32'",
+]
 
 [dependency-groups]
 dev = [
@@ -50,3 +54,7 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.mypy]
 strict = true
+
+[[tool.mypy.overrides]]
+module = ["triton", "triton.*"]
+ignore_missing_imports = true

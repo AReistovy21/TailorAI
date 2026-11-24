@@ -17,9 +17,15 @@ from app.lab.hardware.lookup import load_bandwidth_table
 from app.lab.hardware.probe import HardwareProbe, SystemProbe
 from app.lab.hardware.profile import Benchmark, build_profile
 from app.lab.hardware.store import ProfileStore
+from app.lab.hardware.vram_bench import benchmark_bandwidth_triton
 
 REFRESH_SECONDS: float = 5.0
 logger = logging.getLogger(__name__)
+
+
+def measure_bandwidth() -> float | None:
+    """Triton kernels first; the PyTorch copy test when they cannot run."""
+    return benchmark_bandwidth_triton() or benchmark_bandwidth_gbs()
 
 
 def run(
@@ -53,7 +59,7 @@ def main() -> None:
         SystemProbe(),
         ProfileStore(lab_data_dir_from_env()),
         load_bandwidth_table(),
-        benchmark_bandwidth_gbs,
+        measure_bandwidth,
         stop,
     )
 
