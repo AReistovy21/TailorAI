@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import {
   jobDoneEventSchema,
   jobErrorEventSchema,
+  jobLogEventSchema,
   jobStatusEventSchema,
   openJobStream,
   parseJobEventPayload,
+  type JobLogEvent,
   type JobStatus,
 } from '@/features/jobs/api';
 import { mapErrorCodeMessage, useT } from '@/lib/i18n';
@@ -20,7 +22,9 @@ export interface UseJobStreamResult {
   message: string | null;
   bytesPerSecond: number | null;
   etaSeconds: number | null;
+  logs: JobLogEvent[];
   error: JobStreamError | null;
+  serverErrorMessage: string | null;
   isLoading: boolean;
   isComplete: boolean;
   isError: boolean;
@@ -30,7 +34,7 @@ export interface UseJobStreamResult {
 type RawStreamError =
   | { kind: 'connection' }
   | { kind: 'invalid_event' }
-  | { kind: 'server_code'; code: string | null }
+  | { kind: 'server_code'; code: string | null; serverMessage: string | null }
   | null;
 
 interface InternalStreamState {
@@ -40,6 +44,7 @@ interface InternalStreamState {
   message: string | null;
   bytesPerSecond: number | null;
   etaSeconds: number | null;
+  logs: JobLogEvent[];
   rawError: RawStreamError;
   isLoading: boolean;
   isComplete: boolean;
@@ -53,10 +58,20 @@ function createInitialState(jobId: string | null): InternalStreamState {
     message: null,
     bytesPerSecond: null,
     etaSeconds: null,
+    logs: [],
     rawError: null,
     isLoading: jobId !== null,
     isComplete: false,
   };
+}
+
+function appendOrderedLog(existing: JobLogEvent[], next: JobLogEvent): JobLogEvent[] {
+  if (existing.some((entry) => entry.seq === next.seq)) {
+    return existing;
+  }
+  const updated = [...existing, next];
+  updated.sort((a, b) => a.seq - b.seq);
+  return updated;
 }
 
 function extractEventData(event: Event): string | null {
@@ -99,31 +114,51 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
       const payload = parseJobEventPayload(rawData, jobStatusEventSchema);
       if (!payload) {
         closeStream();
-        setState({
+        setState((prev) => ({
           activeJobId: normalizedJobId,
           status: 'failed',
           progress: 0,
           message: null,
           bytesPerSecond: null,
           etaSeconds: null,
+          logs: prev.activeJobId === normalizedJobId ? prev.logs : [],
           rawError: { kind: 'invalid_event' },
           isLoading: false,
           isComplete: false,
-        });
+        }));
         return;
       }
 
-      setState({
+      setState((prev) => ({
         activeJobId: normalizedJobId,
         status: payload.status,
         progress: payload.progress,
         message: payload.message,
         bytesPerSecond: payload.bytesPerSecond ?? null,
         etaSeconds: payload.etaSeconds ?? null,
+        logs: prev.activeJobId === normalizedJobId ? prev.logs : [],
         rawError: null,
         isLoading: false,
         isComplete: false,
-      });
+      }));
+    };
+
+    const handleLog = (event: Event) => {
+      const rawData = extractEventData(event);
+      if (closedByTerminalEvent || rawData === null) {
+        return;
+      }
+
+      const payload = parseJobEventPayload(rawData, jobLogEventSchema);
+      if (!payload) {
+        return;
+      }
+
+      setState((prev) => ({
+        ...prev,
+        activeJobId: normalizedJobId,
+        logs: appendOrderedLog(prev.activeJobId === normalizedJobId ? prev.logs : [], payload),
+      }));
     };
 
     const handleDone = (event: Event) => {
@@ -136,31 +171,33 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
       closeStream();
 
       if (!payload) {
-        setState({
+        setState((prev) => ({
           activeJobId: normalizedJobId,
           status: 'failed',
           progress: 0,
           message: null,
           bytesPerSecond: null,
           etaSeconds: null,
+          logs: prev.activeJobId === normalizedJobId ? prev.logs : [],
           rawError: { kind: 'invalid_event' },
           isLoading: false,
           isComplete: false,
-        });
+        }));
         return;
       }
 
-      setState({
+      setState((prev) => ({
         activeJobId: normalizedJobId,
         status: payload.status,
         progress: payload.progress,
         message: payload.message,
         bytesPerSecond: null,
         etaSeconds: null,
+        logs: prev.activeJobId === normalizedJobId ? prev.logs : [],
         rawError: null,
         isLoading: false,
         isComplete: true,
-      });
+      }));
     };
 
     const handleError = (event: Event) => {
@@ -180,7 +217,12 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
           message: null,
           bytesPerSecond: null,
           etaSeconds: null,
-          rawError: { kind: 'server_code', code: payload ? payload.code : null },
+          logs: prev.activeJobId === normalizedJobId ? prev.logs : [],
+          rawError: {
+            kind: 'server_code',
+            code: payload ? payload.code : null,
+            serverMessage: payload ? payload.message : null,
+          },
           isLoading: false,
           isComplete: false,
         }));
@@ -195,6 +237,7 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
         message: null,
         bytesPerSecond: null,
         etaSeconds: null,
+        logs: prev.activeJobId === normalizedJobId ? prev.logs : [],
         rawError: { kind: 'connection' },
         isLoading: false,
         isComplete: false,
@@ -202,12 +245,14 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
     };
 
     source.addEventListener('status', handleStatus);
+    source.addEventListener('log', handleLog);
     source.addEventListener('done', handleDone);
     source.addEventListener('error', handleError);
 
     return () => {
       closedByTerminalEvent = true;
       source.removeEventListener('status', handleStatus);
+      source.removeEventListener('log', handleLog);
       source.removeEventListener('done', handleDone);
       source.removeEventListener('error', handleError);
       source.close();
@@ -221,7 +266,9 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
       message: null,
       bytesPerSecond: null,
       etaSeconds: null,
+      logs: [],
       error: null,
+      serverErrorMessage: null,
       isLoading: false,
       isComplete: false,
       isError: false,
@@ -237,7 +284,9 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
       message: null,
       bytesPerSecond: null,
       etaSeconds: null,
+      logs: [],
       error: null,
+      serverErrorMessage: null,
       isLoading: true,
       isComplete: false,
       isError: false,
@@ -246,6 +295,7 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
   }
 
   let error: JobStreamError | null = null;
+  let serverErrorMessage: string | null = null;
   if (state.rawError) {
     if (state.rawError.kind === 'connection') {
       error = { code: null, message: t.jobs.connectionError };
@@ -256,6 +306,7 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
         code: state.rawError.code,
         message: mapErrorCodeMessage(state.rawError.code, t, t.jobs.genericError),
       };
+      serverErrorMessage = state.rawError.serverMessage;
     }
   }
 
@@ -265,7 +316,9 @@ export function useJobStream(jobId: string | null | undefined): UseJobStreamResu
     message: state.message,
     bytesPerSecond: state.bytesPerSecond,
     etaSeconds: state.etaSeconds,
+    logs: state.logs,
     error,
+    serverErrorMessage,
     isLoading: state.isLoading,
     isComplete: state.isComplete,
     isError: error !== null,
