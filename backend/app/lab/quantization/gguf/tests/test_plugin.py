@@ -171,9 +171,7 @@ def test_execute_given_a_failing_tool_raises_and_cleans_up(
     assert list(work.iterdir()) == []
 
 
-def test_execute_logs_the_tool_output_to_the_job(
-    tmp_path: Path, source: Path
-) -> None:
+def test_execute_logs_the_tool_output_to_the_job(tmp_path: Path, source: Path) -> None:
     job = FakeJob()
     p, _ = plugin(tmp_path, source, FakeRunner())
     p.execute(recipe(), cast(JobContext, job))
@@ -196,5 +194,7 @@ def test_estimate_orders_formats_by_size_and_stays_below_the_f16_source(
     tmp_path: Path, source: Path
 ) -> None:
     p, _ = plugin(tmp_path, source, FakeRunner())
-    q4, q5, q8 = (p.estimate(recipe(f)).size_bytes for f in ("Q4_K_M", "Q5_K_S", "Q8_0"))
+    q4, q5, q8 = (
+        p.estimate(recipe(f)).size_bytes for f in ("Q4_K_M", "Q5_K_S", "Q8_0")
+    )
     assert 0 < q4 < q5 < q8 < 1600

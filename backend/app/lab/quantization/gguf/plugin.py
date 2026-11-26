@@ -1,0 +1,182 @@
+"""GGUF quantizer plugin: convert to F16, optional imatrix, then quantize (llama.cpp).
+
+The tools run as subprocesses with an argument list; paths come from the resolvers,
+the recipe hash and the tools directory, never from raw user text.
+"""
+
+import subprocess
+import sys
+import threading
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from app.core.errors import DomainError
+from app.core.jobs.runner import JobContext
+from app.lab.engines.process import ProcessTree, pump
+from app.lab.quantization.contract import Estimate, PluginMetadata
+from app.lab.recipes.schema import Recipe
+
+CommandRunner = Callable[
+    [Sequence[str], Callable[[str], None], Callable[[], bool]], int
+]
+
+_POLL_S = 0.2
+_MAGIC = b"GGUF"
+_WEIGHT_SUFFIXES = (".safetensors", ".bin")
+_TYPICAL_SECONDS = 600
+
+# Approximate bits per weight, from the llama.cpp `llama-quantize --help` table
+# (tools/quantize/README.md). Adding a format = adding a row.
+FORMATS: dict[str, float] = {
+    "Q4_K_M": 4.89,
+    "Q5_K_S": 5.54,
+    "Q8_0": 8.50,
+    "IQ4_XS": 4.25,
+}
+
+
+@dataclass(frozen=True)
+class LlamaCppTools:
+    python: str
+    convert_script: Path
+    quantize: Path
+    imatrix: Path
+
+
+def run_command(
+    argv: Sequence[str], log: Callable[[str], None], is_cancelled: Callable[[], bool]
+) -> int:
+    """Run `argv`, log each line, return the exit code; a cancel kills the tree."""
+    tree = ProcessTree([str(a) for a in argv])
+    assert tree.process.stdout is not None  # piped by ProcessTree
+    reader = threading.Thread(target=pump, args=(tree.process.stdout, log))
+    reader.start()
+    try:
+        while True:
+            try:
+                return tree.process.wait(_POLL_S)
+            except subprocess.TimeoutExpired:
+                if is_cancelled():
+                    tree.stop()
+                    return tree.process.returncode or 1
+    finally:
+        tree.stop()  # also on interrupt; idempotent after a normal exit
+        reader.join()
+
+
+class GgufQuantizer:
+    metadata = PluginMetadata(
+        method="gguf",
+        formats=frozenset(FORMATS),
+        calibration="optional",
+        hardware="cpu",
+        typical_seconds=_TYPICAL_SECONDS,
+    )
+
+    def __init__(
+        self,
+        tools: LlamaCppTools,
+        runner: CommandRunner,
+        work_dir: Path,
+        resolve_source: Callable[[str], Path],
+        resolve_dataset: Callable[[str], Path],
+    ) -> None:
+        self.tools = tools
+        self._runner = runner
+        self._work_dir = work_dir
+        self._resolve_source = resolve_source
+        self._resolve_dataset = resolve_dataset
+
+    def can_handle(self, recipe: Recipe) -> bool:
+        return recipe.method == "gguf" and recipe.format in FORMATS
+
+    def estimate(self, recipe: Recipe) -> Estimate:
+        source = self._resolve_source(recipe.source_model)
+        f16_bytes = sum(
+            f.stat().st_size
+            for f in source.rglob("*")
+            if f.is_file() and f.suffix in _WEIGHT_SUFFIXES
+        )
+        size = int(f16_bytes * FORMATS[recipe.format] / 16)
+        # shortcut: fixed duration, scale it by size once P3 measures real runs
+        return Estimate(size_bytes=size, seconds=_TYPICAL_SECONDS)
+
+    def execute(self, recipe: Recipe, job: JobContext) -> Path:
+        self._work_dir.mkdir(parents=True, exist_ok=True)
+        stem = recipe.hash()[:12]
+        f16 = self._work_dir / f"{stem}.f16.gguf"
+        imatrix = self._work_dir / f"{stem}.imatrix.dat"
+        out = self._work_dir / f"{stem}.{recipe.format}.gguf"
+        source = self._resolve_source(recipe.source_model)
+        tools = self.tools
+        try:
+            self._run(
+                "convert_hf_to_gguf.py",
+                [tools.python, str(tools.convert_script), str(source)]
+                + ["--outfile", str(f16), "--outtype", "f16"],
+                job,
+            )
+            quantize = [str(tools.quantize)]
+            if recipe.calibration_dataset is not None:
+                dataset = self._resolve_dataset(recipe.calibration_dataset)
+                self._run(
+                    "llama-imatrix",
+                    [str(tools.imatrix), "-m", str(f16), "-f", str(dataset)]
+                    + ["-o", str(imatrix)],
+                    job,
+                )
+                quantize += ["--imatrix", str(imatrix)]
+            self._run(
+                "llama-quantize",
+                [*quantize, str(f16), str(out), recipe.format],
+                job,
+            )
+        except BaseException:
+            out.unlink(missing_ok=True)
+            raise
+        finally:
+            f16.unlink(missing_ok=True)
+            imatrix.unlink(missing_ok=True)
+        return out
+
+    def verify(self, artifact: Path) -> bool:
+        try:
+            with artifact.open("rb") as f:
+                return f.read(len(_MAGIC)) == _MAGIC
+        except OSError:
+            return False
+
+    def _run(self, name: str, argv: list[str], job: JobContext) -> None:
+        code = self._runner(argv, job.log, job.is_cancelled)
+        if code != 0:
+            raise DomainError("quantization_failed", f"{name} failed (exit {code}).")
+
+
+def _find(root: Path, name: str) -> Path | None:
+    for folder in (root, root / "build" / "bin"):
+        candidate = folder / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def build_gguf_plugin(
+    tools_dir: Path | None,
+    work_dir: Path,
+    resolve_source: Callable[[str], Path],
+    resolve_dataset: Callable[[str], Path],
+) -> GgufQuantizer | None:
+    """The plugin when every llama.cpp tool is in `tools_dir`, else None."""
+    if tools_dir is None:
+        return None
+    exe = ".exe" if sys.platform == "win32" else ""
+    convert = _find(tools_dir, "convert_hf_to_gguf.py")
+    quantize = _find(tools_dir, f"llama-quantize{exe}")
+    imatrix = _find(tools_dir, f"llama-imatrix{exe}")
+    if convert is None or quantize is None or imatrix is None:
+        return None
+    # shortcut: the converter runs with the backend's Python, so it needs the
+    # llama.cpp `gguf` requirements installed there; add a setting if they differ.
+    tools = LlamaCppTools(sys.executable, convert, quantize, imatrix)
+    return GgufQuantizer(tools, run_command, work_dir, resolve_source, resolve_dataset)
