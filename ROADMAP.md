@@ -210,7 +210,7 @@ The target format is not fixed to GGUF: it follows the engine the user chose (GG
 | P2.3 | Recipe validity: valid only inside engine capabilities (snapshot) ∩ local GPU architecture ∩ the user's goal; the reason is shown when it is not (TAILOR-172) | P2.1, P1.12 | done |
 | P2.4 | **Lab database starts here** (the Core DB already exists from P1.0): `app/db/lab.py`, `migrations/lab`, artifact table (source model, method, size, file hash, recipe hash, format, checksum) | P2.1 | done |
 | P2.5 | First vertical slice: a tiny model, a minimal GGUF recipe, a fake quantizer in the tests, the artifact registered (TAILOR-160) | P2.2, P2.4, P1.3 | done |
-| P2.6 | GGUF via llama.cpp: convert from the high-precision HF source, importance matrix, quantize with a check (Q4_K_M, Q5_K_S, Q8_0, and the `IQ*` formats such as IQ4_XS); each method a strategy (TAILOR-174, 175) | P2.5 | todo |
+| P2.6 | GGUF via llama.cpp: convert from the high-precision HF source, importance matrix, quantize with a check (Q4_K_M, Q5_K_S, Q8_0, and the `IQ*` formats such as IQ4_XS); each method a strategy (TAILOR-174, 175) | P2.5 | done |
 | P2.6b | **`imatrix.dat` cache:** the importance matrix is stored once per `(model_id, dataset_hash)` and reused when only the format changes (Q4_K_M, then IQ4_XS); the file is on disk, its path, size and SHA-256 in the Lab DB | P2.6 | todo |
 | P2.7 | AWQ, GPTQ, FP8/INT8 as separate adapters after GGUF, one at a time; calibration is mandatory for AWQ and GPTQ (TAILOR-176, 177) | P2.6 | todo |
 | P2.8 | Later: reuse an already measured variant before quantizing again (TAILOR-173) | P3 | todo |
