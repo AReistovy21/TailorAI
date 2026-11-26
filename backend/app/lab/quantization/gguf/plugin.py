@@ -176,8 +176,13 @@ def build_gguf_plugin(
     work_dir: Path,
     resolve_source: Callable[[str], Path],
     resolve_dataset: Callable[[str], Path],
+    python: str | None = None,
 ) -> GgufQuantizer | None:
-    """The plugin when every llama.cpp tool is in `tools_dir`, else None."""
+    """The plugin when every llama.cpp tool is in `tools_dir`, else None.
+
+    `python` runs the converter: a venv with the llama.cpp requirements (it keeps
+    torch out of the backend); default is the backend's own Python.
+    """
     if tools_dir is None:
         return None
     exe = ".exe" if sys.platform == "win32" else ""
@@ -186,7 +191,5 @@ def build_gguf_plugin(
     imatrix = _find(tools_dir, f"llama-imatrix{exe}")
     if convert is None or quantize is None or imatrix is None:
         return None
-    # shortcut: the converter runs with the backend's Python, so it needs the
-    # llama.cpp `gguf` requirements installed there; add a setting if they differ.
-    tools = LlamaCppTools(sys.executable, convert, quantize, imatrix)
+    tools = LlamaCppTools(python or sys.executable, convert, quantize, imatrix)
     return GgufQuantizer(tools, run_command, work_dir, resolve_source, resolve_dataset)

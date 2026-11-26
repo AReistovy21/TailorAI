@@ -121,6 +121,7 @@ def test_real_tools_quantize_a_tiny_model(tmp_path: Path) -> None:
         tmp_path,
         resolve_source=lambda name: model,
         resolve_dataset=lambda name: model,
+        python=os.environ.get("LLAMA_CONVERT_PYTHON"),
     )
     assert plugin is not None
     recipe = Recipe(source_model="tiny", method="gguf", format="Q8_0")
