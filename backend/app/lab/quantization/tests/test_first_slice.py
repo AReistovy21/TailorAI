@@ -1,0 +1,173 @@
+"""P2.5: first vertical slice with a fake quantizer (needs TEST_LAB_DATABASE_URL)."""
+
+import hashlib
+import os
+import uuid
+from collections.abc import Callable, Coroutine
+from pathlib import Path
+from typing import cast
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import func, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import DomainError
+from app.core.jobs.runner import JobContext
+from app.db.lab import build_lab_sessionmaker
+from app.lab.artifacts.models import Artifact
+from app.lab.quantization.contract import Estimate, PluginMetadata
+from app.lab.quantization.registry import PluginRegistry
+from app.lab.quantization.service import run_quantization
+from app.lab.recipes.schema import Recipe
+from conftest import BACKEND_DIR, run
+
+OWNER = uuid.UUID("00000000-0000-0000-0000-0000000000aa")
+RECIPE = Recipe(source_model="tiny/model", method="fake", format="Q4_K_M")
+CONTENT = b"gguf-bytes"
+
+
+class FakeJob:
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+
+    def log(self, line: str) -> None:
+        self.lines.append(line)
+
+
+class FakeQuantizer:
+    metadata = PluginMetadata("fake", frozenset({"Q4_K_M"}), "none", "cpu", 1)
+
+    def __init__(self, out: Path, verified: bool = True) -> None:
+        self.out, self.verified = out, verified
+
+    def can_handle(self, recipe: Recipe) -> bool:
+        return True
+
+    def estimate(self, recipe: Recipe) -> Estimate:
+        return Estimate(size_bytes=len(CONTENT), seconds=1)
+
+    def execute(self, recipe: Recipe, job: JobContext) -> Path:
+        job.log("quantizing")
+        self.out.parent.mkdir(parents=True, exist_ok=True)
+        self.out.write_bytes(CONTENT)
+        return self.out
+
+    def verify(self, artifact: Path) -> bool:
+        return self.verified
+
+
+@pytest.fixture
+def lab_url() -> str:
+    url = os.environ.get("TEST_LAB_DATABASE_URL")
+    if not url:
+        pytest.fail("Set TEST_LAB_DATABASE_URL to a disposable PostgreSQL database")
+    os.environ["LAB_DATABASE_URL"] = url
+    command.upgrade(Config(str(BACKEND_DIR / "alembic.ini"), ini_section="lab"), "head")
+    return url
+
+
+def in_clean_session(
+    url: str, body: Callable[[AsyncSession], Coroutine[object, object, None]]
+) -> None:
+    async def go() -> None:
+        async with build_lab_sessionmaker(url)() as s:
+            await s.execute(text("TRUNCATE artifacts"))
+            await s.commit()
+            await body(s)
+
+    run(go())
+
+
+def registry(plugin: FakeQuantizer) -> PluginRegistry:
+    reg = PluginRegistry()
+    reg.register(plugin)
+    return reg
+
+
+async def count(s: AsyncSession) -> int:
+    return await s.scalar(select(func.count()).select_from(Artifact)) or 0
+
+
+def test_run_given_a_verified_file_registers_the_artifact(
+    lab_url: str, tmp_path: Path
+) -> None:
+    plugin = FakeQuantizer(tmp_path / "artifacts" / "out.gguf")
+    job = FakeJob()
+
+    async def body(s: AsyncSession) -> None:
+        a = await run_quantization(
+            s, registry(plugin), tmp_path, OWNER, RECIPE, cast(JobContext, job)
+        )
+        assert a.owner_id == OWNER and a.recipe_hash == RECIPE.hash()
+        assert a.source_model == "tiny/model" and a.format == "Q4_K_M"
+        assert a.path == "artifacts/out.gguf"  # relative to the data directory
+        assert a.size_bytes == len(CONTENT)
+        assert a.sha256 == hashlib.sha256(CONTENT).hexdigest()
+        assert job.lines == ["quantizing"]
+
+    in_clean_session(lab_url, body)
+
+
+def test_run_given_a_failed_verification_raises_and_saves_nothing(
+    lab_url: str, tmp_path: Path
+) -> None:
+    plugin = FakeQuantizer(tmp_path / "out.gguf", verified=False)
+
+    async def body(s: AsyncSession) -> None:
+        job = cast(JobContext, FakeJob())
+        with pytest.raises(DomainError) as err:
+            await run_quantization(s, registry(plugin), tmp_path, OWNER, RECIPE, job)
+        assert err.value.code == "artifact_verification_failed"
+        assert await count(s) == 0
+
+    in_clean_session(lab_url, body)
+
+
+def test_run_given_a_path_outside_the_data_dir_raises_and_saves_nothing(
+    lab_url: str, tmp_path: Path
+) -> None:
+    data = tmp_path / "data"
+    data.mkdir()
+    plugin = FakeQuantizer(tmp_path / "elsewhere.gguf")
+
+    async def body(s: AsyncSession) -> None:
+        job = cast(JobContext, FakeJob())
+        with pytest.raises(DomainError) as err:
+            await run_quantization(s, registry(plugin), data, OWNER, RECIPE, job)
+        assert err.value.code == "artifact_outside_data_dir"
+        assert await count(s) == 0
+
+    in_clean_session(lab_url, body)
+
+
+def test_run_given_the_same_result_twice_returns_the_existing_artifact(
+    lab_url: str, tmp_path: Path
+) -> None:
+    plugin = FakeQuantizer(tmp_path / "out.gguf")
+
+    async def body(s: AsyncSession) -> None:
+        job = cast(JobContext, FakeJob())
+        reg = registry(plugin)
+        first = await run_quantization(s, reg, tmp_path, OWNER, RECIPE, job)
+        second = await run_quantization(s, reg, tmp_path, OWNER, RECIPE, job)
+        assert second.id == first.id
+        assert await count(s) == 1
+
+    in_clean_session(lab_url, body)
+
+
+def test_run_given_a_recipe_no_plugin_handles_raises_not_found(
+    lab_url: str, tmp_path: Path
+) -> None:
+    other = Recipe(source_model="a/b", method="awq", format="Q4_K_M")
+
+    async def body(s: AsyncSession) -> None:
+        job = cast(JobContext, FakeJob())
+        reg = registry(FakeQuantizer(tmp_path / "o"))
+        with pytest.raises(DomainError) as err:
+            await run_quantization(s, reg, tmp_path, OWNER, other, job)
+        assert err.value.code == "quantizer_not_found"
+
+    in_clean_session(lab_url, body)
