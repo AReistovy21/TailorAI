@@ -207,7 +207,7 @@ The target format is not fixed to GGUF: it follows the engine the user chose (GG
 |------|------|-------|--------|
 | P2.1 | Immutable recipe schema with a canonical hash (TAILOR-169); the schema already has the optional fields `tensor_overrides` (bits per tensor, used by P5.3) and `pre_transforms` (for example a Hadamard rotation, used by P5.3b), so P5 does not break it | P1.12 | done |
 | P2.2 | Plugin contracts `can_handle(recipe)`, `estimate(recipe)`, `execute(job)`, `verify(artifact)` plus declared metadata (formats, calibration none/optional/required, hardware, typical time) and a registry; registering a plugin that misses a method fails at once (TAILOR-171) | P2.1 | done |
-| P2.3 | Recipe validity: valid only inside engine capabilities (snapshot) ∩ local GPU architecture ∩ the user's goal; the reason is shown when it is not (TAILOR-172) | P2.1, P1.12 | todo |
+| P2.3 | Recipe validity: valid only inside engine capabilities (snapshot) ∩ local GPU architecture ∩ the user's goal; the reason is shown when it is not (TAILOR-172) | P2.1, P1.12 | done |
 | P2.4 | **Lab database starts here** (the Core DB already exists from P1.0): `app/db/lab.py`, `migrations/lab`, artifact table (source model, method, size, file hash, recipe hash, format, checksum) | P2.1 | done |
 | P2.5 | First vertical slice: a tiny model, a minimal GGUF recipe, a fake quantizer in the tests, the artifact registered (TAILOR-160) | P2.2, P2.4, P1.3 | todo |
 | P2.6 | GGUF via llama.cpp: convert from the high-precision HF source, importance matrix, quantize with a check (Q4_K_M, Q5_K_S, Q8_0, and the `IQ*` formats such as IQ4_XS); each method a strategy (TAILOR-174, 175) | P2.5 | todo |
