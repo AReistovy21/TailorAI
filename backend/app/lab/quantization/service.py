@@ -1,5 +1,6 @@
 """Run a quantizer plugin and register the artifact it produced."""
 
+import asyncio
 import hashlib
 from pathlib import Path
 from uuid import UUID
@@ -33,7 +34,8 @@ async def run_quantization(
     job: JobContext,
 ) -> Artifact:
     plugin = registry.for_recipe(recipe)
-    path = plugin.execute(recipe, job).resolve()
+    # In a thread: the plugin and job.log are blocking and start their own event loop.
+    path = (await asyncio.to_thread(plugin.execute, recipe, job)).resolve()
     root = data_dir.resolve()
     if not path.is_relative_to(root):
         raise DomainError(

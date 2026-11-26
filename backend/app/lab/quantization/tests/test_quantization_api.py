@@ -1,9 +1,10 @@
-"""P2.6c: quantization routes (needs TEST_CORE_DATABASE_URL and TEST_LAB_DATABASE_URL)."""
+"""P2.6c: quantization routes (needs the core and lab test database URLs)."""
 
 import os
 import time
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from alembic import command
@@ -107,11 +108,11 @@ def app(
     )
 
 
-def wait_for_artifacts(client: FlaskClient, count: int) -> dict[str, list[dict]]:
+def wait_for_artifacts(client: FlaskClient, count: int) -> dict[str, Any]:
     for _ in range(100):
         body = client.get(ARTIFACTS).get_json()
         if body["total"] == count:
-            return body
+            return dict(body)
         time.sleep(0.1)
     raise AssertionError("the job did not register the artifact")
 

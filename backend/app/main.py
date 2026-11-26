@@ -17,6 +17,7 @@ from app.core.sessions import RedisSessionStore, SessionStore
 from app.core.settings import Settings
 from app.db.core import build_core_sessionmaker
 from app.db.lab import build_lab_sessionmaker
+from app.lab.artifacts.router import blueprint as lab_artifacts_blueprint
 from app.lab.catalog.router import blueprint as lab_catalog_blueprint
 from app.lab.compatibility.router import blueprint as lab_compatibility_blueprint
 from app.lab.downloads.router import blueprint as lab_downloads_blueprint
@@ -43,6 +44,9 @@ from app.lab.machines.providers.builtin import build_registry as build_provider_
 from app.lab.machines.providers.router import blueprint as lab_providers_blueprint
 from app.lab.machines.router import blueprint as lab_machines_blueprint
 from app.lab.machines.target import resolve_machine_target
+from app.lab.quantization.registry import PluginRegistry
+from app.lab.quantization.router import blueprint as lab_quantization_blueprint
+from app.lab.quantization.wiring import build_quantizers
 
 
 def create_app(
@@ -51,6 +55,7 @@ def create_app(
     mailer: Mailer | None = None,
     oauth_providers: dict[str, OAuthProvider] | None = None,
     hf_token_validator: TokenValidator | None = None,
+    quantizers: PluginRegistry | None = None,
 ) -> Flask:
     """Build the TailorAI Flask application."""
     settings = settings or Settings.from_env()
@@ -100,6 +105,9 @@ def create_app(
     app.extensions["lab_active_downloads"] = ActiveDownloads(
         app.extensions["jobs_runner"].is_active
     )
+    app.extensions["lab_quantizers"] = (
+        quantizers if quantizers is not None else build_quantizers(settings)
+    )
     register_error_handlers(app)
     register_cors(app, settings.allowed_origin)
     app.before_request(verify_csrf)
@@ -118,6 +126,8 @@ def create_app(
     app.register_blueprint(lab_fit_blueprint)
     app.register_blueprint(lab_generation_blueprint)
     app.register_blueprint(lab_first_start_blueprint)
+    app.register_blueprint(lab_quantization_blueprint)
+    app.register_blueprint(lab_artifacts_blueprint)
     return app
 
 
