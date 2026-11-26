@@ -85,6 +85,8 @@ def test_check_given_estimate_within_goal_size_is_valid() -> None:
 
 
 def test_check_given_several_problems_lists_every_reason() -> None:
-    result = check(recipe("Q8_0"), meta("required"), size=5, goal=Goal(max_size_bytes=1))
+    result = check(
+        recipe("Q8_0"), meta("required"), size=5, goal=Goal(max_size_bytes=1)
+    )
     # engine lacks Q8_0, plugin lacks Q8_0, no calibration dataset, too big
     assert len(result.reasons) == 4
