@@ -4,6 +4,7 @@ The tools run as subprocesses with an argument list; paths come from the resolve
 the recipe hash and the tools directory, never from raw user text.
 """
 
+import contextlib
 import subprocess
 import sys
 import threading
@@ -103,8 +104,12 @@ class GgufQuantizer:
         return Estimate(size_bytes=size, seconds=_TYPICAL_SECONDS)
 
     def execute(self, recipe: Recipe, job: JobContext) -> Path:
+        if not self.can_handle(recipe):
+            raise DomainError(
+                "quantizer_not_found", "The GGUF quantizer cannot run this recipe."
+            )
         self._work_dir.mkdir(parents=True, exist_ok=True)
-        stem = recipe.hash()[:12]
+        stem = f"{recipe.hash()[:12]}.{job.job_id.hex[:8]}"  # unique per run
         f16 = self._work_dir / f"{stem}.f16.gguf"
         imatrix = self._work_dir / f"{stem}.imatrix.dat"
         out = self._work_dir / f"{stem}.{recipe.format}.gguf"
@@ -133,11 +138,11 @@ class GgufQuantizer:
                 job,
             )
         except BaseException:
-            out.unlink(missing_ok=True)
+            _remove(out)
             raise
         finally:
-            f16.unlink(missing_ok=True)
-            imatrix.unlink(missing_ok=True)
+            _remove(f16)
+            _remove(imatrix)
         return out
 
     def verify(self, artifact: Path) -> bool:
@@ -151,6 +156,11 @@ class GgufQuantizer:
         code = self._runner(argv, job.log, job.is_cancelled)
         if code != 0:
             raise DomainError("quantization_failed", f"{name} failed (exit {code}).")
+
+
+def _remove(path: Path) -> None:
+    with contextlib.suppress(OSError):  # a Windows-locked file must not hide the error
+        path.unlink(missing_ok=True)
 
 
 def _find(root: Path, name: str) -> Path | None:
