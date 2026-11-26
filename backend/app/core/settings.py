@@ -32,6 +32,9 @@ class Settings:
     # Fernet key for users' HF tokens and cloud provider keys; without it they
     # cannot be saved.
     hf_token_key: str | None = field(default=None, repr=False)
+    # llama.cpp tools folder and the Python that runs its converter (GGUF).
+    llama_cpp_dir: Path | None = None
+    llama_convert_python: str | None = None
     # Email for sign-up codes; without smtp_host the code goes to the log (development).
     smtp_host: str | None = None
     smtp_port: int = 587
@@ -61,6 +64,8 @@ class Settings:
             lab_data_dir=lab_data_dir_from_env(),
             local_model_path=os.environ.get("LOCAL_MODEL_PATH")
             or DEFAULT_LOCAL_MODEL_PATH,
+            llama_cpp_dir=Path(d) if (d := os.environ.get("LLAMA_CPP_DIR")) else None,
+            llama_convert_python=os.environ.get("LLAMA_CONVERT_PYTHON") or None,
             hf_token=os.environ.get("HF_TOKEN") or None,
             hf_token_key=os.environ.get("HF_TOKEN_KEY") or None,
             smtp_host=os.environ.get("SMTP_HOST") or None,
