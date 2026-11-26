@@ -1,6 +1,7 @@
 """P2.6: GGUF quantizer plugin on top of llama.cpp tools (runner faked)."""
 
 import sys
+import uuid
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import cast
@@ -10,7 +11,11 @@ import pytest
 from app.core.errors import DomainError
 from app.core.jobs.runner import JobContext
 from app.lab.quantization.contract import QuantizerPlugin
-from app.lab.quantization.gguf.plugin import GgufQuantizer, LlamaCppTools
+from app.lab.quantization.gguf.plugin import (
+    CommandRunner,
+    GgufQuantizer,
+    LlamaCppTools,
+)
 from app.lab.recipes.schema import Recipe
 
 TOOLS = LlamaCppTools(
@@ -25,6 +30,7 @@ MAGIC = b"GGUF" + bytes(8)
 class FakeJob:
     def __init__(self) -> None:
         self.lines: list[str] = []
+        self.job_id = uuid.uuid4()
 
     def log(self, line: str) -> None:
         self.lines.append(line)
@@ -49,14 +55,23 @@ class FakeRunner:
         self.calls.append(list(argv))
         log(f"ran {Path(argv[0]).name}")
         name = Path(argv[0]).name
-        if name == self.fail_on or (self.fail_on == "convert" and "convert" in argv[1]):
-            return 2
         out = _value_after(argv, "--outfile") or _value_after(argv, "-o")
-        if out is None and Path(argv[0]).name == "llama-quantize":
+        if out is None and name == "llama-quantize":
             out = argv[-2]  # llama-quantize [--imatrix f] <in> <out> <type>
         if out:
-            Path(out).write_bytes(MAGIC)
+            Path(out).write_bytes(MAGIC)  # a failing tool may leave a partial file
+        if name == self.fail_on or (self.fail_on == "convert" and "convert" in argv[1]):
+            return 2
         return 0
+
+
+def interrupted_runner(
+    argv: Sequence[str], log: Callable[[str], None], is_cancelled: Callable[[], bool]
+) -> int:
+    out = _value_after(argv, "--outfile")
+    if out:
+        Path(out).write_bytes(MAGIC)
+    raise KeyboardInterrupt
 
 
 def _value_after(argv: Sequence[str], flag: str) -> str | None:
@@ -73,7 +88,7 @@ def source(tmp_path: Path) -> Path:
 
 
 def plugin(
-    tmp_path: Path, source: Path, runner: FakeRunner
+    tmp_path: Path, source: Path, runner: CommandRunner
 ) -> tuple[GgufQuantizer, Path]:
     work = tmp_path / "work"
     return (
@@ -164,11 +179,47 @@ def test_execute_given_a_failing_tool_raises_and_cleans_up(
     p, work = plugin(tmp_path, source, runner)
 
     with pytest.raises(DomainError) as err:
-        run(p, recipe("Q4_K_M"))
+        run(p, recipe("Q4_K_M", dataset="wiki"))
 
     assert err.value.code == "quantization_failed"
     assert "llama-quantize" in err.value.message
     assert list(work.iterdir()) == []
+
+
+def test_execute_given_an_interrupt_cleans_up(tmp_path: Path, source: Path) -> None:
+    p, work = plugin(tmp_path, source, interrupted_runner)
+
+    with pytest.raises(KeyboardInterrupt):
+        run(p, recipe("Q4_K_M"))
+
+    assert list(work.iterdir()) == []
+
+
+def test_execute_given_the_same_recipe_twice_keeps_the_first_output(
+    tmp_path: Path, source: Path
+) -> None:
+    first, work = plugin(tmp_path, source, FakeRunner())
+    out = run(first, recipe("Q4_K_M"))
+    second, _ = plugin(tmp_path, source, FakeRunner(fail_on="llama-quantize"))
+
+    with pytest.raises(DomainError):
+        run(second, recipe("Q4_K_M"))
+
+    assert out.read_bytes() == MAGIC
+    assert [f.name for f in work.iterdir()] == [out.name]
+
+
+def test_execute_given_a_recipe_it_cannot_handle_raises(
+    tmp_path: Path, source: Path
+) -> None:
+    runner = FakeRunner()
+    p, _ = plugin(tmp_path, source, runner)
+
+    with pytest.raises(DomainError) as err:
+        run(p, recipe("Q3_K_S"))
+
+    assert err.value.code == "quantizer_not_found"
+    assert runner.calls == []
 
 
 def test_execute_logs_the_tool_output_to_the_job(tmp_path: Path, source: Path) -> None:

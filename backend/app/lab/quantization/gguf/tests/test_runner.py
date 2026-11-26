@@ -3,6 +3,7 @@
 import os
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import cast
 
@@ -13,6 +14,14 @@ from app.lab.quantization.gguf.plugin import build_gguf_plugin, run_command
 from app.lab.recipes.schema import Recipe
 
 EXE = ".exe" if sys.platform == "win32" else ""
+
+
+# The grandchild inherits stdout: the reader only ends when it is killed too.
+GRANDCHILD = (
+    "import subprocess, sys, time; "
+    "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)']); "
+    "time.sleep(30)"
+)
 
 
 def _never() -> bool:
@@ -33,7 +42,7 @@ def test_run_command_sends_each_line_to_log_and_returns_the_exit_code() -> None:
 def test_run_command_given_a_cancel_kills_the_process_quickly() -> None:
     started = time.monotonic()
     code = run_command(
-        [sys.executable, "-c", "import time; time.sleep(30)"],
+        [sys.executable, "-c", GRANDCHILD],
         lambda line: None,
         lambda: True,
     )
@@ -92,6 +101,7 @@ def test_build_gguf_plugin_finds_tools_at_top_level_and_under_build_bin(
 class _Job:
     def __init__(self) -> None:
         self.lines: list[str] = []
+        self.job_id = uuid.uuid4()
 
     def log(self, line: str) -> None:
         self.lines.append(line)
