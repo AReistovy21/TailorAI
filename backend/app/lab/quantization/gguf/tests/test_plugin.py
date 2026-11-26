@@ -29,6 +29,9 @@ class FakeJob:
     def log(self, line: str) -> None:
         self.lines.append(line)
 
+    def is_cancelled(self) -> bool:
+        return False
+
 
 class FakeRunner:
     """Records each command and writes the output file the real tool would."""
@@ -37,7 +40,12 @@ class FakeRunner:
         self.calls: list[list[str]] = []
         self.fail_on = fail_on
 
-    def __call__(self, argv: Sequence[str], log: Callable[[str], None]) -> int:
+    def __call__(
+        self,
+        argv: Sequence[str],
+        log: Callable[[str], None],
+        is_cancelled: Callable[[], bool],
+    ) -> int:
         self.calls.append(list(argv))
         log(f"ran {Path(argv[0]).name}")
         name = Path(argv[0]).name
