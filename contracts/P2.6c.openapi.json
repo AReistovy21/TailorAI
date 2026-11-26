@@ -38,7 +38,7 @@
         "operationId": "listArtifacts",
         "summary": "Quantized artifacts of the signed-in user, newest first. Never exposes a file path.",
         "parameters": [
-          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 } },
           { "name": "offset", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 0, "default": 0 } }
         ],
         "responses": {
