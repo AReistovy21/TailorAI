@@ -215,7 +215,7 @@ The target format is not fixed to GGUF: it follows the engine the user chose (GG
 | P2.7 | AWQ, GPTQ, FP8/INT8 as separate adapters after GGUF, one at a time; calibration is mandatory for AWQ and GPTQ (TAILOR-176, 177) | P2.6 | todo |
 | P2.8 | Later: reuse an already measured variant before quantizing again (TAILOR-173) | P3 | todo |
 | P2.10 | **Runtime options in the recipe or inference profile:** quantized KV cache type and CUDA graphs, shown only when the engine capability snapshot allows them (P1.12 rule); every value is measured by P3, never assumed | P2.3, P1.12 | todo |
-| P2.9 | **UI:** recipe form (blocked options with reason), live logs, artifact list | contracts done | todo |
+| P2.9 | **UI:** recipe form (blocked options with reason), live logs, artifact list | contracts done | done |
 
 Done: a quantized file is produced from a downloaded model, with live logs and stored metadata.
 
