@@ -1,5 +1,7 @@
 """P2.6d: the GGUF plugin reports progress through JobContext.set_progress."""
 
+# ruff: noqa: F811  # the `source` fixture is imported, then used as a parameter
+
 import uuid
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -9,7 +11,6 @@ from app.core.jobs.runner import JobContext
 from app.lab.quantization.gguf.tests.test_plugin import (  # noqa: F401  # fixtures
     MAGIC,
     TOOLS,
-    GgufQuantizer,
     _value_after,
     plugin,
     recipe,
@@ -122,6 +123,21 @@ def test_execute_given_output_it_cannot_parse_still_reports_each_stage(
     runner = ScriptedRunner({"llama-quantize": ["something unexpected", "[x/y]"]})
     steps = execute(tmp_path, source, runner)
     assert percents(steps, "Converting") and percents(steps, "Quantizing")
+
+
+def test_execute_moves_the_bar_inside_calibrate_from_its_chunk_counter(
+    tmp_path: Path, source: Path
+) -> None:
+    lines = [  # real llama-imatrix lines, timestamps trimmed
+        "I compute_imatrix: computing over 15 chunks, n_ctx=256, batch_size=2048",
+        "[1]1.0083,[2]1.0060,[3]1.0056,[4]1.0052,[5]1.0051,[6]1.0051,[7]1.0049,W ",
+        "[9]1.0048,[10]1.0048,[11]1.0049,[12]1.0048,[13]1.0048,[14]1.0047,",
+    ]
+    runner = ScriptedRunner({"llama-imatrix": lines})
+    steps = execute(tmp_path, source, runner, dataset="calibration")
+    calibrating = percents(steps, "Calibrating")
+    assert calibrating == sorted(calibrating)
+    assert len(set(calibrating)) >= 4  # start, two chunk lines and the end
 
 
 def test_execute_given_a_counter_above_its_total_stays_within_the_stage(
