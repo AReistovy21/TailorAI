@@ -73,6 +73,12 @@ frontend/src/
 - User-facing texts come from one dictionary per language (Italian and English), picked with a language switch built as radio buttons (owner, 2026-11-22). Italian is the default; the choice is kept in `localStorage` as a per-viewer preference. No string is written inline in a component, and no i18n dependency is added for this.
 - Never put a business rule in the UI that the backend does not also enforce.
 
+### Screen workflow and standard template (owner, 2026-11-28)
+
+- **Figcraft first, approval before code.** Every new screen or visible change of a screen is designed first in Figcraft (file `view/TailorAI-providers.figcraft`, a new frame next to the existing ones, with the populated, loading, empty and error states). Then STOP: report the frame name and a screenshot and wait for the owner's written approval. No file under `frontend/` is created or changed for that screen before the approval. An approved frame is the minimum visual bar.
+- **One template for every screen.** The Quantization page (`features/quantization/components/`) is the reference: page title and short description, a main form card, a job panel with `StatusPill` and a progress bar, a history panel that can collapse, and a list panel for results, all on `GlassPanel` surfaces, with the same spacing, radius, states and 1024 px layout. A new screen reuses these pieces and the same structure; it does not invent another layout. When a second feature needs `GlassPanel` or `StatusPill`, move them to `components/ui` in that same change instead of copying them.
+- A screen that cannot follow the template (a canvas, a chat) says why in the Figcraft frame and waits for the owner's approval of that difference too.
+
 ### Visual quality & verification (from `cook` & `DESIGN.md`)
 
 - **Design Tokens when no mockup exists:** Always follow [DESIGN.md](./DESIGN.md) for colors (`#0B0D12` canvas, `#131722` surfaces, Fit Sky `#0EA5E9`, Suite Cobalt Blue `#2563EB`), typography (`IBM Plex Sans` + `JetBrains Mono` with `tabular-nums`), card geometry (`rounded-2xl` / `rounded-xl` / `rounded-full` pills), and Recharts/ReactFlow tokens.
