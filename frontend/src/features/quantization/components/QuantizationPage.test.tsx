@@ -938,4 +938,64 @@ describe('QuantizationPage (P2.9)', () => {
       }),
     ).toBeInTheDocument();
   });
+
+  it('selects the default format and updates calibration availability in the same render when options load asynchronously (P2.9c)', async () => {
+    const user = userEvent.setup();
+    setupFetchMock(fetchMock, {
+      '/api/lab/machines': () =>
+        jsonResponse({ detail: { code: 'not_found', message: 'Not implemented' } }, 404),
+      '/api/lab/quantizations/options?engine=llama.cpp': async () => {
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        return jsonResponse(OPTIONS_LLAMA_FIXTURE);
+      },
+      '/api/lab/quantizations/options?engine=vllm': async () => {
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        return jsonResponse(OPTIONS_VLLM_FIXTURE);
+      },
+    });
+
+    const { container } = renderQuantizationPage();
+    const inconsistentCommits: string[] = [];
+    const observer = new MutationObserver(() => {
+      const q4 = container.querySelector<HTMLInputElement>('input[type="radio"][value="gguf::Q4_K_M"]');
+      if (q4 && !q4.checked) {
+        inconsistentCommits.push('Q4_K_M rendered unchecked before optionKey synced');
+      }
+      const int4 = container.querySelector<HTMLInputElement>('input[type="radio"][value="awq::INT4"]');
+      const cal = container.querySelector<HTMLInputElement>('#quant-calibration');
+      if (int4 && !int4.disabled && (!int4.checked || cal?.disabled)) {
+        inconsistentCommits.push('INT4 rendered enabled before optionKey/calibration synced');
+      }
+    });
+    observer.observe(container, { childList: true, subtree: true, attributes: true });
+
+    try {
+      const defaultRadio = await screen.findByRole('radio', { name: /Q4_K_M/i });
+      expect(defaultRadio).toBeChecked();
+      expect(screen.getByLabelText(/Dataset di calibrazione/i)).toBeDisabled();
+
+      await user.selectOptions(screen.getByLabelText(/Motore/i), 'vllm');
+
+      const vllmRadio = await screen.findByRole('radio', { name: /INT4/i });
+      expect(vllmRadio).toBeEnabled();
+      expect(vllmRadio).toBeChecked();
+      expect(screen.getByLabelText(/Dataset di calibrazione/i)).toBeEnabled();
+      expect(inconsistentCommits).toEqual([]);
+    } finally {
+      observer.disconnect();
+    }
+  });
+
+  it('stacks Machine and Engine selects at lg width and pairs them at sm and xl widths (P2.9c)', async () => {
+    setupFetchMock(fetchMock);
+
+    renderQuantizationPage();
+
+    const machineSelect = await screen.findByLabelText(/Macchina/i);
+    const engineSelect = screen.getByLabelText(/Motore/i);
+    const row = machineSelect.closest('div')?.parentElement;
+    expect(row).not.toBeNull();
+    expect(row).toContainElement(engineSelect);
+    expect(row).toHaveClass('grid', 'sm:grid-cols-2', 'lg:grid-cols-1', 'xl:grid-cols-2');
+  });
 });
