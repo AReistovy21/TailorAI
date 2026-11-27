@@ -14,6 +14,7 @@ from app.lab.compatibility.rule import check_compatibility
 from app.lab.engines.registry import EngineRegistry
 from app.lab.machines.target import resolve_machine_target
 from app.lab.quantization import history
+from app.lab.quantization.datasets import resolve_dataset_file
 from app.lab.quantization.registry import PluginRegistry
 from app.lab.quantization.schemas import (
     OptionsQuery,
@@ -103,6 +104,8 @@ async def start_quantization() -> tuple[Response, int]:
     plugin = plugins.for_recipe(recipe)
     data_dir = current_app.extensions["lab_data_dir"]
     resolve_source(data_dir, recipe.source_model)
+    if recipe.calibration_dataset is not None:
+        resolve_dataset_file(data_dir, recipe.calibration_dataset)
     caps = engine_capabilities(current_app.extensions["lab_engines"], data.engine)
     validity = check_recipe(
         recipe,

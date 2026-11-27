@@ -18,6 +18,8 @@ from app.core.errors import DomainError
 from app.core.jobs.runner import JobContext
 from app.lab.engines.process import ProcessTree, pump
 from app.lab.quantization.contract import Estimate, PluginMetadata
+from app.lab.quantization.datasets import copy_hashing
+from app.lab.quantization.imatrix import ImatrixCache, ImatrixKey, source_fingerprint
 from app.lab.recipes.schema import Recipe
 
 CommandRunner = Callable[
@@ -85,8 +87,10 @@ class GgufQuantizer:
         work_dir: Path,
         resolve_source: Callable[[str], Path],
         resolve_dataset: Callable[[str], Path],
+        cache: ImatrixCache | None = None,
     ) -> None:
         self.tools = tools
+        self._cache = cache
         self._runner = runner
         self._work_dir = work_dir
         self._resolve_source = resolve_source
@@ -115,6 +119,7 @@ class GgufQuantizer:
         stem = f"{recipe.hash()[:12]}.{job.job_id.hex[:8]}"  # unique per run
         f16 = self._work_dir / f"{stem}.f16.gguf"
         imatrix = self._work_dir / f"{stem}.imatrix.dat"
+        data_copy = self._work_dir / f"{stem}.dataset.txt"
         out = self._work_dir / f"{stem}.{recipe.format}.gguf"
         source = self._resolve_source(recipe.source_model)
         tools = self.tools
@@ -131,14 +136,31 @@ class GgufQuantizer:
             quantize = [str(tools.quantize)]
             if recipe.calibration_dataset is not None:
                 dataset = self._resolve_dataset(recipe.calibration_dataset)
-                self._run(
-                    "llama-imatrix",
-                    [str(tools.imatrix), "-m", str(f16), "-f", str(dataset)]
-                    + ["-o", str(imatrix)],
-                    job,
-                    _Stage(job, cut[0], cut[1], "Calibrating with llama-imatrix"),
-                )
-                quantize += ["--imatrix", str(imatrix)]
+                key = cached = None
+                if self._cache is not None:
+                    # hash the copy imatrix reads, so the key matches the content
+                    digest = copy_hashing(dataset, data_copy)
+                    dataset = data_copy
+                    key = ImatrixKey(
+                        recipe.source_model, digest, source_fingerprint(source)
+                    )
+                    cached = self._cached(key, job)
+                if cached is not None:
+                    message = "Reusing cached importance matrix"
+                    job.log(message)
+                    _Stage(job, cut[0], cut[1], message).advance(1, 1)
+                    quantize += ["--imatrix", str(cached)]
+                else:
+                    self._run(
+                        "llama-imatrix",
+                        [str(tools.imatrix), "-m", str(f16), "-f", str(dataset)]
+                        + ["-o", str(imatrix)],
+                        job,
+                        _Stage(job, cut[0], cut[1], "Calibrating with llama-imatrix"),
+                    )
+                    if key is not None:
+                        self._store(key, imatrix, job)
+                    quantize += ["--imatrix", str(imatrix)]
             self._run(
                 "llama-quantize",
                 [*quantize, str(f16), str(out), recipe.format],
@@ -151,7 +173,23 @@ class GgufQuantizer:
         finally:
             _remove(f16)
             _remove(imatrix)
+            _remove(data_copy)
         return out
+
+    def _cached(self, key: ImatrixKey, job: JobContext) -> Path | None:
+        assert self._cache is not None  # only called with a cache
+        try:
+            return self._cache.get(key)
+        except Exception:  # noqa: BLE001  # a cache error is a miss, never a failure
+            job.log("Could not read the importance matrix cache")
+            return None
+
+    def _store(self, key: ImatrixKey, imatrix: Path, job: JobContext) -> None:
+        assert self._cache is not None  # only called with a cache
+        try:
+            self._cache.put(key, imatrix)
+        except Exception:  # noqa: BLE001  # the run goes on with its own matrix
+            job.log("Could not store the importance matrix in the cache")
 
     def verify(self, artifact: Path) -> bool:
         try:
@@ -274,6 +312,7 @@ def build_gguf_plugin(
     resolve_source: Callable[[str], Path],
     resolve_dataset: Callable[[str], Path],
     python: str | None = None,
+    cache: ImatrixCache | None = None,
 ) -> GgufQuantizer | None:
     """The plugin when every llama.cpp tool is in `tools_dir`, else None.
 
@@ -289,4 +328,6 @@ def build_gguf_plugin(
     if convert is None or quantize is None or imatrix is None:
         return None
     tools = LlamaCppTools(python or sys.executable, convert, quantize, imatrix)
-    return GgufQuantizer(tools, run_command, work_dir, resolve_source, resolve_dataset)
+    return GgufQuantizer(
+        tools, run_command, work_dir, resolve_source, resolve_dataset, cache
+    )
