@@ -155,6 +155,7 @@ export function QuantizationPage() {
               offset={artifactsState.offset}
               pageSize={artifactsState.pageSize}
               status={artifactsState.status}
+              isRefreshing={artifactsState.isRefreshing}
               error={artifactsState.error}
               highlightedArtifactId={highlightedArtifactId}
               onPageChange={artifactsState.setOffset}
@@ -166,6 +167,7 @@ export function QuantizationPage() {
               offset={historyState.offset}
               pageSize={historyState.pageSize}
               status={historyState.status}
+              isRefreshing={historyState.isRefreshing}
               error={historyState.error}
               machines={setup.machines}
               onPageChange={historyState.setOffset}

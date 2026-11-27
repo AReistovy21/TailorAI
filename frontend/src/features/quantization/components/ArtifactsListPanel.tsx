@@ -18,6 +18,7 @@ export interface ArtifactsListPanelProps {
   offset: number;
   pageSize: number;
   status: ArtifactsLoadStatus;
+  isRefreshing?: boolean;
   error: ArtifactsErrorState | null;
   highlightedArtifactId?: string | null;
   onPageChange: (nextOffset: number) => void;
@@ -49,11 +50,11 @@ function ArtifactRow({
       id={`artifact-${artifact.id}`}
       className={cn(
         GLASS_INSET_CLASS,
-        'grid grid-cols-1 gap-2 px-4 py-3 sm:grid-cols-12 sm:items-center',
+        'grid grid-cols-1 gap-2 px-4 py-3 xl:grid-cols-12 xl:items-center',
         isHighlighted && 'border-accent/80 ring-1 ring-accent/40',
       )}
     >
-      <div className="min-w-0 sm:col-span-7">
+      <div className="min-w-0 xl:col-span-6">
         <p translate="no" className="truncate text-xs font-semibold text-ink">
           {formatArtifactDisplayName(artifact.sourceModel, artifact.format, artifact.method)}
         </p>
@@ -83,18 +84,20 @@ function ArtifactRow({
         </div>
       </div>
 
-      <div className="sm:col-span-1">
-        <span translate="no" className="font-mono text-xs font-medium text-accent">
-          {artifact.format}
-        </span>
-      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 xl:contents">
+        <div className="xl:col-span-2">
+          <span translate="no" className="font-mono text-xs font-medium text-accent">
+            {artifact.format}
+          </span>
+        </div>
 
-      <div className="font-mono text-xs tabular-nums text-ink sm:col-span-2">
-        {formatBytes(artifact.sizeBytes, language, t)}
-      </div>
+        <div className="font-mono text-xs tabular-nums text-ink xl:col-span-2">
+          {formatBytes(artifact.sizeBytes, language, t)}
+        </div>
 
-      <div className="text-xs tabular-nums text-muted sm:col-span-2 sm:text-right">
-        {formatArtifactDate(artifact.createdAt, language, t)}
+        <div className="text-xs tabular-nums text-muted xl:col-span-2 xl:text-right">
+          {formatArtifactDate(artifact.createdAt, language, t)}
+        </div>
       </div>
     </li>
   );
@@ -106,6 +109,7 @@ export function ArtifactsListPanel({
   offset,
   pageSize,
   status,
+  isRefreshing = false,
   error,
   highlightedArtifactId = null,
   onPageChange,
@@ -120,6 +124,7 @@ export function ArtifactsListPanel({
     <GlassPanel
       id="quant-artifacts-panel"
       aria-labelledby="quant-artifacts-heading"
+      aria-busy={status === 'loading' || isRefreshing}
       className="space-y-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -134,11 +139,14 @@ export function ArtifactsListPanel({
         </div>
         <button
           type="button"
-          disabled={status === 'loading'}
+          disabled={status === 'loading' || isRefreshing}
           onClick={() => void onRetry()}
           className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
         >
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          <RefreshCw
+            className={cn('h-3.5 w-3.5', isRefreshing && 'motion-safe:animate-spin')}
+            aria-hidden="true"
+          />
           <span>{t.common.refresh}</span>
         </button>
       </div>
@@ -185,9 +193,9 @@ export function ArtifactsListPanel({
 
       {hasArtifacts ? (
         <>
-          <div className="hidden grid-cols-12 px-4 text-[11px] font-medium text-faint sm:grid">
-            <span className="col-span-7">{t.quantization.artifactColFile}</span>
-            <span className="col-span-1">{t.quantization.artifactColFormat}</span>
+          <div className="hidden grid-cols-12 px-4 text-[11px] font-medium text-faint xl:grid">
+            <span className="col-span-6">{t.quantization.artifactColFile}</span>
+            <span className="col-span-2">{t.quantization.artifactColFormat}</span>
             <span className="col-span-2">{t.quantization.artifactColSize}</span>
             <span className="col-span-2 text-right">{t.quantization.artifactColCreated}</span>
           </div>

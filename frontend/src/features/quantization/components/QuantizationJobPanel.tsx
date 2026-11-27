@@ -63,7 +63,7 @@ export function QuantizationJobPanel({
     return (
       <GlassPanel aria-labelledby="quant-job-heading">
         <h2 id="quant-job-heading" className="text-[17px] font-semibold tracking-tight text-ink">
-          {t.quantization.jobHeading}
+          {t.quantization.jobIdleHeading}
         </h2>
         <p className="mt-1 text-xs text-muted">{t.quantization.jobEmpty}</p>
       </GlassPanel>
@@ -72,6 +72,7 @@ export function QuantizationJobPanel({
 
   const effectiveStatus = resolveEffectiveStatus(stream, cancelledLocally);
   const canCancel = effectiveStatus === 'queued' || effectiveStatus === 'running';
+  const panelHeading = canCancel ? t.quantization.jobHeading : t.quantization.jobLastHeading;
   const clampedProgress = Math.min(100, Math.max(0, Math.round(stream.progress)));
 
   const subtitle = jobMeta
@@ -83,7 +84,7 @@ export function QuantizationJobPanel({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="quant-job-heading" className="text-[17px] font-semibold tracking-tight text-ink">
-            {t.quantization.jobHeading}
+            {panelHeading}
           </h2>
           <p className="mt-0.5 truncate text-xs text-muted" translate="no">
             {subtitle}

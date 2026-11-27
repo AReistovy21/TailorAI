@@ -31,6 +31,7 @@ export interface QuantizationHistoryPanelProps {
   offset: number;
   pageSize: number;
   status: HistoryLoadStatus;
+  isRefreshing?: boolean;
   error: HistoryErrorState | null;
   machines: Machine[];
   onPageChange: (nextOffset: number) => void;
@@ -121,26 +122,47 @@ function HistoryRow({
         aria-expanded={isExpanded}
         aria-controls={detailId}
         onClick={() => setIsExpanded((prev) => !prev)}
-        className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+        className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <div className="flex min-w-0 flex-1 basis-64 items-start gap-2.5 sm:items-center">
           {isExpanded ? (
-            <ChevronUp className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
+            <ChevronUp
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted sm:mt-0"
+              aria-hidden="true"
+            />
           ) : (
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
+            <ChevronRight
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted sm:mt-0"
+              aria-hidden="true"
+            />
           )}
           <StatusPill status={run.status} />
-          <span translate="no" className="truncate text-xs font-semibold text-ink">
-            {run.sourceModel} · {run.method} {run.format} · {run.engine}
-          </span>
+          <div
+            translate="no"
+            className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-semibold text-ink"
+          >
+            <span className="[overflow-wrap:anywhere]">{run.sourceModel}</span>
+            <span aria-hidden="true" className="text-muted">
+              ·
+            </span>
+            <span className="whitespace-nowrap">
+              {run.method} {run.format}
+            </span>
+            <span aria-hidden="true" className="text-muted">
+              ·
+            </span>
+            <span className="whitespace-nowrap">{run.engine}</span>
+          </div>
         </div>
 
-        <div className="flex items-center gap-4 text-xs text-muted">
-          <span>{machineLabel}</span>
-          <span className="font-mono tabular-nums">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-6 text-xs text-muted sm:pl-0">
+          <span className="whitespace-nowrap">{machineLabel}</span>
+          <span className="whitespace-nowrap font-mono tabular-nums">
             {formatDurationSeconds(run.durationSeconds, t)}
           </span>
-          <span className="tabular-nums">{formatArtifactDate(run.createdAt, language, t)}</span>
+          <span className="whitespace-nowrap tabular-nums">
+            {formatArtifactDate(run.createdAt, language, t)}
+          </span>
         </div>
       </button>
 
@@ -204,6 +226,7 @@ export function QuantizationHistoryPanel({
   offset,
   pageSize,
   status,
+  isRefreshing = false,
   error,
   machines,
   onPageChange,
@@ -255,7 +278,11 @@ export function QuantizationHistoryPanel({
       </div>
 
       {isOpen ? (
-        <div id="quant-history-body" className="space-y-3">
+        <div
+          id="quant-history-body"
+          aria-busy={status === 'loading' || isRefreshing}
+          className="space-y-3"
+        >
           {status === 'loading' ? (
             <div className={cn(GLASS_INSET_CLASS, 'p-4 text-xs text-muted')}>
               {t.quantization.historyLoading}

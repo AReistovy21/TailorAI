@@ -68,18 +68,19 @@ export function useQuantizationJob(
   const onJobFinishedRef = useRef(onJobFinished);
   onJobFinishedRef.current = onJobFinished;
 
+  const isSucceeded = stream.isComplete || stream.status === 'succeeded';
+
   useEffect(() => {
-    if (stream.isComplete && activeJobId && notifiedSucceededRef.current !== activeJobId) {
+    if (isSucceeded && activeJobId && notifiedSucceededRef.current !== activeJobId) {
       notifiedSucceededRef.current = activeJobId;
       void onJobSucceededRef.current();
     }
-  }, [stream.isComplete, activeJobId]);
+  }, [isSucceeded, activeJobId]);
 
   const isTerminal =
-    stream.isComplete ||
+    isSucceeded ||
     stream.isError ||
     cancelledLocally ||
-    stream.status === 'succeeded' ||
     stream.status === 'failed' ||
     stream.status === 'cancelled';
 

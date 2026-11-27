@@ -21,6 +21,7 @@ export interface UseArtifactsResult {
   pageSize: number;
   setOffset: (nextOffset: number) => void;
   status: ArtifactsLoadStatus;
+  isRefreshing: boolean;
   error: ArtifactsErrorState | null;
   refresh: () => Promise<void>;
   resetAndRefresh: () => Promise<void>;
@@ -35,6 +36,7 @@ export function useArtifacts(): UseArtifactsResult {
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const [status, setStatus] = useState<ArtifactsLoadStatus>('loading');
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorSource, setErrorSource] = useState<{
     hasError: boolean;
     error: unknown;
@@ -42,11 +44,16 @@ export function useArtifacts(): UseArtifactsResult {
   }>({ hasError: false, error: null, forbidden: false });
 
   const reqIdRef = useRef(0);
+  const hasLoadedRef = useRef(false);
 
   const loadPage = useCallback(
     async (targetOffset: number) => {
       const requestId = ++reqIdRef.current;
-      setStatus('loading');
+      if (hasLoadedRef.current) {
+        setIsRefreshing(true);
+      } else {
+        setStatus('loading');
+      }
       setErrorSource({ hasError: false, error: null, forbidden: false });
 
       try {
@@ -54,9 +61,11 @@ export function useArtifacts(): UseArtifactsResult {
         if (reqIdRef.current !== requestId) {
           return;
         }
+        hasLoadedRef.current = true;
         setArtifacts(data.items);
         setTotal(data.total);
         setStatus('ready');
+        setIsRefreshing(false);
       } catch (error) {
         if (reqIdRef.current !== requestId) {
           return;
@@ -65,6 +74,8 @@ export function useArtifacts(): UseArtifactsResult {
           navigate('/login', { replace: true, state: { from: location } });
           return;
         }
+        hasLoadedRef.current = false;
+        setIsRefreshing(false);
         setStatus('error');
         setErrorSource({
           hasError: true,
@@ -111,6 +122,7 @@ export function useArtifacts(): UseArtifactsResult {
     pageSize: ARTIFACTS_PAGE_SIZE,
     setOffset,
     status,
+    isRefreshing,
     error,
     refresh,
     resetAndRefresh,

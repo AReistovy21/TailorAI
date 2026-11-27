@@ -804,6 +804,8 @@ export const en: TranslationDictionary = {
       calibrationMax: 'Dataset name must be 300 characters or fewer.',
     },
     jobHeading: 'Live job',
+    jobLastHeading: 'Last job',
+    jobIdleHeading: 'Quantization job',
     jobEmpty: 'Start a quantization to follow progress and live logs.',
     jobIdLabel: 'Job ID',
     cancelJobButton: 'Cancel job',

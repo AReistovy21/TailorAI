@@ -21,6 +21,7 @@ export interface UseQuantizationHistoryResult {
   pageSize: number;
   setOffset: (nextOffset: number) => void;
   status: HistoryLoadStatus;
+  isRefreshing: boolean;
   error: HistoryErrorState | null;
   refresh: () => Promise<void>;
   resetAndRefresh: () => Promise<void>;
@@ -35,6 +36,7 @@ export function useQuantizationHistory(): UseQuantizationHistoryResult {
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const [status, setStatus] = useState<HistoryLoadStatus>('loading');
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorSource, setErrorSource] = useState<{
     hasError: boolean;
     error: unknown;
@@ -42,11 +44,16 @@ export function useQuantizationHistory(): UseQuantizationHistoryResult {
   }>({ hasError: false, error: null, forbidden: false });
 
   const reqIdRef = useRef(0);
+  const hasLoadedRef = useRef(false);
 
   const loadPage = useCallback(
     async (targetOffset: number) => {
       const requestId = ++reqIdRef.current;
-      setStatus('loading');
+      if (hasLoadedRef.current) {
+        setIsRefreshing(true);
+      } else {
+        setStatus('loading');
+      }
       setErrorSource({ hasError: false, error: null, forbidden: false });
 
       try {
@@ -54,9 +61,11 @@ export function useQuantizationHistory(): UseQuantizationHistoryResult {
         if (reqIdRef.current !== requestId) {
           return;
         }
+        hasLoadedRef.current = true;
         setRuns(data.items);
         setTotal(data.total);
         setStatus('ready');
+        setIsRefreshing(false);
       } catch (error) {
         if (reqIdRef.current !== requestId) {
           return;
@@ -65,6 +74,8 @@ export function useQuantizationHistory(): UseQuantizationHistoryResult {
           navigate('/login', { replace: true, state: { from: location } });
           return;
         }
+        hasLoadedRef.current = false;
+        setIsRefreshing(false);
         setStatus('error');
         setErrorSource({
           hasError: true,
@@ -111,6 +122,7 @@ export function useQuantizationHistory(): UseQuantizationHistoryResult {
     pageSize: HISTORY_PAGE_SIZE,
     setOffset,
     status,
+    isRefreshing,
     error,
     refresh,
     resetAndRefresh,

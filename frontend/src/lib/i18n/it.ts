@@ -778,6 +778,8 @@ export interface TranslationDictionary {
       calibrationMax: string;
     };
     jobHeading: string;
+    jobLastHeading: string;
+    jobIdleHeading: string;
     jobEmpty: string;
     jobIdLabel: string;
     cancelJobButton: string;
@@ -1702,6 +1704,8 @@ export const it: TranslationDictionary = {
       calibrationMax: 'Il nome del dataset non può superare 300 caratteri.',
     },
     jobHeading: 'Job in corso',
+    jobLastHeading: 'Ultimo job',
+    jobIdleHeading: 'Job di quantizzazione',
     jobEmpty: 'Avvia una quantizzazione per seguire avanzamento e log in tempo reale.',
     jobIdLabel: 'Job ID',
     cancelJobButton: 'Annulla job',
