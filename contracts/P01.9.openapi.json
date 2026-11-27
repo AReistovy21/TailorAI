@@ -31,7 +31,7 @@
     "schemas": {
       "Engine": {
         "type": "object",
-        "required": ["name", "version", "installed", "memoryOverheadBytes", "weightFormats", "kvCacheTypes", "minGpuArch", "maxTokenProbabilities", "supportsToolCalls"],
+        "required": ["name", "version", "installed", "memoryOverheadBytes", "weightFormats", "kvCacheTypes", "minGpuArch", "maxTokenProbabilities", "supportsToolCalls", "cudaGraphs"],
         "properties": {
           "name": { "type": "string", "description": "Engine id, for example llama.cpp" },
           "version": { "type": "string" },
@@ -45,7 +45,8 @@
             "description": "Weight format to the minimum CUDA compute capability it needs (for example 8.0); a format that is not listed runs on any GPU or on CPU"
           },
           "maxTokenProbabilities": { "type": "integer", "minimum": 0, "description": "Most top token probabilities per generated token; 0 means none" },
-          "supportsToolCalls": { "type": "boolean" }
+          "supportsToolCalls": { "type": "boolean" },
+          "cudaGraphs": { "type": "boolean", "description": "true when the engine can run with CUDA graphs; the UI shows that option only then (P2.10)" }
         }
       },
       "EngineList": {

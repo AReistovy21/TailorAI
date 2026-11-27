@@ -19,7 +19,7 @@ _REQUIRED = {
     "maxTokenProbabilities",
     "supportsToolCalls",
 }
-_OPTIONAL = {"minGpuArch", "memoryOverheadBytes"}
+_OPTIONAL = {"minGpuArch", "memoryOverheadBytes", "cudaGraphs"}
 _FILE_NAME = "engine_snapshots.json"
 
 
@@ -83,6 +83,9 @@ def parse_declaration(raw: object) -> EngineCapabilities:
     overhead = raw.get("memoryOverheadBytes", DEFAULT_MEMORY_OVERHEAD_BYTES)
     if not _is_int(overhead) or overhead < 0:
         raise InvalidDeclarationError("memoryOverheadBytes must be an int >= 0")
+    graphs = raw.get("cudaGraphs", False)
+    if not isinstance(graphs, bool):
+        raise InvalidDeclarationError("cudaGraphs must be a bool")
     try:
         return EngineCapabilities(
             weight_formats=weights,
@@ -91,6 +94,7 @@ def parse_declaration(raw: object) -> EngineCapabilities:
             max_token_probabilities=max_probs,
             supports_tool_calls=tools,
             memory_overhead_bytes=overhead,
+            cuda_graphs=graphs,
         )
     except ValueError as error:
         if isinstance(error, InvalidDeclarationError):
@@ -99,7 +103,7 @@ def parse_declaration(raw: object) -> EngineCapabilities:
 
 
 def _canonical(c: EngineCapabilities) -> dict[str, object]:
-    return {
+    body: dict[str, object] = {
         "weightFormats": sorted(c.weight_formats),
         "kvCacheTypes": sorted(c.kv_cache_types),
         "minGpuArch": {k: list(v) for k, v in c.min_gpu_arch.items()},
@@ -107,6 +111,9 @@ def _canonical(c: EngineCapabilities) -> dict[str, object]:
         "supportsToolCalls": c.supports_tool_calls,
         "memoryOverheadBytes": c.memory_overhead_bytes,
     }
+    if c.cuda_graphs:  # only when true, so digests of older snapshots stay valid
+        body["cudaGraphs"] = True
+    return body
 
 
 def capabilities_hash(c: EngineCapabilities) -> str:

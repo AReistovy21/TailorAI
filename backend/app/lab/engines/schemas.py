@@ -16,6 +16,7 @@ class EngineRead(ApiModel):
     min_gpu_arch: dict[str, str]
     max_token_probabilities: int
     supports_tool_calls: bool
+    cuda_graphs: bool
 
     @classmethod
     def from_domain(cls, spec: EngineSpec, *, installed: bool) -> Self:
@@ -30,6 +31,7 @@ class EngineRead(ApiModel):
             min_gpu_arch={f: f"{a}.{b}" for f, (a, b) in caps.min_gpu_arch.items()},
             max_token_probabilities=caps.max_token_probabilities,
             supports_tool_calls=caps.supports_tool_calls,
+            cuda_graphs=caps.cuda_graphs,
         )
 
 

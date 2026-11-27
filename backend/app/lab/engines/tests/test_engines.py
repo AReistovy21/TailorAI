@@ -235,6 +235,7 @@ def test_list_engines_given_session_returns_declared_capabilities(
         "minGpuArch": {"AWQ": "7.5"},
         "maxTokenProbabilities": 5,
         "supportsToolCalls": True,
+        "cudaGraphs": False,
     }
 
 
