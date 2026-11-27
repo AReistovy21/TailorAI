@@ -218,6 +218,7 @@ The target format is not fixed to GGUF: it follows the engine the user chose (GG
 | P2.9 | **UI:** recipe form (blocked options with reason), live logs, artifact list | contracts done | done |
 | P2.9b | **Quantization history:** `quantization_runs` table in the Lab DB and `GET /api/lab/quantizations` (every run with final status, also failed and cancelled; logs reopen through the existing job stream), feeds the History panel of P2.9 | P2.6c | done |
 | P2.6d | **GGUF progress:** the GGUF plugin reports stage and percent through `JobContext.set_progress` (convert, calibrate, quantize), so the live job bar moves | P2.6 | done |
+| P2.6e | **Converter progress:** the GGUF plugin also moves the bar from the converter's per-tensor lines (total read from the safetensors headers), not only from `Writing: NN%` | P2.6d | todo |
 
 Done: a quantized file is produced from a downloaded model, with live logs and stored metadata.
 
