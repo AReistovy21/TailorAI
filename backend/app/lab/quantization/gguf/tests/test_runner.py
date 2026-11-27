@@ -135,6 +135,6 @@ def test_real_tools_quantize_a_tiny_model(tmp_path: Path) -> None:
 
     assert plugin.verify(out)
     assert job.progress == sorted(job.progress)
-    # more values than the stage starts and ends: the real output moved the bar
-    assert len(set(job.progress)) > 4
+    # P2.6e: the tensor lines and `Writing:` move the convert, the counter quantize
+    assert len(set(job.progress)) >= 8
     assert max(job.progress) == 99

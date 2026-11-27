@@ -2,6 +2,7 @@
 
 # ruff: noqa: F811  # the `source` fixture is imported, then used as a parameter
 
+import json
 import uuid
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -145,3 +146,68 @@ def test_execute_given_a_counter_above_its_total_stays_within_the_stage(
 ) -> None:
     runner = ScriptedRunner({"llama-quantize": ["[ 150/ 100]", "[   0/   0]"]})
     assert max(p for p, _ in execute(tmp_path, source, runner)) <= 99
+
+
+# P2.6e: the converter lists every tensor for most of its run and writes the
+# `Writing: NN%` bar only at the end, so the tensor lines must move the bar too.
+TENSOR_LINE = (
+    "INFO:hf-to-gguf:blk.{n}.attn_norm.weight, torch.bfloat16 --> F32, shape = {{1024}}"
+)
+
+
+def safetensors_source(folder: Path, tensors: int) -> Path:
+    """A source folder whose safetensors header lists `tensors` tensors."""
+    header = {
+        f"t{i}": {"dtype": "F16", "shape": [1], "data_offsets": [0, 0]}
+        for i in range(tensors)
+    }
+    raw = json.dumps(header).encode()
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "model.safetensors").write_bytes(len(raw).to_bytes(8, "little") + raw)
+    return folder
+
+
+def test_execute_moves_the_bar_inside_convert_from_the_tensor_lines(
+    tmp_path: Path,
+) -> None:
+    src = safetensors_source(tmp_path / "st", tensors=4)
+    runner = ScriptedRunner({"convert": [TENSOR_LINE.format(n=i) for i in range(4)]})
+    converting = percents(execute(tmp_path, src, runner), "Converting")
+    assert converting == sorted(converting)
+    assert len(set(converting)) >= 5  # start, one per tensor line and the end
+
+
+def test_execute_given_tensor_lines_then_the_writing_bar_never_goes_back(
+    tmp_path: Path,
+) -> None:
+    src = safetensors_source(tmp_path / "st", tensors=4)
+    lines = [TENSOR_LINE.format(n=i) for i in range(4)]
+    lines += [
+        "Writing:   0%|          | 0.00/1.50G",
+        "Writing:  50%|#####",
+        "Writing: 100%|##########",
+    ]
+    runner = ScriptedRunner({"convert": lines})
+    steps = execute(tmp_path, src, runner)
+    converting = percents(steps, "Converting")
+    assert converting == sorted(converting)
+    assert len(set(converting)) >= 6
+    assert max(p for p, _ in steps) <= 99
+
+
+def test_execute_given_a_source_without_a_readable_header_ignores_tensor_lines(
+    tmp_path: Path, source: Path
+) -> None:
+    runner = ScriptedRunner({"convert": [TENSOR_LINE.format(n=i) for i in range(3)]})
+    converting = percents(execute(tmp_path, source, runner), "Converting")
+    assert converting == sorted(converting)  # no crash, no moves backwards
+
+
+def test_execute_given_more_tensor_lines_than_the_header_lists_stays_in_the_stage(
+    tmp_path: Path,
+) -> None:
+    src = safetensors_source(tmp_path / "st", tensors=2)
+    runner = ScriptedRunner({"convert": [TENSOR_LINE.format(n=i) for i in range(9)]})
+    steps = execute(tmp_path, src, runner)
+    assert max(p for p, _ in steps) <= 99
+    assert percents(steps, "Quantizing")[0] >= max(percents(steps, "Converting"))

@@ -5,6 +5,7 @@ the recipe hash and the tools directory, never from raw user text.
 """
 
 import contextlib
+import json
 import re
 import subprocess
 import sys
@@ -27,6 +28,7 @@ _POLL_S = 0.2
 _MAGIC = b"GGUF"
 _WEIGHT_SUFFIXES = (".safetensors", ".bin")
 _TYPICAL_SECONDS = 600
+_MAX_HEADER = 100 * 1024 * 1024  # a bad file must not make us allocate gigabytes
 
 # Approximate bits per weight, from the llama.cpp `llama-quantize --help` table
 # (tools/quantize/README.md). Adding a format = adding a row.
@@ -124,7 +126,7 @@ class GgufQuantizer:
                 [tools.python, str(tools.convert_script), str(source)]
                 + ["--outfile", str(f16), "--outtype", "f16"],
                 job,
-                _Stage(job, 0, cut[0], "Converting to F16"),
+                _Stage(job, 0, cut[0], "Converting to F16", _count_tensors(source)),
             )
             quantize = [str(tools.quantize)]
             if recipe.calibration_dataset is not None:
@@ -167,25 +169,35 @@ class GgufQuantizer:
         stage.advance(1, 1)
 
 
-# Real lines (llama.cpp b-series, 2026-11): converter tqdm `Writing:  21%|##  | ...`,
-# llama-quantize `[   1/ 311] output.weight ...`, llama-imatrix
-# `computing over 15 chunks, ...` then `[1]1.0083,[2]1.0060,...` per pass.
+# Real lines (llama.cpp b-series, 2026-11): the converter prints one
+# `INFO:hf-to-gguf:blk.0.attn_norm.weight,    torch.bfloat16 --> F32, shape = ...`
+# per tensor, then tqdm `Writing:  21%|##  | ...`; llama-quantize
+# `[   1/ 311] output.weight ...`; llama-imatrix `computing over 15 chunks, ...`
+# then `[1]1.0083,[2]1.0060,...` per pass.
+_CONVERTED = re.compile(r"^INFO:hf-to-gguf:\S+,\s+torch\.\w+ --> ")
 _PERCENT = re.compile(r"Writing:\s*(\d+)%")
 _TENSOR = re.compile(r"^\[\s*(\d+)/\s*(\d+)\]")
 _CHUNKS = re.compile(r"computing over (\d+) chunks")
 _CHUNK_DONE = re.compile(r"\[(\d+)\]\d")
+# Measured on qwen3-0.6b (52 s): `Writing:` runs over the last 26% of the convert,
+# everything before it (torch start-up, the tensor lines, the tokenizer) over 74%.
+_TENSOR_SHARE = 75
 
 
 class _Stage:
     """One tool's slice of the 0-99 bar, moved by its output; never goes back."""
 
-    def __init__(self, job: JobContext, start: int, end: int, message: str) -> None:
+    def __init__(
+        self, job: JobContext, start: int, end: int, message: str, tensors: int = 0
+    ) -> None:
         self._job = job
         self._start = start
         self._end = end
         self._message = message
         self._value = start
         self._chunks = 0
+        self._tensors = tensors  # 0 = unknown: tensor lines are ignored
+        self._converted = 0
         job.set_progress(start, message)
 
     def log(self, line: str) -> None:
@@ -203,13 +215,44 @@ class _Stage:
 
     def _parse(self, line: str) -> None:
         if m := _PERCENT.search(line):
-            self.advance(int(m[1]), 100)
+            if self._tensors:  # tensor lines own the first part of the stage
+                share = 100 - _TENSOR_SHARE
+                self.advance(_TENSOR_SHARE * 100 + share * int(m[1]), 100 * 100)
+            else:
+                self.advance(int(m[1]), 100)
+        elif self._tensors and _CONVERTED.match(line):
+            self._converted += 1
+            seen = min(self._converted, self._tensors)  # header and lines can differ
+            self.advance(seen * _TENSOR_SHARE, self._tensors * 100)
         elif m := _TENSOR.match(line):
             self.advance(int(m[1]), int(m[2]))
         elif m := _CHUNKS.search(line):
             self._chunks = int(m[1])
         elif self._chunks and (done := _CHUNK_DONE.findall(line)):
             self.advance(int(done[-1]), self._chunks)
+
+
+def _count_tensors(source: Path) -> int:
+    """Tensors listed in the safetensors headers of `source`; 0 when unknown."""
+    files = sorted(source.glob("*.safetensors"))
+    try:
+        return sum(_header_tensors(f) for f in files)
+    except (OSError, ValueError):  # not safetensors, truncated or bad JSON
+        return 0
+
+
+def _header_tensors(path: Path) -> int:
+    with path.open("rb") as f:
+        size = int.from_bytes(f.read(8), "little")
+        if not 0 < size <= _MAX_HEADER:
+            raise ValueError("bad safetensors header size")
+        raw = f.read(size)
+    if len(raw) != size:
+        raise ValueError("truncated safetensors header")
+    header = json.loads(raw)
+    if not isinstance(header, dict):
+        raise ValueError("safetensors header is not an object")
+    return len(header.keys() - {"__metadata__"})
 
 
 def _remove(path: Path) -> None:
