@@ -279,4 +279,51 @@ describe('useJobStream', () => {
     expect(result.current.bytesPerSecond).toBeNull();
     expect(result.current.etaSeconds).toBeNull();
   });
+
+  it('collects ordered deduplicated log events and resets them on jobId change (P2.9)', () => {
+    const firstId = '550e8400-e29b-41d4-a716-446655440000';
+    const secondId = '660e8400-e29b-41d4-a716-446655440001';
+
+    const { result, rerender } = renderHook(
+      ({ id }: { id: string | null }) => useJobStream(id),
+      { initialProps: { id: firstId } },
+    );
+
+    const source = MockEventSource.instances[0];
+    expect(result.current.logs).toEqual([]);
+
+    act(() => {
+      source.emit('log', JSON.stringify({ seq: 1, line: 'quantizing tensor blk.0' }));
+      source.emit('log', JSON.stringify({ seq: 0, line: 'loading model weights' }));
+      source.emit('log', JSON.stringify({ seq: 1, line: 'duplicate ignored' }));
+    });
+
+    expect(result.current.logs).toEqual([
+      { seq: 0, line: 'loading model weights' },
+      { seq: 1, line: 'quantizing tensor blk.0' },
+    ]);
+
+    rerender({ id: secondId });
+    expect(result.current.logs).toEqual([]);
+  });
+
+  it('exposes serverErrorMessage from SSE error payload without altering error shape (P2.9)', () => {
+    const jobId = '550e8400-e29b-41d4-a716-446655440000';
+    const { result } = renderHook(() => useJobStream(jobId));
+    const source = MockEventSource.instances[0];
+
+    act(() => {
+      source.emit(
+        'error',
+        JSON.stringify({
+          status: 'failed',
+          code: 'quantization_failed',
+          message: 'llama-quantize exited with code 2',
+        }),
+      );
+    });
+
+    expect(result.current.error?.code).toBe('quantization_failed');
+    expect(result.current.serverErrorMessage).toBe('llama-quantize exited with code 2');
+  });
 });

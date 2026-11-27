@@ -7,6 +7,7 @@ import { RequireAuth } from '@/features/auth/components/RequireAuth';
 import { VerifyEmailPage } from '@/features/auth/components/VerifyEmailPage';
 import { FirstAnswerPage } from '@/features/chat/components/FirstAnswerPage';
 import { MachinesPage } from '@/features/machines/components/MachinesPage';
+import { QuantizationPage } from '@/features/quantization/components/QuantizationPage';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
 import { ModelDetailPage } from '@/features/setup/components/ModelDetailPage';
 import { SetupPage } from '@/features/setup/components/SetupPage';
@@ -26,6 +27,7 @@ export function AppRoutes() {
               <Route path="/setup" element={<SetupPage />} />
               <Route path="/setup/:org/:name" element={<ModelDetailPage />} />
               <Route path="/machines" element={<MachinesPage />} />
+              <Route path="/quantization" element={<QuantizationPage />} />
               <Route path="/first-answer" element={<FirstAnswerPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>

@@ -215,9 +215,9 @@ The target format is not fixed to GGUF: it follows the engine the user chose (GG
 | P2.7 | AWQ, GPTQ, FP8/INT8 as separate adapters after GGUF, one at a time; calibration is mandatory for AWQ and GPTQ (TAILOR-176, 177) | P2.6 | todo |
 | P2.8 | Later: reuse an already measured variant before quantizing again (TAILOR-173) | P3 | todo |
 | P2.10 | **Runtime options in the recipe or inference profile:** quantized KV cache type and CUDA graphs, shown only when the engine capability snapshot allows them (P1.12 rule); every value is measured by P3, never assumed | P2.3, P1.12 | todo |
-| P2.9 | **UI:** recipe form (blocked options with reason), live logs, artifact list | contracts done | todo |
-| P2.9b | **Quantization history:** `quantization_runs` table in the Lab DB and `GET /api/lab/quantizations` (every run with final status, also failed and cancelled; logs reopen through the existing job stream), feeds the History panel of P2.9 | P2.6c | todo |
-| P2.6d | **GGUF progress:** the GGUF plugin reports stage and percent through `JobContext.set_progress` (convert, calibrate, quantize), so the live job bar moves | P2.6 | todo |
+| P2.9 | **UI:** recipe form (blocked options with reason), live logs, artifact list | contracts done | done |
+| P2.9b | **Quantization history:** `quantization_runs` table in the Lab DB and `GET /api/lab/quantizations` (every run with final status, also failed and cancelled; logs reopen through the existing job stream), feeds the History panel of P2.9 | P2.6c | done |
+| P2.6d | **GGUF progress:** the GGUF plugin reports stage and percent through `JobContext.set_progress` (convert, calibrate, quantize), so the live job bar moves | P2.6 | done |
 
 Done: a quantized file is produced from a downloaded model, with live logs and stored metadata.
 

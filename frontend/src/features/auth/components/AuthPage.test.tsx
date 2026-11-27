@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '@/features/auth/AuthContext';
 import { AuthPage } from '@/features/auth/components/AuthPage';
+import { RequireAuth } from '@/features/auth/components/RequireAuth';
 import { clearCsrfToken } from '@/lib/http';
 import { I18nProvider } from '@/lib/i18n';
 
@@ -346,5 +347,76 @@ describe('AuthPage (P1b.4 pass 2)', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Crea account' })).toBeDisabled();
     });
+  });
+
+  it('redirects back to the requested protected route after login and falls back to /setup when state is missing or unsafe (P2.9)', async () => {
+    const user = userEvent.setup();
+    let authenticated = false;
+
+    fetchMock.mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/auth/csrf') return jsonResponse({ csrfToken: 'redirect-csrf' });
+      if (url === '/api/auth/me') {
+        return authenticated
+          ? jsonResponse(USER_FIXTURE, 200)
+          : jsonResponse({ detail: { code: 'not_authenticated', message: 'Sign in first' } }, 401);
+      }
+      if (url === '/api/auth/providers') return jsonResponse({ providers: [] });
+      if (url === '/api/auth/login') {
+        authenticated = true;
+        return jsonResponse(USER_FIXTURE, 200);
+      }
+      return jsonResponse({ detail: { code: 'not_found', message: `Unmocked ${url}` } }, 404);
+    });
+
+    const first = render(
+      <I18nProvider>
+        <MemoryRouter initialEntries={['/quantization?tab=history#top']}>
+          <AuthProvider>
+            <LocationProbe />
+            <Routes>
+              <Route path="/login" element={<AuthPage initialMode="login" />} />
+              <Route element={<RequireAuth />}>
+                <Route path="/setup" element={<div>Setup</div>} />
+                <Route path="/quantization" element={<div>Quantization target</div>} />
+              </Route>
+            </Routes>
+          </AuthProvider>
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+
+    await user.type(await screen.findByLabelText(/Email/i), 'user@tailorai.local');
+    await user.type(screen.getByLabelText(/Password/i), 'supersecret');
+    await user.click(screen.getByRole('button', { name: 'Accedi' }));
+
+    expect(await screen.findByText('Quantization target')).toBeInTheDocument();
+    expect(screen.getByTestId('location-probe')).toHaveTextContent('/quantization?tab=history');
+    first.unmount();
+
+    // Unsafe external target in state.from falls back to /setup.
+    authenticated = false;
+    render(
+      <I18nProvider>
+        <MemoryRouter
+          initialEntries={[{ pathname: '/login', state: { from: { pathname: '//evil.example/phish' } } }]}
+        >
+          <AuthProvider>
+            <LocationProbe />
+            <Routes>
+              <Route path="/login" element={<AuthPage initialMode="login" />} />
+              <Route path="/setup" element={<div>Setup</div>} />
+            </Routes>
+          </AuthProvider>
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+
+    await user.type(await screen.findByLabelText(/Email/i), 'user@tailorai.local');
+    await user.type(screen.getByLabelText(/Password/i), 'supersecret');
+    await user.click(screen.getByRole('button', { name: 'Accedi' }));
+
+    expect(await screen.findByText('Setup')).toBeInTheDocument();
+    expect(screen.getByTestId('location-probe')).toHaveTextContent('/setup');
   });
 });

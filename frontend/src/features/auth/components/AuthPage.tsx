@@ -34,6 +34,7 @@ interface NoticeDescriptor {
 
 interface LoginLocationState {
   passwordResetSuccess?: boolean;
+  from?: unknown;
 }
 
 function readPasswordResetSuccess(state: unknown): boolean {
@@ -41,6 +42,30 @@ function readPasswordResetSuccess(state: unknown): boolean {
     return (state as LoginLocationState).passwordResetSuccess === true;
   }
   return false;
+}
+
+function isSafeInternalPath(path: string): boolean {
+  return path.startsWith('/') && !path.startsWith('//') && path !== '/login' && path !== '/signup';
+}
+
+function resolvePostLoginTarget(state: unknown): string {
+  if (!state || typeof state !== 'object' || !('from' in state)) {
+    return '/setup';
+  }
+  const from = (state as LoginLocationState).from;
+  if (typeof from === 'string') {
+    return isSafeInternalPath(from) ? from : '/setup';
+  }
+  if (from && typeof from === 'object' && 'pathname' in from) {
+    const candidate = from as { pathname?: unknown; search?: unknown; hash?: unknown };
+    if (typeof candidate.pathname !== 'string' || !isSafeInternalPath(candidate.pathname)) {
+      return '/setup';
+    }
+    const search = typeof candidate.search === 'string' ? candidate.search : '';
+    const hash = typeof candidate.hash === 'string' ? candidate.hash : '';
+    return `${candidate.pathname}${search}${hash}`;
+  }
+  return '/setup';
 }
 
 function mapValidationField(loc: Array<string | number>): 'email' | 'password' | null {
@@ -206,8 +231,10 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
     }
   }, [notice]);
 
+  const postLoginTarget = resolvePostLoginTarget(location.state);
+
   if (status === 'authenticated') {
-    return <Navigate to="/setup" replace />;
+    return <Navigate to={postLoginTarget} replace />;
   }
 
   const handleInvalidSubmit = () => {
@@ -235,7 +262,7 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
 
       const rememberMe = 'rememberMe' in values ? Boolean(values.rememberMe) : false;
       await login({ email: values.email, password: values.password, rememberMe });
-      navigate('/setup', { replace: true });
+      navigate(postLoginTarget, { replace: true });
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.status === 401) {

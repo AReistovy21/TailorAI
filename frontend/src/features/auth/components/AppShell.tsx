@@ -1,4 +1,4 @@
-import { Cpu, Layers, LogOut, MessageSquare, Settings } from 'lucide-react';
+import { Cpu, Layers, LogOut, MessageSquare, Settings, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { LanguageSwitch, useT } from '@/lib/i18n';
@@ -24,6 +24,7 @@ export function AppShell() {
   const navItems = [
     { to: '/setup', label: t.nav.models, icon: Layers },
     { to: '/machines', label: t.nav.machines, icon: Cpu },
+    { to: '/quantization', label: t.nav.quantization, icon: SlidersHorizontal },
     { to: '/first-answer', label: t.nav.firstAnswer, icon: MessageSquare },
     { to: '/settings', label: t.nav.settings, icon: Settings },
   ];

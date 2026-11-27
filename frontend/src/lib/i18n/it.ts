@@ -25,6 +25,7 @@ export interface TranslationDictionary {
     mainNavLabel: string;
     models: string;
     machines: string;
+    quantization: string;
     firstAnswer: string;
     settings: string;
     activeSession: string;
@@ -723,6 +724,122 @@ export interface TranslationDictionary {
     invalidEventError: string;
     genericError: string;
   };
+  quantization: {
+    heading: string;
+    subtitle: string;
+    loadingSetup: string;
+    loadSetupError: string;
+    emptyFoldersTitle: string;
+    emptyFoldersDescription: string;
+    goToModels: string;
+    recipeHeading: string;
+    recipeSubtitle: string;
+    sourceModelLabel: string;
+    machineLabel: string;
+    localMachineOption: string;
+    localMachineShort: string;
+    engineLabel: string;
+    methodLabel: string;
+    gpuArchLabel: string;
+    gpuArchPlaceholder: string;
+    gpuArchHint: string;
+    optionsLegend: string;
+    optionsLoading: string;
+    optionsLoadError: string;
+    optionsEmpty: string;
+    blockedBadge: string;
+    calibrationLabel: string;
+    calibrationPlaceholder: string;
+    calibrationNonePlaceholder: string;
+    calibrationNoneHint: string;
+    calibrationOptionalHint: string;
+    calibrationRequiredHint: string;
+    calibrationBadges: {
+      none: string;
+      optional: string;
+      required: string;
+    };
+    formatDescriptions: Record<string, string>;
+    selectedSummaryTemplate: string;
+    typicalDurationPrefix: string;
+    durationSecondsUnit: string;
+    durationMinutesUnit: string;
+    submitButton: string;
+    submittingButton: string;
+    validation: {
+      sourceModelRequired: string;
+      sourceModelMax: string;
+      engineRequired: string;
+      engineMax: string;
+      optionRequired: string;
+      optionBlocked: string;
+      gpuArchInvalid: string;
+      calibrationRequired: string;
+      calibrationMax: string;
+    };
+    jobHeading: string;
+    jobLastHeading: string;
+    jobIdleHeading: string;
+    jobEmpty: string;
+    jobIdLabel: string;
+    cancelJobButton: string;
+    cancellingJobButton: string;
+    cancelJobErrorFallback: string;
+    queuedTitle: string;
+    queuedDescription: string;
+    failedTitle: string;
+    failedLogHint: string;
+    openFullLogButton: string;
+    hideFullLogButton: string;
+    retryJobButton: string;
+    cancelledTitle: string;
+    cancelledDescription: string;
+    runAgainButton: string;
+    completedTitle: string;
+    completedDescription: string;
+    seeInArtifactsButton: string;
+    logsHeading: string;
+    logsEmpty: string;
+    logsWaiting: string;
+    errorCodeLabel: string;
+    artifactsHeading: string;
+    artifactsSubtitle: string;
+    artifactsLoading: string;
+    artifactsLoadError: string;
+    artifactsEmptyTitle: string;
+    artifactsEmpty: string;
+    artifactColFile: string;
+    artifactColFormat: string;
+    artifactColSize: string;
+    artifactColCreated: string;
+    artifactFromPrefix: string;
+    artifactMethodLabel: string;
+    artifactFormatLabel: string;
+    artifactSizeLabel: string;
+    artifactRecipeHashLabel: string;
+    artifactSha256Label: string;
+    artifactCreatedAtLabel: string;
+    copyHashButton: string;
+    copiedHashButton: string;
+    copyHashAria: string;
+    historyHeading: string;
+    historySubtitle: string;
+    historyHide: string;
+    historyShow: string;
+    historyLoading: string;
+    historyLoadError: string;
+    historyEmptyTitle: string;
+    historyEmpty: string;
+    historyRecipeHashLabel: string;
+    historyCalibrationLabel: string;
+    historyCalibrationNone: string;
+    historyArtifactLink: string;
+    historyOpenFullLog: string;
+    historyLoadingLog: string;
+    historyLogEmpty: string;
+    rangeOf: string;
+    submitErrorFallback: string;
+  };
   errors: {
     generic: string;
     forbidden: string;
@@ -754,6 +871,12 @@ export interface TranslationDictionary {
       invalid_model_file: string;
       invalid_model_kind: string;
       session_not_found: string;
+      quantizer_not_found: string;
+      source_not_downloaded: string;
+      recipe_invalid: string;
+      lab_database_unavailable: string;
+      quantization_failed: string;
+      dataset_not_found: string;
       csrf_invalid: string;
       invalid_csrf_payload: string;
       forbidden: string;
@@ -788,6 +911,7 @@ export const it: TranslationDictionary = {
     mainNavLabel: 'Navigazione principale',
     models: 'Modelli',
     machines: 'Macchine',
+    quantization: 'Quantizzazione',
     firstAnswer: 'Prima risposta',
     settings: 'Impostazioni',
     activeSession: 'Sessione attiva',
@@ -1518,6 +1642,130 @@ export const it: TranslationDictionary = {
     invalidEventError: 'Ricevuto un aggiornamento non valido dallo stream del job.',
     genericError: "Si è verificato un errore durante l'esecuzione del job.",
   },
+  quantization: {
+    heading: 'Quantizzazione',
+    subtitle: 'Comprimi un modello scaricato, segui il job e conserva gli artefatti.',
+    loadingSetup: 'Caricamento modelli scaricati e motori…',
+    loadSetupError: 'Impossibile caricare modelli scaricati o motori.',
+    emptyFoldersTitle: 'Nessun modello scaricato al momento',
+    emptyFoldersDescription: 'Scarica prima un modello, poi torna qui per quantizzarlo.',
+    goToModels: 'Vai a Modelli',
+    recipeHeading: 'Ricetta di quantizzazione',
+    recipeSubtitle: 'Scegli un modello, un motore e un formato di uscita.',
+    sourceModelLabel: 'Modello sorgente',
+    machineLabel: 'Macchina',
+    localMachineOption: 'Questa macchina (locale)',
+    localMachineShort: 'Questa macchina',
+    engineLabel: 'Motore',
+    methodLabel: 'Metodo',
+    gpuArchLabel: 'Architettura CUDA (opzionale)',
+    gpuArchPlaceholder: 'es. 8.6…',
+    gpuArchHint: 'Lascia vuoto per verificare senza vincoli su architettura GPU.',
+    optionsLegend: 'Formato di uscita',
+    optionsLoading: 'Caricamento opzioni di quantizzazione…',
+    optionsLoadError: 'Impossibile caricare le opzioni di quantizzazione.',
+    optionsEmpty: 'Nessuna opzione di quantizzazione disponibile per questo motore.',
+    blockedBadge: 'Bloccata',
+    calibrationLabel: 'Dataset di calibrazione',
+    calibrationPlaceholder: 'es. wikitext-2-raw-v1…',
+    calibrationNonePlaceholder: 'Non necessario per {format}',
+    calibrationNoneHint: 'Usato da imatrix, AWQ e GPTQ',
+    calibrationOptionalHint: 'Opzionale per questo formato.',
+    calibrationRequiredHint: 'Obbligatorio per questo formato.',
+    calibrationBadges: {
+      none: 'Nessuna calibrazione',
+      optional: 'Calibrazione opzionale',
+      required: 'Calibrazione obbligatoria',
+    },
+    formatDescriptions: {
+      Q4_K_M: 'Dimensione e qualità bilanciate',
+      Q5_K_S: 'Qualità più alta, file più grande',
+      Q8_0: 'Più vicino all’originale',
+      IQ4_XS: 'Dimensione compatta, calibrazione opzionale',
+      INT4: 'Quantizzazione a 4 bit con calibrazione',
+      INT8: 'Quantizzazione a 8 bit per GPU',
+      FP8: 'Virgola mobile a 8 bit',
+    },
+    selectedSummaryTemplate: '{format} gira su {engine}. Metodo: {method}.',
+    typicalDurationPrefix: 'Durata tipica:',
+    durationSecondsUnit: 's',
+    durationMinutesUnit: 'min',
+    submitButton: 'Avvia quantizzazione',
+    submittingButton: 'Avvio in corso…',
+    validation: {
+      sourceModelRequired: 'Seleziona un modello sorgente scaricato.',
+      sourceModelMax: 'Il nome del modello non può superare 300 caratteri.',
+      engineRequired: 'Seleziona un motore di destinazione.',
+      engineMax: 'Il nome del motore non può superare 100 caratteri.',
+      optionRequired: 'Seleziona un metodo e un formato abilitati.',
+      optionBlocked: 'Questa opzione è bloccata per il motore o la GPU selezionata.',
+      gpuArchInvalid: 'Inserisci una compute capability valida (es. 8.6).',
+      calibrationRequired: 'Inserisci il dataset di calibrazione richiesto da questa opzione.',
+      calibrationMax: 'Il nome del dataset non può superare 300 caratteri.',
+    },
+    jobHeading: 'Job in corso',
+    jobLastHeading: 'Ultimo job',
+    jobIdleHeading: 'Job di quantizzazione',
+    jobEmpty: 'Avvia una quantizzazione per seguire avanzamento e log in tempo reale.',
+    jobIdLabel: 'Job ID',
+    cancelJobButton: 'Annulla job',
+    cancellingJobButton: 'Annullamento…',
+    cancelJobErrorFallback: 'Impossibile annullare il job.',
+    queuedTitle: 'In attesa di un worker libero',
+    queuedDescription: 'Partirà quando la macchina sarà libera. Puoi lasciare questa pagina.',
+    failedTitle: 'Quantizzazione non riuscita',
+    failedLogHint: 'Il log completo mostra il motivo.',
+    openFullLogButton: 'Apri log completo',
+    hideFullLogButton: 'Nascondi log completo',
+    retryJobButton: 'Riprova',
+    cancelledTitle: 'Annullato da te',
+    cancelledDescription: 'Nessun file conservato. L’output parziale è stato rimosso.',
+    runAgainButton: 'Esegui di nuovo',
+    completedTitle: 'Artefatto pronto',
+    completedDescription: 'Il file e il relativo hash si trovano in Artefatti.',
+    seeInArtifactsButton: 'Vedi in Artefatti',
+    logsHeading: 'Log di esecuzione',
+    logsEmpty: 'Nessuna riga di log ricevuta.',
+    logsWaiting: 'In attesa di righe di log…',
+    errorCodeLabel: 'Codice',
+    artifactsHeading: 'Artefatti',
+    artifactsSubtitle: 'File quantizzati, dal più recente',
+    artifactsLoading: 'Caricamento artefatti…',
+    artifactsLoadError: 'Impossibile caricare gli artefatti.',
+    artifactsEmptyTitle: 'Nessun file quantizzato al momento',
+    artifactsEmpty: 'I job completati appaiono qui con dimensione e SHA-256.',
+    artifactColFile: 'File',
+    artifactColFormat: 'Formato',
+    artifactColSize: 'Dimensione',
+    artifactColCreated: 'Creato',
+    artifactFromPrefix: 'da',
+    artifactMethodLabel: 'Metodo',
+    artifactFormatLabel: 'Formato',
+    artifactSizeLabel: 'Dimensione',
+    artifactRecipeHashLabel: 'Hash ricetta',
+    artifactSha256Label: 'SHA-256',
+    artifactCreatedAtLabel: 'Creato il',
+    copyHashButton: 'Copia hash',
+    copiedHashButton: 'Copiato',
+    copyHashAria: 'Copia SHA-256 completo',
+    historyHeading: 'Cronologia',
+    historySubtitle: 'Ogni quantizzazione avviata, incluse quelle fallite e annullate',
+    historyHide: 'Nascondi',
+    historyShow: 'Mostra',
+    historyLoading: 'Caricamento cronologia…',
+    historyLoadError: 'Impossibile caricare la cronologia delle quantizzazioni.',
+    historyEmptyTitle: 'La cronologia è vuota',
+    historyEmpty: 'Avvia la tua prima quantizzazione dalla ricetta.',
+    historyRecipeHashLabel: 'Hash ricetta',
+    historyCalibrationLabel: 'Calibrazione',
+    historyCalibrationNone: 'nessuno',
+    historyArtifactLink: 'Vedi artefatto',
+    historyOpenFullLog: 'Apri log completo',
+    historyLoadingLog: 'Caricamento log…',
+    historyLogEmpty: 'Nessuna riga di log disponibile.',
+    rangeOf: 'di',
+    submitErrorFallback: 'Impossibile avviare il job di quantizzazione.',
+  },
   errors: {
     generic: 'Si è verificato un errore imprevisto.',
     forbidden: 'Non hai i permessi per eseguire questa operazione.',
@@ -1557,6 +1805,12 @@ export const it: TranslationDictionary = {
       invalid_model_kind:
         'Il motore scelto non accetta questo tipo di modello (file locale vs modello servito).',
       session_not_found: 'La sessione motore selezionata non è più attiva.',
+      quantizer_not_found: 'Plugin di quantizzazione non trovato per questo metodo e formato.',
+      source_not_downloaded: 'La cartella del modello sorgente non risulta scaricata sul disco.',
+      recipe_invalid: 'La ricetta di quantizzazione non è valida.',
+      lab_database_unavailable: 'Il database locale del laboratorio non è al momento disponibile.',
+      quantization_failed: 'La quantizzazione non è riuscita durante l’esecuzione.',
+      dataset_not_found: 'Dataset di calibrazione non trovato.',
       csrf_invalid: 'Sessione non valida, ricarica la pagina.',
       invalid_csrf_payload: 'Sessione non valida, ricarica la pagina.',
       forbidden: 'Non hai i permessi per eseguire questa operazione.',
