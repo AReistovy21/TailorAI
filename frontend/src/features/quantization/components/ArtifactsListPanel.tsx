@@ -1,9 +1,16 @@
-import { AlertCircle, Package, RefreshCw } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { AlertCircle, Check, Copy, RefreshCw } from 'lucide-react';
+import { useState } from 'react';
 import { useLanguage } from '@/lib/i18n';
-import { formatArtifactDate, formatBytes, shortenSha256 } from '../format';
+import { cn } from '@/lib/utils';
+import {
+  formatArtifactDate,
+  formatArtifactDisplayName,
+  formatBytes,
+  shortenHashCompact,
+} from '../format';
 import type { ArtifactsErrorState, ArtifactsLoadStatus } from '../hooks/useArtifacts';
 import type { Artifact } from '../schemas';
+import { GLASS_INSET_CLASS, GlassPanel } from './GlassPanel';
 
 export interface ArtifactsListPanelProps {
   artifacts: Artifact[];
@@ -12,73 +19,83 @@ export interface ArtifactsListPanelProps {
   pageSize: number;
   status: ArtifactsLoadStatus;
   error: ArtifactsErrorState | null;
+  highlightedArtifactId?: string | null;
   onPageChange: (nextOffset: number) => void;
   onRetry: () => Promise<void>;
 }
 
-function ArtifactCard({ artifact }: { artifact: Artifact }) {
+function ArtifactRow({
+  artifact,
+  isHighlighted,
+}: {
+  artifact: Artifact;
+  isHighlighted: boolean;
+}) {
   const { language, t } = useLanguage();
+  const [copied, setCopied] = useState(false);
+
+  const handleCopyHash = async () => {
+    try {
+      await navigator.clipboard?.writeText(artifact.sha256);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
 
   return (
-    <li className="rounded-panel border border-border bg-surface p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <Package className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-            <h3 translate="no" className="truncate text-sm font-semibold text-ink">
-              {artifact.sourceModel}
-            </h3>
-          </div>
-          <p className="mt-1 text-[11.5px] text-muted">
-            {t.quantization.artifactCreatedAtLabel}:{' '}
-            <span className="font-mono tabular-nums text-ink">
-              {formatArtifactDate(artifact.createdAt, language, t)}
-            </span>
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge translate="no" variant="info">
-            {artifact.method}
-          </Badge>
-          <Badge translate="no" variant="neutral">
-            {artifact.format}
-          </Badge>
+    <li
+      id={`artifact-${artifact.id}`}
+      className={cn(
+        GLASS_INSET_CLASS,
+        'grid grid-cols-1 gap-2 px-4 py-3 sm:grid-cols-12 sm:items-center',
+        isHighlighted && 'border-accent/80 ring-1 ring-accent/40',
+      )}
+    >
+      <div className="min-w-0 sm:col-span-7">
+        <p translate="no" className="truncate text-xs font-semibold text-ink">
+          {formatArtifactDisplayName(artifact.sourceModel, artifact.format, artifact.method)}
+        </p>
+        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+          <span>sha256</span>
+          <code translate="no" title={artifact.sha256} className="font-mono text-ink/80">
+            {shortenHashCompact(artifact.sha256, t)}
+          </code>
+          <span aria-hidden="true">·</span>
+          <span className="truncate" translate="no">
+            {t.quantization.artifactFromPrefix} {artifact.sourceModel}
+          </span>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            title={`${t.quantization.copyHashAria} (${artifact.format})`}
+            onClick={() => void handleCopyHash()}
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1 py-0.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            {copied ? (
+              <Check className="h-3 w-3" aria-hidden="true" />
+            ) : (
+              <Copy className="h-3 w-3" aria-hidden="true" />
+            )}
+            <span>{copied ? t.quantization.copiedHashButton : t.quantization.copyHashButton}</span>
+          </button>
         </div>
       </div>
 
-      <dl className="mt-3 grid grid-cols-3 gap-2 rounded-field border border-border bg-page p-3 text-xs">
-        <div className="min-w-0">
-          <dt className="text-muted">{t.quantization.artifactSizeLabel}</dt>
-          <dd className="mt-1 font-mono font-medium tabular-nums text-ink">
-            {formatBytes(artifact.sizeBytes, language, t)}
-          </dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-muted">{t.quantization.artifactRecipeHashLabel}</dt>
-          <dd className="mt-1 truncate">
-            <code
-              translate="no"
-              title={artifact.recipeHash}
-              className="font-mono font-medium tabular-nums text-ink"
-            >
-              {shortenSha256(artifact.recipeHash, t)}
-            </code>
-          </dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-muted">{t.quantization.artifactSha256Label}</dt>
-          <dd className="mt-1 truncate">
-            <code
-              translate="no"
-              title={artifact.sha256}
-              className="font-mono font-medium tabular-nums text-ink"
-            >
-              {shortenSha256(artifact.sha256, t)}
-            </code>
-          </dd>
-        </div>
-      </dl>
+      <div className="sm:col-span-1">
+        <span translate="no" className="font-mono text-xs font-medium text-accent">
+          {artifact.format}
+        </span>
+      </div>
+
+      <div className="font-mono text-xs tabular-nums text-ink sm:col-span-2">
+        {formatBytes(artifact.sizeBytes, language, t)}
+      </div>
+
+      <div className="text-xs tabular-nums text-muted sm:col-span-2 sm:text-right">
+        {formatArtifactDate(artifact.createdAt, language, t)}
+      </div>
     </li>
   );
 }
@@ -90,20 +107,27 @@ export function ArtifactsListPanel({
   pageSize,
   status,
   error,
+  highlightedArtifactId = null,
   onPageChange,
   onRetry,
 }: ArtifactsListPanelProps) {
   const { t } = useLanguage();
   const hasArtifacts = status === 'ready' && artifacts.length > 0;
-  const hasPagination = total > pageSize || offset > 0 || artifacts.length < total;
   const rangeStart = offset + 1;
   const rangeEnd = Math.min(offset + artifacts.length, total);
 
   return (
-    <section aria-labelledby="quant-artifacts-heading" className="space-y-4">
+    <GlassPanel
+      id="quant-artifacts-panel"
+      aria-labelledby="quant-artifacts-heading"
+      className="space-y-4"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id="quant-artifacts-heading" className="text-[15px] font-semibold text-ink">
+          <h2
+            id="quant-artifacts-heading"
+            className="text-[17px] font-semibold tracking-tight text-ink"
+          >
             {t.quantization.artifactsHeading}
           </h2>
           <p className="mt-0.5 text-xs text-muted">{t.quantization.artifactsSubtitle}</p>
@@ -112,7 +136,7 @@ export function ArtifactsListPanel({
           type="button"
           disabled={status === 'loading'}
           onClick={() => void onRetry()}
-          className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
         >
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{t.common.refresh}</span>
@@ -120,7 +144,7 @@ export function ArtifactsListPanel({
       </div>
 
       {status === 'loading' ? (
-        <div className="rounded-panel border border-border bg-surface p-6 text-xs text-muted">
+        <div className={cn(GLASS_INSET_CLASS, 'p-4 text-xs text-muted')}>
           {t.quantization.artifactsLoading}
         </div>
       ) : null}
@@ -128,7 +152,7 @@ export function ArtifactsListPanel({
       {status === 'error' && error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-bannerErrorBorder bg-bannerErrorBg p-5 text-xs text-bannerErrorTitle"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-bannerErrorBorder bg-bannerErrorBg p-4 text-xs text-bannerErrorTitle"
         >
           <div className="flex items-start gap-2">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
@@ -144,7 +168,7 @@ export function ArtifactsListPanel({
           <button
             type="button"
             onClick={() => void onRetry()}
-            className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{t.common.retry}</span>
@@ -153,46 +177,56 @@ export function ArtifactsListPanel({
       ) : null}
 
       {status === 'ready' && artifacts.length === 0 ? (
-        <div className="rounded-panel border border-border bg-surface p-6 text-xs text-muted">
-          {t.quantization.artifactsEmpty}
+        <div className="space-y-1 py-2">
+          <p className="text-sm font-semibold text-ink">{t.quantization.artifactsEmptyTitle}</p>
+          <p className="text-xs text-muted">{t.quantization.artifactsEmpty}</p>
         </div>
       ) : null}
 
       {hasArtifacts ? (
         <>
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <div className="hidden grid-cols-12 px-4 text-[11px] font-medium text-faint sm:grid">
+            <span className="col-span-7">{t.quantization.artifactColFile}</span>
+            <span className="col-span-1">{t.quantization.artifactColFormat}</span>
+            <span className="col-span-2">{t.quantization.artifactColSize}</span>
+            <span className="col-span-2 text-right">{t.quantization.artifactColCreated}</span>
+          </div>
+
+          <ul className="space-y-2.5">
             {artifacts.map((artifact) => (
-              <ArtifactCard key={artifact.id} artifact={artifact} />
+              <ArtifactRow
+                key={artifact.id}
+                artifact={artifact}
+                isHighlighted={highlightedArtifactId === artifact.id}
+              />
             ))}
           </ul>
 
-          {hasPagination ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-border bg-surface px-4 py-3 text-xs text-muted">
-              <span className="font-mono tabular-nums">
-                {rangeStart}–{rangeEnd} {t.quantization.rangeOf} {total}
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={offset === 0}
-                  onClick={() => onPageChange(Math.max(0, offset - pageSize))}
-                  className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
-                >
-                  {t.common.previous}
-                </button>
-                <button
-                  type="button"
-                  disabled={offset + artifacts.length >= total}
-                  onClick={() => onPageChange(offset + pageSize)}
-                  className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
-                >
-                  {t.common.next}
-                </button>
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-muted">
+            <span className="font-mono tabular-nums">
+              {rangeStart}–{rangeEnd} {t.quantization.rangeOf} {total}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={offset === 0}
+                onClick={() => onPageChange(Math.max(0, offset - pageSize))}
+                className="rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 font-medium text-ink transition-colors hover:border-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {t.common.previous}
+              </button>
+              <button
+                type="button"
+                disabled={offset + artifacts.length >= total}
+                onClick={() => onPageChange(offset + pageSize)}
+                className="rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 font-medium text-ink transition-colors hover:border-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {t.common.next}
+              </button>
             </div>
-          ) : null}
+          </div>
         </>
       ) : null}
-    </section>
+    </GlassPanel>
   );
 }

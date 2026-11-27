@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { listArtifacts } from '../api';
@@ -28,6 +28,7 @@ export interface UseArtifactsResult {
 
 export function useArtifacts(): UseArtifactsResult {
   const navigate = useNavigate();
+  const location = useLocation();
   const t = useT();
 
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
@@ -61,7 +62,7 @@ export function useArtifacts(): UseArtifactsResult {
           return;
         }
         if (error instanceof ApiError && error.status === 401) {
-          navigate('/login', { replace: true });
+          navigate('/login', { replace: true, state: { from: location } });
           return;
         }
         setStatus('error');
@@ -72,7 +73,7 @@ export function useArtifacts(): UseArtifactsResult {
         });
       }
     },
-    [navigate],
+    [navigate, location],
   );
 
   useEffect(() => {

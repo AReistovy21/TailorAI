@@ -7,6 +7,8 @@ import {
   quantizationCreateSchema,
   type QuantizationOptionList,
   quantizationOptionListSchema,
+  type QuantizationRunList,
+  quantizationRunListSchema,
 } from './schemas';
 
 export interface ListQuantizationOptionsParams {
@@ -47,6 +49,14 @@ export async function startQuantization(input: QuantizationCreate): Promise<JobR
 export async function listArtifacts(limit = 20, offset = 0): Promise<ArtifactList> {
   const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
   return apiRequest(`/api/lab/artifacts?${query.toString()}`, artifactListSchema, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+}
+
+export async function listQuantizations(limit = 10, offset = 0): Promise<QuantizationRunList> {
+  const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  return apiRequest(`/api/lab/quantizations?${query.toString()}`, quantizationRunListSchema, {
     method: 'GET',
     headers: { Accept: 'application/json' },
   });

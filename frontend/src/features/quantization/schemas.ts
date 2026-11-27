@@ -49,11 +49,45 @@ export const artifactListSchema = z.object({
   total: z.number().int().min(0),
 });
 
+export const quantizationRunStatusSchema = z.enum([
+  'queued',
+  'running',
+  'succeeded',
+  'failed',
+  'cancelled',
+]);
+
+export const quantizationRunSchema = z.object({
+  id: z.string().uuid(),
+  jobId: z.string().uuid(),
+  sourceModel: z.string(),
+  method: z.string(),
+  format: z.string(),
+  engine: z.string(),
+  calibrationDataset: z.string().nullable(),
+  recipeHash: z.string(),
+  machineId: z.string().uuid(),
+  status: quantizationRunStatusSchema,
+  errorCode: z.string().nullable(),
+  message: z.string().nullable(),
+  createdAt: z.string(),
+  durationSeconds: z.number().int().min(0).nullable(),
+  artifactId: z.string().uuid().nullable(),
+});
+
+export const quantizationRunListSchema = z.object({
+  items: z.array(quantizationRunSchema),
+  total: z.number().int().min(0),
+});
+
 export type QuantizationOption = z.infer<typeof quantizationOptionSchema>;
 export type QuantizationOptionList = z.infer<typeof quantizationOptionListSchema>;
 export type QuantizationCreate = z.infer<typeof quantizationCreateSchema>;
 export type Artifact = z.infer<typeof artifactSchema>;
 export type ArtifactList = z.infer<typeof artifactListSchema>;
+export type QuantizationRunStatus = z.infer<typeof quantizationRunStatusSchema>;
+export type QuantizationRun = z.infer<typeof quantizationRunSchema>;
+export type QuantizationRunList = z.infer<typeof quantizationRunListSchema>;
 
 export const GPU_ARCH_PATTERN = /^[0-9]+\.[0-9]+$/;
 
@@ -83,11 +117,13 @@ export function createQuantizationFormSchema(
         .trim()
         .min(1, t.quantization.validation.sourceModelRequired)
         .max(300, t.quantization.validation.sourceModelMax),
+      machineId: z.string().trim(),
       engine: z
         .string()
         .trim()
         .min(1, t.quantization.validation.engineRequired)
         .max(100, t.quantization.validation.engineMax),
+      method: z.string().trim(),
       optionKey: z.string().min(1, t.quantization.validation.optionRequired),
       gpuArch: z
         .string()

@@ -735,7 +735,11 @@ export interface TranslationDictionary {
     recipeHeading: string;
     recipeSubtitle: string;
     sourceModelLabel: string;
+    machineLabel: string;
+    localMachineOption: string;
+    localMachineShort: string;
     engineLabel: string;
+    methodLabel: string;
     gpuArchLabel: string;
     gpuArchPlaceholder: string;
     gpuArchHint: string;
@@ -746,6 +750,8 @@ export interface TranslationDictionary {
     blockedBadge: string;
     calibrationLabel: string;
     calibrationPlaceholder: string;
+    calibrationNonePlaceholder: string;
+    calibrationNoneHint: string;
     calibrationOptionalHint: string;
     calibrationRequiredHint: string;
     calibrationBadges: {
@@ -753,6 +759,8 @@ export interface TranslationDictionary {
       optional: string;
       required: string;
     };
+    formatDescriptions: Record<string, string>;
+    selectedSummaryTemplate: string;
     typicalDurationPrefix: string;
     durationSecondsUnit: string;
     durationMinutesUnit: string;
@@ -772,6 +780,22 @@ export interface TranslationDictionary {
     jobHeading: string;
     jobEmpty: string;
     jobIdLabel: string;
+    cancelJobButton: string;
+    cancellingJobButton: string;
+    cancelJobErrorFallback: string;
+    queuedTitle: string;
+    queuedDescription: string;
+    failedTitle: string;
+    failedLogHint: string;
+    openFullLogButton: string;
+    hideFullLogButton: string;
+    retryJobButton: string;
+    cancelledTitle: string;
+    cancelledDescription: string;
+    runAgainButton: string;
+    completedTitle: string;
+    completedDescription: string;
+    seeInArtifactsButton: string;
     logsHeading: string;
     logsEmpty: string;
     logsWaiting: string;
@@ -780,13 +804,37 @@ export interface TranslationDictionary {
     artifactsSubtitle: string;
     artifactsLoading: string;
     artifactsLoadError: string;
+    artifactsEmptyTitle: string;
     artifactsEmpty: string;
+    artifactColFile: string;
+    artifactColFormat: string;
+    artifactColSize: string;
+    artifactColCreated: string;
+    artifactFromPrefix: string;
     artifactMethodLabel: string;
     artifactFormatLabel: string;
     artifactSizeLabel: string;
     artifactRecipeHashLabel: string;
     artifactSha256Label: string;
     artifactCreatedAtLabel: string;
+    copyHashButton: string;
+    copiedHashButton: string;
+    copyHashAria: string;
+    historyHeading: string;
+    historySubtitle: string;
+    historyHide: string;
+    historyShow: string;
+    historyLoading: string;
+    historyLoadError: string;
+    historyEmptyTitle: string;
+    historyEmpty: string;
+    historyRecipeHashLabel: string;
+    historyCalibrationLabel: string;
+    historyCalibrationNone: string;
+    historyArtifactLink: string;
+    historyOpenFullLog: string;
+    historyLoadingLog: string;
+    historyLogEmpty: string;
     rangeOf: string;
     submitErrorFallback: string;
   };
@@ -1594,35 +1642,49 @@ export const it: TranslationDictionary = {
   },
   quantization: {
     heading: 'Quantizzazione',
-    subtitle:
-      'Configura una ricetta di quantizzazione da un modello scaricato, segui i log in tempo reale e consulta gli artefatti generati.',
+    subtitle: 'Comprimi un modello scaricato, segui il job e conserva gli artefatti.',
     loadingSetup: 'Caricamento modelli scaricati e motori…',
     loadSetupError: 'Impossibile caricare modelli scaricati o motori.',
-    emptyFoldersTitle: 'Nessun modello scaricato come cartella',
-    emptyFoldersDescription:
-      'La quantizzazione parte da una cartella modello completa (safetensors e config.json). Scaricane una da Modelli.',
+    emptyFoldersTitle: 'Nessun modello scaricato al momento',
+    emptyFoldersDescription: 'Scarica prima un modello, poi torna qui per quantizzarlo.',
     goToModels: 'Vai a Modelli',
     recipeHeading: 'Ricetta di quantizzazione',
-    recipeSubtitle: 'Scegli modello sorgente, motore di destinazione e formato di uscita.',
-    sourceModelLabel: 'Modello sorgente (cartella scaricata)',
-    engineLabel: 'Motore di destinazione',
-    gpuArchLabel: 'Architettura GPU CUDA (opzionale)',
+    recipeSubtitle: 'Scegli un modello, un motore e un formato di uscita.',
+    sourceModelLabel: 'Modello sorgente',
+    machineLabel: 'Macchina',
+    localMachineOption: 'Questa macchina (locale)',
+    localMachineShort: 'Questa macchina',
+    engineLabel: 'Motore',
+    methodLabel: 'Metodo',
+    gpuArchLabel: 'Architettura CUDA (opzionale)',
     gpuArchPlaceholder: 'es. 8.6…',
     gpuArchHint: 'Lascia vuoto per verificare senza vincoli su architettura GPU.',
-    optionsLegend: 'Metodi e formati disponibili',
+    optionsLegend: 'Formato di uscita',
     optionsLoading: 'Caricamento opzioni di quantizzazione…',
     optionsLoadError: 'Impossibile caricare le opzioni di quantizzazione.',
     optionsEmpty: 'Nessuna opzione di quantizzazione disponibile per questo motore.',
     blockedBadge: 'Bloccata',
     calibrationLabel: 'Dataset di calibrazione',
     calibrationPlaceholder: 'es. wikitext-2-raw-v1…',
-    calibrationOptionalHint: 'Opzionale per questa opzione di quantizzazione.',
-    calibrationRequiredHint: 'Obbligatorio per questa opzione di quantizzazione.',
+    calibrationNonePlaceholder: 'Non necessario per {format}',
+    calibrationNoneHint: 'Usato da imatrix, AWQ e GPTQ',
+    calibrationOptionalHint: 'Opzionale per questo formato.',
+    calibrationRequiredHint: 'Obbligatorio per questo formato.',
     calibrationBadges: {
       none: 'Nessuna calibrazione',
       optional: 'Calibrazione opzionale',
       required: 'Calibrazione obbligatoria',
     },
+    formatDescriptions: {
+      Q4_K_M: 'Dimensione e qualità bilanciate',
+      Q5_K_S: 'Qualità più alta, file più grande',
+      Q8_0: 'Più vicino all’originale',
+      IQ4_XS: 'Dimensione compatta, calibrazione opzionale',
+      INT4: 'Quantizzazione a 4 bit con calibrazione',
+      INT8: 'Quantizzazione a 8 bit per GPU',
+      FP8: 'Virgola mobile a 8 bit',
+    },
+    selectedSummaryTemplate: '{format} gira su {engine}. Metodo: {method}.',
     typicalDurationPrefix: 'Durata tipica:',
     durationSecondsUnit: 's',
     durationMinutesUnit: 'min',
@@ -1639,24 +1701,64 @@ export const it: TranslationDictionary = {
       calibrationRequired: 'Inserisci il dataset di calibrazione richiesto da questa opzione.',
       calibrationMax: 'Il nome del dataset non può superare 300 caratteri.',
     },
-    jobHeading: 'Job e log in tempo reale',
+    jobHeading: 'Job in corso',
     jobEmpty: 'Avvia una quantizzazione per seguire avanzamento e log in tempo reale.',
     jobIdLabel: 'Job ID',
+    cancelJobButton: 'Annulla job',
+    cancellingJobButton: 'Annullamento…',
+    cancelJobErrorFallback: 'Impossibile annullare il job.',
+    queuedTitle: 'In attesa di un worker libero',
+    queuedDescription: 'Partirà quando la macchina sarà libera. Puoi lasciare questa pagina.',
+    failedTitle: 'Quantizzazione non riuscita',
+    failedLogHint: 'Il log completo mostra il motivo.',
+    openFullLogButton: 'Apri log completo',
+    hideFullLogButton: 'Nascondi log completo',
+    retryJobButton: 'Riprova',
+    cancelledTitle: 'Annullato da te',
+    cancelledDescription: 'Nessun file conservato. L’output parziale è stato rimosso.',
+    runAgainButton: 'Esegui di nuovo',
+    completedTitle: 'Artefatto pronto',
+    completedDescription: 'Il file e il relativo hash si trovano in Artefatti.',
+    seeInArtifactsButton: 'Vedi in Artefatti',
     logsHeading: 'Log di esecuzione',
     logsEmpty: 'Nessuna riga di log ricevuta.',
     logsWaiting: 'In attesa di righe di log…',
     errorCodeLabel: 'Codice',
-    artifactsHeading: 'Artefatti quantizzati',
-    artifactsSubtitle: 'Artefatti prodotti dalle tue quantizzazioni, dal più recente.',
+    artifactsHeading: 'Artefatti',
+    artifactsSubtitle: 'File quantizzati, dal più recente',
     artifactsLoading: 'Caricamento artefatti…',
     artifactsLoadError: 'Impossibile caricare gli artefatti.',
-    artifactsEmpty: 'Nessun artefatto quantizzato disponibile.',
+    artifactsEmptyTitle: 'Nessun file quantizzato al momento',
+    artifactsEmpty: 'I job completati appaiono qui con dimensione e SHA-256.',
+    artifactColFile: 'File',
+    artifactColFormat: 'Formato',
+    artifactColSize: 'Dimensione',
+    artifactColCreated: 'Creato',
+    artifactFromPrefix: 'da',
     artifactMethodLabel: 'Metodo',
     artifactFormatLabel: 'Formato',
     artifactSizeLabel: 'Dimensione',
     artifactRecipeHashLabel: 'Hash ricetta',
     artifactSha256Label: 'SHA-256',
     artifactCreatedAtLabel: 'Creato il',
+    copyHashButton: 'Copia hash',
+    copiedHashButton: 'Copiato',
+    copyHashAria: 'Copia SHA-256 completo',
+    historyHeading: 'Cronologia',
+    historySubtitle: 'Ogni quantizzazione avviata, incluse quelle fallite e annullate',
+    historyHide: 'Nascondi',
+    historyShow: 'Mostra',
+    historyLoading: 'Caricamento cronologia…',
+    historyLoadError: 'Impossibile caricare la cronologia delle quantizzazioni.',
+    historyEmptyTitle: 'La cronologia è vuota',
+    historyEmpty: 'Avvia la tua prima quantizzazione dalla ricetta.',
+    historyRecipeHashLabel: 'Hash ricetta',
+    historyCalibrationLabel: 'Calibrazione',
+    historyCalibrationNone: 'nessuno',
+    historyArtifactLink: 'Vedi artefatto',
+    historyOpenFullLog: 'Apri log completo',
+    historyLoadingLog: 'Caricamento log…',
+    historyLogEmpty: 'Nessuna riga di log disponibile.',
     rangeOf: 'di',
     submitErrorFallback: 'Impossibile avviare il job di quantizzazione.',
   },

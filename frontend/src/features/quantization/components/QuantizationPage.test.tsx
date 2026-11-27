@@ -370,11 +370,11 @@ describe('QuantizationPage (P2.9)', () => {
     expect(machineSelect).toBeEnabled();
     expect(machineSelect.value).toBe('00000000-0000-0000-0000-000000000001');
 
-    const methodSelect = screen.getByLabelText(/Metodo/i) as HTMLSelectElement;
-    expect(methodSelect.value).toBe('gguf');
-
     const enabledRadio = await screen.findByRole('radio', { name: /Q4_K_M/i });
     expect(enabledRadio).toBeEnabled();
+
+    const methodSelect = screen.getByLabelText(/Metodo/i) as HTMLSelectElement;
+    expect(methodSelect.value).toBe('gguf');
 
     const blockedRadio = screen.getByRole('radio', { name: /IQ4_XS/i });
     expect(blockedRadio).toBeDisabled();

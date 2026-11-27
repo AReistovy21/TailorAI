@@ -1,12 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, Lock, Play, RefreshCw } from 'lucide-react';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Badge } from '@/components/ui/badge';
 import type { ModelDownloadRead } from '@/features/downloads/schemas';
 import type { RegisteredEngine } from '@/features/engines/schemas';
+import type { Machine } from '@/features/machines/schemas';
 import type { ValidationErrorItem } from '@/lib/http';
 import { useT } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 import { formatTypicalDuration } from '../format';
 import type { QuantizationSubmitError } from '../hooks/useQuantizationJob';
 import type { OptionsLoadStatus, QuantizationErrorState } from '../hooks/useQuantizationSetup';
@@ -18,9 +19,14 @@ import {
   type QuantizationFormValues,
   type QuantizationOption,
 } from '../schemas';
+import { GLASS_INSET_CLASS, GLASS_PANEL_CLASS } from './GlassPanel';
 
 export interface QuantizationRecipeFormProps {
   folderDownloads: ModelDownloadRead[];
+  machines: Machine[];
+  machinesAvailable: boolean;
+  selectedMachineId: string;
+  onMachineChange: (machineId: string) => void;
   engines: RegisteredEngine[];
   selectedSourceModel: string;
   onSourceModelChange: (modelId: string) => void;
@@ -41,7 +47,9 @@ export interface QuantizationRecipeFormProps {
 
 const KNOWN_FORM_FIELDS = new Set<keyof QuantizationFormValues>([
   'sourceModel',
+  'machineId',
   'engine',
+  'method',
   'optionKey',
   'gpuArch',
   'calibrationDataset',
@@ -49,7 +57,7 @@ const KNOWN_FORM_FIELDS = new Set<keyof QuantizationFormValues>([
 
 function mapServerFieldName(loc: Array<string | number>): keyof QuantizationFormValues | null {
   const leaf = String(loc[loc.length - 1] ?? '');
-  if (leaf === 'method' || leaf === 'format') {
+  if (leaf === 'format') {
     return 'optionKey';
   }
   if (KNOWN_FORM_FIELDS.has(leaf as keyof QuantizationFormValues)) {
@@ -58,8 +66,20 @@ function mapServerFieldName(loc: Array<string | number>): keyof QuantizationForm
   return null;
 }
 
+function pickDefaultMethod(options: QuantizationOption[]): string {
+  const firstEnabled = options.find((opt) => opt.enabled);
+  if (firstEnabled) {
+    return firstEnabled.method;
+  }
+  return options[0]?.method ?? '';
+}
+
 export function QuantizationRecipeForm({
   folderDownloads,
+  machines,
+  machinesAvailable,
+  selectedMachineId,
+  onMachineChange,
   engines,
   selectedSourceModel,
   onSourceModelChange,
@@ -80,6 +100,20 @@ export function QuantizationRecipeForm({
   const t = useT();
   const schema = useMemo(() => createQuantizationFormSchema(t, options), [t, options]);
 
+  const distinctMethods = useMemo(() => {
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const opt of options) {
+      if (!seen.has(opt.method)) {
+        seen.add(opt.method);
+        result.push(opt.method);
+      }
+    }
+    return result;
+  }, [options]);
+
+  const [selectedMethod, setSelectedMethod] = useState('');
+
   const {
     register,
     handleSubmit,
@@ -91,7 +125,9 @@ export function QuantizationRecipeForm({
     resolver: zodResolver(schema),
     defaultValues: {
       sourceModel: selectedSourceModel,
+      machineId: selectedMachineId,
       engine: selectedEngine,
+      method: '',
       optionKey: '',
       gpuArch,
       calibrationDataset: '',
@@ -105,6 +141,10 @@ export function QuantizationRecipeForm({
   }, [selectedSourceModel, setValue]);
 
   useEffect(() => {
+    setValue('machineId', selectedMachineId, { shouldValidate: false });
+  }, [selectedMachineId, setValue]);
+
+  useEffect(() => {
     setValue('engine', selectedEngine, { shouldValidate: false });
   }, [selectedEngine, setValue]);
 
@@ -113,19 +153,39 @@ export function QuantizationRecipeForm({
   }, [gpuArch, setValue]);
 
   useEffect(() => {
+    setSelectedMethod((prev) => {
+      if (prev && distinctMethods.includes(prev)) {
+        return prev;
+      }
+      return pickDefaultMethod(options);
+    });
+  }, [distinctMethods, options]);
+
+  useEffect(() => {
+    setValue('method', selectedMethod, { shouldValidate: false });
+  }, [selectedMethod, setValue]);
+
+  const methodOptions = useMemo(() => {
+    if (!selectedMethod) {
+      return options;
+    }
+    return options.filter((opt) => opt.method === selectedMethod);
+  }, [options, selectedMethod]);
+
+  useEffect(() => {
     const parsed = parseOptionKey(watchedOptionKey);
     const matchingEnabled = parsed
-      ? options.find(
+      ? methodOptions.find(
           (opt) => opt.method === parsed.method && opt.format === parsed.format && opt.enabled,
         )
       : undefined;
     if (matchingEnabled) {
       return;
     }
-    const firstEnabled = options.find((opt) => opt.enabled);
+    const firstEnabled = methodOptions.find((opt) => opt.enabled);
     const nextKey = firstEnabled ? buildOptionKey(firstEnabled.method, firstEnabled.format) : '';
     setValue('optionKey', nextKey, { shouldValidate: false });
-  }, [options, watchedOptionKey, setValue]);
+  }, [methodOptions, watchedOptionKey, setValue]);
 
   useEffect(() => {
     for (const item of validationErrors) {
@@ -146,9 +206,7 @@ export function QuantizationRecipeForm({
     );
   }, [options, watchedOptionKey]);
 
-  const showCalibrationField =
-    selectedOption !== null &&
-    (selectedOption.calibration === 'optional' || selectedOption.calibration === 'required');
+  const calibrationDisabled = !selectedOption || selectedOption.calibration === 'none';
 
   const onSubmit = handleSubmit(async (values) => {
     const parsed = parseOptionKey(values.optionKey);
@@ -161,8 +219,11 @@ export function QuantizationRecipeForm({
       format: parsed.format,
       engine: values.engine,
     };
+    if (machinesAvailable && values.machineId.trim().length > 0) {
+      payload.machineId = values.machineId.trim();
+    }
     const trimmedCalibration = values.calibrationDataset.trim();
-    if (showCalibrationField && trimmedCalibration.length > 0) {
+    if (!calibrationDisabled && trimmedCalibration.length > 0) {
       payload.calibrationDataset = trimmedCalibration;
     }
     const trimmedGpu = values.gpuArch.trim();
@@ -177,9 +238,19 @@ export function QuantizationRecipeForm({
       onSourceModelChange(event.target.value);
     },
   });
+  const machineRegister = register('machineId', {
+    onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
+      onMachineChange(event.target.value);
+    },
+  });
   const engineRegister = register('engine', {
     onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
       onEngineChange(event.target.value);
+    },
+  });
+  const methodRegister = register('method', {
+    onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
+      setSelectedMethod(event.target.value);
     },
   });
   const gpuArchRegister = register('gpuArch', {
@@ -190,14 +261,34 @@ export function QuantizationRecipeForm({
 
   const isBusy = isSubmitting || isJobRunning;
 
+  const calibrationPlaceholder = calibrationDisabled
+    ? t.quantization.calibrationNonePlaceholder.replace('{format}', selectedOption?.format ?? '')
+    : t.quantization.calibrationPlaceholder;
+
+  const calibrationHint = calibrationDisabled
+    ? t.quantization.calibrationNoneHint
+    : selectedOption?.calibration === 'required'
+      ? t.quantization.calibrationRequiredHint
+      : t.quantization.calibrationOptionalHint;
+
+  const summaryText =
+    selectedOption && selectedOption.enabled
+      ? t.quantization.selectedSummaryTemplate
+          .replace('{format}', selectedOption.format)
+          .replace('{engine}', selectedEngine)
+          .replace('{method}', selectedOption.method.toUpperCase())
+      : null;
+
   return (
     <form
       onSubmit={(event) => void onSubmit(event)}
       noValidate
-      className="space-y-5 rounded-panel border border-border bg-surface p-5"
+      className={cn(GLASS_PANEL_CLASS, 'space-y-5 p-6')}
     >
       <div>
-        <h2 className="text-[15px] font-semibold text-ink">{t.quantization.recipeHeading}</h2>
+        <h2 className="text-[17px] font-semibold tracking-tight text-ink">
+          {t.quantization.recipeHeading}
+        </h2>
         <p className="mt-0.5 text-xs text-muted">{t.quantization.recipeSubtitle}</p>
       </div>
 
@@ -208,8 +299,11 @@ export function QuantizationRecipeForm({
         <select
           id="quant-source-model"
           aria-invalid={errors.sourceModel ? 'true' : undefined}
-          className="mt-1.5 w-full rounded-lg border border-border bg-raised px-3 py-2 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          style={{ backgroundColor: '#1e2028', color: '#f4f4f5' }}
+          className={cn(
+            GLASS_INSET_CLASS,
+            'mt-1.5 w-full px-3.5 py-2.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+          )}
+          style={{ backgroundColor: '#0e0f12', color: '#f4f4f5' }}
           {...sourceModelRegister}
         >
           {folderDownloads.map((download) => (
@@ -225,14 +319,43 @@ export function QuantizationRecipeForm({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
+          <label htmlFor="quant-machine" className="block text-xs font-medium text-muted">
+            {t.quantization.machineLabel}
+          </label>
+          <select
+            id="quant-machine"
+            disabled={!machinesAvailable}
+            className={cn(
+              GLASS_INSET_CLASS,
+              'mt-1.5 w-full px-3.5 py-2.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-65',
+            )}
+            style={{ backgroundColor: '#0e0f12', color: '#f4f4f5' }}
+            {...machineRegister}
+          >
+            {machinesAvailable ? (
+              machines.map((machine) => (
+                <option key={machine.id} value={machine.id}>
+                  {machine.isLocal ? t.quantization.localMachineOption : machine.name}
+                </option>
+              ))
+            ) : (
+              <option value="">{t.quantization.localMachineOption}</option>
+            )}
+          </select>
+        </div>
+
+        <div>
           <label htmlFor="quant-engine" className="block text-xs font-medium text-muted">
             {t.quantization.engineLabel}
           </label>
           <select
             id="quant-engine"
             aria-invalid={errors.engine ? 'true' : undefined}
-            className="mt-1.5 w-full rounded-lg border border-border bg-raised px-3 py-2 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            style={{ backgroundColor: '#1e2028', color: '#f4f4f5' }}
+            className={cn(
+              GLASS_INSET_CLASS,
+              'mt-1.5 w-full px-3.5 py-2.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+            )}
+            style={{ backgroundColor: '#0e0f12', color: '#f4f4f5' }}
             {...engineRegister}
           >
             {engines.map((engine) => (
@@ -244,6 +367,35 @@ export function QuantizationRecipeForm({
           {errors.engine ? (
             <p className="mt-1.5 text-xs text-danger">{errors.engine.message}</p>
           ) : null}
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label htmlFor="quant-method" className="block text-xs font-medium text-muted">
+            {t.quantization.methodLabel}
+          </label>
+          <select
+            id="quant-method"
+            disabled={distinctMethods.length === 0}
+            value={selectedMethod}
+            className={cn(
+              GLASS_INSET_CLASS,
+              'mt-1.5 w-full px-3.5 py-2.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-65',
+            )}
+            style={{ backgroundColor: '#0e0f12', color: '#f4f4f5' }}
+            {...methodRegister}
+          >
+            {distinctMethods.length === 0 ? (
+              <option value="">{t.common.notAvailableShort}</option>
+            ) : (
+              distinctMethods.map((method) => (
+                <option key={method} value={method}>
+                  {method.toUpperCase()}
+                </option>
+              ))
+            )}
+          </select>
         </div>
 
         <div>
@@ -257,22 +409,49 @@ export function QuantizationRecipeForm({
             spellCheck={false}
             placeholder={t.quantization.gpuArchPlaceholder}
             aria-invalid={errors.gpuArch ? 'true' : undefined}
-            className="mt-1.5 w-full rounded-lg border border-border bg-raised px-3 py-2 font-mono text-xs text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className={cn(
+              GLASS_INSET_CLASS,
+              'mt-1.5 w-full px-3.5 py-2.5 font-mono text-xs text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+            )}
             {...gpuArchRegister}
           />
           {errors.gpuArch ? (
             <p className="mt-1.5 text-xs text-danger">{errors.gpuArch.message}</p>
-          ) : (
-            <p className="mt-1 text-[11px] text-faint">{t.quantization.gpuArchHint}</p>
-          )}
+          ) : null}
         </div>
+      </div>
+
+      <div>
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor="quant-calibration" className="block text-xs font-medium text-muted">
+            {t.quantization.calibrationLabel}
+          </label>
+          <span className="text-[11px] text-faint">{calibrationHint}</span>
+        </div>
+        <input
+          id="quant-calibration"
+          type="text"
+          autoComplete="off"
+          spellCheck={false}
+          disabled={calibrationDisabled}
+          placeholder={calibrationPlaceholder}
+          aria-invalid={errors.calibrationDataset ? 'true' : undefined}
+          className={cn(
+            GLASS_INSET_CLASS,
+            'mt-1.5 w-full px-3.5 py-2.5 font-mono text-xs text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60',
+          )}
+          {...register('calibrationDataset')}
+        />
+        {errors.calibrationDataset ? (
+          <p className="mt-1.5 text-xs text-danger">{errors.calibrationDataset.message}</p>
+        ) : null}
       </div>
 
       <fieldset className="space-y-2.5">
         <legend className="text-xs font-medium text-muted">{t.quantization.optionsLegend}</legend>
 
         {optionsStatus === 'loading' ? (
-          <div className="rounded-field border border-border bg-page px-4 py-3 text-xs text-muted">
+          <div className={cn(GLASS_INSET_CLASS, 'px-4 py-3 text-xs text-muted')}>
             {t.quantization.optionsLoading}
           </div>
         ) : null}
@@ -280,7 +459,7 @@ export function QuantizationRecipeForm({
         {optionsStatus === 'error' && optionsError ? (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-field border border-bannerErrorBorder bg-bannerErrorBg px-3.5 py-3 text-xs text-bannerErrorTitle"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-bannerErrorBorder bg-bannerErrorBg px-3.5 py-3 text-xs text-bannerErrorTitle"
           >
             <div className="min-w-0 space-y-0.5">
               <p>{optionsError.message}</p>
@@ -293,7 +472,7 @@ export function QuantizationRecipeForm({
             <button
               type="button"
               onClick={() => void onRetryOptions()}
-              className="inline-flex items-center gap-1 rounded-control border border-borderRaised bg-raised px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-medium text-ink transition-colors hover:border-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <RefreshCw className="h-3 w-3" aria-hidden="true" />
               <span>{t.common.retry}</span>
@@ -301,61 +480,84 @@ export function QuantizationRecipeForm({
           </div>
         ) : null}
 
-        {optionsStatus === 'ready' && options.length === 0 ? (
-          <div className="rounded-field border border-border bg-page px-4 py-3 text-xs text-muted">
+        {optionsStatus === 'ready' && methodOptions.length === 0 ? (
+          <div className={cn(GLASS_INSET_CLASS, 'px-4 py-3 text-xs text-muted')}>
             {t.quantization.optionsEmpty}
           </div>
         ) : null}
 
-        {optionsStatus === 'ready' && options.length > 0 ? (
-          <div className="space-y-2">
-            {options.map((option) => {
+        {optionsStatus === 'ready' && methodOptions.length > 0 ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {methodOptions.map((option) => {
               const key = buildOptionKey(option.method, option.format);
               const isSelected = watchedOptionKey === key;
               const isBlocked = !option.enabled;
+              const description =
+                t.quantization.formatDescriptions[option.format] ??
+                t.quantization.calibrationBadges[option.calibration];
+
               return (
                 <label
                   key={key}
-                  className={`flex cursor-pointer items-start gap-3 rounded-field border p-3 transition-colors focus-within:ring-2 focus-within:ring-accent ${
+                  className={cn(
+                    'flex min-h-[96px] flex-col justify-between rounded-[14px] border p-3.5 transition-colors focus-within:ring-2 focus-within:ring-accent',
                     isBlocked
-                      ? 'cursor-not-allowed border-border bg-page/60 opacity-75'
+                      ? 'cursor-not-allowed border-dashed border-white/15 bg-page/40 opacity-65'
                       : isSelected
-                        ? 'border-accent bg-page'
-                        : 'border-border bg-page hover:border-borderRaised'
-                  }`}
+                        ? 'cursor-pointer border-accent bg-accent/10'
+                        : 'cursor-pointer border-white/10 bg-page/65 hover:border-white/25',
+                  )}
                 >
-                  <input
-                    type="radio"
-                    value={key}
-                    disabled={isBlocked}
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#38bdf8]"
-                    {...register('optionKey')}
-                  />
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span translate="no" className="font-mono text-xs font-semibold text-ink">
-                        {option.method} {option.format}
+                  <div className="flex items-start gap-2.5">
+                    {isBlocked ? (
+                      <>
+                        <input
+                          type="radio"
+                          value={key}
+                          disabled
+                          className="sr-only"
+                          {...register('optionKey')}
+                        />
+                        <Lock
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted"
+                          aria-hidden="true"
+                        />
+                      </>
+                    ) : (
+                      <input
+                        type="radio"
+                        value={key}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-[#38bdf8]"
+                        {...register('optionKey')}
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <span
+                        translate="no"
+                        className="block font-mono text-xs font-semibold text-ink"
+                      >
+                        {option.format}
                       </span>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge variant={isBlocked ? 'danger' : 'neutral'}>
-                          {isBlocked ? (
-                            <>
-                              <Lock className="h-3 w-3" aria-hidden="true" />
-                              <span>{t.quantization.blockedBadge}</span>
-                            </>
-                          ) : (
-                            <span>{t.quantization.calibrationBadges[option.calibration]}</span>
-                          )}
-                        </Badge>
-                        <span className="font-mono text-[11px] tabular-nums text-muted">
-                          {t.quantization.typicalDurationPrefix}{' '}
-                          {formatTypicalDuration(option.typicalSeconds, t)}
-                        </span>
-                      </div>
+                      {isBlocked && option.blockedReason ? (
+                        <p className="mt-1 break-words text-[11.5px] text-danger">
+                          {option.blockedReason}
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-[11.5px] text-muted">{description}</p>
+                      )}
                     </div>
-                    {isBlocked && option.blockedReason ? (
-                      <p className="break-words text-xs text-danger">{option.blockedReason}</p>
-                    ) : null}
+                  </div>
+
+                  <div className="mt-2 flex justify-end">
+                    {isBlocked ? (
+                      <span className="text-[11px] font-medium text-danger">
+                        {t.quantization.blockedBadge}
+                      </span>
+                    ) : (
+                      <span className="font-mono text-[11px] tabular-nums text-faint">
+                        {formatTypicalDuration(option.typicalSeconds, t)}
+                      </span>
+                    )}
                   </div>
                 </label>
               );
@@ -368,38 +570,18 @@ export function QuantizationRecipeForm({
         ) : null}
       </fieldset>
 
-      {showCalibrationField ? (
-        <div>
-          <label htmlFor="quant-calibration" className="block text-xs font-medium text-muted">
-            {t.quantization.calibrationLabel}
-          </label>
-          <input
-            id="quant-calibration"
-            type="text"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={t.quantization.calibrationPlaceholder}
-            aria-invalid={errors.calibrationDataset ? 'true' : undefined}
-            className="mt-1.5 w-full rounded-lg border border-border bg-raised px-3 py-2 font-mono text-xs text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            {...register('calibrationDataset')}
-          />
-          {errors.calibrationDataset ? (
-            <p className="mt-1.5 text-xs text-danger">{errors.calibrationDataset.message}</p>
-          ) : (
-            <p className="mt-1 text-[11px] text-faint">
-              {selectedOption?.calibration === 'required'
-                ? t.quantization.calibrationRequiredHint
-                : t.quantization.calibrationOptionalHint}
-            </p>
-          )}
-        </div>
+      {summaryText ? (
+        <p className="flex items-center gap-2 text-xs text-emerald-300">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
+          <span>{summaryText}</span>
+        </p>
       ) : null}
 
       {submitError ? (
         <div
           role="alert"
           aria-live="polite"
-          className="space-y-1.5 rounded-field border border-bannerErrorBorder bg-bannerErrorBg p-3.5 text-xs text-bannerErrorTitle"
+          className="space-y-1.5 rounded-[14px] border border-bannerErrorBorder bg-bannerErrorBg p-3.5 text-xs text-bannerErrorTitle"
         >
           <div className="flex items-start gap-2">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
@@ -422,7 +604,7 @@ export function QuantizationRecipeForm({
       <button
         type="submit"
         disabled={isBusy}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-control bg-accent px-4 py-2.5 text-xs font-semibold text-page transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+        className="inline-flex w-full items-center justify-center gap-2 rounded-[14px] bg-accent px-4 py-3 text-xs font-semibold text-page transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
       >
         <Play className="h-3.5 w-3.5" aria-hidden="true" />
         <span>

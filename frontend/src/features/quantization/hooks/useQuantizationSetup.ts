@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { listAllModelDownloads } from '@/features/downloads/api';
 import type { ModelDownloadRead } from '@/features/downloads/schemas';
 import { listEngines } from '@/features/engines/api';
 import type { RegisteredEngine } from '@/features/engines/schemas';
+import { listMachines } from '@/features/machines/api';
+import type { Machine } from '@/features/machines/schemas';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { listQuantizationOptions } from '../api';
@@ -21,6 +23,10 @@ export interface UseQuantizationSetupResult {
   loadStatus: SetupLoadStatus;
   loadError: string | null;
   folderDownloads: ModelDownloadRead[];
+  machines: Machine[];
+  machinesAvailable: boolean;
+  selectedMachineId: string;
+  setSelectedMachineId: (machineId: string) => void;
   engines: RegisteredEngine[];
   selectedSourceModel: string;
   setSelectedSourceModel: (modelId: string) => void;
@@ -51,8 +57,18 @@ function deduplicateFolderDownloads(items: ModelDownloadRead[]): ModelDownloadRe
   return folders;
 }
 
+function pickDefaultEngine(engines: RegisteredEngine[]): string {
+  const llama = engines.find((engine) => engine.name === 'llama.cpp');
+  if (llama) {
+    return llama.name;
+  }
+  const installed = engines.find((engine) => engine.installed);
+  return installed?.name ?? engines[0]?.name ?? '';
+}
+
 export function useQuantizationSetup(): UseQuantizationSetupResult {
   const navigate = useNavigate();
+  const location = useLocation();
   const t = useT();
 
   const [loadStatus, setLoadStatus] = useState<SetupLoadStatus>('loading');
@@ -63,6 +79,9 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
   }>({ hasError: false, error: null, forbidden: false });
 
   const [folderDownloads, setFolderDownloads] = useState<ModelDownloadRead[]>([]);
+  const [machines, setMachines] = useState<Machine[]>([]);
+  const [machinesAvailable, setMachinesAvailable] = useState(false);
+  const [selectedMachineId, setSelectedMachineId] = useState('');
   const [engines, setEngines] = useState<RegisteredEngine[]>([]);
   const [selectedSourceModel, setSelectedSourceModel] = useState('');
   const [selectedEngine, setSelectedEngine] = useState('');
@@ -85,9 +104,17 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
     setLoadErrorSource({ hasError: false, error: null, forbidden: false });
 
     try {
-      const [downloadsRes, enginesRes] = await Promise.all([
+      const machinesPromise = listMachines().catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 401) {
+          throw err;
+        }
+        return null;
+      });
+
+      const [downloadsRes, enginesRes, machinesRes] = await Promise.all([
         listAllModelDownloads(),
         listEngines(),
+        machinesPromise,
       ]);
 
       if (setupReqRef.current !== requestId) {
@@ -97,6 +124,22 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
       const folders = deduplicateFolderDownloads(downloadsRes.items);
       setFolderDownloads(folders);
       setEngines(enginesRes.items);
+
+      if (machinesRes && machinesRes.items.length > 0) {
+        setMachines(machinesRes.items);
+        setMachinesAvailable(true);
+        setSelectedMachineId((prev) => {
+          if (prev && machinesRes.items.some((machine) => machine.id === prev)) {
+            return prev;
+          }
+          const localMachine = machinesRes.items.find((machine) => machine.isLocal);
+          return localMachine?.id ?? machinesRes.items[0]?.id ?? '';
+        });
+      } else {
+        setMachines([]);
+        setMachinesAvailable(false);
+        setSelectedMachineId('');
+      }
 
       setSelectedSourceModel((prev) => {
         if (prev && folders.some((item) => item.modelId === prev)) {
@@ -109,8 +152,7 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
         if (prev && enginesRes.items.some((engine) => engine.name === prev)) {
           return prev;
         }
-        const installed = enginesRes.items.find((engine) => engine.installed);
-        return installed?.name ?? enginesRes.items[0]?.name ?? '';
+        return pickDefaultEngine(enginesRes.items);
       });
 
       setLoadStatus('ready');
@@ -119,7 +161,7 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
         return;
       }
       if (error instanceof ApiError && error.status === 401) {
-        navigate('/login', { replace: true });
+        navigate('/login', { replace: true, state: { from: location } });
         return;
       }
       setLoadStatus('error');
@@ -129,7 +171,7 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
         forbidden: error instanceof ApiError && error.status === 403,
       });
     }
-  }, [navigate]);
+  }, [navigate, location]);
 
   useEffect(() => {
     void reloadSetup();
@@ -151,6 +193,7 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
       const response = await listQuantizationOptions({
         engine: selectedEngine,
         gpuArch: trimmedGpuArch.length > 0 ? trimmedGpuArch : undefined,
+        machineId: selectedMachineId.length > 0 ? selectedMachineId : undefined,
       });
 
       if (optionsReqRef.current !== requestId) {
@@ -164,7 +207,7 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
         return;
       }
       if (error instanceof ApiError && error.status === 401) {
-        navigate('/login', { replace: true });
+        navigate('/login', { replace: true, state: { from: location } });
         return;
       }
       setOptions([]);
@@ -175,7 +218,7 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
         forbidden: error instanceof ApiError && error.status === 403,
       });
     }
-  }, [loadStatus, selectedEngine, trimmedGpuArch, isGpuArchValidOrEmpty, navigate]);
+  }, [loadStatus, selectedEngine, selectedMachineId, trimmedGpuArch, isGpuArchValidOrEmpty, navigate, location]);
 
   useEffect(() => {
     if (loadStatus !== 'ready' || !selectedEngine) {
@@ -187,7 +230,7 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
       return;
     }
     void reloadOptions();
-  }, [loadStatus, selectedEngine, isGpuArchValidOrEmpty, reloadOptions]);
+  }, [loadStatus, selectedEngine, selectedMachineId, isGpuArchValidOrEmpty, reloadOptions]);
 
   const loadError = useMemo(() => {
     if (!loadErrorSource.hasError) {
@@ -217,6 +260,10 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
     loadStatus,
     loadError,
     folderDownloads,
+    machines,
+    machinesAvailable,
+    selectedMachineId,
+    setSelectedMachineId,
     engines,
     selectedSourceModel,
     setSelectedSourceModel,
