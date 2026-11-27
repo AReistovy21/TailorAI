@@ -5,6 +5,7 @@ the recipe hash and the tools directory, never from raw user text.
 """
 
 import contextlib
+import re
 import subprocess
 import sys
 import threading
@@ -115,12 +116,15 @@ class GgufQuantizer:
         out = self._work_dir / f"{stem}.{recipe.format}.gguf"
         source = self._resolve_source(recipe.source_model)
         tools = self.tools
+        # stage bounds inside 0-99; 100 is set by the job runner on success
+        cut = (35, 65) if recipe.calibration_dataset is not None else (50, 50)
         try:
             self._run(
                 "convert_hf_to_gguf.py",
                 [tools.python, str(tools.convert_script), str(source)]
                 + ["--outfile", str(f16), "--outtype", "f16"],
                 job,
+                _Stage(job, 0, cut[0], "Converting to F16"),
             )
             quantize = [str(tools.quantize)]
             if recipe.calibration_dataset is not None:
@@ -130,12 +134,14 @@ class GgufQuantizer:
                     [str(tools.imatrix), "-m", str(f16), "-f", str(dataset)]
                     + ["-o", str(imatrix)],
                     job,
+                    _Stage(job, cut[0], cut[1], "Calibrating with llama-imatrix"),
                 )
                 quantize += ["--imatrix", str(imatrix)]
             self._run(
                 "llama-quantize",
                 [*quantize, str(f16), str(out), recipe.format],
                 job,
+                _Stage(job, cut[1], 99, f"Quantizing to {recipe.format}"),
             )
         except BaseException:
             _remove(out)
@@ -152,10 +158,58 @@ class GgufQuantizer:
         except OSError:
             return False
 
-    def _run(self, name: str, argv: list[str], job: JobContext) -> None:
-        code = self._runner(argv, job.log, job.is_cancelled)
+    def _run(
+        self, name: str, argv: list[str], job: JobContext, stage: "_Stage"
+    ) -> None:
+        code = self._runner(argv, stage.log, job.is_cancelled)
         if code != 0:
             raise DomainError("quantization_failed", f"{name} failed (exit {code}).")
+        stage.advance(1, 1)
+
+
+# Real lines (llama.cpp b-series, 2026-11): converter tqdm `Writing:  21%|##  | ...`,
+# llama-quantize `[   1/ 311] output.weight ...`, llama-imatrix
+# `computing over 15 chunks, ...` then `[1]1.0083,[2]1.0060,...` per pass.
+_PERCENT = re.compile(r"Writing:\s*(\d+)%")
+_TENSOR = re.compile(r"^\[\s*(\d+)/\s*(\d+)\]")
+_CHUNKS = re.compile(r"computing over (\d+) chunks")
+_CHUNK_DONE = re.compile(r"\[(\d+)\]\d")
+
+
+class _Stage:
+    """One tool's slice of the 0-99 bar, moved by its output; never goes back."""
+
+    def __init__(self, job: JobContext, start: int, end: int, message: str) -> None:
+        self._job = job
+        self._start = start
+        self._end = end
+        self._message = message
+        self._value = start
+        self._chunks = 0
+        job.set_progress(start, message)
+
+    def log(self, line: str) -> None:
+        self._job.log(line)
+        with contextlib.suppress(Exception):  # a parse error must not stop the run
+            self._parse(line)
+
+    def advance(self, done: int, total: int) -> None:
+        if total <= 0:
+            return
+        value = self._start + (self._end - self._start) * min(done, total) // total
+        if value > self._value:
+            self._value = value
+            self._job.set_progress(value, self._message)
+
+    def _parse(self, line: str) -> None:
+        if m := _PERCENT.search(line):
+            self.advance(int(m[1]), 100)
+        elif m := _TENSOR.match(line):
+            self.advance(int(m[1]), int(m[2]))
+        elif m := _CHUNKS.search(line):
+            self._chunks = int(m[1])
+        elif self._chunks and (done := _CHUNK_DONE.findall(line)):
+            self.advance(int(done[-1]), self._chunks)
 
 
 def _remove(path: Path) -> None:

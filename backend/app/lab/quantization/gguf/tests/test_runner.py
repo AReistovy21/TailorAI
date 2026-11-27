@@ -102,12 +102,16 @@ class _Job:
     def __init__(self) -> None:
         self.lines: list[str] = []
         self.job_id = uuid.uuid4()
+        self.progress: list[int] = []
 
     def log(self, line: str) -> None:
         self.lines.append(line)
 
     def is_cancelled(self) -> bool:
         return False
+
+    def set_progress(self, percent: int, message: str | None = None) -> None:
+        self.progress.append(percent)
 
 
 @pytest.mark.skipif(
@@ -126,6 +130,11 @@ def test_real_tools_quantize_a_tiny_model(tmp_path: Path) -> None:
     assert plugin is not None
     recipe = Recipe(source_model="tiny", method="gguf", format="Q8_0")
 
-    out = plugin.execute(recipe, cast(JobContext, _Job()))
+    job = _Job()
+    out = plugin.execute(recipe, cast(JobContext, job))
 
     assert plugin.verify(out)
+    assert job.progress == sorted(job.progress)
+    # more values than the stage starts and ends: the real output moved the bar
+    assert len(set(job.progress)) > 4
+    assert max(job.progress) == 99
