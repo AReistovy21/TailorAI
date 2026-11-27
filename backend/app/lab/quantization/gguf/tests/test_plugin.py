@@ -38,6 +38,9 @@ class FakeJob:
     def is_cancelled(self) -> bool:
         return False
 
+    def set_progress(self, percent: int, message: str | None = None) -> None:
+        pass  # JobContext has it; P2.6d tests record it in test_progress.py
+
 
 class FakeRunner:
     """Records each command and writes the output file the real tool would."""

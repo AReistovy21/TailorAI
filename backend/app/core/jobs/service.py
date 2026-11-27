@@ -1,7 +1,7 @@
 """Reading jobs, always scoped to their owner."""
 
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from typing import Protocol
 
 from sqlalchemy import func, select, update
@@ -27,6 +27,16 @@ async def get_job(
     return await session.scalar(
         select(Job).where(Job.id == job_id, Job.owner_id == owner_id)
     )
+
+
+async def get_jobs(
+    session: AsyncSession, owner_id: uuid.UUID, ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, Job]:
+    """The owner's jobs among `ids`, by id; jobs of other owners are left out."""
+    rows = await session.scalars(
+        select(Job).where(Job.owner_id == owner_id, Job.id.in_(ids))
+    )
+    return {job.id: job for job in rows}
 
 
 async def list_jobs(

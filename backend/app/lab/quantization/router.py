@@ -8,11 +8,12 @@ from app.core.errors import ServiceUnavailableError, UnprocessableError
 from app.core.jobs import service as jobs_service
 from app.core.jobs.runner import JobRunner
 from app.core.jobs.schemas import JobRead
-from app.core.schemas import parse, parse_query
+from app.core.schemas import PageQuery, parse, parse_query
 from app.db.core import get_core_session
 from app.lab.compatibility.rule import check_compatibility
 from app.lab.engines.registry import EngineRegistry
 from app.lab.machines.target import resolve_machine_target
+from app.lab.quantization import history
 from app.lab.quantization.registry import PluginRegistry
 from app.lab.quantization.schemas import (
     OptionsQuery,
@@ -71,6 +72,20 @@ async def list_options() -> Response:
     return jsonify(body.model_dump(by_alias=True, mode="json"))
 
 
+@blueprint.get("/quantizations")
+@require_login
+async def list_history() -> Response:
+    query = parse_query(PageQuery, request.args)
+    body = await history.list_runs(
+        _lab_maker(),
+        get_core_session,
+        current_user().user_id,
+        query.limit,
+        query.offset,
+    )
+    return jsonify(body.model_dump(by_alias=True, mode="json"))
+
+
 @blueprint.post("/quantizations")
 @require_login
 async def start_quantization() -> tuple[Response, int]:
@@ -104,6 +119,15 @@ async def start_quantization() -> tuple[Response, int]:
         job, handler = await jobs_service.create_job(
             session, owner_id, KIND, target.id, {KIND: handler}, resolve_machine_target
         )
+    try:
+        async with maker() as lab_session:
+            await history.record_run(
+                lab_session, owner_id, job.id, recipe, data.engine, job.machine_id
+            )
+    except Exception:
+        async with get_core_session() as session:
+            await jobs_service.cancel_job(session, owner_id, job.id)
+        raise
     runner: JobRunner = current_app.extensions["jobs_runner"]
     runner.submit(handler, job.id, job.machine_id)
     return Response(

@@ -8,6 +8,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
 import app.lab.artifacts.models  # noqa: F401  # registers the tables on the metadata
+import app.lab.quantization.models  # noqa: F401
 from app.db.lab import LabBase
 
 target_metadata = LabBase.metadata
