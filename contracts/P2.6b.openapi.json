@@ -1,0 +1,173 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "P2.6b imatrix cache and dataset files",
+    "version": "1.0.0",
+    "description": "Delta of POST /api/lab/quantizations over P2.6c. Datasets are text files in <data dir>/datasets, chosen by name (file stem). The importance matrix of a run is cached per (model, dataset content, model weights) and reused when only the format changes; the cache has no endpoint."
+  },
+  "paths": {
+    "/api/lab/quantizations": {
+      "post": {
+        "operationId": "startQuantization",
+        "summary": "Quantize a downloaded model as a job (changes of P2.6b only: the dataset is checked before the job starts).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuantizationCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Job queued (kind quantization)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code quantizer_not_found, source_not_downloaded, engine_not_found, machine_not_found or dataset_not_found (calibrationDataset names no file in the datasets folder, also when the name is unsafe)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code recipe_invalid (the message lists every reason), or body malformed (validation shape)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "code lab_database_unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "QuantizationCreate": {
+        "type": "object",
+        "required": [
+          "sourceModel",
+          "method",
+          "format",
+          "engine"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sourceModel": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Hugging Face model id (org/name) already downloaded as a folder"
+          },
+          "method": {
+            "type": "string",
+            "maxLength": 50,
+            "description": "From the options list, for example gguf"
+          },
+          "format": {
+            "type": "string",
+            "maxLength": 50,
+            "description": "From the options list, for example Q4_K_M"
+          },
+          "engine": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Engine the result will run on"
+          },
+          "calibrationDataset": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300,
+            "description": "Only when the option says calibration is optional or required"
+          },
+          "gpuArch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9]+\\.[0-9]+$"
+          },
+          "machineId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "Job": {
+        "type": "object",
+        "description": "Same shape as the job returned by POST /api/lab/jobs"
+      },
+      "DomainError": {
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code",
+                  "message"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}
