@@ -1,5 +1,6 @@
 """API shape of the quantization routes."""
 
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import ConfigDict, Field
@@ -37,3 +38,26 @@ class QuantizationOption(ApiModel):
 
 class QuantizationOptionList(ApiModel):
     items: list[QuantizationOption]
+
+
+class QuantizationRunRead(ApiModel):
+    id: UUID
+    job_id: UUID
+    source_model: str
+    method: str
+    format: str
+    engine: str
+    calibration_dataset: str | None
+    recipe_hash: str
+    machine_id: UUID
+    status: str
+    error_code: str | None
+    message: str | None
+    created_at: datetime
+    duration_seconds: int | None
+    artifact_id: UUID | None
+
+
+class QuantizationRunList(ApiModel):
+    items: list[QuantizationRunRead]
+    total: int
