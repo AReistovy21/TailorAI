@@ -5,6 +5,7 @@
 import hashlib
 import shutil
 import uuid
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import cast
 
@@ -180,3 +181,76 @@ def test_execute_given_a_failing_quantize_keeps_the_cached_imatrix(
     except Exception:  # noqa: BLE001
         pass
     assert cached.exists()
+
+
+# --- review fixes ------------------------------------------------------------
+
+
+class BrokenCache(MemoryCache):
+    def __init__(self, folder: Path, broken: str) -> None:
+        super().__init__(folder)
+        self.broken = broken
+
+    def get(self, key: ImatrixKey) -> Path | None:
+        if self.broken == "get":
+            raise OSError("cache down")
+        return super().get(key)
+
+    def put(self, key: ImatrixKey, path: Path) -> None:
+        if self.broken == "put":
+            raise OSError("cache down")
+        super().put(key, path)
+
+
+def test_execute_given_a_cache_whose_get_fails_computes_and_quantizes(
+    tmp_path: Path, source: Path
+) -> None:
+    runner = FakeRunner()
+    p = build(tmp_path, source, runner, BrokenCache(tmp_path / "cache", "get"))
+    out = p.execute(recipe("Q4_K_M", dataset="d"), cast(JobContext, RecordingJob()))
+    assert imatrix_runs(runner) == 1 and p.verify(out)
+
+
+def test_execute_given_a_cache_whose_put_fails_logs_it_and_quantizes(
+    tmp_path: Path, source: Path
+) -> None:
+    runner = FakeRunner()
+    p = build(tmp_path, source, runner, BrokenCache(tmp_path / "cache", "put"))
+    job = execute(p, "Q4_K_M")
+    assert "Could not store the importance matrix in the cache" in job.lines
+    quantize = quantize_calls(runner)[0]
+    (imatrix,) = [c for c in runner.calls if Path(c[0]).name == "llama-imatrix"]
+    assert quantize[quantize.index("--imatrix") + 1] == imatrix[imatrix.index("-o") + 1]
+
+
+def test_execute_given_a_dataset_runs_imatrix_on_a_hashed_copy_in_the_work_dir(
+    tmp_path: Path, source: Path
+) -> None:
+    seen: dict[str, bytes] = {}
+    runner = FakeRunner()
+
+    def recording(
+        argv: Sequence[str],
+        log: Callable[[str], None],
+        is_cancelled: Callable[[], bool],
+    ) -> int:
+        if Path(argv[0]).name == "llama-imatrix":
+            given = Path(argv[list(argv).index("-f") + 1])
+            seen[str(given)] = given.read_bytes()
+        return runner(argv, log, is_cancelled)
+
+    cache = MemoryCache(tmp_path / "cache")
+    p = GgufQuantizer(
+        TOOLS,
+        recording,
+        tmp_path / "work",
+        resolve_source=lambda model: source,
+        resolve_dataset=lambda name: source / "calibration.txt",
+        cache=cache,
+    )
+    execute(p, "Q4_K_M")
+    ((path, content),) = seen.items()
+    copy = Path(path)
+    assert copy.parent == tmp_path / "work" and copy.name.endswith(".dataset.txt")
+    assert hashlib.sha256(content).hexdigest() == cache.puts[0].dataset_hash
+    assert not copy.exists()  # removed in `finally`

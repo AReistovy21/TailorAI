@@ -19,6 +19,7 @@ from app.db.lab import build_lab_sessionmaker
 from app.lab.quantization.contract import Estimate, PluginMetadata
 from app.lab.quantization.datasets import dataset_hash, resolve_dataset_file
 from app.lab.quantization.imatrix import DbImatrixCache, ImatrixKey, source_fingerprint
+from app.lab.quantization.models import ImatrixEntry
 from app.lab.quantization.registry import PluginRegistry
 from app.lab.quantization.tests.test_quantization_api import (  # noqa: F401  # fixtures
     BODY,
@@ -38,6 +39,8 @@ from conftest import (
 )
 
 KEY = ImatrixKey("org/m", "d" * 64, "f" * 64)
+KEY2 = ImatrixKey("org/other", "e" * 64, "f" * 64)
+MTIME_NS = 1_700_000_000_000_000_000
 CONTENT = b"imatrix-bytes" * 10
 
 
@@ -138,6 +141,8 @@ def make_model(
     for name in names:
         write_safetensors(folder / f"{name}.safetensors", tensors)
     (folder / "config.json").write_text("{}")
+    for weights in folder.glob("*.safetensors"):  # same mtime for every copy
+        os.utime(weights, ns=(MTIME_NS, MTIME_NS))
     return folder
 
 
@@ -383,3 +388,63 @@ def test_start_given_an_existing_dataset_returns_202(
     session = login()
     body = {**BODY, "engine": "llama.cpp", "calibrationDataset": "wiki"}
     assert client.post(START, json=body, headers=session.headers).status_code == 202
+
+
+# --- review fixes ------------------------------------------------------------
+
+
+def test_source_fingerprint_changes_when_a_weight_file_is_rewritten(
+    tmp_path: Path,
+) -> None:
+    folder = make_model(tmp_path / "m")
+    before = source_fingerprint(folder)
+    later = MTIME_NS + 10**9  # one second: NTFS keeps 100 ns steps
+    os.utime(folder / "a.safetensors", ns=(later, later))
+    assert source_fingerprint(folder) != before
+
+
+def test_cache_put_given_the_same_content_under_two_keys_shares_one_file(
+    cache_env: tuple[DbImatrixCache, Path, str],
+) -> None:
+    cache, root, _ = cache_env
+    cache.put(KEY, produced(root))
+    cache.put(KEY2, produced(root))
+    first, second = cache.get(KEY), cache.get(KEY2)
+    assert first is not None and first == second
+    assert [p.name for p in (root / "imatrix").iterdir()] == [first.name]
+
+
+def test_cache_get_given_a_bad_shared_file_keeps_it_while_another_row_uses_it(
+    cache_env: tuple[DbImatrixCache, Path, str],
+) -> None:
+    cache, root, _ = cache_env
+    cache.put(KEY, produced(root))
+    cache.put(KEY2, produced(root))
+    shared = cache.get(KEY)
+    assert shared is not None
+    shared.write_bytes(CONTENT[:5])
+    assert cache.get(KEY) is None
+    assert shared.exists()  # KEY2 still points at it
+    assert cache.get(KEY2) is None
+    assert not shared.exists()  # no row left: the file goes too
+
+
+def test_cache_get_given_a_row_with_a_nul_in_the_path_returns_none(
+    cache_env: tuple[DbImatrixCache, Path, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache, _, _ = cache_env
+    row = ImatrixEntry(
+        id=uuid.uuid4(),
+        source_model=KEY.source_model,
+        dataset_hash=KEY.dataset_hash,
+        source_fingerprint=KEY.source_fingerprint,
+        path="imatrix/a\0b.dat",  # PostgreSQL text cannot hold NUL: fake the read
+        size_bytes=len(CONTENT),
+        sha256=hashlib.sha256(CONTENT).hexdigest(),
+    )
+
+    async def find(session: object, key: ImatrixKey) -> ImatrixEntry:
+        return row
+
+    monkeypatch.setattr(DbImatrixCache, "_find", staticmethod(find))
+    assert cache.get(KEY) is None

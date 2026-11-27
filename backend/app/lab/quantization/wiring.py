@@ -9,10 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.errors import DomainError, NotFoundError, UnprocessableError
 from app.core.jobs.runner import JobContext, JobFailure, JobHandler
 from app.core.settings import Settings
+from app.db.lab import build_lab_sessionmaker
 from app.lab.downloads.paths import UnsafePathError, safe_folder
 from app.lab.engines.capabilities import EngineCapabilities
 from app.lab.engines.registry import EngineRegistry
+from app.lab.quantization.datasets import resolve_dataset_file
 from app.lab.quantization.gguf.plugin import build_gguf_plugin
+from app.lab.quantization.imatrix import DbImatrixCache
 from app.lab.quantization.registry import PluginRegistry
 from app.lab.quantization.service import run_quantization
 from app.lab.recipes.schema import Recipe
@@ -35,19 +38,21 @@ def resolve_source(data_dir: Path, model_id: str) -> Path:
     return folder
 
 
-def _no_dataset(name: str) -> Path:
-    raise NotFoundError("dataset_not_found", f"The dataset {name} does not exist.")
-
-
 def build_quantizers(settings: Settings) -> PluginRegistry:
     registry = PluginRegistry()
     data_dir = settings.lab_data_dir
+    cache = None
+    if settings.lab_database_url:
+        cache = DbImatrixCache(
+            build_lab_sessionmaker(settings.lab_database_url), data_dir
+        )
     plugin = build_gguf_plugin(
         settings.llama_cpp_dir,
         work_dir=data_dir / "artifacts",
         resolve_source=lambda model_id: resolve_source(data_dir, model_id),
-        resolve_dataset=_no_dataset,
+        resolve_dataset=lambda name: resolve_dataset_file(data_dir, name),
         python=settings.llama_convert_python,
+        cache=cache,
     )
     if plugin is not None:
         registry.register(plugin)
