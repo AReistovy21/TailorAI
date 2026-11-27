@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, clearCsrfToken } from '@/lib/http';
-import { listArtifacts, listQuantizationOptions, startQuantization } from './api';
+import {
+  listArtifacts,
+  listQuantizationOptions,
+  listQuantizations,
+  startQuantization,
+} from './api';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -178,6 +183,64 @@ describe('quantization api (P2.9)', () => {
     );
 
     await expect(listArtifacts(20, 0)).rejects.toMatchObject({
+      status: 503,
+      code: 'lab_database_unavailable',
+    });
+  });
+
+  it('fetches quantization options with optional machineId query param', async () => {
+    const machineId = '00000000-0000-0000-0000-000000000001';
+    fetchMock.mockResolvedValueOnce(jsonResponse({ items: [] }, 200));
+
+    await listQuantizationOptions({ engine: 'llama.cpp', machineId });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/lab/quantizations/options?engine=llama.cpp&machineId=${machineId}`,
+      expect.objectContaining({ method: 'GET', credentials: 'include' }),
+    );
+  });
+
+  it('lists quantization history runs with limit/offset and surfaces 503 lab_database_unavailable', async () => {
+    const historyFixture = {
+      items: [
+        {
+          id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+          jobId: '55555555-5555-4555-8555-555555555555',
+          sourceModel: 'Qwen/Qwen3-0.6B',
+          method: 'gguf',
+          format: 'Q8_0',
+          engine: 'llama.cpp',
+          calibrationDataset: null,
+          recipeHash: '3fa9c2abcdef1234567890abcdefc210',
+          machineId: '00000000-0000-0000-0000-000000000001',
+          status: 'succeeded',
+          errorCode: null,
+          message: null,
+          createdAt: '2026-11-26T12:00:00Z',
+          durationSeconds: 72,
+          artifactId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        },
+      ],
+      total: 1,
+    };
+
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(historyFixture, 200))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          { detail: { code: 'lab_database_unavailable', message: 'History DB offline' } },
+          503,
+        ),
+      );
+
+    const page = await listQuantizations(10, 20);
+    expect(page).toEqual(historyFixture);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/lab/quantizations?limit=10&offset=20',
+      expect.objectContaining({ method: 'GET', credentials: 'include' }),
+    );
+
+    await expect(listQuantizations(10, 0)).rejects.toMatchObject({
       status: 503,
       code: 'lab_database_unavailable',
     });

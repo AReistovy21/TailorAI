@@ -81,8 +81,39 @@ const DOWNLOADS_FIXTURE = {
   total: 3,
 };
 
+const MACHINES_FIXTURE = {
+  items: [
+    {
+      id: '00000000-0000-0000-0000-000000000001',
+      name: 'Lio',
+      isLocal: true,
+      status: 'online' as const,
+      hardware: {
+        os: 'Windows',
+        osVersion: '11',
+        cpuCount: 16,
+        ramTotalBytes: 34359738368,
+        diskFreeBytes: 100000000000,
+        gpus: [],
+      },
+    },
+  ],
+  total: 1,
+};
+
 const ENGINES_FIXTURE = {
   items: [
+    {
+      name: 'managed',
+      version: '1.0',
+      installed: true,
+      memoryOverheadBytes: 0,
+      weightFormats: ['safetensors'],
+      kvCacheTypes: ['f16'],
+      minGpuArch: {},
+      maxTokenProbabilities: 0,
+      supportsToolCalls: false,
+    },
     {
       name: 'llama.cpp',
       version: 'b4123',
@@ -106,11 +137,19 @@ const ENGINES_FIXTURE = {
       supportsToolCalls: true,
     },
   ],
-  total: 2,
+  total: 3,
 };
 
 const OPTIONS_LLAMA_FIXTURE = {
   items: [
+    {
+      method: 'gguf',
+      format: 'IQ4_XS',
+      enabled: false,
+      blockedReason: 'Needs a calibration dataset',
+      calibration: 'required' as const,
+      typicalSeconds: 180,
+    },
     {
       method: 'gguf',
       format: 'Q4_K_M',
@@ -121,11 +160,11 @@ const OPTIONS_LLAMA_FIXTURE = {
     },
     {
       method: 'gguf',
-      format: 'IQ4_XS',
+      format: 'Q8_0',
       enabled: true,
       blockedReason: null,
       calibration: 'optional' as const,
-      typicalSeconds: 180,
+      typicalSeconds: 600,
     },
     {
       method: 'awq',
@@ -173,6 +212,42 @@ const ARTIFACT_TWO = {
   createdAt: '2026-11-26T11:45:00Z',
 };
 
+const HISTORY_RUN_ONE = {
+  id: '10101010-1010-4010-8010-101010101010',
+  jobId: '77777777-7777-4777-8777-777777777777',
+  sourceModel: 'Qwen/Qwen3-0.6B',
+  method: 'gguf',
+  format: 'Q8_0',
+  engine: 'llama.cpp',
+  calibrationDataset: 'wikitext-2-raw-v1',
+  recipeHash: '3fa9c2abcdef1234567890abcdefc210',
+  machineId: '00000000-0000-0000-0000-000000000001',
+  status: 'succeeded' as const,
+  errorCode: null,
+  message: null,
+  createdAt: '2026-11-26T12:00:00Z',
+  durationSeconds: 72,
+  artifactId: ARTIFACT_TWO.id,
+};
+
+const HISTORY_RUN_TWO = {
+  id: '20202020-2020-4020-8020-202020202020',
+  jobId: '88888888-8888-4888-8888-888888888888',
+  sourceModel: 'meta-llama/Llama-3.2-1B-Instruct',
+  method: 'gguf',
+  format: 'IQ4_XS',
+  engine: 'llama.cpp',
+  calibrationDataset: null,
+  recipeHash: '99887766554433221100ffeeddccbbaa',
+  machineId: '00000000-0000-0000-0000-000000000001',
+  status: 'failed' as const,
+  errorCode: 'quantization_failed',
+  message: 'llama-quantize exited with code 2',
+  createdAt: '2026-11-26T09:00:00Z',
+  durationSeconds: 12,
+  artifactId: null,
+};
+
 const JOB_FIXTURE = {
   id: '55555555-5555-4555-8555-555555555555',
   kind: 'quantization',
@@ -212,6 +287,9 @@ function setupFetchMock(
     if (url === '/api/auth/csrf') {
       return jsonResponse({ csrfToken: 'test-csrf-token' });
     }
+    if (url === '/api/lab/machines') {
+      return jsonResponse(MACHINES_FIXTURE);
+    }
     if (url.startsWith('/api/lab/models/downloads')) {
       return jsonResponse(DOWNLOADS_FIXTURE);
     }
@@ -223,6 +301,9 @@ function setupFetchMock(
     }
     if (url.startsWith('/api/lab/quantizations/options')) {
       return jsonResponse(OPTIONS_LLAMA_FIXTURE);
+    }
+    if (url.startsWith('/api/lab/quantizations?')) {
+      return jsonResponse({ items: [], total: 0 });
     }
     if (url.startsWith('/api/lab/artifacts')) {
       return jsonResponse({ items: [], total: 0 });
@@ -269,7 +350,7 @@ describe('QuantizationPage (P2.9)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('loads folder models, engines, and options; keeps blocked options visible but disabled with blockedReason', async () => {
+  it('defaults engine to llama.cpp even when managed appears first, renders machine and method selects, and shows blocked format cards with untranslated blockedReason', async () => {
     setupFetchMock(fetchMock);
 
     renderQuantizationPage();
@@ -280,43 +361,69 @@ describe('QuantizationPage (P2.9)', () => {
       'meta-llama/Llama-3.2-1B-Instruct',
       'Qwen/Qwen3-0.6B',
     ]);
-    // Single-file GGUF downloads cannot be quantized as a source folder.
     expect(within(modelSelect).queryByText(/Qwen2\.5-0\.5B-Instruct/)).not.toBeInTheDocument();
 
-    const enabledRadio = await screen.findByRole('radio', { name: /gguf.*Q4_K_M/i });
+    const engineSelect = screen.getByLabelText(/Motore/i) as HTMLSelectElement;
+    expect(engineSelect.value).toBe('llama.cpp');
+
+    const machineSelect = screen.getByLabelText(/Macchina/i) as HTMLSelectElement;
+    expect(machineSelect).toBeEnabled();
+    expect(machineSelect.value).toBe('00000000-0000-0000-0000-000000000001');
+
+    const methodSelect = screen.getByLabelText(/Metodo/i) as HTMLSelectElement;
+    expect(methodSelect.value).toBe('gguf');
+
+    const enabledRadio = await screen.findByRole('radio', { name: /Q4_K_M/i });
     expect(enabledRadio).toBeEnabled();
 
-    const blockedRadio = screen.getByRole('radio', { name: /awq.*INT4/i });
+    const blockedRadio = screen.getByRole('radio', { name: /IQ4_XS/i });
     expect(blockedRadio).toBeDisabled();
-    expect(screen.getByText('llama.cpp does not support AWQ artifacts.')).toBeInTheDocument();
+    expect(screen.getByText('Needs a calibration dataset')).toBeInTheDocument();
   });
 
-  it('shows calibration dataset field only when optional/required and validates required calibration before POST', async () => {
+  it('falls back to disabled local machine option when /api/lab/machines is unavailable', async () => {
+    setupFetchMock(fetchMock, {
+      '/api/lab/machines': () =>
+        jsonResponse({ detail: { code: 'not_found', message: 'Not implemented' } }, 404),
+    });
+
+    renderQuantizationPage();
+
+    const machineSelect = (await screen.findByLabelText(/Macchina/i)) as HTMLSelectElement;
+    expect(machineSelect).toBeDisabled();
+    expect(within(machineSelect).getByRole('option', { name: /Questa macchina \(locale\)/i })).toBeInTheDocument();
+  });
+
+  it('keeps calibration dataset input disabled with hint when calibration is none and validates required calibration before POST', async () => {
     const user = userEvent.setup();
     setupFetchMock(fetchMock, {
+      '/api/lab/machines': () =>
+        jsonResponse({ detail: { code: 'not_found', message: 'Not implemented' } }, 404),
       '/api/lab/quantizations': () => jsonResponse(JOB_FIXTURE, 202),
     });
 
     renderQuantizationPage();
 
-    // Default selected option is gguf Q4_K_M (calibration: none)
-    expect(await screen.findByRole('radio', { name: /gguf.*Q4_K_M/i })).toBeChecked();
-    expect(screen.queryByLabelText(/Dataset di calibrazione/i)).not.toBeInTheDocument();
+    // Default selected option is gguf Q4_K_M (calibration: none) -> input visible but disabled
+    expect(await screen.findByRole('radio', { name: /Q4_K_M/i })).toBeChecked();
+    const disabledCalibration = screen.getByLabelText(/Dataset di calibrazione/i);
+    expect(disabledCalibration).toBeDisabled();
+    expect(screen.getByText(/Usato da imatrix, AWQ e GPTQ/i)).toBeInTheDocument();
 
-    // Select IQ4_XS (calibration: optional) -> field appears and is optional
-    await user.click(screen.getByRole('radio', { name: /gguf.*IQ4_XS/i }));
-    expect(screen.getByLabelText(/Dataset di calibrazione/i)).toBeInTheDocument();
+    // Select Q8_0 (calibration: optional) -> input becomes enabled
+    await user.click(screen.getByRole('radio', { name: /Q8_0/i }));
+    expect(screen.getByLabelText(/Dataset di calibrazione/i)).toBeEnabled();
 
     // Switch engine to vllm where awq INT4 is enabled and calibration: required
     await user.selectOptions(screen.getByLabelText(/Motore/i), 'vllm');
-    expect(await screen.findByRole('radio', { name: /awq.*INT4/i })).toBeEnabled();
+    expect(await screen.findByRole('radio', { name: /INT4/i })).toBeEnabled();
 
     const calibrationInput = screen.getByLabelText(/Dataset di calibrazione/i);
-    expect(calibrationInput).toBeInTheDocument();
+    expect(calibrationInput).toBeEnabled();
 
     // Submit empty -> validation blocks POST
     await user.click(screen.getByRole('button', { name: /Avvia quantizzazione/i }));
-    expect(await screen.findByText(/calibrazione/i, { selector: 'p' })).toBeInTheDocument();
+    expect(await screen.findByText(/Inserisci il dataset di calibrazione/i)).toBeInTheDocument();
     expect(
       fetchMock.mock.calls.some(([url]) => url === '/api/lab/quantizations'),
     ).toBe(false);
@@ -339,10 +446,15 @@ describe('QuantizationPage (P2.9)', () => {
     });
   });
 
-  it('submits recipe, streams live progress and log lines via EventSource, and refreshes artifacts when done', async () => {
+  it('handles queued, running, cancelled, completed live job states and cancels active jobs with CSRF', async () => {
     const user = userEvent.setup();
     setupFetchMock(fetchMock, {
-      '/api/lab/quantizations': () => jsonResponse(JOB_FIXTURE, 202),
+      '/api/lab/quantizations': [
+        () => jsonResponse(JOB_FIXTURE, 202),
+        () => jsonResponse({ ...JOB_FIXTURE, id: '66666666-6666-4666-8666-666666666666' }, 202),
+      ],
+      [`/api/lab/jobs/${JOB_FIXTURE.id}/cancel`]: () =>
+        jsonResponse({ ...JOB_FIXTURE, status: 'cancelled' }, 202),
       '/api/lab/artifacts?limit=20&offset=0': [
         () => jsonResponse({ items: [], total: 0 }, 200),
         () => jsonResponse({ items: [ARTIFACT_ONE], total: 1 }, 200),
@@ -350,54 +462,72 @@ describe('QuantizationPage (P2.9)', () => {
     });
 
     renderQuantizationPage();
-    expect(await screen.findByRole('radio', { name: /gguf.*Q4_K_M/i })).toBeChecked();
+    expect(await screen.findByRole('radio', { name: /Q4_K_M/i })).toBeChecked();
 
+    // Start first job -> queued state with Cancel job button
     await user.click(screen.getByRole('button', { name: /Avvia quantizzazione/i }));
-
-    await waitFor(() => {
-      expect(MockEventSource.instances).toHaveLength(1);
-    });
-    const source = MockEventSource.instances[0]!;
-    expect(source.url).toBe(`/api/lab/jobs/${JOB_FIXTURE.id}/stream`);
-    expect(source.init).toEqual({ withCredentials: true });
+    await waitFor(() => expect(MockEventSource.instances).toHaveLength(1));
+    const source1 = MockEventSource.instances[0]!;
 
     act(() => {
-      source.emit(
+      source1.emit('status', JSON.stringify({ status: 'queued', progress: 0, message: null }));
+    });
+    expect(screen.getByText(/In attesa di un worker libero/i)).toBeInTheDocument();
+
+    // Click Cancel job -> sends POST /api/lab/jobs/{id}/cancel
+    await user.click(screen.getByRole('button', { name: /Annulla job/i }));
+    await waitFor(() => {
+      const cancelCall = fetchMock.mock.calls.find(
+        ([url]) => url === `/api/lab/jobs/${JOB_FIXTURE.id}/cancel`,
+      );
+      expect(cancelCall).toBeDefined();
+      expect(cancelCall![1]!.method).toBe('POST');
+    });
+
+    act(() => {
+      source1.emit(
+        'error',
+        JSON.stringify({ status: 'failed', code: 'job_cancelled', message: 'Cancelled by user' }),
+      );
+    });
+    expect(screen.getByText(/Annullato da te/i)).toBeInTheDocument();
+
+    // Click Run again -> starts a new job
+    await user.click(screen.getByRole('button', { name: /Esegui di nuovo/i }));
+    await waitFor(() => expect(MockEventSource.instances).toHaveLength(2));
+    const source2 = MockEventSource.instances[1]!;
+
+    act(() => {
+      source2.emit(
         'status',
         JSON.stringify({ status: 'running', progress: 55, message: 'Quantizzazione pesi' }),
       );
-      source.emit('log', JSON.stringify({ seq: 0, line: 'convert_hf_to_gguf: loading' }));
-      source.emit('log', JSON.stringify({ seq: 1, line: 'llama-quantize: Q4_K_M pass' }));
+      source2.emit('log', JSON.stringify({ seq: 0, line: 'convert_hf_to_gguf: loading' }));
+      source2.emit('log', JSON.stringify({ seq: 1, line: 'llama-quantize: Q4_K_M pass' }));
     });
 
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '55');
-    expect(screen.getByText('55%')).toBeInTheDocument();
     expect(screen.getByText('convert_hf_to_gguf: loading')).toBeInTheDocument();
     expect(screen.getByText('llama-quantize: Q4_K_M pass')).toBeInTheDocument();
 
     act(() => {
-      source.emit(
+      source2.emit(
         'done',
         JSON.stringify({ status: 'succeeded', progress: 100, message: 'Completato' }),
       );
     });
 
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
-    expect(screen.getByText('100%')).toBeInTheDocument();
-    expect(source.close).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Artefatto pronto/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Vedi in Artefatti/i })).toBeInTheDocument();
+    expect(source2.close).toHaveBeenCalledTimes(1);
 
-    // Artifacts refreshed automatically after job succeeded
-    const artifactsSection = screen.getByRole('region', { name: /Artefatti quantizzati/i });
+    const artifactsSection = screen.getByRole('region', { name: /Artefatti/i });
     expect(
-      await within(artifactsSection).findByText('meta-llama/Llama-3.2-1B-Instruct'),
+      await within(artifactsSection).findByText(/meta-llama\/Llama-3\.2-1B-Instruct/),
     ).toBeInTheDocument();
-    expect(within(artifactsSection).getByText('Q4_K_M')).toBeInTheDocument();
-    expect(within(artifactsSection).getByTitle(ARTIFACT_ONE.recipeHash)).toBeInTheDocument();
-    expect(within(artifactsSection).getByTitle(ARTIFACT_ONE.sha256)).toBeInTheDocument();
-    expect(within(artifactsSection).getByText(/768(?:\.|,)0 MiB/)).toBeInTheDocument();
   });
 
-  it('displays domain error code and message when job fails or POST returns 404/422/503', async () => {
+  it('shows failed job message, Open full log toggle, Retry button, and 404/422/503 submit errors', async () => {
     const user = userEvent.setup();
     setupFetchMock(fetchMock, {
       '/api/lab/quantizations': [
@@ -432,11 +562,12 @@ describe('QuantizationPage (P2.9)', () => {
             503,
           ),
         () => jsonResponse(JOB_FIXTURE, 202),
+        () => jsonResponse({ ...JOB_FIXTURE, id: '66666666-6666-4666-8666-666666666666' }, 202),
       ],
     });
 
     renderQuantizationPage();
-    expect(await screen.findByRole('radio', { name: /gguf.*Q4_K_M/i })).toBeChecked();
+    expect(await screen.findByRole('radio', { name: /Q4_K_M/i })).toBeChecked();
 
     // 422 recipe_invalid
     await user.click(screen.getByRole('button', { name: /Avvia quantizzazione/i }));
@@ -448,21 +579,18 @@ describe('QuantizationPage (P2.9)', () => {
     await user.click(screen.getByRole('button', { name: /Avvia quantizzazione/i }));
     const alert404 = await screen.findByRole('alert');
     expect(alert404).toHaveTextContent('source_not_downloaded');
-    expect(alert404).toHaveTextContent('Model folder is missing on disk.');
 
     // 503 lab_database_unavailable
     await user.click(screen.getByRole('button', { name: /Avvia quantizzazione/i }));
     const alert503 = await screen.findByRole('alert');
     expect(alert503).toHaveTextContent('lab_database_unavailable');
-    expect(alert503).toHaveTextContent('Lab database offline.');
 
-    // 202 then SSE job failure
+    // 202 then SSE job failure with logs
     await user.click(screen.getByRole('button', { name: /Avvia quantizzazione/i }));
-    await waitFor(() => {
-      expect(MockEventSource.instances).toHaveLength(1);
-    });
+    await waitFor(() => expect(MockEventSource.instances).toHaveLength(1));
     const source = MockEventSource.instances[0]!;
     act(() => {
+      source.emit('log', JSON.stringify({ seq: 0, line: 'llama-quantize: error line 42' }));
       source.emit(
         'error',
         JSON.stringify({
@@ -474,12 +602,25 @@ describe('QuantizationPage (P2.9)', () => {
     });
 
     const jobAlert = await screen.findByRole('alert');
-    expect(jobAlert).toHaveTextContent('quantization_failed');
     expect(jobAlert).toHaveTextContent('Conversion crashed at step 3.');
+    expect(screen.getByText(/Quantizzazione non riuscita/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Apri log completo/i }));
+    expect(screen.getByText('llama-quantize: error line 42')).toBeInTheDocument();
+
+    // Retry button re-submits the recipe
+    await user.click(screen.getByRole('button', { name: /Riprova/i }));
+    await waitFor(() => expect(MockEventSource.instances).toHaveLength(2));
   });
 
-  it('paginates artifacts with limit/offset, handles 503 retry, empty folder state, and 401 redirect', async () => {
+  it('paginates artifacts, copies full SHA-256, and handles 503 retry', async () => {
     const user = userEvent.setup();
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+
     setupFetchMock(fetchMock, {
       '/api/lab/artifacts?limit=20&offset=0': [
         () =>
@@ -496,25 +637,28 @@ describe('QuantizationPage (P2.9)', () => {
 
     renderQuantizationPage(true);
 
-    // 503 error in artifacts panel with retry
-    const artifactsRegion = screen.getByRole('region', { name: /Artefatti quantizzati/i });
+    const artifactsRegion = screen.getByRole('region', { name: /Artefatti/i });
     const alert = await within(artifactsRegion).findByRole('alert');
     expect(alert).toHaveTextContent('lab_database_unavailable');
     await user.click(within(alert).getByRole('button', { name: 'Riprova' }));
 
     expect(
-      await within(artifactsRegion).findByText('meta-llama/Llama-3.2-1B-Instruct'),
+      await within(artifactsRegion).findByText(/meta-llama\/Llama-3\.2-1B-Instruct/),
     ).toBeInTheDocument();
     expect(within(artifactsRegion).getByText('1–1 di 25')).toBeInTheDocument();
 
+    // Copy hash button copies full sha256
+    await user.click(within(artifactsRegion).getByRole('button', { name: /Copia hash/i }));
+    expect(writeTextMock).toHaveBeenCalledWith(ARTIFACT_ONE.sha256);
+
     // Next page
     await user.click(within(artifactsRegion).getByRole('button', { name: 'Successivo' }));
-    expect(await within(artifactsRegion).findByText('Qwen/Qwen3-0.6B')).toBeInTheDocument();
+    expect(await within(artifactsRegion).findByText(/Qwen\/Qwen3-0\.6B/)).toBeInTheDocument();
 
     // Previous page
     await user.click(within(artifactsRegion).getByRole('button', { name: 'Precedente' }));
     expect(
-      await within(artifactsRegion).findByText('meta-llama/Llama-3.2-1B-Instruct'),
+      await within(artifactsRegion).findByText(/meta-llama\/Llama-3\.2-1B-Instruct/),
     ).toBeInTheDocument();
 
     // Language switch to EN
@@ -523,15 +667,82 @@ describe('QuantizationPage (P2.9)', () => {
     expect(document.body.textContent).not.toMatch(/\b(Suite|Fit)\b/);
   });
 
-  it('shows empty downloaded folders state with link to /setup and redirects on 401', async () => {
+  it('lists history runs, expands a row to replay full log stream, paginates, and persists hide/show state in localStorage', async () => {
+    const user = userEvent.setup();
+    setupFetchMock(fetchMock, {
+      '/api/lab/quantizations?limit=10&offset=0': () =>
+        jsonResponse({ items: [HISTORY_RUN_ONE], total: 15 }, 200),
+      '/api/lab/quantizations?limit=10&offset=10': () =>
+        jsonResponse({ items: [HISTORY_RUN_TWO], total: 15 }, 200),
+    });
+
+    const first = renderQuantizationPage();
+
+    const historyRegion = await screen.findByRole('region', { name: /Cronologia/i });
+    const togglePanelBtn = within(historyRegion).getByRole('button', { name: /Nascondi/i });
+    expect(togglePanelBtn).toHaveAttribute('aria-expanded', 'true');
+    const controlsId = togglePanelBtn.getAttribute('aria-controls');
+    expect(controlsId).toBeTruthy();
+
+    // Row shows recipe and machine
+    const rowButton = await within(historyRegion).findByRole('button', {
+      name: /Qwen\/Qwen3-0\.6B.*gguf.*Q8_0/i,
+    });
+    expect(rowButton).toHaveAttribute('aria-expanded', 'false');
+
+    // Expand row via keyboard/click -> shows recipeHash, calibrationDataset, artifact link, Open full log
+    await user.click(rowButton);
+    expect(rowButton).toHaveAttribute('aria-expanded', 'true');
+    expect(within(historyRegion).getByTitle(HISTORY_RUN_ONE.recipeHash)).toBeInTheDocument();
+    expect(within(historyRegion).getByText('wikitext-2-raw-v1')).toBeInTheDocument();
+    expect(within(historyRegion).getByRole('link', { name: /Vedi artefatto/i })).toBeInTheDocument();
+
+    // Open full log replays GET /api/lab/jobs/{jobId}/stream
+    await user.click(within(historyRegion).getByRole('button', { name: /Apri log completo/i }));
+    await waitFor(() => expect(MockEventSource.instances).toHaveLength(1));
+    const logSource = MockEventSource.instances[0]!;
+    expect(logSource.url).toBe(`/api/lab/jobs/${HISTORY_RUN_ONE.jobId}/stream`);
+
+    act(() => {
+      logSource.emit('log', JSON.stringify({ seq: 0, line: '00:31 llama-quantize Q8_0' }));
+      logSource.emit(
+        'done',
+        JSON.stringify({ status: 'succeeded', progress: 100, message: 'Done' }),
+      );
+    });
+    expect(within(historyRegion).getByText('00:31 llama-quantize Q8_0')).toBeInTheDocument();
+
+    // History pagination -> Next page
+    expect(within(historyRegion).getByText('1–1 di 15')).toBeInTheDocument();
+    await user.click(within(historyRegion).getByRole('button', { name: 'Successivo' }));
+    expect(
+      await within(historyRegion).findByRole('button', {
+        name: /meta-llama\/Llama-3\.2-1B-Instruct.*IQ4_XS/i,
+      }),
+    ).toBeInTheDocument();
+
+    // Hide history panel and verify persisted across remount
+    await user.click(togglePanelBtn);
+    expect(togglePanelBtn).toHaveAttribute('aria-expanded', 'false');
+    first.unmount();
+
+    renderQuantizationPage();
+    const remountedHistory = await screen.findByRole('region', { name: /Cronologia/i });
+    const showBtn = within(remountedHistory).getByRole('button', { name: /Mostra/i });
+    expect(showBtn).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('shows empty states (no downloaded folders, no artifacts, empty history) and redirects on 401', async () => {
     setupFetchMock(fetchMock, {
       '/api/lab/models/downloads?limit=100&offset=0': () =>
         jsonResponse({ items: [DOWNLOADS_FIXTURE.items[1]], total: 1 }, 200),
     });
 
     const first = renderQuantizationPage();
-    expect(await screen.findByText(/Nessun modello scaricato come cartella/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Modelli/i })).toHaveAttribute('href', '/setup');
+    expect(await screen.findByText(/Nessun modello scaricato al momento/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Vai a Modelli/i })).toHaveAttribute('href', '/setup');
+    expect(await screen.findByText(/Nessun file quantizzato al momento/i)).toBeInTheDocument();
+    expect(await screen.findByText(/La cronologia è vuota/i)).toBeInTheDocument();
     first.unmount();
 
     setupFetchMock(fetchMock, {
