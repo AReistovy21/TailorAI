@@ -1,5 +1,6 @@
 """Artifacts of one owner."""
 
+from collections.abc import Collection
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -23,3 +24,15 @@ async def list_artifacts(
         .offset(offset)
     )
     return list(rows), total or 0
+
+
+async def latest_by_recipe_hash(
+    session: AsyncSession, owner_id: UUID, hashes: Collection[str]
+) -> dict[str, UUID]:
+    """The id of the owner's newest artifact for each recipe hash."""
+    rows = await session.execute(
+        select(Artifact.recipe_hash, Artifact.id)
+        .where(Artifact.owner_id == owner_id, Artifact.recipe_hash.in_(hashes))
+        .order_by(Artifact.created_at, Artifact.id)
+    )
+    return {h: i for h, i in rows}  # oldest first, so the newest row wins
