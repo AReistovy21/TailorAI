@@ -38,6 +38,7 @@ def vllm_spec() -> EngineSpec:
             min_gpu_arch={"awq": (7, 5), "gptq": (7, 0), "fp8": (8, 9)},
             max_token_probabilities=20,
             supports_tool_calls=False,
+            cuda_graphs=True,
         ),
     )
 

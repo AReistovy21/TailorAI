@@ -19,6 +19,8 @@ class EngineCapabilities:
     memory_overhead_bytes: int = DEFAULT_MEMORY_OVERHEAD_BYTES
     # The engine serves the model of its running session: a request may omit it.
     serves_own_model: bool = False
+    # The engine can run with CUDA graphs (P2.10); needs an NVIDIA GPU.
+    cuda_graphs: bool = False
 
     def __post_init__(self) -> None:
         if not self.weight_formats:

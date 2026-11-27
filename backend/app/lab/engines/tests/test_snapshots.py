@@ -83,6 +83,22 @@ def test_capabilities_hash_given_one_changed_field_differs() -> None:
     assert capabilities_hash(parse_declaration(changed)) != EXPECTED_HASH
 
 
+def test_parse_declaration_given_cuda_graphs_flag_reads_it() -> None:
+    assert parse_declaration(DECLARATION).cuda_graphs is False
+    assert parse_declaration({**DECLARATION, "cudaGraphs": True}).cuda_graphs is True
+
+
+def test_parse_declaration_given_non_bool_cuda_graphs_raises() -> None:
+    with pytest.raises(InvalidDeclarationError):
+        parse_declaration({**DECLARATION, "cudaGraphs": "yes"})
+
+
+def test_capabilities_hash_given_cuda_graphs_true_differs() -> None:
+    graphs = {**DECLARATION, "cudaGraphs": True}
+
+    assert capabilities_hash(parse_declaration(graphs)) != EXPECTED_HASH
+
+
 def test_record_given_valid_declaration_stores_a_snapshot_with_date_and_hash(
     tmp_path: Path,
 ) -> None:
