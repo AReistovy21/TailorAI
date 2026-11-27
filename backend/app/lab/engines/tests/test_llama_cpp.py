@@ -301,3 +301,7 @@ def test_stream_given_chat_on_a_server_without_template_endpoint_sends_raw(
     list(engine.stream(GenerationRequest("Capital?", 8, chat=True)))
 
     assert _prompts(prompts_file) == ["Capital?"]
+
+
+def test_llama_cpp_spec_declares_cuda_graphs() -> None:
+    assert llama_cpp.llama_cpp_spec().capabilities.cuda_graphs is True
