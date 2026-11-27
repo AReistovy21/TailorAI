@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, Lock, Play, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useController, useForm } from 'react-hook-form';
 import type { ModelDownloadRead } from '@/features/downloads/schemas';
 import type { RegisteredEngine } from '@/features/engines/schemas';
 import type { Machine } from '@/features/machines/schemas';
@@ -115,9 +115,9 @@ export function QuantizationRecipeForm({
   const [selectedMethod, setSelectedMethod] = useState('');
 
   const {
+    control,
     register,
     handleSubmit,
-    watch,
     setValue,
     setError,
     formState: { errors },
@@ -134,7 +134,10 @@ export function QuantizationRecipeForm({
     },
   });
 
-  const watchedOptionKey = watch('optionKey');
+  const { field: optionKeyField } = useController({
+    name: 'optionKey',
+    control,
+  });
 
   useEffect(() => {
     setValue('sourceModel', selectedSourceModel, { shouldValidate: false });
@@ -152,40 +155,51 @@ export function QuantizationRecipeForm({
     setValue('gpuArch', gpuArch, { shouldValidate: false });
   }, [gpuArch, setValue]);
 
-  useEffect(() => {
-    setSelectedMethod((prev) => {
-      if (prev && distinctMethods.includes(prev)) {
-        return prev;
-      }
-      return pickDefaultMethod(options);
-    });
-  }, [distinctMethods, options]);
+  // Derive method and default option synchronously during render so radios and
+  // calibration availability never commit an out-of-sync intermediate frame.
+  const effectiveMethod = useMemo(() => {
+    if (selectedMethod && distinctMethods.includes(selectedMethod)) {
+      return selectedMethod;
+    }
+    return pickDefaultMethod(options);
+  }, [selectedMethod, distinctMethods, options]);
 
   useEffect(() => {
-    setValue('method', selectedMethod, { shouldValidate: false });
-  }, [selectedMethod, setValue]);
+    if (selectedMethod !== effectiveMethod) {
+      setSelectedMethod(effectiveMethod);
+    }
+  }, [selectedMethod, effectiveMethod]);
+
+  useEffect(() => {
+    setValue('method', effectiveMethod, { shouldValidate: false });
+  }, [effectiveMethod, setValue]);
 
   const methodOptions = useMemo(() => {
-    if (!selectedMethod) {
+    if (!effectiveMethod) {
       return options;
     }
-    return options.filter((opt) => opt.method === selectedMethod);
-  }, [options, selectedMethod]);
+    return options.filter((opt) => opt.method === effectiveMethod);
+  }, [options, effectiveMethod]);
 
-  useEffect(() => {
-    const parsed = parseOptionKey(watchedOptionKey);
+  const effectiveOptionKey = useMemo(() => {
+    const parsed = parseOptionKey(optionKeyField.value);
     const matchingEnabled = parsed
       ? methodOptions.find(
           (opt) => opt.method === parsed.method && opt.format === parsed.format && opt.enabled,
         )
       : undefined;
     if (matchingEnabled) {
-      return;
+      return buildOptionKey(matchingEnabled.method, matchingEnabled.format);
     }
     const firstEnabled = methodOptions.find((opt) => opt.enabled);
-    const nextKey = firstEnabled ? buildOptionKey(firstEnabled.method, firstEnabled.format) : '';
-    setValue('optionKey', nextKey, { shouldValidate: false });
-  }, [methodOptions, watchedOptionKey, setValue]);
+    return firstEnabled ? buildOptionKey(firstEnabled.method, firstEnabled.format) : '';
+  }, [methodOptions, optionKeyField.value]);
+
+  useEffect(() => {
+    if (optionKeyField.value !== effectiveOptionKey) {
+      setValue('optionKey', effectiveOptionKey, { shouldValidate: false });
+    }
+  }, [optionKeyField.value, effectiveOptionKey, setValue]);
 
   useEffect(() => {
     for (const item of validationErrors) {
@@ -197,14 +211,14 @@ export function QuantizationRecipeForm({
   }, [validationErrors, setError]);
 
   const selectedOption = useMemo(() => {
-    const parsed = parseOptionKey(watchedOptionKey);
+    const parsed = parseOptionKey(effectiveOptionKey);
     if (!parsed) {
       return null;
     }
     return (
       options.find((opt) => opt.method === parsed.method && opt.format === parsed.format) ?? null
     );
-  }, [options, watchedOptionKey]);
+  }, [options, effectiveOptionKey]);
 
   const calibrationDisabled = !selectedOption || selectedOption.calibration === 'none';
 
@@ -317,8 +331,8 @@ export function QuantizationRecipeForm({
         ) : null}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+        <div className="min-w-0">
           <label htmlFor="quant-machine" className="block text-xs font-medium text-muted">
             {t.quantization.machineLabel}
           </label>
@@ -344,7 +358,7 @@ export function QuantizationRecipeForm({
           </select>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <label htmlFor="quant-engine" className="block text-xs font-medium text-muted">
             {t.quantization.engineLabel}
           </label>
@@ -370,15 +384,15 @@ export function QuantizationRecipeForm({
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+        <div className="min-w-0">
           <label htmlFor="quant-method" className="block text-xs font-medium text-muted">
             {t.quantization.methodLabel}
           </label>
           <select
             id="quant-method"
             disabled={distinctMethods.length === 0}
-            value={selectedMethod}
+            value={effectiveMethod}
             className={cn(
               GLASS_INSET_CLASS,
               'mt-1.5 w-full px-3.5 py-2.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-65',
@@ -398,7 +412,7 @@ export function QuantizationRecipeForm({
           </select>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <label htmlFor="quant-gpu-arch" className="block text-xs font-medium text-muted">
             {t.quantization.gpuArchLabel}
           </label>
@@ -490,7 +504,7 @@ export function QuantizationRecipeForm({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {methodOptions.map((option) => {
               const key = buildOptionKey(option.method, option.format);
-              const isSelected = watchedOptionKey === key;
+              const isSelected = effectiveOptionKey === key;
               const isBlocked = !option.enabled;
               const description =
                 t.quantization.formatDescriptions[option.format] ??
@@ -513,10 +527,12 @@ export function QuantizationRecipeForm({
                       <>
                         <input
                           type="radio"
+                          name={optionKeyField.name}
                           value={key}
+                          checked={false}
                           disabled
+                          readOnly
                           className="sr-only"
-                          {...register('optionKey')}
                         />
                         <Lock
                           className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted"
@@ -526,9 +542,12 @@ export function QuantizationRecipeForm({
                     ) : (
                       <input
                         type="radio"
+                        name={optionKeyField.name}
                         value={key}
+                        checked={isSelected}
+                        onChange={() => optionKeyField.onChange(key)}
+                        onBlur={optionKeyField.onBlur}
                         className="mt-0.5 h-4 w-4 shrink-0 accent-[#38bdf8]"
-                        {...register('optionKey')}
                       />
                     )}
                     <div className="min-w-0 flex-1">
