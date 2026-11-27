@@ -752,4 +752,190 @@ describe('QuantizationPage (P2.9)', () => {
     renderQuantizationPage();
     expect(await screen.findByText('Login page')).toBeInTheDocument();
   });
+
+  it('updates the live job panel heading from "Job in corso" to "Ultimo job" once a job finishes (P2.9 second pass)', async () => {
+    const user = userEvent.setup();
+    setupFetchMock(fetchMock, {
+      '/api/lab/quantizations': [
+        () => jsonResponse(JOB_FIXTURE, 202),
+        () => jsonResponse({ ...JOB_FIXTURE, id: '66666666-6666-4666-8666-666666666666' }, 202),
+        () => jsonResponse({ ...JOB_FIXTURE, id: '77777777-7777-4777-8777-777777777777' }, 202),
+      ],
+      [`/api/lab/jobs/${JOB_FIXTURE.id}/cancel`]: () =>
+        jsonResponse({ ...JOB_FIXTURE, status: 'cancelled' }, 202),
+    });
+
+    renderQuantizationPage(true);
+    expect(await screen.findByRole('radio', { name: /Q4_K_M/i })).toBeChecked();
+
+    // Idle state must not say "Job in corso"
+    expect(screen.queryByRole('heading', { name: 'Job in corso' })).not.toBeInTheDocument();
+
+    // Job 1: queued -> running -> succeeded
+    await user.click(screen.getByRole('button', { name: /Avvia quantizzazione/i }));
+    await waitFor(() => expect(MockEventSource.instances).toHaveLength(1));
+    const source1 = MockEventSource.instances[0]!;
+
+    act(() => {
+      source1.emit('status', JSON.stringify({ status: 'queued', progress: 0, message: null }));
+    });
+    expect(screen.getByRole('heading', { name: 'Job in corso' })).toBeInTheDocument();
+
+    act(() => {
+      source1.emit('status', JSON.stringify({ status: 'running', progress: 40, message: 'Working' }));
+    });
+    expect(screen.getByRole('heading', { name: 'Job in corso' })).toBeInTheDocument();
+
+    act(() => {
+      source1.emit('done', JSON.stringify({ status: 'succeeded', progress: 100, message: 'Done' }));
+    });
+    expect(screen.getByRole('heading', { name: 'Ultimo job' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Job in corso' })).not.toBeInTheDocument();
+
+    // Job 2: cancelled -> "Ultimo job"
+    await user.click(screen.getByRole('button', { name: /Avvia quantizzazione/i }));
+    await waitFor(() => expect(MockEventSource.instances).toHaveLength(2));
+    const source2 = MockEventSource.instances[1]!;
+
+    act(() => {
+      source2.emit('status', JSON.stringify({ status: 'queued', progress: 0, message: null }));
+    });
+    expect(screen.getByRole('heading', { name: 'Job in corso' })).toBeInTheDocument();
+
+    act(() => {
+      source2.emit(
+        'error',
+        JSON.stringify({ status: 'failed', code: 'job_cancelled', message: 'Cancelled by user' }),
+      );
+    });
+    expect(screen.getByRole('heading', { name: 'Ultimo job' })).toBeInTheDocument();
+
+    // Job 3: failed -> "Ultimo job" (and "Last job" in EN)
+    await user.click(screen.getByRole('button', { name: /Avvia quantizzazione/i }));
+    await waitFor(() => expect(MockEventSource.instances).toHaveLength(3));
+    const source3 = MockEventSource.instances[2]!;
+
+    act(() => {
+      source3.emit(
+        'error',
+        JSON.stringify({ status: 'failed', code: 'quantization_failed', message: 'Crash' }),
+      );
+    });
+    expect(screen.getByRole('heading', { name: 'Ultimo job' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: 'EN' }));
+    expect(screen.getByRole('heading', { name: 'Last job' })).toBeInTheDocument();
+  });
+
+  it('renders history rows with full source model, method, format, and engine without truncating the recipe text (P2.9 second pass)', async () => {
+    setupFetchMock(fetchMock, {
+      '/api/lab/quantizations?limit=10&offset=0': () =>
+        jsonResponse({ items: [HISTORY_RUN_ONE, HISTORY_RUN_TWO], total: 2 }, 200),
+    });
+
+    renderQuantizationPage();
+
+    const historyRegion = await screen.findByRole('region', { name: /Cronologia/i });
+    const rowButton = await within(historyRegion).findByRole('button', {
+      name: /meta-llama\/Llama-3\.2-1B-Instruct.*gguf.*IQ4_XS.*llama\.cpp/i,
+    });
+
+    const formatToken = within(rowButton).getByText(/gguf\s+IQ4_XS/);
+    expect(formatToken).not.toHaveClass('truncate');
+    expect(formatToken.parentElement).not.toHaveClass('truncate');
+    expect(within(rowButton).getByText(/meta-llama\/Llama-3\.2-1B-Instruct/)).not.toHaveClass(
+      'truncate',
+    );
+    expect(within(rowButton).getByText(/llama\.cpp/)).not.toHaveClass('truncate');
+  });
+
+  it('refetches artifacts and history immediately when stream status becomes succeeded and keeps existing artifacts visible while refetching (P2.9 second pass)', async () => {
+    const user = userEvent.setup();
+
+    let resolveArtifactsRefetch!: (response: Response) => void;
+    const pendingArtifactsRefetch = new Promise<Response>((resolve) => {
+      resolveArtifactsRefetch = resolve;
+    });
+    let resolveHistoryRefetch!: (response: Response) => void;
+    const pendingHistoryRefetch = new Promise<Response>((resolve) => {
+      resolveHistoryRefetch = resolve;
+    });
+
+    let artifactsCalls = 0;
+    let historyCalls = 0;
+
+    setupFetchMock(fetchMock, {
+      '/api/lab/quantizations': () => jsonResponse(JOB_FIXTURE, 202),
+      '/api/lab/artifacts?limit=20&offset=0': () => {
+        artifactsCalls += 1;
+        if (artifactsCalls === 1) {
+          return jsonResponse({ items: [ARTIFACT_ONE], total: 1 }, 200);
+        }
+        return pendingArtifactsRefetch;
+      },
+      '/api/lab/quantizations?limit=10&offset=0': () => {
+        historyCalls += 1;
+        if (historyCalls === 1) {
+          return jsonResponse({ items: [HISTORY_RUN_TWO], total: 1 }, 200);
+        }
+        return pendingHistoryRefetch;
+      },
+    });
+
+    renderQuantizationPage();
+
+    const artifactsSection = screen.getByRole('region', { name: /Artefatti/i });
+    const historySection = screen.getByRole('region', { name: /Cronologia/i });
+
+    expect(
+      await within(artifactsSection).findByText(/meta-llama\/Llama-3\.2-1B-Instruct/),
+    ).toBeInTheDocument();
+    expect(
+      await within(historySection).findByRole('button', {
+        name: /meta-llama\/Llama-3\.2-1B-Instruct.*IQ4_XS/i,
+      }),
+    ).toBeInTheDocument();
+
+    expect(await screen.findByRole('radio', { name: /Q4_K_M/i })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: /Avvia quantizzazione/i }));
+    await waitFor(() => expect(MockEventSource.instances).toHaveLength(1));
+    const source = MockEventSource.instances[0]!;
+
+    // Emit final status 'succeeded' before 'done' arrives
+    act(() => {
+      source.emit(
+        'status',
+        JSON.stringify({ status: 'succeeded', progress: 100, message: 'Completato' }),
+      );
+    });
+
+    // Both artifacts and history must refetch immediately when status reaches succeeded
+    await waitFor(() => {
+      expect(artifactsCalls).toBe(2);
+      expect(historyCalls).toBe(2);
+    });
+
+    // While refetch is pending, already-loaded data remains visible and loading text is not shown
+    expect(
+      within(artifactsSection).getByText(/meta-llama\/Llama-3\.2-1B-Instruct/),
+    ).toBeInTheDocument();
+    expect(within(artifactsSection).queryByText(/Caricamento artefatti/i)).not.toBeInTheDocument();
+    expect(
+      within(historySection).getByRole('button', {
+        name: /meta-llama\/Llama-3\.2-1B-Instruct.*IQ4_XS/i,
+      }),
+    ).toBeInTheDocument();
+    expect(within(historySection).queryByText(/Caricamento cronologia/i)).not.toBeInTheDocument();
+
+    // Resolve refetches -> new items appear
+    resolveArtifactsRefetch(jsonResponse({ items: [ARTIFACT_TWO, ARTIFACT_ONE], total: 2 }, 200));
+    resolveHistoryRefetch(jsonResponse({ items: [HISTORY_RUN_ONE, HISTORY_RUN_TWO], total: 2 }, 200));
+
+    expect(await within(artifactsSection).findByText(/Qwen\/Qwen3-0\.6B/)).toBeInTheDocument();
+    expect(
+      await within(historySection).findByRole('button', {
+        name: /Qwen\/Qwen3-0\.6B.*Q8_0/i,
+      }),
+    ).toBeInTheDocument();
+  });
 });
