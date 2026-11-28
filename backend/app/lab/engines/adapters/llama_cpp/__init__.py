@@ -30,6 +30,9 @@ def llama_cpp_spec() -> EngineSpec:
             min_gpu_arch={},
             max_token_probabilities=declared.max_token_probabilities,
             supports_tool_calls=False,
+            # shortcut: static like the other fields (CUDA builds use graphs by
+            # default); the detection job should probe it per build.
+            cuda_graphs=True,
         ),
     )
 
