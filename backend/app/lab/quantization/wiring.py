@@ -17,6 +17,7 @@ from app.lab.quantization.datasets import resolve_dataset_file
 from app.lab.quantization.fp8.plugin import build_fp8_plugin
 from app.lab.quantization.gguf.plugin import build_gguf_plugin
 from app.lab.quantization.imatrix import DbImatrixCache
+from app.lab.quantization.llmc.plugin import build_llmc_plugins
 from app.lab.quantization.registry import PluginRegistry
 from app.lab.quantization.service import run_quantization
 from app.lab.recipes.schema import Recipe
@@ -63,6 +64,12 @@ def build_quantizers(settings: Settings) -> PluginRegistry:
     )
     if fp8 is not None:
         registry.register(fp8)
+    for autoround in build_llmc_plugins(
+        work_dir=data_dir / "artifacts",
+        resolve_source=lambda model_id: resolve_source(data_dir, model_id),
+        resolve_dataset=lambda name: resolve_dataset_file(data_dir, name),
+    ):
+        registry.register(autoround)
     return registry
 
 

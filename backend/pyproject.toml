@@ -27,6 +27,7 @@ modal = [
 gpu = [
     "triton>=3.2 ; sys_platform == 'linux'",
     "triton-windows>=3.2 ; sys_platform == 'win32'",
+    "auto-round>=0.17.0",
 ]
 
 [dependency-groups]
