@@ -116,7 +116,9 @@ def test_create_given_an_unknown_engine_returns_404_engine_not_found(
     client: FlaskClient, login: LoginFactory
 ) -> None:
     session = login()
-    response = client.post(URL, json={**BODY, "engine": "nope"}, headers=session.headers)
+    response = client.post(
+        URL, json={**BODY, "engine": "nope"}, headers=session.headers
+    )
     assert response.status_code == 404
     assert response.get_json()["detail"]["code"] == "engine_not_found"
 
@@ -235,7 +237,9 @@ def test_patch_given_a_change_that_makes_it_invalid_returns_422_and_keeps_it(
     session = login()
     created = create(client, session.headers, cudaGraphs=True)
     one = f"{URL}/{created['id']}"
-    response = client.patch(one, json={"engine": "transformers"}, headers=session.headers)
+    response = client.patch(
+        one, json={"engine": "transformers"}, headers=session.headers
+    )
     assert response.status_code == 422
     assert response.get_json()["detail"]["code"] == "profile_invalid"
     assert client.get(one).get_json() == created
@@ -288,12 +292,6 @@ def test_routes_match_the_contract(app: Flask) -> None:
         if r.rule.startswith(URL)
     }
     assert rules == {
-        ("GET", URL),
-        ("POST", URL),
-        ("GET", f"{URL}/<uuid:profile_id>"),
-        ("PATCH", f"{URL}/<uuid:profile_id>"),
-        ("DELETE", f"{URL}/<uuid:profile_id>"),
-    } or rules == {
         ("GET", URL),
         ("POST", URL),
         ("GET", f"{URL}/<profile_id>"),
