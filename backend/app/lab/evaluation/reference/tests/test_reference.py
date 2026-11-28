@@ -26,14 +26,14 @@ LOGITS = np.log(np.array([[0.5, 0.25, 0.125, 0.125]]))
 def test_top_k_given_exact_fractions_keeps_k_and_the_residual_mass() -> None:
     top = top_k_with_residual(LOGITS, k=2)
     assert top.ids.tolist() == [[0, 1]]
-    assert top.probs.tolist() == pytest.approx([[0.5, 0.25]])
+    assert top.probs.ravel().tolist() == pytest.approx([0.5, 0.25])
     assert top.residual.tolist() == pytest.approx([0.25])
 
 
 def test_top_k_given_equal_logits_orders_ties_by_lower_id() -> None:
     top = top_k_with_residual(np.zeros((1, 4)), k=2)
     assert top.ids.tolist() == [[0, 1]]
-    assert top.probs.tolist() == pytest.approx([[0.25, 0.25]])
+    assert top.probs.ravel().tolist() == pytest.approx([0.25, 0.25])
     assert top.residual.tolist() == pytest.approx([0.5])
 
 
@@ -80,7 +80,7 @@ def test_write_then_read_gives_back_the_same_reference(tmp_path: Path) -> None:
     back = read_reference(tmp_path / "ref.parquet")
     assert back.meta == META
     assert back.ids.tolist() == ref.ids.tolist()
-    assert back.probs.tolist() == pytest.approx(ref.probs.tolist())
+    assert back.probs.ravel().tolist() == pytest.approx(ref.probs.ravel().tolist())
     assert back.residual.tolist() == pytest.approx(ref.residual.tolist())
     assert file.size_bytes == (tmp_path / "ref.parquet").stat().st_size
     assert len(file.sha256) == 64
@@ -89,8 +89,8 @@ def test_write_then_read_gives_back_the_same_reference(tmp_path: Path) -> None:
 def test_the_file_is_plain_parquet_one_row_per_position(tmp_path: Path) -> None:
     target = tmp_path / "ref.parquet"
     write_reference(target, _reference())
-    rows = duckdb.sql(f"select count(*) from read_parquet('{target.as_posix()}')").fetchone()
-    assert rows == (2,)
+    rows = duckdb.sql(f"select count(*) from read_parquet('{target.as_posix()}')").fetchall()
+    assert rows == [(2,)]
 
 
 def test_write_given_mismatched_shapes_is_refused(tmp_path: Path) -> None:
