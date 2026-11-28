@@ -32,6 +32,8 @@ describe('quantization api (P2.9)', () => {
       items: [
         {
           method: 'gguf',
+          label: 'GGUF',
+          output: 'file',
           format: 'Q4_K_M',
           enabled: true,
           blockedReason: null,
@@ -40,6 +42,8 @@ describe('quantization api (P2.9)', () => {
         },
         {
           method: 'awq',
+          label: 'AWQ',
+          output: 'folder',
           format: 'INT4',
           enabled: false,
           blockedReason: 'Requires CUDA compute capability 8.0 or newer.',
@@ -58,6 +62,73 @@ describe('quantization api (P2.9)', () => {
       '/api/lab/quantizations/options?engine=llama.cpp&gpuArch=7.5',
       expect.objectContaining({ method: 'GET', credentials: 'include' }),
     );
+  });
+
+  it('parses label and output from quantization options and rejects missing or invalid output (P2.7d)', async () => {
+    const optionsBody = {
+      items: [
+        {
+          method: 'fp8',
+          label: 'FP8',
+          output: 'folder',
+          format: 'fp8',
+          enabled: true,
+          blockedReason: null,
+          calibration: 'none',
+          typicalSeconds: 120,
+        },
+      ],
+    };
+
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(optionsBody, 200))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            items: [
+              {
+                method: 'fp8',
+                label: 'FP8',
+                output: 'archive',
+                format: 'fp8',
+                enabled: true,
+                blockedReason: null,
+                calibration: 'none',
+                typicalSeconds: 120,
+              },
+            ],
+          },
+          200,
+        ),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            items: [
+              {
+                method: 'fp8',
+                output: 'folder',
+                format: 'fp8',
+                enabled: true,
+                blockedReason: null,
+                calibration: 'none',
+                typicalSeconds: 120,
+              },
+            ],
+          },
+          200,
+        ),
+      );
+
+    const parsed = await listQuantizationOptions({ engine: 'vllm', gpuArch: '8.9' });
+    expect(parsed.items[0]).toMatchObject({
+      method: 'fp8',
+      label: 'FP8',
+      output: 'folder',
+    });
+
+    await expect(listQuantizationOptions({ engine: 'vllm' })).rejects.toThrow();
+    await expect(listQuantizationOptions({ engine: 'vllm' })).rejects.toThrow();
   });
 
   it('throws ApiError with code on 404 from options endpoint', async () => {
@@ -160,6 +231,7 @@ describe('quantization api (P2.9)', () => {
           recipeHash: 'a1b2c3d4e5f678901234567890abcdef',
           sizeBytes: 750000000,
           sha256: 'f'.repeat(64),
+          isFolder: false,
           createdAt: '2026-11-26T12:15:00Z',
         },
       ],
@@ -186,6 +258,53 @@ describe('quantization api (P2.9)', () => {
       status: 503,
       code: 'lab_database_unavailable',
     });
+  });
+
+  it('parses isFolder on artifacts and rejects payloads missing isFolder (P2.7d)', async () => {
+    const folderFixture = {
+      items: [
+        {
+          id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+          sourceModel: 'Qwen/Qwen3-0.6B',
+          method: 'fp8',
+          format: 'fp8',
+          recipeHash: '11223344556677889900aabbccddeeff',
+          sizeBytes: 641728512,
+          sha256: '4e8a'.padEnd(64, '0'),
+          isFolder: true,
+          createdAt: '2026-11-28T09:00:00Z',
+        },
+      ],
+      total: 1,
+    };
+
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(folderFixture, 200))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            items: [
+              {
+                id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+                sourceModel: 'Qwen/Qwen3-0.6B',
+                method: 'gguf',
+                format: 'Q8_0',
+                recipeHash: '11223344556677889900aabbccddeeff',
+                sizeBytes: 640000000,
+                sha256: '9f2c'.padEnd(64, '0'),
+                createdAt: '2026-11-28T09:00:00Z',
+              },
+            ],
+            total: 1,
+          },
+          200,
+        ),
+      );
+
+    const parsed = await listArtifacts(20, 0);
+    expect(parsed.items[0]?.isFolder).toBe(true);
+
+    await expect(listArtifacts(20, 0)).rejects.toThrow();
   });
 
   it('fetches quantization options with optional machineId query param', async () => {

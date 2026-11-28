@@ -90,3 +90,27 @@ def test_check_given_several_problems_lists_every_reason() -> None:
     )
     # engine lacks Q8_0, plugin lacks Q8_0, no calibration dataset, too big
     assert len(result.reasons) == 4
+
+
+def cuda_meta() -> PluginMetadata:
+    return PluginMetadata(
+        method="m",
+        formats=frozenset({"Q4_K_M"}),
+        calibration="none",
+        hardware="cuda",
+        typical_seconds=1,
+    )
+
+
+def test_check_given_a_cuda_plugin_and_no_gpu_is_invalid_with_reason() -> None:
+    result = check(recipe(), cuda_meta(), arch=None)
+    assert result.valid is False
+    assert "The m plugin needs an NVIDIA GPU." in result.reasons
+
+
+def test_check_given_a_cuda_plugin_and_a_gpu_is_valid() -> None:
+    assert check(recipe(), cuda_meta(), arch=(8, 6)).valid is True
+
+
+def test_check_given_a_cpu_plugin_and_no_gpu_is_valid() -> None:
+    assert check(recipe(), arch=None).valid is True

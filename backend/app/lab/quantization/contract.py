@@ -8,7 +8,9 @@ from app.core.jobs.runner import JobContext
 from app.lab.recipes.schema import Recipe
 
 Calibration = Literal["none", "optional", "required"]
+Output = Literal["file", "folder"]
 _CALIBRATIONS = ("none", "optional", "required")
+_OUTPUTS = ("file", "folder")
 
 
 @dataclass(frozen=True)
@@ -18,10 +20,16 @@ class PluginMetadata:
     calibration: Calibration
     hardware: str  # e.g. "cpu", "cuda"
     typical_seconds: int
+    label: str = ""  # shown to the user; empty means the method name
+    output: Output = "file"  # one file, or a folder of files
 
     def __post_init__(self) -> None:
         if self.calibration not in _CALIBRATIONS:
             raise ValueError(f"calibration must be one of {_CALIBRATIONS}")
+        if self.output not in _OUTPUTS:
+            raise ValueError(f"output must be one of {_OUTPUTS}")
+        if not self.label:
+            object.__setattr__(self, "label", self.method)
         if not self.formats:
             raise ValueError("a plugin must declare at least one format")
 

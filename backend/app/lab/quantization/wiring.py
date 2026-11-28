@@ -14,6 +14,7 @@ from app.lab.downloads.paths import UnsafePathError, safe_folder
 from app.lab.engines.capabilities import EngineCapabilities
 from app.lab.engines.registry import EngineRegistry
 from app.lab.quantization.datasets import resolve_dataset_file
+from app.lab.quantization.fp8.plugin import build_fp8_plugin
 from app.lab.quantization.gguf.plugin import build_gguf_plugin
 from app.lab.quantization.imatrix import DbImatrixCache
 from app.lab.quantization.registry import PluginRegistry
@@ -56,6 +57,12 @@ def build_quantizers(settings: Settings) -> PluginRegistry:
     )
     if plugin is not None:
         registry.register(plugin)
+    fp8 = build_fp8_plugin(
+        work_dir=data_dir / "artifacts",
+        resolve_source=lambda model_id: resolve_source(data_dir, model_id),
+    )
+    if fp8 is not None:
+        registry.register(fp8)
     return registry
 
 

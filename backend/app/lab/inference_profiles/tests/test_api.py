@@ -294,9 +294,9 @@ def test_routes_match_the_contract(app: Flask) -> None:
     assert rules == {
         ("GET", URL),
         ("POST", URL),
-        ("GET", f"{URL}/<profile_id>"),
-        ("PATCH", f"{URL}/<profile_id>"),
-        ("DELETE", f"{URL}/<profile_id>"),
+        ("GET", f"{URL}/<profileId>"),
+        ("PATCH", f"{URL}/<profileId>"),
+        ("DELETE", f"{URL}/<profileId>"),
     }
 
 
@@ -312,7 +312,7 @@ def test_migration_0004_given_downgrade_then_upgrade_restores_the_table(
             )
             return {r[0] for r in rows}
 
-    command.downgrade(config, "-1")
+    command.downgrade(config, "0003")
     assert "inference_profiles" not in run(tables())
     command.upgrade(config, "head")
     assert "inference_profiles" in run(tables())

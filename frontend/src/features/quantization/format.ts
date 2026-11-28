@@ -57,11 +57,20 @@ export function shortModelName(modelId: string): string {
   return slashIdx >= 0 && slashIdx + 1 < modelId.length ? modelId.slice(slashIdx + 1) : modelId;
 }
 
+export function resolveMethodLabel(method: string, label: string): string {
+  const trimmed = label.trim();
+  return trimmed.length > 0 ? trimmed : method;
+}
+
 export function formatArtifactDisplayName(
   sourceModel: string,
   format: string,
   method: string,
+  isFolder = false,
 ): string {
+  if (isFolder) {
+    return `${shortModelName(sourceModel)}-${format}`;
+  }
   return `${shortModelName(sourceModel)}-${format}.${method}`;
 }
 

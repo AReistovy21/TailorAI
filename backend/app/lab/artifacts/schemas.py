@@ -14,6 +14,7 @@ class ArtifactRead(ApiModel):
     recipe_hash: str
     size_bytes: int
     sha256: str
+    is_folder: bool
     created_at: datetime
 
 

@@ -1,7 +1,7 @@
 """Run a quantizer plugin and register the artifact it produced."""
 
 import asyncio
-import hashlib
+import shutil
 from pathlib import Path
 from uuid import UUID
 
@@ -10,19 +10,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import DomainError
 from app.core.jobs.runner import JobContext
+from app.lab.artifacts.hashing import hash_artifact
 from app.lab.artifacts.models import Artifact
 from app.lab.quantization.registry import PluginRegistry
 from app.lab.recipes.schema import Recipe
 
-_CHUNK = 1024 * 1024
 
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as f:
-        while chunk := f.read(_CHUNK):
-            digest.update(chunk)
-    return digest.hexdigest()
+def _discard(path: Path) -> None:
+    """Remove an output that will not be registered, so it is not left orphaned."""
+    if path.is_dir():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
 
 
 async def run_quantization(
@@ -42,12 +41,19 @@ async def run_quantization(
             "artifact_outside_data_dir", "The artifact is outside the data directory."
         )
     if not plugin.verify(path):
+        _discard(path)
         raise DomainError(
             "artifact_verification_failed", "The artifact did not pass verification."
         )
-    sha256 = _sha256(path)
+    try:
+        digest = hash_artifact(path)
+    except DomainError:
+        _discard(path)
+        raise
     existing = await session.scalar(
-        select(Artifact).where(Artifact.owner_id == owner_id, Artifact.sha256 == sha256)
+        select(Artifact).where(
+            Artifact.owner_id == owner_id, Artifact.sha256 == digest.sha256
+        )
     )
     if existing is not None:
         return existing
@@ -58,8 +64,9 @@ async def run_quantization(
         format=recipe.format,
         recipe_hash=recipe.hash(),
         path=path.relative_to(root).as_posix(),
-        size_bytes=path.stat().st_size,
-        sha256=sha256,
+        size_bytes=digest.size_bytes,
+        sha256=digest.sha256,
+        is_folder=digest.is_folder,
     )
     session.add(artifact)
     await session.commit()

@@ -126,6 +126,8 @@ def test_options_given_llama_cpp_enables_a_supported_format_and_blocks_the_rest(
     assert by_format["Q4_K_M"]["enabled"] is True
     assert by_format["Q4_K_M"]["method"] == "fake"
     assert by_format["Q4_K_M"]["calibration"] == "none"
+    assert by_format["Q4_K_M"]["label"] == "fake"
+    assert by_format["Q4_K_M"]["output"] == "file"
     assert by_format["FP8"]["enabled"] is False
     assert "FP8" in by_format["FP8"]["blockedReason"]
 
@@ -151,6 +153,7 @@ def test_start_given_a_downloaded_model_returns_202_and_registers_the_artifact(
     item = wait_for_artifacts(client, 1)["items"][0]
     assert item["sourceModel"] == "org/m" and item["format"] == "Q4_K_M"
     assert item["sizeBytes"] == len(GGUF_BYTES) + 16 and len(item["sha256"]) == 64
+    assert item["isFolder"] is False
     assert "path" not in item  # never an absolute host path
 
 

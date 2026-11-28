@@ -67,9 +67,11 @@
       },
       "QuantizationOption": {
         "type": "object",
-        "required": ["method", "format", "enabled", "blockedReason", "calibration", "typicalSeconds"],
+        "required": ["method", "label", "output", "format", "enabled", "blockedReason", "calibration", "typicalSeconds"],
         "properties": {
           "method": { "type": "string" },
+          "label": { "type": "string", "description": "Name shown to the user; the method when the plugin gives none" },
+          "output": { "type": "string", "enum": ["file", "folder"], "description": "What the quantization produces: one file or a folder of files" },
           "format": { "type": "string" },
           "enabled": { "type": "boolean" },
           "blockedReason": { "type": ["string", "null"], "description": "Human text; null when enabled" },
@@ -84,7 +86,7 @@
       },
       "Artifact": {
         "type": "object",
-        "required": ["id", "sourceModel", "method", "format", "recipeHash", "sizeBytes", "sha256", "createdAt"],
+        "required": ["id", "sourceModel", "method", "format", "recipeHash", "sizeBytes", "sha256", "isFolder", "createdAt"],
         "properties": {
           "id": { "type": "string", "format": "uuid" },
           "sourceModel": { "type": "string" },
@@ -92,7 +94,8 @@
           "format": { "type": "string" },
           "recipeHash": { "type": "string" },
           "sizeBytes": { "type": "integer", "minimum": 0 },
-          "sha256": { "type": "string" },
+          "sha256": { "type": "string", "description": "SHA-256 of the file; of the sorted manifest of its files when isFolder" },
+          "isFolder": { "type": "boolean" },
           "createdAt": { "type": "string", "format": "date-time" }
         }
       },

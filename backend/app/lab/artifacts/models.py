@@ -25,4 +25,5 @@ class Artifact(Timestamps, LabBase):
     recipe_hash: Mapped[str] = mapped_column(String(64), index=True)
     path: Mapped[str] = mapped_column(String(500))
     size_bytes: Mapped[int] = mapped_column(BigInteger)
-    sha256: Mapped[str] = mapped_column(String(64))
+    sha256: Mapped[str] = mapped_column(String(64))  # of the manifest, for a folder
+    is_folder: Mapped[bool] = mapped_column(default=False, server_default="false")

@@ -761,6 +761,8 @@ export interface TranslationDictionary {
       required: string;
     };
     formatDescriptions: Record<string, string>;
+    outputKindFile: string;
+    outputKindFolder: string;
     selectedSummaryTemplate: string;
     typicalDurationPrefix: string;
     durationSecondsUnit: string;
@@ -819,6 +821,8 @@ export interface TranslationDictionary {
     artifactSizeLabel: string;
     artifactRecipeHashLabel: string;
     artifactSha256Label: string;
+    artifactManifestSha256Label: string;
+    artifactFolderBadge: string;
     artifactCreatedAtLabel: string;
     copyHashButton: string;
     copiedHashButton: string;
@@ -1784,7 +1788,10 @@ export const it: TranslationDictionary = {
       INT4: 'Quantizzazione a 4 bit con calibrazione',
       INT8: 'Quantizzazione a 8 bit per GPU',
       FP8: 'Virgola mobile a 8 bit',
+      fp8: 'Virgola mobile a 8 bit',
     },
+    outputKindFile: 'Output: un file',
+    outputKindFolder: 'Output: una cartella di file',
     selectedSummaryTemplate: '{format} gira su {engine}. Metodo: {method}.',
     typicalDurationPrefix: 'Durata tipica:',
     durationSecondsUnit: 's',
@@ -1828,12 +1835,12 @@ export const it: TranslationDictionary = {
     logsWaiting: 'In attesa di righe di log…',
     errorCodeLabel: 'Codice',
     artifactsHeading: 'Artefatti',
-    artifactsSubtitle: 'File quantizzati, dal più recente',
+    artifactsSubtitle: 'Artefatti quantizzati, dal più recente',
     artifactsLoading: 'Caricamento artefatti…',
     artifactsLoadError: 'Impossibile caricare gli artefatti.',
     artifactsEmptyTitle: 'Nessun file quantizzato al momento',
     artifactsEmpty: 'I job completati appaiono qui con dimensione e SHA-256.',
-    artifactColFile: 'File',
+    artifactColFile: 'Artefatto',
     artifactColFormat: 'Formato',
     artifactColSize: 'Dimensione',
     artifactColCreated: 'Creato',
@@ -1843,6 +1850,8 @@ export const it: TranslationDictionary = {
     artifactSizeLabel: 'Dimensione',
     artifactRecipeHashLabel: 'Hash ricetta',
     artifactSha256Label: 'SHA-256',
+    artifactManifestSha256Label: 'SHA-256 del manifest',
+    artifactFolderBadge: 'Cartella',
     artifactCreatedAtLabel: 'Creato il',
     copyHashButton: 'Copia hash',
     copiedHashButton: 'Copiato',

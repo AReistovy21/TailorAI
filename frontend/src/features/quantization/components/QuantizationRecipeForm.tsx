@@ -8,7 +8,7 @@ import type { Machine } from '@/features/machines/schemas';
 import type { ValidationErrorItem } from '@/lib/http';
 import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { formatTypicalDuration } from '../format';
+import { formatTypicalDuration, resolveMethodLabel } from '../format';
 import type { QuantizationSubmitError } from '../hooks/useQuantizationJob';
 import type { OptionsLoadStatus, QuantizationErrorState } from '../hooks/useQuantizationSetup';
 import {
@@ -101,15 +101,13 @@ export function QuantizationRecipeForm({
   const schema = useMemo(() => createQuantizationFormSchema(t, options), [t, options]);
 
   const distinctMethods = useMemo(() => {
-    const seen = new Set<string>();
-    const result: string[] = [];
+    const seen = new Map<string, string>();
     for (const opt of options) {
       if (!seen.has(opt.method)) {
-        seen.add(opt.method);
-        result.push(opt.method);
+        seen.set(opt.method, resolveMethodLabel(opt.method, opt.label));
       }
     }
-    return result;
+    return Array.from(seen.entries(), ([method, label]) => ({ method, label }));
   }, [options]);
 
   const [selectedMethod, setSelectedMethod] = useState('');
@@ -158,7 +156,7 @@ export function QuantizationRecipeForm({
   // Derive method and default option synchronously during render so radios and
   // calibration availability never commit an out-of-sync intermediate frame.
   const effectiveMethod = useMemo(() => {
-    if (selectedMethod && distinctMethods.includes(selectedMethod)) {
+    if (selectedMethod && distinctMethods.some((item) => item.method === selectedMethod)) {
       return selectedMethod;
     }
     return pickDefaultMethod(options);
@@ -221,6 +219,19 @@ export function QuantizationRecipeForm({
   }, [options, effectiveOptionKey]);
 
   const calibrationDisabled = !selectedOption || selectedOption.calibration === 'none';
+  const fallbackSingleOption =
+    !selectedOption && methodOptions.length === 1 ? (methodOptions[0] ?? null) : null;
+
+  const outputKind = useMemo(() => {
+    if (selectedOption) {
+      return selectedOption.output;
+    }
+    if (optionsStatus !== 'ready' || methodOptions.length === 0) {
+      return null;
+    }
+    const firstOutput = methodOptions[0]!.output;
+    return methodOptions.every((opt) => opt.output === firstOutput) ? firstOutput : null;
+  }, [selectedOption, optionsStatus, methodOptions]);
 
   const onSubmit = handleSubmit(async (values) => {
     const parsed = parseOptionKey(values.optionKey);
@@ -276,7 +287,10 @@ export function QuantizationRecipeForm({
   const isBusy = isSubmitting || isJobRunning;
 
   const calibrationPlaceholder = calibrationDisabled
-    ? t.quantization.calibrationNonePlaceholder.replace('{format}', selectedOption?.format ?? '')
+    ? t.quantization.calibrationNonePlaceholder.replace(
+        '{format}',
+        selectedOption?.format ?? fallbackSingleOption?.format ?? '',
+      )
     : t.quantization.calibrationPlaceholder;
 
   const calibrationHint = calibrationDisabled
@@ -290,7 +304,7 @@ export function QuantizationRecipeForm({
       ? t.quantization.selectedSummaryTemplate
           .replace('{format}', selectedOption.format)
           .replace('{engine}', selectedEngine)
-          .replace('{method}', selectedOption.method.toUpperCase())
+          .replace('{method}', resolveMethodLabel(selectedOption.method, selectedOption.label))
       : null;
 
   return (
@@ -403,9 +417,9 @@ export function QuantizationRecipeForm({
             {distinctMethods.length === 0 ? (
               <option value="">{t.common.notAvailableShort}</option>
             ) : (
-              distinctMethods.map((method) => (
-                <option key={method} value={method}>
-                  {method.toUpperCase()}
+              distinctMethods.map((item) => (
+                <option key={item.method} value={item.method}>
+                  {item.label}
                 </option>
               ))
             )}
@@ -588,6 +602,14 @@ export function QuantizationRecipeForm({
           <p className="text-xs text-danger">{errors.optionKey.message}</p>
         ) : null}
       </fieldset>
+
+      {outputKind ? (
+        <p className="text-xs font-medium text-ink/80">
+          {outputKind === 'folder'
+            ? t.quantization.outputKindFolder
+            : t.quantization.outputKindFile}
+        </p>
+      ) : null}
 
       {summaryText ? (
         <p className="flex items-center gap-2 text-xs text-emerald-300">

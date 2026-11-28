@@ -6,7 +6,7 @@ from uuid import UUID
 from pydantic import ConfigDict, Field
 
 from app.core.schemas import ApiModel
-from app.lab.quantization.contract import Calibration
+from app.lab.quantization.contract import Calibration, Output
 
 
 class QuantizationCreate(ApiModel):
@@ -29,6 +29,8 @@ class OptionsQuery(ApiModel):
 
 class QuantizationOption(ApiModel):
     method: str
+    label: str
+    output: Output
     format: str
     enabled: bool
     blocked_reason: str | None
