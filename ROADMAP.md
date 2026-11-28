@@ -229,7 +229,7 @@ Done: a quantized file is produced from a downloaded model, with live logs and s
 
 | Step | What | Needs | Status |
 |------|------|-------|--------|
-| P3.1 | Reference artifact: Parquet with the top-128 token ids and probabilities per position plus the residual mass `R = 1 - sum(P of the top 128)`, never dense logits; stored once per model and dataset, with the tokenizer hash (TAILOR-136) | P2.5 | todo |
+| P3.1 | Reference artifact: Parquet with the top-128 token ids and probabilities per position plus the residual mass `R = 1 - sum(P of the top 128)`, never dense logits; stored once per model and dataset, with the tokenizer hash (TAILOR-136); library only (`app/lab/evaluation/reference`, DuckDB Parquet, `LogitsSource` `Protocol`); the Lab DB table comes with P3.6 | P2.5 | done |
 | P3.1b | (AM) **Fused kernel for top-128, residual mass and KL divergence:** from the raw logits on the GPU (softmax, top-128, `R`, KL) so only 128 values per position cross to the CPU; a Triton kernel behind an adapter, tested against the plain PyTorch/NumPy computation of P3.1 and P3.2; optional speed-up, the CPU path stays | P3.1, P3.2 | todo |
 | P3.2 | Metrics against the reference: KL divergence declared as a lower bound (`sum P log(P/Q)` over the top 128 plus the residual-mass term), mean, median and P99, Top-1 agreement, perplexity, retention; a different tokenizer hash blocks the comparison (TAILOR-137) | P3.1 | todo |
 | P3.3 | System metrics: TTFT, TPOT (inter-token latency), throughput with P50/P90/P95/P99; request lengths follow the user's own length distribution; optional capacity scan and soak test when the engine exposes its metrics (TAILOR-132, 133, 134) | P1.15 | todo |
