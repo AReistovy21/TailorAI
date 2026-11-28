@@ -1,6 +1,6 @@
-"""P2.7e: AWQ and GPTQ plugins (llm-compressor) with a fake `compress` seam.
+"""P2.7e: AutoRound plugins (AWQ and GPTQ layouts) with a fake `compress` seam.
 
-The real call to llm-compressor needs a GPU and is not run here; the plugin around it
+The real call to AutoRound needs a GPU and is not run here; the plugin around it
 (recipe check, calibration, staging folder, cancel, verify, estimate) is.
 """
 
@@ -10,26 +10,26 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-
-from app.core.errors import DomainError
-from app.core.jobs.runner import JobContext
-from app.lab.quantization.contract import QuantizerPlugin
 from app.lab.quantization.llmc.plugin import (
     CompressRequest,
     LlmcQuantizer,
     build_llmc_plugins,
 )
+
+from app.core.errors import DomainError
+from app.core.jobs.runner import JobContext
+from app.lab.quantization.contract import QuantizerPlugin
 from app.lab.recipes.schema import Recipe
 
 AWQ = Recipe(
     source_model="org/m",
-    method="awq-w4a16",
+    method="autoround-w4a16-awq",
     format="awq",
     calibration_dataset="wiki",
 )
 GPTQ8 = Recipe(
     source_model="org/m",
-    method="gptq-w8a16",
+    method="autoround-w8a16-gptq",
     format="gptq",
     calibration_dataset="wiki",
 )
@@ -53,7 +53,7 @@ class FakeJob:
 
 
 class FakeCompress:
-    """Stands in for llm-compressor: writes a compressed-tensors folder."""
+    """Stands in for AutoRound: writes a folder with a flat quantization_config."""
 
     def __init__(self, fail: bool = False) -> None:
         self.requests: list[CompressRequest] = []
@@ -67,10 +67,8 @@ class FakeCompress:
             raise RuntimeError("out of memory at /secret/path")
         config = {
             "quantization_config": {
-                "quant_method": "compressed-tensors",
-                "config_groups": {
-                    "group_0": {"weights": {"num_bits": request.variant.bits}}
-                },
+                "quant_method": request.variant.format,
+                "bits": request.variant.bits,
             }
         }
         (request.output / "config.json").write_text(json.dumps(config))
@@ -105,33 +103,38 @@ def test_build_given_the_three_variants_registers_one_plugin_each(
     tmp_path: Path,
 ) -> None:
     plugins = plugins_for(tmp_path, FakeCompress())
-    assert set(plugins) == {"awq-w4a16", "gptq-w4a16", "gptq-w8a16"}
+    assert set(plugins) == {
+        "autoround-w4a16-awq",
+        "autoround-w4a16-gptq",
+        "autoround-w8a16-gptq",
+    }
     for plugin in plugins.values():
         meta = plugin.metadata
         assert isinstance(plugin, QuantizerPlugin)
         assert meta.calibration == "required" and meta.hardware == "cuda"
         assert meta.output == "folder" and meta.typical_seconds > 0
-    assert plugins["awq-w4a16"].metadata.formats == frozenset({"awq"})
-    assert plugins["gptq-w8a16"].metadata.formats == frozenset({"gptq"})
-    assert plugins["gptq-w8a16"].metadata.label == "GPTQ W8A16"
+    assert plugins["autoround-w4a16-awq"].metadata.formats == frozenset({"awq"})
+    assert plugins["autoround-w8a16-gptq"].metadata.formats == frozenset({"gptq"})
+    label = plugins["autoround-w8a16-gptq"].metadata.label
+    assert label == "AutoRound W8A16 (GPTQ format)"
 
 
-def test_real_llm_compressor_given_a_tiny_model_writes_a_verified_folder(
+def test_real_auto_round_given_a_tiny_model_writes_a_verified_folder(
     tmp_path: Path,
 ) -> None:
-    """Smoke test with the real library: needs llmcompressor and a CUDA GPU."""
+    """Smoke test with the real library: needs auto_round and a CUDA GPU."""
     torch = pytest.importorskip("torch")
-    pytest.importorskip("llmcompressor")
+    pytest.importorskip("auto_round")
     if not torch.cuda.is_available():
-        pytest.skip("llm-compressor quantization needs a CUDA GPU")
+        pytest.skip("AutoRound quantization needs a CUDA GPU")
     pytest.skip("the implementer fills this in with a tiny model built in tmp_path")
 
 
 def test_can_handle_only_its_own_method_and_format(tmp_path: Path) -> None:
     plugins = plugins_for(tmp_path, FakeCompress())
-    assert plugins["awq-w4a16"].can_handle(AWQ)
-    assert not plugins["awq-w4a16"].can_handle(GPTQ8)
-    assert not plugins["gptq-w8a16"].can_handle(
+    assert plugins["autoround-w4a16-awq"].can_handle(AWQ)
+    assert not plugins["autoround-w4a16-awq"].can_handle(GPTQ8)
+    assert not plugins["autoround-w8a16-gptq"].can_handle(
         GPTQ8.model_copy(update={"format": "awq"})
     )
 
@@ -140,7 +143,7 @@ def test_execute_given_no_calibration_dataset_fails_before_compressing(
     tmp_path: Path,
 ) -> None:
     compress = FakeCompress()
-    plugin = plugins_for(tmp_path, compress)["awq-w4a16"]
+    plugin = plugins_for(tmp_path, compress)["autoround-w4a16-awq"]
     with pytest.raises(DomainError) as error:
         run(plugin, AWQ.model_copy(update={"calibration_dataset": None}))
     assert error.value.code == "calibration_required"
@@ -149,29 +152,29 @@ def test_execute_given_no_calibration_dataset_fails_before_compressing(
 
 def test_execute_passes_variant_source_and_dataset_to_compress(tmp_path: Path) -> None:
     compress = FakeCompress()
-    plugin = plugins_for(tmp_path, compress)["gptq-w8a16"]
+    plugin = plugins_for(tmp_path, compress)["autoround-w8a16-gptq"]
     out = run(plugin, GPTQ8)
     request = compress.requests[0]
-    assert request.variant.bits == 8 and request.variant.algorithm == "gptq"
+    assert request.variant.bits == 8 and request.variant.format == "gptq"
     assert request.source == tmp_path / "models" / "org" / "m"
     assert request.dataset == tmp_path / "wiki.txt"
-    assert out.is_dir() and out.name.endswith(".gptq-w8a16")
+    assert out.is_dir() and out.name.endswith(".autoround-w8a16-gptq")
     assert not (out / "partial.bin").exists() or (out / "model.safetensors").exists()
     assert plugin.verify(out)
 
 
 def test_two_recipes_never_share_an_output_folder(tmp_path: Path) -> None:
     plugins = plugins_for(tmp_path, FakeCompress())
-    first = run(plugins["awq-w4a16"], AWQ)
+    first = run(plugins["autoround-w4a16-awq"], AWQ)
     other = AWQ.model_copy(update={"calibration_dataset": "other"})
-    second = run(plugins["awq-w4a16"], other)
+    second = run(plugins["autoround-w4a16-awq"], other)
     assert first != second and first.is_dir() and second.is_dir()
 
 
 def test_execute_given_a_failure_removes_the_partial_folder_and_hides_the_text(
     tmp_path: Path,
 ) -> None:
-    plugin = plugins_for(tmp_path, FakeCompress(fail=True))["awq-w4a16"]
+    plugin = plugins_for(tmp_path, FakeCompress(fail=True))["autoround-w4a16-awq"]
     with pytest.raises(DomainError) as error:
         run(plugin, AWQ)
     assert error.value.code == "quantization_failed"
@@ -181,7 +184,7 @@ def test_execute_given_a_failure_removes_the_partial_folder_and_hides_the_text(
 
 def test_execute_given_a_cancel_never_calls_compress(tmp_path: Path) -> None:
     compress = FakeCompress()
-    plugin = plugins_for(tmp_path, compress)["awq-w4a16"]
+    plugin = plugins_for(tmp_path, compress)["autoround-w4a16-awq"]
     with pytest.raises(DomainError) as error:
         run(plugin, AWQ, FakeJob(cancel=True))
     assert error.value.code == "quantization_cancelled"
@@ -192,17 +195,17 @@ def test_estimate_is_about_a_quarter_of_the_source_for_four_bits(
     tmp_path: Path,
 ) -> None:
     plugins = plugins_for(tmp_path, FakeCompress())
-    four = plugins["awq-w4a16"].estimate(AWQ)
-    eight = plugins["gptq-w8a16"].estimate(GPTQ8)
+    four = plugins["autoround-w4a16-awq"].estimate(AWQ)
+    eight = plugins["autoround-w8a16-gptq"].estimate(GPTQ8)
     assert four.size_bytes == 1000 and eight.size_bytes == 2000
-    assert four.seconds == plugins["awq-w4a16"].metadata.typical_seconds
+    assert four.seconds == plugins["autoround-w4a16-awq"].metadata.typical_seconds
 
 
 def test_verify_given_wrong_or_missing_content_returns_false(tmp_path: Path) -> None:
-    plugin = plugins_for(tmp_path, FakeCompress())["awq-w4a16"]
+    plugin = plugins_for(tmp_path, FakeCompress())["autoround-w4a16-awq"]
     out = run(plugin, AWQ)
     assert plugin.verify(out)
-    other_bits = plugins_for(tmp_path, FakeCompress())["gptq-w8a16"]
+    other_bits = plugins_for(tmp_path, FakeCompress())["autoround-w8a16-gptq"]
     assert not other_bits.verify(out)  # 4 bits on disk, 8 expected
     (out / "model.safetensors").unlink()
     assert not plugin.verify(out)
