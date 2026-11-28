@@ -7,8 +7,8 @@ import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { shortModelName } from '../format';
 import type { QuantizationActiveJobMeta } from '../hooks/useQuantizationJob';
-import { GLASS_INSET_CLASS, GlassPanel } from './GlassPanel';
-import { StatusPill } from './StatusPill';
+import { GLASS_INSET_CLASS, GlassPanel } from '@/components/ui/GlassPanel';
+import { StatusPill } from '@/components/ui/StatusPill';
 
 export interface QuantizationJobPanelProps {
   jobId: string | null;

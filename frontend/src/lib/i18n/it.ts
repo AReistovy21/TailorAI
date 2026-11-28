@@ -26,6 +26,7 @@ export interface TranslationDictionary {
     models: string;
     machines: string;
     quantization: string;
+    inferenceProfiles: string;
     firstAnswer: string;
     settings: string;
     activeSession: string;
@@ -840,6 +841,100 @@ export interface TranslationDictionary {
     rangeOf: string;
     submitErrorFallback: string;
   };
+  inferenceProfiles: {
+    heading: string;
+    subtitle: string;
+    listHeading: string;
+    listSubtitle: string;
+    newProfileButton: string;
+    loadingBadge: string;
+    errorBadge: string;
+    loadingBanner: string;
+    loadErrorTitle: string;
+    loadErrorFallback: string;
+    errorCodePrefix: string;
+    emptyPill: string;
+    emptyTitle: string;
+    emptyDescription: string;
+    colProfile: string;
+    colEngine: string;
+    colOptionsSummary: string;
+    colUpdated: string;
+    colActions: string;
+    editButton: string;
+    deleteButton: string;
+    rangeOf: string;
+    engineDefaultsSummary: string;
+    capKvAndCuda: string;
+    capKvOnly: string;
+    capCudaOnly: string;
+    capNone: string;
+    summaryFullSampling: string;
+    summarySampling: string;
+    summaryContextOnly: string;
+    summaryDefaultsOnly: string;
+    formNewHeading: string;
+    formEditPrefix: string;
+    formSubtitleDefault: string;
+    formSubtitleKvOnly: string;
+    formSubtitleCudaOnly: string;
+    formSubtitleNoRuntime: string;
+    nameLabel: string;
+    namePlaceholder: string;
+    engineLabel: string;
+    noEnginesOption: string;
+    noRuntimeHelperPrefix: string;
+    runtimeGroupTitle: string;
+    kvCacheLabel: string;
+    kvDefaultOption: string;
+    kvSupportedPrefix: string;
+    cudaGraphsLabel: string;
+    cudaGraphsHint: string;
+    samplingGroupTitle: string;
+    samplingAllOptional: string;
+    contextSizeLabel: string;
+    contextSizePlaceholder: string;
+    contextSizeHelper: string;
+    temperatureLabel: string;
+    temperaturePlaceholder: string;
+    temperatureHelper: string;
+    topPLabel: string;
+    topPPlaceholder: string;
+    topPHelper: string;
+    topKLabel: string;
+    topKPlaceholder: string;
+    topKHelper: string;
+    validationSummary: string;
+    saveProfileButton: string;
+    saveChangesButton: string;
+    savingButton: string;
+    editingTag: string;
+    sideEmpty: string;
+    submitErrorFallback: string;
+    deleteErrorFallback: string;
+    deleteDialog: {
+      title: string;
+      description: string;
+      configLabel: string;
+      confirmButton: string;
+      deletingButton: string;
+      closeAria: string;
+    };
+    validation: {
+      nameRequired: string;
+      nameMax: string;
+      engineRequired: string;
+      engineMax: string;
+      contextInt: string;
+      contextRange: string;
+      temperatureNumber: string;
+      temperatureRange: string;
+      topPNumber: string;
+      topPRange: string;
+      topKInt: string;
+      topKRange: string;
+    };
+  };
   errors: {
     generic: string;
     forbidden: string;
@@ -877,6 +972,9 @@ export interface TranslationDictionary {
       lab_database_unavailable: string;
       quantization_failed: string;
       dataset_not_found: string;
+      profile_name_taken: string;
+      profile_invalid: string;
+      profile_not_found: string;
       csrf_invalid: string;
       invalid_csrf_payload: string;
       forbidden: string;
@@ -912,6 +1010,7 @@ export const it: TranslationDictionary = {
     models: 'Modelli',
     machines: 'Macchine',
     quantization: 'Quantizzazione',
+    inferenceProfiles: 'Profili di inferenza',
     firstAnswer: 'Prima risposta',
     settings: 'Impostazioni',
     activeSession: 'Sessione attiva',
@@ -1766,6 +1865,104 @@ export const it: TranslationDictionary = {
     rangeOf: 'di',
     submitErrorFallback: 'Impossibile avviare il job di quantizzazione.',
   },
+  inferenceProfiles: {
+    heading: 'Profili di inferenza',
+    subtitle: 'Salva configurazioni riutilizzabili di runtime e campionamento per i motori di inferenza',
+    listHeading: 'Profili salvati',
+    listSubtitle: 'I tuoi profili di inferenza, dal più recente',
+    newProfileButton: '+ Nuovo profilo',
+    loadingBadge: 'Caricamento…',
+    errorBadge: 'Errore',
+    loadingBanner: 'Caricamento dei profili di inferenza e delle capacità dei motori…',
+    loadErrorTitle: 'Impossibile caricare i profili di inferenza',
+    loadErrorFallback: 'Impossibile caricare i profili di inferenza.',
+    errorCodePrefix: 'Codice:',
+    emptyPill: '0 profili',
+    emptyTitle: 'Nessun profilo di inferenza salvato',
+    emptyDescription:
+      'Crea un profilo per salvare tipo di KV cache, CUDA graphs, dimensione del contesto e parametri di campionamento per i tuoi motori.',
+    colProfile: 'Profilo',
+    colEngine: 'Motore',
+    colOptionsSummary: 'Riepilogo opzioni',
+    colUpdated: 'Aggiornato',
+    colActions: 'Azioni',
+    editButton: 'Modifica',
+    deleteButton: 'Elimina',
+    rangeOf: 'di',
+    engineDefaultsSummary: 'predefiniti motore',
+    capKvAndCuda: 'KV cache + CUDA graphs',
+    capKvOnly: 'Solo KV cache',
+    capCudaOnly: 'Solo CUDA graphs',
+    capNone: 'Nessuna opzione runtime',
+    summaryFullSampling: 'campionamento completo',
+    summarySampling: 'campionamento personalizzato',
+    summaryContextOnly: 'solo contesto',
+    summaryDefaultsOnly: 'valori predefiniti',
+    formNewHeading: 'Nuovo profilo di inferenza',
+    formEditPrefix: 'Modifica profilo ·',
+    formSubtitleDefault: 'Configura opzioni runtime e campionamento in base alle capacità del motore.',
+    formSubtitleKvOnly:
+      'Il motore selezionato espone solo il tipo di KV cache (switch CUDA graphs nascosto).',
+    formSubtitleCudaOnly:
+      'Il motore selezionato espone solo CUDA graphs (tipo KV cache non dichiarato).',
+    formSubtitleNoRuntime:
+      'Il motore selezionato non espone opzioni runtime (gruppo Opzioni runtime nascosto).',
+    nameLabel: 'Nome profilo',
+    namePlaceholder: 'es. Ragionamento veloce…',
+    engineLabel: 'Motore',
+    noEnginesOption: 'Nessun motore disponibile',
+    noRuntimeHelperPrefix: 'Nessun tipo di KV cache o supporto CUDA graphs dichiarato da',
+    runtimeGroupTitle: 'Opzioni runtime',
+    kvCacheLabel: 'Tipo KV cache',
+    kvDefaultOption: 'Predefinito motore',
+    kvSupportedPrefix: 'Tipi supportati da questo motore:',
+    cudaGraphsLabel: 'CUDA graphs',
+    cudaGraphsHint: 'Abilita grafi CUDA per ridurre la latenza',
+    samplingGroupTitle: 'Contesto e campionamento',
+    samplingAllOptional: 'Tutti opzionali',
+    contextSizeLabel: 'Dimensione contesto (opzionale)',
+    contextSizePlaceholder: 'es. 32768',
+    contextSizeHelper: '1–1.048.576 token',
+    temperatureLabel: 'Temperatura (opzionale)',
+    temperaturePlaceholder: 'es. 0.2',
+    temperatureHelper: 'Intervallo 0–2',
+    topPLabel: 'Top P (opzionale)',
+    topPPlaceholder: 'es. 0.9',
+    topPHelper: 'Intervallo 0–1',
+    topKLabel: 'Top K (opzionale)',
+    topKPlaceholder: 'es. 40',
+    topKHelper: 'Intero 0–1000',
+    validationSummary: 'Correggi i campi non validi prima di salvare il profilo.',
+    saveProfileButton: 'Salva profilo',
+    saveChangesButton: 'Salva modifiche',
+    savingButton: 'Salvataggio…',
+    editingTag: '(in modifica)',
+    sideEmpty: 'Nessun altro profilo salvato.',
+    submitErrorFallback: 'Impossibile salvare il profilo di inferenza.',
+    deleteErrorFallback: 'Impossibile eliminare il profilo di inferenza.',
+    deleteDialog: {
+      title: 'Eliminare questo profilo di inferenza?',
+      description: "Il profilo verrà rimosso definitivamente. L'operazione non è annullabile.",
+      configLabel: 'Configurazione salvata',
+      confirmButton: 'Elimina profilo',
+      deletingButton: 'Eliminazione…',
+      closeAria: 'Chiudi finestra',
+    },
+    validation: {
+      nameRequired: 'Inserisci il nome del profilo.',
+      nameMax: 'Il nome può avere al massimo 100 caratteri.',
+      engineRequired: 'Seleziona un motore di inferenza.',
+      engineMax: 'Il motore può avere al massimo 100 caratteri.',
+      contextInt: 'Inserisci un numero intero.',
+      contextRange: 'Inserisci un intero compreso tra 1 e 1.048.576.',
+      temperatureNumber: 'Inserisci un numero valido.',
+      temperatureRange: 'Inserisci un valore compreso tra 0 e 2.',
+      topPNumber: 'Inserisci un numero valido.',
+      topPRange: 'Inserisci un valore compreso tra 0 e 1.',
+      topKInt: 'Inserisci un numero intero.',
+      topKRange: 'Inserisci un intero compreso tra 0 e 1000.',
+    },
+  },
   errors: {
     generic: 'Si è verificato un errore imprevisto.',
     forbidden: 'Non hai i permessi per eseguire questa operazione.',
@@ -1811,6 +2008,9 @@ export const it: TranslationDictionary = {
       lab_database_unavailable: 'Il database locale del laboratorio non è al momento disponibile.',
       quantization_failed: 'La quantizzazione non è riuscita durante l’esecuzione.',
       dataset_not_found: 'Dataset di calibrazione non trovato.',
+      profile_name_taken: 'Esiste già un profilo con questo nome.',
+      profile_invalid: 'Le opzioni del profilo non sono valide per il motore selezionato.',
+      profile_not_found: 'Il profilo non esiste più o non è accessibile.',
       csrf_invalid: 'Sessione non valida, ricarica la pagina.',
       invalid_csrf_payload: 'Sessione non valida, ricarica la pagina.',
       forbidden: 'Non hai i permessi per eseguire questa operazione.',

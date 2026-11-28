@@ -465,7 +465,8 @@ describe('InferenceProfilesPage (P2.10d)', () => {
     // 404 engine_not_found -> form alert banner
     await user.click(screen.getByRole('button', { name: 'Salva profilo' }));
     const engineBanner = await screen.findByRole('alert');
-    expect(within(engineBanner).getByText(/Engine llama\.cpp not found|Motore non trovato/i)).toBeInTheDocument();
+    expect(within(engineBanner).getByText('Motore non trovato.')).toBeInTheDocument();
+    expect(within(engineBanner).getByText('Engine llama.cpp not found')).toBeInTheDocument();
   });
 
   it('edits an existing profile and sends PATCH with only changed fields (including explicit null)', async () => {

@@ -10,7 +10,7 @@ import {
 } from '../format';
 import type { ArtifactsErrorState, ArtifactsLoadStatus } from '../hooks/useArtifacts';
 import type { Artifact } from '../schemas';
-import { GLASS_INSET_CLASS, GlassPanel } from './GlassPanel';
+import { GLASS_INSET_CLASS, GlassPanel } from '@/components/ui/GlassPanel';
 
 export interface ArtifactsListPanelProps {
   artifacts: Artifact[];
