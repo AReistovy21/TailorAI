@@ -62,6 +62,8 @@ async def list_options() -> Response:
             items.append(
                 QuantizationOption(
                     method=meta.method,
+                    label=meta.label,
+                    output=meta.output,
                     format=format_,
                     enabled=verdict.enabled,
                     blocked_reason=verdict.blocked_reason,

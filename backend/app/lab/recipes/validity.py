@@ -31,6 +31,8 @@ def check_recipe(
     compat = check_compatibility(caps, recipe.format, gpu_arch)
     if compat.blocked_reason:
         reasons.append(compat.blocked_reason)
+    if meta.hardware == "cuda" and gpu_arch is None:
+        reasons.append(f"The {recipe.method} plugin needs an NVIDIA GPU.")
     if recipe.format not in meta.formats:
         reasons.append(
             f"The plugin for {recipe.method} does not produce the "
