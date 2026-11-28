@@ -48,7 +48,9 @@ def load(folder: Path) -> dict[str, torch.Tensor]:
     return tensors
 
 
-def run(plugin: Fp8Quantizer, recipe: Recipe = RECIPE, job: FakeJob | None = None) -> Path:
+def run(
+    plugin: Fp8Quantizer, recipe: Recipe = RECIPE, job: FakeJob | None = None
+) -> Path:
     return plugin.execute(recipe, cast(JobContext, job or FakeJob()))
 
 
