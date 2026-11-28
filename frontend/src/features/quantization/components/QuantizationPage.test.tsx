@@ -147,6 +147,8 @@ const OPTIONS_LLAMA_FIXTURE = {
   items: [
     {
       method: 'gguf',
+      label: 'GGUF',
+      output: 'file' as const,
       format: 'IQ4_XS',
       enabled: false,
       blockedReason: 'Needs a calibration dataset',
@@ -155,6 +157,8 @@ const OPTIONS_LLAMA_FIXTURE = {
     },
     {
       method: 'gguf',
+      label: 'GGUF',
+      output: 'file' as const,
       format: 'Q4_K_M',
       enabled: true,
       blockedReason: null,
@@ -163,6 +167,8 @@ const OPTIONS_LLAMA_FIXTURE = {
     },
     {
       method: 'gguf',
+      label: 'GGUF',
+      output: 'file' as const,
       format: 'Q8_0',
       enabled: true,
       blockedReason: null,
@@ -171,6 +177,8 @@ const OPTIONS_LLAMA_FIXTURE = {
     },
     {
       method: 'awq',
+      label: 'AWQ',
+      output: 'folder' as const,
       format: 'INT4',
       enabled: false,
       blockedReason: 'llama.cpp does not support AWQ artifacts.',
@@ -184,6 +192,8 @@ const OPTIONS_VLLM_FIXTURE = {
   items: [
     {
       method: 'awq',
+      label: 'AWQ',
+      output: 'folder' as const,
       format: 'INT4',
       enabled: true,
       blockedReason: null,
@@ -201,6 +211,7 @@ const ARTIFACT_ONE = {
   recipeHash: '1234567890abcdef1234567890abcdef',
   sizeBytes: 805306368,
   sha256: 'd'.repeat(64),
+  isFolder: false,
   createdAt: '2026-11-26T10:30:00Z',
 };
 
@@ -212,6 +223,7 @@ const ARTIFACT_TWO = {
   recipeHash: 'fedcba0987654321fedcba0987654321',
   sizeBytes: 644245094,
   sha256: 'e'.repeat(64),
+  isFolder: false,
   createdAt: '2026-11-26T11:45:00Z',
 };
 
@@ -1000,5 +1012,208 @@ describe('QuantizationPage (P2.9)', () => {
     expect(row).not.toBeNull();
     expect(row).toContainElement(engineSelect);
     expect(row).toHaveClass('grid', 'sm:grid-cols-2', 'lg:grid-cols-1', 'xl:grid-cols-2');
+  });
+
+  it('shows plugin-driven method labels, updates the output line from option.output, and falls back to method when label is empty (P2.7d)', async () => {
+    const user = userEvent.setup();
+    setupFetchMock(fetchMock, {
+      '/api/lab/machines': () =>
+        jsonResponse({ detail: { code: 'not_found', message: 'Not implemented' } }, 404),
+      '/api/lab/quantizations/options?engine=vllm': () =>
+        jsonResponse({
+          items: [
+            {
+              method: 'gguf',
+              label: 'GGUF',
+              output: 'file',
+              format: 'Q4_K_M',
+              enabled: true,
+              blockedReason: null,
+              calibration: 'none',
+              typicalSeconds: 95,
+            },
+            {
+              method: 'fp8',
+              label: 'FP8',
+              output: 'folder',
+              format: 'fp8',
+              enabled: true,
+              blockedReason: null,
+              calibration: 'none',
+              typicalSeconds: 120,
+            },
+            {
+              method: 'custom_m',
+              label: 'Custom Quant',
+              output: 'folder',
+              format: 'c4',
+              enabled: true,
+              blockedReason: null,
+              calibration: 'none',
+              typicalSeconds: 200,
+            },
+            {
+              method: 'raw_fallback',
+              label: '',
+              output: 'file',
+              format: 'R1',
+              enabled: true,
+              blockedReason: null,
+              calibration: 'none',
+              typicalSeconds: 60,
+            },
+          ],
+        }),
+      '/api/lab/quantizations': () => jsonResponse(JOB_FIXTURE, 202),
+    });
+
+    renderQuantizationPage(true);
+
+    expect(await screen.findByRole('radio', { name: /Q4_K_M/i })).toBeChecked();
+    await user.selectOptions(screen.getByLabelText(/Motore/i), 'vllm');
+
+    const methodSelect = (await screen.findByLabelText(/Metodo/i)) as HTMLSelectElement;
+    const methodLabels = within(methodSelect)
+      .getAllByRole('option')
+      .map((opt) => opt.textContent);
+    expect(methodLabels).toEqual(['GGUF', 'FP8', 'Custom Quant', 'raw_fallback']);
+
+    // File output selected initially (gguf -> output: 'file')
+    expect(screen.getByText('Output: un file')).toBeInTheDocument();
+
+    // Switch to FP8 -> output: 'folder', summary uses label 'FP8'
+    await user.selectOptions(methodSelect, 'fp8');
+    expect(await screen.findByRole('radio', { name: /fp8/i })).toBeChecked();
+    expect(screen.getByText('Output: una cartella di file')).toBeInTheDocument();
+    expect(screen.getByText('fp8 gira su vllm. Metodo: FP8.')).toBeInTheDocument();
+
+    // Switch language to EN -> output line and summary translate cleanly
+    await user.click(screen.getByRole('radio', { name: 'EN' }));
+    expect(screen.getByText('Output: a folder of files')).toBeInTheDocument();
+    expect(screen.getByText('fp8 runs on vllm. Method: FP8.')).toBeInTheDocument();
+
+    // Switch back to GGUF in EN -> Output: one file
+    await user.selectOptions(screen.getByLabelText(/Method/i), 'gguf');
+    expect(screen.getByText('Output: one file')).toBeInTheDocument();
+
+    // Select FP8 again and submit -> POST still sends raw method 'fp8'
+    await user.selectOptions(screen.getByLabelText(/Method/i), 'fp8');
+    await user.click(screen.getByRole('button', { name: /Start quantization/i }));
+
+    await waitFor(() => {
+      const postCall = fetchMock.mock.calls.find(([url]) => url === '/api/lab/quantizations');
+      expect(postCall).toBeDefined();
+      const body = JSON.parse(postCall![1]!.body as string);
+      expect(body).toEqual({
+        sourceModel: 'meta-llama/Llama-3.2-1B-Instruct',
+        method: 'fp8',
+        format: 'fp8',
+        engine: 'vllm',
+      });
+    });
+  });
+
+  it('shows blocked FP8 option with blockedReason and folder output line when engine does not support fp8 (P2.7d)', async () => {
+    const user = userEvent.setup();
+    setupFetchMock(fetchMock, {
+      '/api/lab/quantizations/options?engine=llama.cpp&machineId=00000000-0000-0000-0000-000000000001':
+        () =>
+          jsonResponse({
+            items: [
+              ...OPTIONS_LLAMA_FIXTURE.items,
+              {
+                method: 'fp8',
+                label: 'FP8',
+                output: 'folder',
+                format: 'fp8',
+                enabled: false,
+                blockedReason: 'The engine does not support the fp8 format.',
+                calibration: 'none',
+                typicalSeconds: 120,
+              },
+            ],
+          }),
+    });
+
+    renderQuantizationPage(true);
+    expect(await screen.findByRole('radio', { name: /Q4_K_M/i })).toBeChecked();
+
+    const methodSelect = screen.getByLabelText(/Metodo/i);
+    await user.selectOptions(methodSelect, 'fp8');
+
+    const fp8Radio = await screen.findByRole('radio', { name: /fp8/i });
+    expect(fp8Radio).toBeDisabled();
+    expect(screen.getByText('The engine does not support the fp8 format.')).toBeInTheDocument();
+    expect(screen.getByText('Bloccata')).toBeInTheDocument();
+    expect(screen.getByText('Output: una cartella di file')).toBeInTheDocument();
+    expect(screen.queryByText(/gira su/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: 'EN' }));
+    expect(screen.getByText('Blocked')).toBeInTheDocument();
+    expect(screen.getByText('Output: a folder of files')).toBeInTheDocument();
+  });
+
+  it('renders folder artifacts with Folder pill, total size, manifest SHA-256 label, and copyable manifest hash (P2.7d)', async () => {
+    const user = userEvent.setup();
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: writeTextMock },
+    });
+
+    const folderArtifact = {
+      id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+      sourceModel: 'Qwen/Qwen3-0.6B',
+      method: 'fp8',
+      format: 'fp8',
+      recipeHash: '4e8a'.padEnd(32, '0'),
+      sizeBytes: 641728512,
+      sha256: `${'4e8a'.padEnd(60, '0')}9c12`,
+      isFolder: true,
+      createdAt: '2026-11-28T09:00:00Z',
+    };
+
+    const fileArtifact = {
+      id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      sourceModel: 'Qwen/Qwen3-0.6B',
+      method: 'gguf',
+      format: 'Q8_0',
+      recipeHash: '9f2c'.padEnd(32, '0'),
+      sizeBytes: 671088640,
+      sha256: `${'9f2c'.padEnd(60, '0')}a41e`,
+      isFolder: false,
+      createdAt: '2026-11-27T09:00:00Z',
+    };
+
+    setupFetchMock(fetchMock, {
+      '/api/lab/artifacts?limit=20&offset=0': () =>
+        jsonResponse({ items: [folderArtifact, fileArtifact], total: 2 }, 200),
+    });
+
+    renderQuantizationPage(true);
+
+    const artifactsRegion = screen.getByRole('region', { name: /Artefatti/i });
+    expect(await within(artifactsRegion).findByText('Qwen3-0.6B-fp8')).toBeInTheDocument();
+    expect(within(artifactsRegion).getByText('Qwen3-0.6B-Q8_0.gguf')).toBeInTheDocument();
+
+    // Folder pill shown once (only for the folder artifact)
+    const folderPills = within(artifactsRegion).getAllByText('Cartella');
+    expect(folderPills).toHaveLength(1);
+
+    // Manifest hash label for folder, standard SHA-256 for file, and total size
+    expect(within(artifactsRegion).getByText('SHA-256 del manifest')).toBeInTheDocument();
+    expect(within(artifactsRegion).getByText('SHA-256')).toBeInTheDocument();
+    expect(within(artifactsRegion).getByText('612,0 MiB')).toBeInTheDocument();
+
+    // Copy hash button on folder row copies the full manifest sha256
+    const copyButtons = within(artifactsRegion).getAllByRole('button', { name: /Copia hash/i });
+    await user.click(copyButtons[0]!);
+    expect(writeTextMock).toHaveBeenCalledWith(folderArtifact.sha256);
+
+    // Switch to EN -> Folder pill, Manifest SHA-256 label, Artifact column header
+    await user.click(screen.getByRole('radio', { name: 'EN' }));
+    expect(within(artifactsRegion).getAllByText('Folder')).toHaveLength(1);
+    expect(within(artifactsRegion).getByText('Manifest SHA-256')).toBeInTheDocument();
+    expect(within(artifactsRegion).getByText('Artifact')).toBeInTheDocument();
   });
 });
