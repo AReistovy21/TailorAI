@@ -7,7 +7,7 @@ import { useQuantizationHistory } from '../hooks/useQuantizationHistory';
 import { useQuantizationJob } from '../hooks/useQuantizationJob';
 import { useQuantizationSetup } from '../hooks/useQuantizationSetup';
 import { ArtifactsListPanel } from './ArtifactsListPanel';
-import { GlassPanel } from './GlassPanel';
+import { GlassPanel } from '@/components/ui/GlassPanel';
 import { QuantizationHistoryPanel } from './QuantizationHistoryPanel';
 import { QuantizationJobPanel } from './QuantizationJobPanel';
 import { QuantizationRecipeForm } from './QuantizationRecipeForm';

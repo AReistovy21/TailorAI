@@ -10,6 +10,7 @@ export const registeredEngineSchema = z.object({
   minGpuArch: z.record(z.string(), z.string()),
   maxTokenProbabilities: z.number().int().min(0),
   supportsToolCalls: z.boolean(),
+  cudaGraphs: z.boolean(),
 });
 
 export const registeredEngineListSchema = z.object({

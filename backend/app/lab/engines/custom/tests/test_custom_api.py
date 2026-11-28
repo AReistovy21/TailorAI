@@ -74,6 +74,7 @@ def test_register_given_a_valid_folder_returns_201_and_lists_the_engine_not_inst
         "minGpuArch": {},
         "maxTokenProbabilities": 128,
         "supportsToolCalls": False,
+        "cudaGraphs": False,
     }
     listed = client.get("/api/lab/engines").get_json()["items"]
     assert "my-engine" in [e["name"] for e in listed]

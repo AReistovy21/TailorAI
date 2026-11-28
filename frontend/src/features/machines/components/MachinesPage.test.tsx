@@ -55,6 +55,7 @@ const REGISTERED_ENGINES_FIXTURE = [
     minGpuArch: {},
     maxTokenProbabilities: 128,
     supportsToolCalls: true,
+    cudaGraphs: true,
   },
   {
     name: 'vllm-custom',
@@ -66,6 +67,7 @@ const REGISTERED_ENGINES_FIXTURE = [
     minGpuArch: { AWQ: '8.0', GPTQ: '7.5' },
     maxTokenProbabilities: 0,
     supportsToolCalls: false,
+    cudaGraphs: true,
   },
 ];
 

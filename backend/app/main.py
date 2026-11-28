@@ -39,6 +39,9 @@ from app.lab.hardware.router import blueprint as lab_hardware_blueprint
 from app.lab.hardware.store import ProfileStore
 from app.lab.hf_connector.client import UrllibHubClient
 from app.lab.hf_connector.errors import HubError
+from app.lab.inference_profiles.router import (
+    blueprint as lab_inference_profiles_blueprint,
+)
 from app.lab.local_llm.client import LlamaCppClient
 from app.lab.machines.providers.builtin import build_registry as build_provider_registry
 from app.lab.machines.providers.router import blueprint as lab_providers_blueprint
@@ -128,6 +131,7 @@ def create_app(
     app.register_blueprint(lab_first_start_blueprint)
     app.register_blueprint(lab_quantization_blueprint)
     app.register_blueprint(lab_artifacts_blueprint)
+    app.register_blueprint(lab_inference_profiles_blueprint)
     return app
 
 

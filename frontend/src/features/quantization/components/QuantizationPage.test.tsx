@@ -113,6 +113,7 @@ const ENGINES_FIXTURE = {
       minGpuArch: {},
       maxTokenProbabilities: 0,
       supportsToolCalls: false,
+      cudaGraphs: false,
     },
     {
       name: 'llama.cpp',
@@ -124,6 +125,7 @@ const ENGINES_FIXTURE = {
       minGpuArch: {},
       maxTokenProbabilities: 128,
       supportsToolCalls: true,
+      cudaGraphs: true,
     },
     {
       name: 'vllm',
@@ -135,6 +137,7 @@ const ENGINES_FIXTURE = {
       minGpuArch: { AWQ: '8.0' },
       maxTokenProbabilities: 5,
       supportsToolCalls: true,
+      cudaGraphs: true,
     },
   ],
   total: 3,

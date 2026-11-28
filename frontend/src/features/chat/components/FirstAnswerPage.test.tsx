@@ -59,6 +59,7 @@ const ENGINES_FIXTURE = {
       minGpuArch: {},
       maxTokenProbabilities: 128,
       supportsToolCalls: true,
+      cudaGraphs: true,
     },
     {
       name: 'openai-compatible',
@@ -70,6 +71,7 @@ const ENGINES_FIXTURE = {
       minGpuArch: {},
       maxTokenProbabilities: 5,
       supportsToolCalls: false,
+      cudaGraphs: false,
     },
     {
       name: 'vllm-custom',
@@ -81,6 +83,7 @@ const ENGINES_FIXTURE = {
       minGpuArch: { AWQ: '8.0' },
       maxTokenProbabilities: 0,
       supportsToolCalls: false,
+      cudaGraphs: true,
     },
   ],
   total: 3,

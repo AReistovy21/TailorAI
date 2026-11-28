@@ -11,8 +11,8 @@ import {
 } from '../format';
 import type { HistoryErrorState, HistoryLoadStatus } from '../hooks/useQuantizationHistory';
 import type { QuantizationRun } from '../schemas';
-import { GLASS_INSET_CLASS, GlassPanel } from './GlassPanel';
-import { StatusPill } from './StatusPill';
+import { GLASS_INSET_CLASS, GlassPanel } from '@/components/ui/GlassPanel';
+import { StatusPill } from '@/components/ui/StatusPill';
 
 const HISTORY_COLLAPSE_KEY = 'tailorai.quantization.historyExpanded';
 

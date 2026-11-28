@@ -19,7 +19,7 @@ import {
   type QuantizationFormValues,
   type QuantizationOption,
 } from '../schemas';
-import { GLASS_INSET_CLASS, GLASS_PANEL_CLASS } from './GlassPanel';
+import { GLASS_INSET_CLASS, GLASS_PANEL_CLASS } from '@/components/ui/GlassPanel';
 
 export interface QuantizationRecipeFormProps {
   folderDownloads: ModelDownloadRead[];

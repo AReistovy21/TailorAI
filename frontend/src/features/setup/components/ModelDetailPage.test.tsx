@@ -329,6 +329,7 @@ describe('ModelDetailPage (P1c pass 2)', () => {
               minGpuArch: {},
               maxTokenProbabilities: 20,
               supportsToolCalls: false,
+              cudaGraphs: true,
             },
           ],
           total: 1,
