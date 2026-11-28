@@ -294,9 +294,9 @@ def test_routes_match_the_contract(app: Flask) -> None:
     assert rules == {
         ("GET", URL),
         ("POST", URL),
-        ("GET", f"{URL}/<profile_id>"),
-        ("PATCH", f"{URL}/<profile_id>"),
-        ("DELETE", f"{URL}/<profile_id>"),
+        ("GET", f"{URL}/<profileId>"),
+        ("PATCH", f"{URL}/<profileId>"),
+        ("DELETE", f"{URL}/<profileId>"),
     }
 
 

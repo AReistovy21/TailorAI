@@ -73,36 +73,36 @@ async def create_profile() -> tuple[Response, int]:
         return _json(profile), 201
 
 
-@blueprint.get("/inference-profiles/<profile_id>")
+@blueprint.get("/inference-profiles/<profileId>")
 @require_login
-async def get_profile(profile_id: str) -> Response:
+async def get_profile(profileId: str) -> Response:  # noqa: N803  # matches the contract
     async with _maker()() as session:
         profile = await service.get_profile(
-            session, current_user().user_id, parse_uuid(profile_id, "profile_id")
+            session, current_user().user_id, parse_uuid(profileId, "profileId")
         )
         return _json(profile)
 
 
-@blueprint.patch("/inference-profiles/<profile_id>")
+@blueprint.patch("/inference-profiles/<profileId>")
 @require_login
-async def update_profile(profile_id: str) -> Response:
+async def update_profile(profileId: str) -> Response:  # noqa: N803  # matches the contract
     data = parse(InferenceProfileUpdate, request.get_json(silent=True), "body")
     async with _maker()() as session:
         profile = await service.update_profile(
             session,
             _engines(),
             current_user().user_id,
-            parse_uuid(profile_id, "profile_id"),
+            parse_uuid(profileId, "profileId"),
             data.model_dump(exclude_unset=True),
         )
         return _json(profile)
 
 
-@blueprint.delete("/inference-profiles/<profile_id>")
+@blueprint.delete("/inference-profiles/<profileId>")
 @require_login
-async def delete_profile(profile_id: str) -> tuple[str, int]:
+async def delete_profile(profileId: str) -> tuple[str, int]:  # noqa: N803  # matches the contract
     async with _maker()() as session:
         await service.delete_profile(
-            session, current_user().user_id, parse_uuid(profile_id, "profile_id")
+            session, current_user().user_id, parse_uuid(profileId, "profileId")
         )
     return "", 204
