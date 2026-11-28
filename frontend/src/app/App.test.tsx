@@ -119,6 +119,25 @@ describe('App routing & i18n (P1b.4 + P1c pass 2)', () => {
     expect(await screen.findByRole('heading', { name: 'Accedi' })).toBeInTheDocument();
   });
 
+  it('redirects unauthenticated users from /inference-profiles to /login', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/auth/csrf') return jsonResponse({ csrfToken: 'startup-csrf' });
+      if (url === '/api/auth/me') {
+        return jsonResponse({ detail: { code: 'not_authenticated', message: 'Sign in first' } }, 401);
+      }
+      if (url === '/api/auth/providers') return jsonResponse({ providers: [] });
+      return jsonResponse({ detail: { code: 'not_found', message: 'Not found' } }, 404);
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/inference-profiles']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('heading', { name: 'Accedi' })).toBeInTheDocument();
+  });
+
   it('renders /setup in Italian by default, switches language via sidebar footer without reload, navigates, and signs out', async () => {
     const user = userEvent.setup();
     const csrfResponses = [
@@ -173,6 +192,10 @@ describe('App routing & i18n (P1b.4 + P1c pass 2)', () => {
 
     await user.click(screen.getByRole('link', { name: 'Quantization' }));
     expect(await screen.findByRole('heading', { name: 'Quantization' })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\b(Suite|Fit)\b/);
+
+    await user.click(screen.getByRole('link', { name: 'Inference profiles' }));
+    expect(await screen.findByRole('heading', { name: 'Inference profiles' })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\b(Suite|Fit)\b/);
 
     await user.click(screen.getAllByRole('button', { name: 'Sign out' })[0]!);
