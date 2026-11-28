@@ -92,3 +92,13 @@ def test_list_metadata_is_sorted_by_method() -> None:
     reg = PluginRegistry()
     reg.register(Fake())
     assert [m.method for m in reg.metadata()] == ["gguf"]
+
+
+def test_metadata_defaults_label_to_the_method_and_output_to_file() -> None:
+    meta = PluginMetadata("gguf", frozenset({"Q4_K_M"}), "none", "cpu", 1)
+    assert (meta.label, meta.output) == ("gguf", "file")
+
+
+def test_metadata_given_an_unknown_output_raises() -> None:
+    with pytest.raises(ValueError):
+        PluginMetadata("m", frozenset({"f"}), "none", "cpu", 1, output="zip")  # type: ignore[arg-type]

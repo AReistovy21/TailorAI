@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import DomainError
 from app.core.jobs.runner import JobContext
 from app.db.lab import build_lab_sessionmaker
+from app.lab.artifacts.hashing import hash_artifact
 from app.lab.artifacts.models import Artifact
 from app.lab.quantization.contract import Estimate, PluginMetadata
 from app.lab.quantization.registry import PluginRegistry
@@ -169,5 +170,47 @@ def test_run_given_a_recipe_no_plugin_handles_raises_not_found(
         with pytest.raises(DomainError) as err:
             await run_quantization(s, reg, tmp_path, OWNER, other, job)
         assert err.value.code == "quantizer_not_found"
+
+    in_clean_session(lab_url, body)
+
+
+class FolderQuantizer(FakeQuantizer):
+    metadata = PluginMetadata(
+        "fake", frozenset({"Q4_K_M"}), "none", "cpu", 1, output="folder"
+    )
+
+    def execute(self, recipe: Recipe, job: JobContext) -> Path:
+        self.out.mkdir(parents=True, exist_ok=True)
+        (self.out / "config.json").write_bytes(b"{}")
+        (self.out / "model.safetensors").write_bytes(CONTENT)
+        return self.out
+
+
+def test_run_given_a_folder_registers_one_artifact_with_the_manifest_hash(
+    lab_url: str, tmp_path: Path
+) -> None:
+    plugin = FolderQuantizer(tmp_path / "artifacts" / "out-fp8")
+
+    async def body(s: AsyncSession) -> None:
+        a = await run_quantization(
+            s, registry(plugin), tmp_path, OWNER, RECIPE, cast(JobContext, FakeJob())
+        )
+        assert a.is_folder is True
+        assert a.path == "artifacts/out-fp8"
+        assert a.size_bytes == len(CONTENT) + 2
+        assert a.sha256 == hash_artifact(tmp_path / "artifacts" / "out-fp8").sha256
+        assert await count(s) == 1
+
+    in_clean_session(lab_url, body)
+
+
+def test_run_given_a_file_leaves_is_folder_false(lab_url: str, tmp_path: Path) -> None:
+    plugin = FakeQuantizer(tmp_path / "artifacts" / "out.gguf")
+
+    async def body(s: AsyncSession) -> None:
+        a = await run_quantization(
+            s, registry(plugin), tmp_path, OWNER, RECIPE, cast(JobContext, FakeJob())
+        )
+        assert a.is_folder is False
 
     in_clean_session(lab_url, body)
