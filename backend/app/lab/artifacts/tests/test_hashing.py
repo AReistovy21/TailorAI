@@ -1,6 +1,8 @@
 """P2.7: an artifact is a file or a folder; a folder is hashed through a manifest."""
 
 import hashlib
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -66,6 +68,34 @@ def test_hash_given_a_symlink_in_the_folder_raises(tmp_path: Path) -> None:
         (folder / "link").symlink_to(folder / "real")
     except OSError:
         pytest.skip("symlinks are not allowed on this machine")
+    with pytest.raises(DomainError) as err:
+        hash_artifact(folder)
+    assert err.value.code == "artifact_unsafe"
+
+
+def test_hash_given_a_junction_in_the_folder_raises(tmp_path: Path) -> None:
+    if os.name != "nt":
+        pytest.skip("junctions exist only on Windows")
+    outside = make_folder(tmp_path / "outside", {"secret.txt": b"1234567"})
+    folder = make_folder(tmp_path / "a", {"a.txt": b"12"})
+    done = subprocess.run(
+        ["cmd", "/c", "mklink", "/J", str(folder / "jn"), str(outside)],
+        capture_output=True,
+    )
+    if done.returncode != 0:
+        pytest.skip("junctions are not allowed on this machine")
+    with pytest.raises(DomainError) as err:
+        hash_artifact(folder)
+    assert err.value.code == "artifact_unsafe"
+
+
+def test_hash_given_a_control_character_in_a_name_raises(tmp_path: Path) -> None:
+    folder = tmp_path / "a"
+    folder.mkdir()
+    try:
+        (folder / "x\ny").write_bytes(b"1")
+    except OSError:
+        pytest.skip("this file system refuses control characters in names")
     with pytest.raises(DomainError) as err:
         hash_artifact(folder)
     assert err.value.code == "artifact_unsafe"

@@ -1,6 +1,7 @@
 """Run a quantizer plugin and register the artifact it produced."""
 
 import asyncio
+import shutil
 from pathlib import Path
 from uuid import UUID
 
@@ -13,6 +14,14 @@ from app.lab.artifacts.hashing import hash_artifact
 from app.lab.artifacts.models import Artifact
 from app.lab.quantization.registry import PluginRegistry
 from app.lab.recipes.schema import Recipe
+
+
+def _discard(path: Path) -> None:
+    """Remove an output that will not be registered, so it is not left orphaned."""
+    if path.is_dir():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
 
 
 async def run_quantization(
@@ -32,10 +41,15 @@ async def run_quantization(
             "artifact_outside_data_dir", "The artifact is outside the data directory."
         )
     if not plugin.verify(path):
+        _discard(path)
         raise DomainError(
             "artifact_verification_failed", "The artifact did not pass verification."
         )
-    digest = hash_artifact(path)
+    try:
+        digest = hash_artifact(path)
+    except DomainError:
+        _discard(path)
+        raise
     existing = await session.scalar(
         select(Artifact).where(
             Artifact.owner_id == owner_id, Artifact.sha256 == digest.sha256

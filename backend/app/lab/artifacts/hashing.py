@@ -1,6 +1,8 @@
 """Size and SHA-256 of an artifact: a file, or a folder through a sorted manifest."""
 
 import hashlib
+import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,32 +26,49 @@ def _file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _unsafe() -> DomainError:
+    return DomainError(
+        "artifact_unsafe", "The artifact folder holds a link, special file or odd name."
+    )
+
+
+def _entries(folder: Path) -> list[Path]:
+    """Every file under `folder`, sorted; a link, junction or odd name raises."""
+    files: list[Path] = []
+    for root, dirs, names in os.walk(folder, followlinks=False):
+        for name in (*dirs, *names):
+            entry = Path(root, name)
+            if entry.is_symlink() or entry.is_junction():
+                raise _unsafe()
+            if any(ord(c) < 32 for c in name):
+                raise _unsafe()
+        for name in names:
+            entry = Path(root, name)
+            if not entry.is_file():
+                raise _unsafe()
+            files.append(entry)
+    return sorted(files, key=lambda p: p.relative_to(folder).as_posix())
+
+
 def _folder_digest(folder: Path) -> ArtifactDigest:
-    entries = sorted(folder.rglob("*"), key=lambda p: p.relative_to(folder).as_posix())
     manifest = hashlib.sha256()
     total = 0
-    count = 0
-    for entry in entries:
-        if entry.is_symlink() or not (entry.is_file() or entry.is_dir()):
-            raise DomainError(
-                "artifact_unsafe", "The artifact folder holds a link or special file."
-            )
-        if entry.is_dir():
-            continue
+    files = _entries(folder)
+    if not files:
+        raise DomainError("artifact_empty", "The artifact folder has no files.")
+    for entry in files:
         size = entry.stat().st_size
         rel = entry.relative_to(folder).as_posix()
-        manifest.update(f"{_file_sha256(entry)}  {size}  {rel}\n".encode())
+        # JSON per line: a name can never be read as another field or line.
+        manifest.update(json.dumps([_file_sha256(entry), size, rel]).encode() + b"\n")
         total += size
-        count += 1
-    if count == 0:
-        raise DomainError("artifact_empty", "The artifact folder has no files.")
     return ArtifactDigest(manifest.hexdigest(), total, True)
 
 
 def hash_artifact(path: Path) -> ArtifactDigest:
     """A file hashes to its SHA-256; a folder to the SHA-256 of its manifest.
 
-    The manifest has one line `<sha256>  <size>  <path>` per file, sorted by path.
+    The manifest has one JSON line `[sha256, size, path]` per file, sorted by path.
     """
     if path.is_dir():
         return _folder_digest(path)

@@ -122,6 +122,7 @@ def test_run_given_a_failed_verification_raises_and_saves_nothing(
             await run_quantization(s, registry(plugin), tmp_path, OWNER, RECIPE, job)
         assert err.value.code == "artifact_verification_failed"
         assert await count(s) == 0
+        assert not plugin.out.exists()  # no orphan left on disk
 
     in_clean_session(lab_url, body)
 
@@ -212,5 +213,25 @@ def test_run_given_a_file_leaves_is_folder_false(lab_url: str, tmp_path: Path) -
             s, registry(plugin), tmp_path, OWNER, RECIPE, cast(JobContext, FakeJob())
         )
         assert a.is_folder is False
+
+    in_clean_session(lab_url, body)
+
+
+def test_run_given_a_folder_that_cannot_be_hashed_removes_it(
+    lab_url: str, tmp_path: Path
+) -> None:
+    class Odd(FolderQuantizer):
+        def execute(self, recipe: Recipe, job: JobContext) -> Path:
+            self.out.mkdir(parents=True, exist_ok=True)  # an empty folder
+            return self.out
+
+    plugin = Odd(tmp_path / "artifacts" / "odd")
+
+    async def body(s: AsyncSession) -> None:
+        job = cast(JobContext, FakeJob())
+        with pytest.raises(DomainError) as err:
+            await run_quantization(s, registry(plugin), tmp_path, OWNER, RECIPE, job)
+        assert err.value.code == "artifact_empty"
+        assert not plugin.out.exists()
 
     in_clean_session(lab_url, body)

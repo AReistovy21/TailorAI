@@ -230,3 +230,42 @@ def test_verify_given_a_bad_header_is_false_and_never_raises(
 
 def test_verify_given_a_missing_folder_is_false(tmp_path: Path) -> None:
     assert plugin_for(tmp_path).verify(tmp_path / "nope") is False
+
+
+def test_execute_given_a_verified_folder_already_there_keeps_it(
+    tmp_path: Path,
+) -> None:
+    make_model(tmp_path / "models" / "org" / "m")
+    plugin = plugin_for(tmp_path)
+    first = run(plugin)
+    marker = first / "marker.txt"
+    marker.write_text("registered by another run")
+    second = run(plugin)
+    assert second == first
+    assert marker.exists()  # a folder in use is never deleted and rebuilt
+    assert [p.name for p in (tmp_path / "artifacts").iterdir()] == [first.name]
+
+
+def test_execute_reads_a_utf8_config_whatever_the_platform_encoding(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "models" / "org" / "m"
+    make_model(source)
+    (source / "config.json").write_text(
+        json.dumps({"model_type": "llama", "note": "caffè ☕"}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    out = run(plugin_for(tmp_path))
+    config = json.loads((out / "config.json").read_text(encoding="utf-8"))
+    assert config["note"] == "caffè ☕"
+
+
+def test_execute_given_an_index_without_weight_map_raises_source_invalid(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "models" / "org" / "m"
+    make_model(source)
+    (source / "model.safetensors.index.json").write_text("{}")
+    with pytest.raises(DomainError) as error:
+        run(plugin_for(tmp_path))
+    assert error.value.code == "source_invalid"

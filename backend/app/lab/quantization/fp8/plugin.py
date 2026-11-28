@@ -80,6 +80,9 @@ class Fp8Quantizer:
         _remove_tree(staging)
         staging.mkdir(parents=True)
         try:
+            if final.is_dir() and self.verify(final):
+                _remove_tree(staging)  # same recipe, same bytes: keep the one in use
+                return final
             _write_model(files, shards, staging, job)
             _remove_tree(final)
             staging.rename(final)
@@ -90,7 +93,7 @@ class Fp8Quantizer:
 
     def verify(self, artifact: Path) -> bool:
         try:
-            config = json.loads((artifact / "config.json").read_text())
+            config = json.loads((artifact / "config.json").read_text(encoding="utf-8"))
             if config["quantization_config"]["quant_method"] != "fp8":
                 return False
             return any(_has_fp8(s) for s in sorted(artifact.glob("*.safetensors")))
@@ -124,13 +127,16 @@ def _write_model(
     for name, path in files.items():
         if any(fnmatch.fnmatch(name, pattern) for pattern in _COPIED):
             shutil.copyfile(path, out / name)
-    config = json.loads(files["config.json"].read_text())
+    config = json.loads(files["config.json"].read_text(encoding="utf-8"))
     config["quantization_config"] = _QUANT_CONFIG
-    (out / "config.json").write_text(json.dumps(config, indent=2))
+    (out / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
     if _INDEX in files:
-        index = json.loads(files[_INDEX].read_text())
-        index["weight_map"] |= scales
-        (out / _INDEX).write_text(json.dumps(index, indent=2))
+        index = json.loads(files[_INDEX].read_text(encoding="utf-8"))
+        weight_map = index.get("weight_map") if isinstance(index, dict) else None
+        if not isinstance(weight_map, dict):
+            raise DomainError("source_invalid", "The weight index is not valid.")
+        weight_map |= scales
+        (out / _INDEX).write_text(json.dumps(index, indent=2), encoding="utf-8")
 
 
 def _convert_shard(src: Path, dst: Path, job: JobContext) -> list[str]:
