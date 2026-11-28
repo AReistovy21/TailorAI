@@ -10,15 +10,15 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+
+from app.core.errors import DomainError
+from app.core.jobs.runner import JobContext
+from app.lab.quantization.contract import QuantizerPlugin
 from app.lab.quantization.llmc.plugin import (
     CompressRequest,
     LlmcQuantizer,
     build_llmc_plugins,
 )
-
-from app.core.errors import DomainError
-from app.core.jobs.runner import JobContext
-from app.lab.quantization.contract import QuantizerPlugin
 from app.lab.recipes.schema import Recipe
 
 AWQ = Recipe(
@@ -77,7 +77,7 @@ class FakeCompress:
 
 def make_source(tmp_path: Path) -> None:
     source = tmp_path / "models" / "org" / "m"
-    source.mkdir(parents=True)
+    source.mkdir(parents=True, exist_ok=True)  # test_verify_... builds twice
     (source / "model.safetensors").write_bytes(b"x" * 4000)
     (source / "config.json").write_text("{}")
 
@@ -127,7 +127,50 @@ def test_real_auto_round_given_a_tiny_model_writes_a_verified_folder(
     pytest.importorskip("auto_round")
     if not torch.cuda.is_available():
         pytest.skip("AutoRound quantization needs a CUDA GPU")
-    pytest.skip("the implementer fills this in with a tiny model built in tmp_path")
+    transformers = pytest.importorskip("transformers")
+    from tokenizers import Tokenizer, models, pre_tokenizers, trainers
+
+    words = [f"w{i}" for i in range(300)]
+    text = " ".join(words[(i * 7) % 300] for i in range(6000))  # ~12 windows
+    tokenizer = Tokenizer(models.WordLevel(unk_token="<unk>"))
+    tokenizer.pre_tokenizer = pre_tokenizers.Whitespace()
+    tokenizer.train_from_iterator(
+        [text], trainers.WordLevelTrainer(special_tokens=["<unk>", "<s>", "</s>"])
+    )
+    source = tmp_path / "models" / "org" / "tiny"
+    transformers.PreTrainedTokenizerFast(
+        tokenizer_object=tokenizer, unk_token="<unk>", bos_token="<s>", eos_token="</s>"
+    ).save_pretrained(source)
+    config = transformers.LlamaConfig(
+        vocab_size=tokenizer.get_vocab_size(),
+        hidden_size=256,
+        intermediate_size=512,
+        num_hidden_layers=1,
+        num_attention_heads=4,
+        num_key_value_heads=4,
+    )
+    torch.manual_seed(0)
+    transformers.LlamaForCausalLM(config).save_pretrained(source)
+    dataset = tmp_path / "calib.txt"
+    dataset.write_text(text)
+    plugins = {
+        p.metadata.method: p
+        for p in build_llmc_plugins(
+            work_dir=tmp_path / "artifacts",
+            resolve_source=lambda model_id: tmp_path / "models" / model_id,
+            resolve_dataset=lambda name: dataset,
+        )
+    }
+    for method, fmt in (
+        ("autoround-w4a16-awq", "awq"),
+        ("autoround-w4a16-gptq", "gptq"),
+    ):
+        recipe = Recipe(
+            source_model="org/tiny", method=method, format=fmt, calibration_dataset="c"
+        )
+        out = run(plugins[method], recipe)
+        assert plugins[method].verify(out), sorted(p.name for p in out.iterdir())
+    assert [p.name for p in source.parent.iterdir()] == ["tiny"]  # nothing leaked
 
 
 def test_can_handle_only_its_own_method_and_format(tmp_path: Path) -> None:
