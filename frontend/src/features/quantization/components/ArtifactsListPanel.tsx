@@ -55,11 +55,27 @@ function ArtifactRow({
       )}
     >
       <div className="min-w-0 xl:col-span-6">
-        <p translate="no" className="truncate text-xs font-semibold text-ink">
-          {formatArtifactDisplayName(artifact.sourceModel, artifact.format, artifact.method)}
-        </p>
+        <div className="flex min-w-0 items-center gap-2">
+          <p translate="no" className="truncate text-xs font-semibold text-ink">
+            {formatArtifactDisplayName(
+              artifact.sourceModel,
+              artifact.format,
+              artifact.method,
+              artifact.isFolder,
+            )}
+          </p>
+          {artifact.isFolder ? (
+            <span className="shrink-0 rounded-full border border-[#2D364D] bg-[#181D2A] px-2 py-0.5 text-[10.5px] font-medium text-ink/80">
+              {t.quantization.artifactFolderBadge}
+            </span>
+          ) : null}
+        </div>
         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
-          <span>sha256</span>
+          <span>
+            {artifact.isFolder
+              ? t.quantization.artifactManifestSha256Label
+              : t.quantization.artifactSha256Label}
+          </span>
           <code translate="no" title={artifact.sha256} className="font-mono text-ink/80">
             {shortenHashCompact(artifact.sha256, t)}
           </code>

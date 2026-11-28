@@ -4,8 +4,13 @@ import { it as defaultDict, type TranslationDictionary } from '@/lib/i18n/it';
 export const quantizationCalibrationSchema = z.enum(['none', 'optional', 'required']);
 export type QuantizationCalibration = z.infer<typeof quantizationCalibrationSchema>;
 
+export const quantizationOutputSchema = z.enum(['file', 'folder']);
+export type QuantizationOutput = z.infer<typeof quantizationOutputSchema>;
+
 export const quantizationOptionSchema = z.object({
   method: z.string(),
+  label: z.string(),
+  output: quantizationOutputSchema,
   format: z.string(),
   enabled: z.boolean(),
   blockedReason: z.string().nullable(),
@@ -41,6 +46,7 @@ export const artifactSchema = z.object({
   recipeHash: z.string(),
   sizeBytes: z.number().int().min(0),
   sha256: z.string(),
+  isFolder: z.boolean(),
   createdAt: z.string(),
 });
 
