@@ -312,7 +312,7 @@ def test_migration_0004_given_downgrade_then_upgrade_restores_the_table(
             )
             return {r[0] for r in rows}
 
-    command.downgrade(config, "-1")
+    command.downgrade(config, "0003")
     assert "inference_profiles" not in run(tables())
     command.upgrade(config, "head")
     assert "inference_profiles" in run(tables())
