@@ -89,13 +89,15 @@ def test_write_then_read_gives_back_the_same_reference(tmp_path: Path) -> None:
 def test_the_file_is_plain_parquet_one_row_per_position(tmp_path: Path) -> None:
     target = tmp_path / "ref.parquet"
     write_reference(target, _reference())
-    rows = duckdb.sql(f"select count(*) from read_parquet('{target.as_posix()}')").fetchall()
-    assert rows == [(2,)]
+    query = f"select count(*) from read_parquet('{target.as_posix()}')"
+    assert duckdb.execute(query).fetchall() == [(2,)]
 
 
 def test_write_given_mismatched_shapes_is_refused(tmp_path: Path) -> None:
     ref = _reference()
-    bad = Reference(meta=META, ids=ref.ids, probs=ref.probs[:, :1], residual=ref.residual)
+    bad = Reference(
+        meta=META, ids=ref.ids, probs=ref.probs[:, :1], residual=ref.residual
+    )
     with pytest.raises(DomainError) as err:
         write_reference(tmp_path / "ref.parquet", bad)
     assert err.value.code == "reference_invalid"
@@ -125,11 +127,19 @@ class FakeSource:
         return out
 
 
-def test_build_given_ten_tokens_and_window_four_reads_three_windows(tmp_path: Path) -> None:
+def test_build_given_ten_tokens_and_window_four_reads_three_windows(
+    tmp_path: Path,
+) -> None:
     source = FakeSource()
     out = tmp_path / "ref.parquet"
     file = build_reference(
-        source, list(range(10)), out, model_id="org/m", dataset_hash="d" * 64, k=3, window=4
+        source,
+        list(range(10)),
+        out,
+        model_id="org/m",
+        dataset_hash="d" * 64,
+        k=3,
+        window=4,
     )
     assert source.calls == [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9]]
     ref = read_reference(out)
@@ -143,7 +153,13 @@ def test_build_given_ten_tokens_and_window_four_reads_three_windows(tmp_path: Pa
 def test_build_given_no_tokens_is_refused(tmp_path: Path) -> None:
     with pytest.raises(DomainError) as err:
         build_reference(
-            FakeSource(), [], tmp_path / "r.parquet", model_id="m", dataset_hash="d", k=3, window=4
+            FakeSource(),
+            [],
+            tmp_path / "r.parquet",
+            model_id="m",
+            dataset_hash="d",
+            k=3,
+            window=4,
         )
     assert err.value.code == "reference_empty"
 
@@ -155,6 +171,12 @@ def test_build_given_a_source_that_fails_leaves_no_file(tmp_path: Path) -> None:
 
     with pytest.raises(RuntimeError):
         build_reference(
-            Broken(), [1, 2], tmp_path / "r.parquet", model_id="m", dataset_hash="d", k=3, window=4
+            Broken(),
+            [1, 2],
+            tmp_path / "r.parquet",
+            model_id="m",
+            dataset_hash="d",
+            k=3,
+            window=4,
         )
     assert list(tmp_path.iterdir()) == []
