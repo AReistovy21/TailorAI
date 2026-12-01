@@ -47,7 +47,10 @@ async def run_quantization(
 ) -> Artifact:
     plugin = registry.for_recipe(recipe)
     # In a thread: the plugin and job.log are blocking and start their own event loop.
-    path = (await asyncio.to_thread(plugin.execute, recipe, job)).resolve()
+    produced = await asyncio.to_thread(plugin.execute, recipe, job)
+    if produced.is_symlink() or produced.is_junction():  # before resolve() follows it
+        raise DomainError("artifact_unsafe", "The artifact path is a link.")
+    path = produced.resolve()
     root = data_dir.resolve()
     if not path.is_relative_to(root):
         raise DomainError(

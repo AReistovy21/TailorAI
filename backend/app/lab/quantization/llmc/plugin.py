@@ -130,6 +130,10 @@ class LlmcQuantizer:
         job.set_progress(0, f"Running {self.metadata.label}")
         try:
             with _GPU_LOCK:
+                if job.is_cancelled():  # cancelled while waiting for the GPU
+                    raise DomainError(
+                        "quantization_cancelled", "The quantization was cancelled."
+                    )
                 self._compress(CompressRequest(source, dataset, staging, self._variant))
             if job.is_cancelled():  # AutoRound cannot stop midway: drop its result
                 raise DomainError(
