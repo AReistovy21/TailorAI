@@ -99,3 +99,40 @@ def test_hash_given_a_control_character_in_a_name_raises(tmp_path: Path) -> None
     with pytest.raises(DomainError) as err:
         hash_artifact(folder)
     assert err.value.code == "artifact_unsafe"
+
+
+@pytest.mark.parametrize("target", ["file", "folder"])
+def test_hash_given_a_symlink_as_the_artifact_raises(
+    tmp_path: Path, target: str
+) -> None:
+    folder = make_folder(tmp_path / "real", {"a.txt": b"1"})
+    real = folder if target == "folder" else folder / "a.txt"
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(real, target_is_directory=target == "folder")
+    except OSError:
+        pytest.skip("symlinks are not allowed on this machine")
+    with pytest.raises(DomainError) as err:
+        hash_artifact(link)
+    assert err.value.code == "artifact_unsafe"
+
+
+def test_hash_given_a_junction_as_the_artifact_raises(tmp_path: Path) -> None:
+    if os.name != "nt":
+        pytest.skip("junctions exist only on Windows")
+    outside = make_folder(tmp_path / "outside", {"secret.txt": b"1234567"})
+    done = subprocess.run(
+        ["cmd", "/c", "mklink", "/J", str(tmp_path / "jn"), str(outside)],
+        capture_output=True,
+    )
+    if done.returncode != 0:
+        pytest.skip("junctions are not allowed on this machine")
+    with pytest.raises(DomainError) as err:
+        hash_artifact(tmp_path / "jn")
+    assert err.value.code == "artifact_unsafe"
+
+
+def test_hash_given_a_special_file_raises() -> None:
+    with pytest.raises(DomainError) as err:
+        hash_artifact(Path(os.devnull))  # a character device, not a regular file
+    assert err.value.code == "artifact_unsafe"

@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import DomainError
@@ -46,7 +47,10 @@ async def run_quantization(
 ) -> Artifact:
     plugin = registry.for_recipe(recipe)
     # In a thread: the plugin and job.log are blocking and start their own event loop.
-    path = (await asyncio.to_thread(plugin.execute, recipe, job)).resolve()
+    produced = await asyncio.to_thread(plugin.execute, recipe, job)
+    if produced.is_symlink() or produced.is_junction():  # before resolve() follows it
+        raise DomainError("artifact_unsafe", "The artifact path is a link.")
+    path = produced.resolve()
     root = data_dir.resolve()
     if not path.is_relative_to(root):
         raise DomainError(
@@ -62,24 +66,35 @@ async def run_quantization(
     except DomainError:
         await _discard(session, root, path)
         raise
-    existing = await session.scalar(
-        select(Artifact).where(
-            Artifact.owner_id == owner_id, Artifact.sha256 == digest.sha256
+    rel = path.relative_to(root).as_posix()
+    existing = await _find(session, owner_id, digest.sha256)
+    if existing is None:
+        artifact = Artifact(
+            owner_id=owner_id,
+            source_model=recipe.source_model,
+            method=recipe.method,
+            format=recipe.format,
+            recipe_hash=recipe.hash(),
+            path=rel,
+            size_bytes=digest.size_bytes,
+            sha256=digest.sha256,
+            is_folder=digest.is_folder,
         )
+        session.add(artifact)
+        try:
+            await session.commit()
+            return artifact
+        except IntegrityError:  # another job registered the same bytes meanwhile
+            await session.rollback()
+            existing = await _find(session, owner_id, digest.sha256)
+            if existing is None:
+                raise
+    if existing.path != rel:
+        await _discard(session, root, path)  # a duplicate copy nobody points to
+    return existing
+
+
+async def _find(session: AsyncSession, owner_id: UUID, sha256: str) -> Artifact | None:
+    return await session.scalar(
+        select(Artifact).where(Artifact.owner_id == owner_id, Artifact.sha256 == sha256)
     )
-    if existing is not None:
-        return existing
-    artifact = Artifact(
-        owner_id=owner_id,
-        source_model=recipe.source_model,
-        method=recipe.method,
-        format=recipe.format,
-        recipe_hash=recipe.hash(),
-        path=path.relative_to(root).as_posix(),
-        size_bytes=digest.size_bytes,
-        sha256=digest.sha256,
-        is_folder=digest.is_folder,
-    )
-    session.add(artifact)
-    await session.commit()
-    return artifact
