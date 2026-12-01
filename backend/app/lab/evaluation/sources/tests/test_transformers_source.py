@@ -139,3 +139,21 @@ def test_logits_on_cuda_match_the_cpu_run(
         on_gpu.close()
     assert gpu_logits.dtype == np.float32
     np.testing.assert_allclose(gpu_logits, source.logits(TOKENS), atol=1e-3)
+
+
+def test_encode_gives_the_folder_tokenizer_ids_without_special_tokens(
+    source: TransformersLogitsSource,
+) -> None:
+    assert source.encode("the cat sat") == [2, 3, 4]
+
+
+def test_max_length_is_the_model_context_window(
+    source: TransformersLogitsSource,
+) -> None:
+    assert source.max_length == 64
+
+
+def test_start_token_given_no_bos_is_the_eos_token(
+    source: TransformersLogitsSource,
+) -> None:
+    assert source.start_token_id == WORDS.index("<eos>")
