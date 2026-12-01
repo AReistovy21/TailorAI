@@ -49,7 +49,9 @@ metadata:
 
 
 @pytest.fixture(scope="module")
-def llama(tmp_path_factory: pytest.TempPathFactory) -> Iterator[TransformersLogitsSource]:
+def llama(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Iterator[TransformersLogitsSource]:
     folder = _save_tiny_llama(tmp_path_factory.mktemp("tiny-llama"), seed=3)
     created = TransformersLogitsSource(folder, "cpu")
     yield created
@@ -124,7 +126,8 @@ def test_run_benchmarks_given_data_not_prepared_raises_data_missing(
 
 
 @pytest.mark.parametrize(
-    ("name", "code"), [("humaneval", "benchmark_blocked"), ("nope", "benchmark_unknown")]
+    ("name", "code"),
+    [("humaneval", "benchmark_blocked"), ("nope", "benchmark_unknown")],
 )
 def test_run_benchmarks_given_a_task_outside_the_allowlist_raises(
     tmp_path: Path, name: str, code: str
@@ -132,3 +135,19 @@ def test_run_benchmarks_given_a_task_outside_the_allowlist_raises(
     with pytest.raises(DomainError) as error:
         run_benchmarks(CharSource(), [name], 2, tmp_path)
     assert error.value.code == code
+
+
+def test_run_benchmarks_given_a_group_counts_the_examples_of_its_tasks(
+    llama: TransformersLogitsSource, local_tasks: TaskManager, tmp_path: Path
+) -> None:
+    group = tmp_path / "tasks" / "mmlu.yaml"
+    group.write_text(
+        "group: mmlu\ntask:\n  - arc_easy\naggregate_metric_list:\n"
+        "  - metric: acc\n    weight_by_size: true\nmetadata:\n  version: 2\n",
+        encoding="utf-8",
+    )
+    tasks = TaskManager(include_path=str(group.parent), include_defaults=False)
+    run = run_benchmarks(llama, ["mmlu"], None, tmp_path / "data", task_manager=tasks)
+    by_name = {task.name: task for task in run.tasks}
+    assert by_name["mmlu"].examples == 5
+    assert by_name["mmlu"].acc == pytest.approx(by_name["arc_easy"].acc)

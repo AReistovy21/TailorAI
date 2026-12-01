@@ -31,6 +31,10 @@ gpu = [
     "triton-windows>=3.2 ; sys_platform == 'win32'",
     "auto-round>=0.17.0",
 ]
+# lm-evaluation-harness for the standard benchmarks (P3.5); tests use the real one.
+eval = [
+    "lm-eval>=0.4.13",
+]
 
 [dependency-groups]
 dev = [

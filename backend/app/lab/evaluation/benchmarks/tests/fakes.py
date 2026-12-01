@@ -44,7 +44,5 @@ class CharSource:
         if len(token_ids) > self._max_length:
             raise ValueError("input longer than the context window")
         self.calls.append(list(token_ids))
-        rows = [
-            [float(TABLE[ALPHABET[t]][nxt]) for nxt in ALPHABET] for t in token_ids
-        ]
+        rows = [[float(TABLE[ALPHABET[t]][nxt]) for nxt in ALPHABET] for t in token_ids]
         return np.log(np.asarray(rows, dtype=np.float64)).astype(np.float32)

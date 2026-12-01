@@ -7,7 +7,7 @@ context must set the module values too, not only the environment variables.
 import os
 from pathlib import Path
 
-import datasets
+import datasets  # type: ignore[import-untyped]  # datasets ships no py.typed
 import huggingface_hub.constants as hub
 import pytest
 
@@ -37,6 +37,8 @@ def test_hf_datasets_given_offline_points_every_cache_inside_the_folder(
             hub.HF_HUB_CACHE,
             hub.HF_XET_CACHE,
             hub.HF_ASSETS_CACHE,
+            hub.HF_HOME,
+            hub.AGENT_HARNESSES_PATH,
         ):
             assert _inside(value, cache)
 

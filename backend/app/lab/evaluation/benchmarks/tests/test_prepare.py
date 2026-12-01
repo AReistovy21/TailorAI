@@ -7,7 +7,7 @@ in the default run; the real download runs only with TAILOR_NETWORK_TESTS=1.
 import os
 from pathlib import Path
 
-import datasets
+import datasets  # type: ignore[import-untyped]  # datasets ships no py.typed
 import pytest
 
 from app.core.errors import DomainError
@@ -77,7 +77,8 @@ def test_prepare_given_cancel_stops_before_the_next_task(tmp_path: Path) -> None
 
 
 @pytest.mark.parametrize(
-    ("names", "code"), [(["humaneval"], "benchmark_blocked"), (["x"], "benchmark_unknown")]
+    ("names", "code"),
+    [(["humaneval"], "benchmark_blocked"), (["x"], "benchmark_unknown")],
 )
 def test_prepare_given_a_task_outside_the_allowlist_fetches_nothing(
     tmp_path: Path, names: list[str], code: str

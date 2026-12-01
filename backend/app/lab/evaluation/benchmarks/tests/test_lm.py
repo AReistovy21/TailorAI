@@ -33,9 +33,7 @@ def _request(context: str, continuation: str) -> Instance:
     )
 
 
-def _score(
-    source: CharSource, context: str, continuation: str
-) -> tuple[float, bool]:
+def _score(source: CharSource, context: str, continuation: str) -> tuple[float, bool]:
     [result] = LogitsSourceLM(source).loglikelihood([_request(context, continuation)])
     return result
 
@@ -95,9 +93,7 @@ def test_loglikelihood_given_a_continuation_longer_than_the_window_raises() -> N
     assert error.value.code == "benchmark_input_too_long"
 
 
-def test_loglikelihood_given_empty_context_and_no_start_token_uses_the_first_token() -> (
-    None
-):
+def test_loglikelihood_given_empty_context_without_start_uses_first_token() -> None:
     # "ab" alone: a becomes the context, b is scored with P(b | a) = 1/4
     source = CharSource()
     logprob, is_greedy = _score(source, "", "ab")
