@@ -4,7 +4,8 @@ Run as a subprocess by the P1.13 tests. Env: FAKE_LLAMA_ARGV_FILE (write argv th
 FAKE_LLAMA_EXIT_EARLY=1 (exit with code 3 before serving), FAKE_LLAMA_HANG=1 (never
 serves), FAKE_LLAMA_PIDS_FILE (write own pid and a sleeping child's),
 FAKE_LLAMA_PROMPTS_FILE (append each /completion prompt as a JSON line),
-FAKE_LLAMA_NO_TEMPLATE=1 (no /apply-template endpoint, like an old build).
+FAKE_LLAMA_NO_TEMPLATE=1 (no /apply-template endpoint, like an old build),
+FAKE_LLAMA_SLOTS=<n> (GET /props answers `total_slots: n`; unset: no /props).
 """
 
 import json
@@ -33,6 +34,14 @@ def _chunk(text: str, top: list[tuple[str, float]], stop: bool) -> bytes:
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802  # stdlib name
+        slots = os.environ.get("FAKE_LLAMA_SLOTS")
+        if self.path == "/props" and slots:
+            body = json.dumps({"total_slots": int(slots)}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         body = json.dumps({"status": "ok"}).encode()
         self.send_response(200 if self.path == "/health" else 404)
         self.send_header("Content-Length", str(len(body)))

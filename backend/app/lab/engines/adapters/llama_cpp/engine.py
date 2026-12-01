@@ -96,6 +96,8 @@ class LlamaCppEngine:
         self._reader.start()
         try:
             self._wait_healthy(startup_timeout_s)
+            # Streams llama-server decodes at once (`--parallel`, auto by default).
+            self.max_concurrency = self._total_slots()
         except BaseException:
             self.close()
             raise
@@ -120,6 +122,21 @@ class LlamaCppEngine:
             return False  # not listening yet, or still loading the model
         finally:
             conn.close()
+
+    def _total_slots(self) -> int:
+        """`total_slots` of `GET /props`; 1 when the build does not tell."""
+        conn = http.client.HTTPConnection(HOST, self._port, timeout=TEMPLATE_TIMEOUT_S)
+        try:
+            conn.request("GET", "/props")
+            response = conn.getresponse()
+            if response.status != http.client.OK:
+                return 1
+            slots = json.load(response).get("total_slots")
+        except (OSError, http.client.HTTPException, ValueError, AttributeError):
+            return 1
+        finally:
+            conn.close()
+        return slots if type(slots) is int and slots > 0 else 1
 
     def stream(self, request: GenerationRequest) -> Generator[TokenEvent, None, None]:
         if self._closed:
