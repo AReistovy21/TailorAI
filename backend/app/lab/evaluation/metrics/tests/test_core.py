@@ -76,8 +76,11 @@ def test_kl_given_wrong_shapes_raises() -> None:
 def test_summarize_given_five_values_gives_mean_median_and_p99() -> None:
     # p99 by linear interpolation: index 0.99 * 4 = 3.96 -> 3 + 0.96 * (4 - 3)
     summary = summarize_kl(np.array([0.0, 1.0, 2.0, 3.0, 4.0]))
+    # approx stands in for each float field
     assert summary == KlSummary(
-        mean=pytest.approx(2.0), median=pytest.approx(2.0), p99=pytest.approx(3.96)
+        mean=pytest.approx(2.0),  # type: ignore[arg-type]
+        median=pytest.approx(2.0),  # type: ignore[arg-type]
+        p99=pytest.approx(3.96),  # type: ignore[arg-type]
     )
 
 
