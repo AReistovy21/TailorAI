@@ -8,7 +8,9 @@ import contextlib
 import hashlib
 import importlib.util
 import json
+import logging
 import shutil
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,8 +19,13 @@ from app.core.errors import DomainError
 from app.core.jobs.runner import JobContext
 from app.lab.quantization.contract import Estimate, PluginMetadata
 from app.lab.quantization.datasets import dataset_hash
+from app.lab.quantization.safetensors_header import is_regular_file, tensor_headers
 from app.lab.recipes.schema import Recipe
 
+logger = logging.getLogger(__name__)
+
+# AutoRound runs on GPU 0: one run at a time, across every variant
+_GPU_LOCK = threading.Lock()
 # shortcut: fixed duration, scale it by model size once P3 measures real runs
 _TYPICAL_SECONDS = 900
 
@@ -87,7 +94,8 @@ class LlmcQuantizer:
 
     def estimate(self, recipe: Recipe) -> Estimate:
         source = self._resolve_source(recipe.source_model)
-        weights = sum(p.stat().st_size for p in source.glob("*.safetensors"))
+        shards = (p for p in source.glob("*.safetensors") if is_regular_file(p))
+        weights = sum(p.stat().st_size for p in shards)
         return Estimate(
             size_bytes=weights * self._variant.bits // 16, seconds=_TYPICAL_SECONDS
         )
@@ -121,7 +129,8 @@ class LlmcQuantizer:
         self._work_dir.mkdir(parents=True, exist_ok=True)
         job.set_progress(0, f"Running {self.metadata.label}")
         try:
-            self._compress(CompressRequest(source, dataset, staging, self._variant))
+            with _GPU_LOCK:
+                self._compress(CompressRequest(source, dataset, staging, self._variant))
             if job.is_cancelled():  # AutoRound cannot stop midway: drop its result
                 raise DomainError(
                     "quantization_cancelled", "The quantization was cancelled."
@@ -140,7 +149,8 @@ class LlmcQuantizer:
             raise
         except Exception:
             _remove_tree(staging)
-            # the text may hold paths or tool output, so it never reaches the user
+            # the text may hold paths or tool output: logged here, never shown
+            logger.exception("AutoRound quantization failed")
             raise DomainError(
                 "quantization_failed", "The quantization failed."
             ) from None
@@ -151,14 +161,26 @@ class LlmcQuantizer:
         return final
 
     def verify(self, artifact: Path) -> bool:
+        """config.json names this variant and a shard header lists a packed qweight.
+
+        Only headers are read, never tensors; a link or special file fails.
+        """
         try:
-            config = json.loads((artifact / "config.json").read_text(encoding="utf-8"))
+            config_path = artifact / "config.json"
+            if not is_regular_file(config_path):
+                return False
+            config = json.loads(config_path.read_text(encoding="utf-8"))
             quant = config["quantization_config"]
             if quant["quant_method"] != self._variant.format:
                 return False
             if quant["bits"] != self._variant.bits:
                 return False
-            return any(artifact.glob("*.safetensors"))
+            names = [
+                name
+                for shard in sorted(artifact.glob("*.safetensors"))
+                for name in tensor_headers(shard)
+            ]
+            return any(name.endswith("qweight") for name in names)
         except (OSError, ValueError, KeyError, TypeError):
             return False
 
