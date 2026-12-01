@@ -10,17 +10,40 @@ from pathlib import Path
 from typing import Protocol
 
 from app.core.settings import BACKEND_DIR
-from app.lab.hardware.domain import Gpu, Hardware
+from app.lab.hardware.domain import Gpu, GpuSample, Hardware
 
 NVIDIA_SMI_TIMEOUT_SECONDS: int = 10
 GPU_QUERY: list[str] = [
     "--query-gpu=name,memory.total,memory.free",
     "--format=csv,noheader,nounits",
 ]
+TELEMETRY_QUERY: list[str] = [
+    "--query-gpu=memory.used,utilization.gpu,temperature.gpu,power.draw",
+    "--format=csv,noheader,nounits",
+]
 
 
 class HardwareProbe(Protocol):
     def read(self) -> Hardware: ...
+
+
+class TelemetryReader(Protocol):
+    def read(self) -> list[GpuSample]: ...
+
+
+def run_nvidia_smi(args: list[str]) -> str | None:
+    """Stdout of `nvidia-smi <args>`, or None when the tool is missing or fails."""
+    try:
+        result = subprocess.run(
+            ["nvidia-smi", *args],
+            capture_output=True,
+            text=True,
+            timeout=NVIDIA_SMI_TIMEOUT_SECONDS,
+            check=True,
+        )
+    except (FileNotFoundError, subprocess.SubprocessError):
+        return None  # no NVIDIA driver: the machine is CPU-only for us
+    return result.stdout
 
 
 def parse_nvidia_smi(output: str) -> list[Gpu]:
@@ -34,6 +57,49 @@ def parse_nvidia_smi(output: str) -> list[Gpu]:
             Gpu(name=parts[0], vram_total_mb=int(parts[1]), vram_free_mb=int(parts[2]))
         )
     return gpus
+
+
+def _number(text: str) -> float | None:
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def parse_telemetry(output: str) -> list[GpuSample]:
+    """One sample per CSV line `memory MiB, util %, temp C, power W`.
+
+    `[N/A]` power gives None; any other malformed line is skipped.
+    """
+    samples: list[GpuSample] = []
+    for line in output.splitlines():
+        parts = [part.strip() for part in line.split(",")]
+        if len(parts) != 4:
+            continue
+        memory, utilization, temperature = (_number(p) for p in parts[:3])
+        if memory is None or utilization is None or temperature is None:
+            continue
+        power = _number(parts[3])
+        if power is None and parts[3] != "[N/A]":
+            continue
+        # some drivers print the temperature with decimals
+        samples.append(
+            GpuSample(
+                memory_used_mb=round(memory),
+                utilization_pct=round(utilization),
+                temperature_c=round(temperature),
+                power_w=power,
+            )
+        )
+    return samples
+
+
+class NvidiaSmiTelemetry:
+    """Real telemetry reader; [] when there is no NVIDIA GPU or driver."""
+
+    def read(self) -> list[GpuSample]:
+        output = run_nvidia_smi(TELEMETRY_QUERY)
+        return [] if output is None else parse_telemetry(output)
 
 
 class _MemoryStatus(ctypes.Structure):
@@ -78,14 +144,5 @@ class SystemProbe:
         )
 
     def _gpus(self) -> list[Gpu]:
-        try:
-            result = subprocess.run(
-                ["nvidia-smi", *GPU_QUERY],
-                capture_output=True,
-                text=True,
-                timeout=NVIDIA_SMI_TIMEOUT_SECONDS,
-                check=True,
-            )
-        except (FileNotFoundError, subprocess.SubprocessError):
-            return []  # no NVIDIA driver: the machine is CPU-only for us
-        return parse_nvidia_smi(result.stdout)
+        output = run_nvidia_smi(GPU_QUERY)
+        return [] if output is None else parse_nvidia_smi(output)
