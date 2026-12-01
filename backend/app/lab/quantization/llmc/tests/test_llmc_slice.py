@@ -72,3 +72,14 @@ def test_options_given_vllm_on_ampere_list_the_three_autoround_methods(
         item = by_method[method]
         assert item["output"] == "folder" and item["calibration"] == "required"
         assert item["enabled"] is True
+
+
+def test_options_given_no_gpu_block_the_cuda_methods_with_the_reason(
+    client: FlaskClient, login: LoginFactory
+) -> None:
+    login()
+    items = client.get(f"{OPTIONS}?engine=vllm").get_json()["items"]
+    assert items
+    for item in items:
+        assert item["enabled"] is False
+        assert "NVIDIA GPU" in item["blockedReason"]

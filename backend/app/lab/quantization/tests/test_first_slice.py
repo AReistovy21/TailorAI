@@ -235,3 +235,41 @@ def test_run_given_a_folder_that_cannot_be_hashed_removes_it(
         assert not plugin.out.exists()
 
     in_clean_session(lab_url, body)
+
+
+def test_run_given_the_artifacts_dir_itself_and_a_failed_check_keeps_it(
+    lab_url: str, tmp_path: Path
+) -> None:
+    class ReturnsTheWorkDir(FolderQuantizer):
+        def execute(self, recipe: Recipe, job: JobContext) -> Path:
+            (self.out / "keep.txt").parent.mkdir(parents=True, exist_ok=True)
+            (self.out / "keep.txt").write_bytes(b"1")
+            return self.out
+
+    plugin = ReturnsTheWorkDir(tmp_path / "artifacts", verified=False)
+
+    async def body(s: AsyncSession) -> None:
+        job = cast(JobContext, FakeJob())
+        with pytest.raises(DomainError):
+            await run_quantization(s, registry(plugin), tmp_path, OWNER, RECIPE, job)
+        assert (tmp_path / "artifacts" / "keep.txt").exists()
+
+    in_clean_session(lab_url, body)
+
+
+def test_run_given_a_registered_folder_and_a_failed_check_keeps_it(
+    lab_url: str, tmp_path: Path
+) -> None:
+    out = tmp_path / "artifacts" / "out-fp8"
+    good = FolderQuantizer(out)
+    broken = FolderQuantizer(out, verified=False)
+
+    async def body(s: AsyncSession) -> None:
+        job = cast(JobContext, FakeJob())
+        await run_quantization(s, registry(good), tmp_path, OWNER, RECIPE, job)
+        with pytest.raises(DomainError):
+            await run_quantization(s, registry(broken), tmp_path, OWNER, RECIPE, job)
+        assert (out / "model.safetensors").exists()  # the registered folder stays
+        assert await count(s) == 1
+
+    in_clean_session(lab_url, body)

@@ -269,3 +269,24 @@ def test_execute_given_an_index_without_weight_map_raises_source_invalid(
     with pytest.raises(DomainError) as error:
         run(plugin_for(tmp_path))
     assert error.value.code == "source_invalid"
+
+
+def test_execute_given_a_valid_folder_appearing_meanwhile_keeps_it(
+    tmp_path: Path,
+) -> None:
+    make_model(tmp_path / "models" / "org" / "m")
+    plugin = plugin_for(tmp_path)
+    first = run(plugin)
+    (first / "registered.txt").write_text("registered by the other job")
+    aside = first.with_name("aside")
+    first.rename(aside)
+
+    class OtherJobFinishesFirst(FakeJob):
+        def is_cancelled(self) -> bool:
+            if aside.exists():
+                aside.rename(first)  # the other job promotes its folder now
+            return False
+
+    out = run(plugin, job=OtherJobFinishesFirst())
+    assert out == first and (out / "registered.txt").exists()
+    assert [p.name for p in (tmp_path / "artifacts").iterdir()] == [first.name]
