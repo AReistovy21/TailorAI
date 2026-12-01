@@ -4,12 +4,18 @@ The real call to AutoRound needs a GPU and is not run here; the plugin around it
 (recipe check, calibration, staging folder, cancel, verify, estimate) is.
 """
 
+import importlib.util
 import json
+import logging
+import threading
+import time
 import uuid
 from pathlib import Path
 from typing import cast
 
 import pytest
+import torch
+from safetensors.torch import save_file
 
 from app.core.errors import DomainError
 from app.core.jobs.runner import JobContext
@@ -52,12 +58,21 @@ class FakeJob:
         return self.cancel
 
 
-class FakeCompress:
-    """Stands in for AutoRound: writes a folder with a flat quantization_config."""
+QWEIGHT = "model.layers.0.self_attn.q_proj.qweight"
 
-    def __init__(self, fail: bool = False) -> None:
+
+def write_safetensors(path: Path, name: str = QWEIGHT) -> None:
+    """A real, minimal safetensors file holding one int32 tensor called `name`."""
+    save_file({name: torch.zeros((2, 2), dtype=torch.int32)}, str(path))
+
+
+class FakeCompress:
+    """Stands in for AutoRound: a flat quantization_config and a packed qweight."""
+
+    def __init__(self, fail: bool = False, tensor: str = QWEIGHT) -> None:
         self.requests: list[CompressRequest] = []
         self.fail = fail
+        self.tensor = tensor
 
     def __call__(self, request: CompressRequest) -> None:
         self.requests.append(request)
@@ -72,7 +87,7 @@ class FakeCompress:
             }
         }
         (request.output / "config.json").write_text(json.dumps(config))
-        (request.output / "model.safetensors").write_bytes(b"x")
+        write_safetensors(request.output / "model.safetensors", self.tensor)
 
 
 def make_source(tmp_path: Path) -> None:
@@ -202,7 +217,8 @@ def test_execute_passes_variant_source_and_dataset_to_compress(tmp_path: Path) -
     assert request.source == tmp_path / "models" / "org" / "m"
     assert request.dataset == tmp_path / "wiki.txt"
     assert out.is_dir() and out.name.endswith(".autoround-w8a16-gptq")
-    assert not (out / "partial.bin").exists() or (out / "model.safetensors").exists()
+    # the staging folder was renamed: only the final folder is left
+    assert [p.name for p in (tmp_path / "artifacts").iterdir()] == [out.name]
     assert plugin.verify(out)
 
 
@@ -292,3 +308,164 @@ def test_execute_given_a_valid_folder_appearing_meanwhile_keeps_it(
     out = run(plugin, AWQ)
     assert (out / "registered.txt").exists()  # the registered folder was not replaced
     assert [p.name for p in (tmp_path / "artifacts").iterdir()] == [out.name]
+
+
+@pytest.mark.parametrize(
+    ("method", "recipe"),
+    [
+        ("autoround-w4a16-awq", AWQ),
+        (
+            "autoround-w4a16-gptq",
+            AWQ.model_copy(update={"method": "autoround-w4a16-gptq", "format": "gptq"}),
+        ),
+        ("autoround-w8a16-gptq", GPTQ8),
+    ],
+)
+def test_execute_given_each_variant_writes_a_verified_folder(
+    tmp_path: Path, method: str, recipe: Recipe
+) -> None:
+    compress = FakeCompress()
+    plugin = plugins_for(tmp_path, compress)[method]
+    out = run(plugin, recipe)
+    assert plugin.verify(out)
+    assert compress.requests[0].variant.bits == (8 if "w8" in method else 4)
+
+
+def test_verify_given_no_packed_qweight_tensor_is_false(tmp_path: Path) -> None:
+    plugin = plugins_for(tmp_path, FakeCompress())["autoround-w4a16-awq"]
+    out = run(plugin, AWQ)
+    write_safetensors(out / "model.safetensors", "model.layers.0.q_proj.weight")
+    assert not plugin.verify(out)
+
+
+def test_verify_given_a_bad_safetensors_header_is_false(tmp_path: Path) -> None:
+    plugin = plugins_for(tmp_path, FakeCompress())["autoround-w4a16-awq"]
+    out = run(plugin, AWQ)
+    (out / "model.safetensors").write_bytes(b"x")  # the old fake: no header at all
+    assert not plugin.verify(out)
+
+
+def test_verify_given_a_symlinked_shard_is_false(tmp_path: Path) -> None:
+    plugin = plugins_for(tmp_path, FakeCompress())["autoround-w4a16-awq"]
+    out = run(plugin, AWQ)
+    real = tmp_path / "elsewhere.safetensors"
+    (out / "model.safetensors").rename(real)
+    try:
+        (out / "model.safetensors").symlink_to(real)
+    except OSError:
+        pytest.skip("symlinks are not allowed on this machine")
+    assert not plugin.verify(out)
+
+
+def test_estimate_given_a_broken_symlinked_shard_ignores_it(tmp_path: Path) -> None:
+    plugin = plugins_for(tmp_path, FakeCompress())["autoround-w4a16-awq"]
+    source = tmp_path / "models" / "org" / "m"
+    try:
+        (source / "gone.safetensors").symlink_to(source / "missing")
+    except OSError:
+        pytest.skip("symlinks are not allowed on this machine")
+    assert plugin.estimate(AWQ).size_bytes == 1000
+
+
+def test_execute_given_two_jobs_never_runs_two_compress_at_once(
+    tmp_path: Path,
+) -> None:
+    class CountsConcurrency(FakeCompress):
+        def __init__(self) -> None:
+            super().__init__()
+            self.active = 0
+            self.peak = 0
+            self.guard = threading.Lock()
+
+        def __call__(self, request: CompressRequest) -> None:
+            with self.guard:
+                self.active += 1
+                self.peak = max(self.peak, self.active)
+            time.sleep(0.2)
+            with self.guard:
+                self.active -= 1
+            super().__call__(request)
+
+    compress = CountsConcurrency()
+    plugins = plugins_for(tmp_path, compress)
+    start = threading.Barrier(2)
+    errors: list[BaseException] = []
+
+    def job(method: str, recipe: Recipe) -> None:
+        start.wait()
+        try:
+            run(plugins[method], recipe)
+        except BaseException as error:  # noqa: BLE001  # reported by the assert below
+            errors.append(error)
+
+    threads = [
+        threading.Thread(target=job, args=("autoround-w4a16-awq", AWQ)),
+        threading.Thread(target=job, args=("autoround-w8a16-gptq", GPTQ8)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == []
+    assert len(compress.requests) == 2 and compress.peak == 1
+
+
+def test_execute_given_an_unexpected_error_logs_the_traceback_only(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    plugin = plugins_for(tmp_path, FakeCompress(fail=True))["autoround-w4a16-awq"]
+    with caplog.at_level(logging.ERROR), pytest.raises(DomainError) as error:
+        run(plugin, AWQ)
+    assert "Traceback" in caplog.text and "/secret/path" in caplog.text
+    assert "secret" not in error.value.message
+
+
+def test_execute_given_a_changed_dataset_content_uses_a_new_folder(
+    tmp_path: Path,
+) -> None:
+    plugin = plugins_for(tmp_path, FakeCompress())["autoround-w4a16-awq"]
+    first = run(plugin, AWQ)
+    (tmp_path / "wiki.txt").write_text("edited calibration text")
+    second = run(plugin, AWQ)
+    assert first != second and first.is_dir() and second.is_dir()
+
+
+def test_execute_given_a_verified_final_reuses_it_without_compressing(
+    tmp_path: Path,
+) -> None:
+    first = run(plugins_for(tmp_path, FakeCompress())["autoround-w4a16-awq"], AWQ)
+    compress = FakeCompress()
+    again = run(plugins_for(tmp_path, compress)["autoround-w4a16-awq"], AWQ)
+    assert again == first and compress.requests == []
+
+
+def test_execute_given_a_failure_leaves_the_existing_final_untouched(
+    tmp_path: Path,
+) -> None:
+    first = run(plugins_for(tmp_path, FakeCompress())["autoround-w4a16-awq"], AWQ)
+    (first / "config.json").write_text("{}")  # no longer verified: a rerun compresses
+    (first / "registered.txt").write_text("in use")
+    compress = FakeCompress(fail=True)
+    with pytest.raises(DomainError):
+        run(plugins_for(tmp_path, compress)["autoround-w4a16-awq"], AWQ)
+    assert len(compress.requests) == 1
+    assert (first / "registered.txt").read_text() == "in use"
+    assert [p.name for p in (tmp_path / "artifacts").iterdir()] == [first.name]
+
+
+@pytest.mark.parametrize("missing", ["auto_round", "torch"])
+def test_build_given_a_missing_library_returns_no_plugins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    real = importlib.util.find_spec
+
+    def find_spec(name: str, package: str | None = None) -> object:
+        return None if name == missing else real(name, package)
+
+    monkeypatch.setattr(importlib.util, "find_spec", find_spec)
+    built = build_llmc_plugins(
+        work_dir=tmp_path,
+        resolve_source=lambda model_id: tmp_path,
+        resolve_dataset=lambda name: tmp_path,
+    )
+    assert built == []
