@@ -165,8 +165,9 @@ class ScriptedEngine:
 
 def test_soak_sequential_gives_the_hand_computed_buckets_and_drift() -> None:
     clock = Clock()
-    fast = [0.2, 0.1, 0.1, 0.1]  # 0.5 s, 4 tokens, ttft 0.2
-    slow = [0.4, 0.2, 0.2, 0.2]  # 1.0 s, 4 tokens, ttft 0.4
+    # binary-exact delays, so bucket edges and the stop time are not off by 1e-16
+    fast = [0.25, 0.125, 0.0625, 0.0625]  # 0.5 s, 4 tokens, ttft 0.25
+    slow = [0.5, 0.25, 0.125, 0.125]  # 1.0 s, 4 tokens, ttft 0.5
     engine = ScriptedEngine(clock, [fast, fast, slow])
     # requests at 0.0-0.5 and 0.5-1.0 (bucket 0), 1.0-2.0 (bucket 1); at 2.0 it stops
     report = soak(
@@ -186,14 +187,14 @@ def test_soak_sequential_gives_the_hand_computed_buckets_and_drift() -> None:
             requests=2,
             output_tokens=8,
             throughput_tokens_per_s=pytest.approx(8.0),  # type: ignore[arg-type]
-            ttft_p50=pytest.approx(0.2),  # type: ignore[arg-type]
+            ttft_p50=pytest.approx(0.25),  # type: ignore[arg-type]
         ),
         Bucket(
             start_s=1.0,
             requests=1,
             output_tokens=4,
             throughput_tokens_per_s=pytest.approx(4.0),  # type: ignore[arg-type]
-            ttft_p50=pytest.approx(0.4),  # type: ignore[arg-type]
+            ttft_p50=pytest.approx(0.5),  # type: ignore[arg-type]
         ),
     ]
     assert report.throughput_drift == pytest.approx(-0.5)  # 4 / 8 - 1
@@ -202,7 +203,7 @@ def test_soak_sequential_gives_the_hand_computed_buckets_and_drift() -> None:
 
 def test_soak_counts_a_failed_request_and_goes_on() -> None:
     clock = Clock()
-    fast = [0.2, 0.1, 0.1, 0.1]
+    fast = [0.25, 0.125, 0.0625, 0.0625]
     # 0.0-0.5 ok, 0.5-0.75 fails, 0.75-1.25 ok, 1.25-1.5 fails, then stop at 1.5
     engine = ScriptedEngine(clock, [fast, None])
     report = soak(
