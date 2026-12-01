@@ -8,23 +8,26 @@ here and in `build_fp8_plugin`, so the app starts without them.
 import contextlib
 import fnmatch
 import json
+import logging
 import shutil
 from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from app.core.errors import DomainError
 from app.core.jobs.runner import JobContext
 from app.lab.quantization.contract import Estimate, PluginMetadata
+from app.lab.quantization.safetensors_header import is_regular_file, tensor_headers
 from app.lab.recipes.schema import Recipe
 
 if TYPE_CHECKING:
     import torch
 
+logger = logging.getLogger(__name__)
+
 _TYPICAL_SECONDS = 120
 _FP8_MAX = 448.0  # largest finite float8_e4m3fn
 _FP8_DTYPE = "F8_E4M3"  # its name in a safetensors header
-_MAX_HEADER = 100 * 1024 * 1024  # a bad file must not make us allocate gigabytes
 _INDEX = "model.safetensors.index.json"
 _KEEP_FULL = ("embed", "lm_head", "norm")
 _COPIED = (
@@ -89,6 +92,16 @@ class Fp8Quantizer:
                 return final
             _remove_tree(final)
             staging.rename(final)
+        except DomainError:
+            _remove_tree(staging)
+            raise
+        except Exception:
+            _remove_tree(staging)
+            # the text may hold paths or tool output: logged here, never shown
+            logger.exception("FP8 quantization failed")
+            raise DomainError(
+                "quantization_failed", "The quantization failed."
+            ) from None
         except BaseException:
             _remove_tree(staging)
             raise
@@ -110,7 +123,7 @@ def _source_files(source: Path) -> dict[str, Path]:
     return {
         p.name: p
         for p in sorted(source.iterdir())
-        if not p.is_symlink() and p.is_file() and p.resolve().is_relative_to(root)
+        if is_regular_file(p) and p.resolve().is_relative_to(root)
     }
 
 
@@ -121,6 +134,11 @@ def _shards(files: dict[str, Path]) -> list[Path]:
 def _write_model(
     files: dict[str, Path], shards: list[Path], out: Path, job: JobContext
 ) -> None:
+    config = _json_object(files["config.json"])
+    index = _json_object(files[_INDEX]) if _INDEX in files else None
+    weight_map = index.get("weight_map") if index is not None else None
+    if index is not None and not isinstance(weight_map, dict):
+        raise DomainError("source_invalid", "The weight index is not valid.")
     scales: dict[str, str] = {}
     for done, shard in enumerate(shards):
         job.set_progress(done * 99 // len(shards), "Casting weights to FP8")
@@ -130,16 +148,21 @@ def _write_model(
     for name, path in files.items():
         if any(fnmatch.fnmatch(name, pattern) for pattern in _COPIED):
             shutil.copyfile(path, out / name)
-    config = json.loads(files["config.json"].read_text(encoding="utf-8"))
     config["quantization_config"] = _QUANT_CONFIG
     (out / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
-    if _INDEX in files:
-        index = json.loads(files[_INDEX].read_text(encoding="utf-8"))
-        weight_map = index.get("weight_map") if isinstance(index, dict) else None
-        if not isinstance(weight_map, dict):
-            raise DomainError("source_invalid", "The weight index is not valid.")
+    if isinstance(weight_map, dict):
         weight_map |= scales
         (out / _INDEX).write_text(json.dumps(index, indent=2), encoding="utf-8")
+
+
+def _json_object(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:  # bad JSON or bad UTF-8
+        value = None
+    if not isinstance(value, dict):
+        raise DomainError("source_invalid", f"{path.name} is not a JSON object.")
+    return value
 
 
 def _convert_shard(src: Path, dst: Path, job: JobContext) -> list[str]:
@@ -170,6 +193,7 @@ def _quantizable(name: str, tensor: "torch.Tensor") -> bool:
     return (
         name.endswith(".weight")
         and tensor.dim() == 2
+        and tensor.numel() > 0  # an empty matrix has no scale: kept as it is
         and tensor.is_floating_point()
         and not any(part in name for part in _KEEP_FULL)
     )
@@ -187,20 +211,9 @@ def _to_fp8(tensor: "torch.Tensor") -> tuple["torch.Tensor", "torch.Tensor"]:
 
 def _has_fp8(path: Path) -> bool:
     """True when the safetensors header lists an F8_E4M3 tensor; tensors not read."""
-    with path.open("rb") as f:
-        size = int.from_bytes(f.read(8), "little")
-        if not 0 < size <= _MAX_HEADER:
-            raise ValueError("bad safetensors header size")
-        raw = f.read(size)
-    if len(raw) != size:
-        raise ValueError("truncated safetensors header")
-    header = json.loads(raw)
-    if not isinstance(header, dict):
-        raise ValueError("safetensors header is not an object")
     return any(
         isinstance(entry, dict) and entry.get("dtype") == _FP8_DTYPE
-        for key, entry in header.items()
-        if key != "__metadata__"
+        for entry in tensor_headers(path).values()
     )
 
 

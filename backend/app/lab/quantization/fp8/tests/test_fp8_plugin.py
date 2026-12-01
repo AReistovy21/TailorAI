@@ -1,6 +1,7 @@
 """P2.7c: FP8 quantizer plugin on a tiny synthetic safetensors folder."""
 
 import json
+import logging
 import struct
 import sys
 from pathlib import Path
@@ -290,3 +291,77 @@ def test_execute_given_a_valid_folder_appearing_meanwhile_keeps_it(
     out = run(plugin, job=OtherJobFinishesFirst())
     assert out == first and (out / "registered.txt").exists()
     assert [p.name for p in (tmp_path / "artifacts").iterdir()] == [first.name]
+
+
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        ("config.json", "{not json"),
+        ("config.json", "[1, 2]"),
+        ("model.safetensors.index.json", "{not json"),
+        ("model.safetensors.index.json", "[]"),
+    ],
+)
+def test_execute_given_a_bad_json_file_raises_source_invalid(
+    tmp_path: Path, name: str, content: str
+) -> None:
+    source = tmp_path / "models" / "org" / "m"
+    make_model(source)
+    (source / name).write_text(content)
+    with pytest.raises(DomainError) as error:
+        run(plugin_for(tmp_path))
+    assert error.value.code == "source_invalid"
+    assert list((tmp_path / "artifacts").iterdir()) == []
+
+
+def test_execute_given_an_empty_linear_weight_keeps_it_unchanged(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "models" / "org" / "m"
+    make_model(source)
+    empty = "model.layers.2.mlp.up_proj.weight"
+    save_file(
+        {empty: torch.zeros((0, 8), dtype=torch.bfloat16)},
+        str(source / "model-extra.safetensors"),
+    )
+    tensors = load(run(plugin_for(tmp_path)))
+    assert tensors[empty].dtype == torch.bfloat16 and tensors[empty].shape == (0, 8)
+    assert f"{empty}_scale" not in tensors
+
+
+def test_execute_given_an_unexpected_error_logs_it_and_raises_a_clean_one(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    source = tmp_path / "models" / "org" / "m"
+    make_model(source)
+    (source / "model-00002-of-00002.safetensors").write_bytes(b"broken")
+    with caplog.at_level(logging.ERROR), pytest.raises(DomainError) as error:
+        run(plugin_for(tmp_path))
+    assert error.value.code == "quantization_failed"
+    assert "Traceback" in caplog.text
+    assert "Traceback" not in error.value.message and "\n" not in error.value.message
+
+
+def test_estimate_given_a_broken_symlinked_shard_ignores_it(tmp_path: Path) -> None:
+    source = tmp_path / "models" / "org" / "m"
+    make_model(source)
+    weights = sum(f.stat().st_size for f in source.glob("*.safetensors"))
+    try:
+        (source / "gone.safetensors").symlink_to(source / "missing")
+    except OSError:
+        pytest.skip("symlinks are not allowed on this machine")
+    assert plugin_for(tmp_path).estimate(RECIPE).size_bytes == weights // 2
+
+
+def test_verify_given_a_symlinked_shard_is_false(tmp_path: Path) -> None:
+    make_model(tmp_path / "models" / "org" / "m")
+    plugin = plugin_for(tmp_path)
+    out = run(plugin)
+    for shard in sorted(out.glob("*.safetensors")):
+        real = tmp_path / shard.name
+        shard.rename(real)
+        try:
+            shard.symlink_to(real)
+        except OSError:
+            pytest.skip("symlinks are not allowed on this machine")
+    assert plugin.verify(out) is False

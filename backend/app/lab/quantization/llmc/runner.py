@@ -4,8 +4,14 @@ auto_round (with torch) and transformers come from optional extras, so they are
 imported only inside the function.
 """
 
+from pathlib import Path
+
 from app.core.errors import DomainError
 from app.lab.quantization.gpu import release_gpu_memory
+from app.lab.quantization.llmc.calibration import (
+    calibration_windows,
+    read_calibration_text,
+)
 from app.lab.quantization.llmc.plugin import CompressRequest
 
 _GROUP_SIZE = 128
@@ -24,16 +30,9 @@ def compress_with_auto_round(request: CompressRequest) -> None:
     from transformers import AutoTokenizer
 
     tokenizer = AutoTokenizer.from_pretrained(str(request.source))
-    text = request.dataset.read_text(encoding="utf-8")
+    text = read_calibration_text(request.dataset)
     ids = tokenizer(text, return_tensors="pt").input_ids[0]
-    # fixed-length windows: AutoRound drops any sample shorter than seqlen
-    count = min(_SAMPLES, ids.numel() // _SEQLEN)
-    if count == 0:
-        raise DomainError(
-            "calibration_too_short",
-            f"The calibration text needs at least {_SEQLEN} tokens.",
-        )
-    samples = list(ids[: count * _SEQLEN].view(count, _SEQLEN).split(1))
+    samples = calibration_windows(ids, _SAMPLES, _SEQLEN)
     bits = request.variant.bits
     autoround = None
     try:
@@ -46,7 +45,7 @@ def compress_with_auto_round(request: CompressRequest) -> None:
             bits=bits,
             group_size=_GROUP_SIZE,
             dataset=samples,
-            nsamples=count,
+            nsamples=len(samples),
             seqlen=_SEQLEN,
             batch_size=_BATCH_SIZE,
             gradient_accumulate_steps=_ACCUMULATE,
@@ -58,8 +57,21 @@ def compress_with_auto_round(request: CompressRequest) -> None:
     finally:
         del autoround  # drop the model before emptying the CUDA cache
         release_gpu_memory()
-    # AutoRound always exports into one "<model>-w<bits>g<group>" subfolder: lift it
-    (export,) = [p for p in request.output.iterdir() if p.is_dir()]
+    lift_export(request.output)
+
+
+def lift_export(output: Path) -> None:
+    """Move the model folder AutoRound wrote inside `output` up into `output`.
+
+    AutoRound exports into a "<model>-w<bits>g<group>" subfolder today; a model
+    written straight into `output` is kept, and any other layout is refused.
+    """
+    if (output / "config.json").is_file():
+        return
+    exports = [p for p in output.iterdir() if (p / "config.json").is_file()]
+    if len(exports) != 1:
+        raise DomainError("quantization_failed", "The quantized model is not valid.")
+    (export,) = exports
     for item in export.iterdir():
-        item.rename(request.output / item.name)
+        item.rename(output / item.name)
     export.rmdir()

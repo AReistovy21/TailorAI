@@ -1,11 +1,12 @@
 """P2.5: first vertical slice with a fake quantizer (needs TEST_LAB_DATABASE_URL)."""
 
+import asyncio
 import hashlib
 import os
 import uuid
 from collections.abc import Callable, Coroutine
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import pytest
 from alembic import command
@@ -271,5 +272,85 @@ def test_run_given_a_registered_folder_and_a_failed_check_keeps_it(
             await run_quantization(s, registry(broken), tmp_path, OWNER, RECIPE, job)
         assert (out / "model.safetensors").exists()  # the registered folder stays
         assert await count(s) == 1
+
+    in_clean_session(lab_url, body)
+
+
+def test_run_given_two_concurrent_jobs_with_the_same_bytes_keeps_one_artifact(
+    lab_url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both jobs find no row, then both insert: the loser returns the winner's row."""
+    outs = [tmp_path / "artifacts" / f"out-{n}.gguf" for n in (1, 2)]
+    both_looked = asyncio.Barrier(2)
+
+    def wait_after_first_lookup(s: AsyncSession) -> None:
+        real = s.scalar
+        calls = 0
+
+        async def scalar(*args: Any, **kwargs: Any) -> Any:
+            nonlocal calls
+            result = await real(*args, **kwargs)
+            calls += 1
+            if calls == 1:  # the lookup of an existing artifact
+                await both_looked.wait()
+            return result
+
+        monkeypatch.setattr(s, "scalar", scalar)
+
+    async def go() -> None:
+        maker = build_lab_sessionmaker(lab_url)
+        async with maker() as s:
+            await s.execute(text("TRUNCATE artifacts"))
+            await s.commit()
+        async with maker() as a, maker() as b:
+            wait_after_first_lookup(a)
+            wait_after_first_lookup(b)
+            first, second = await asyncio.gather(
+                *(
+                    run_quantization(
+                        s,
+                        registry(FakeQuantizer(out)),
+                        tmp_path,
+                        OWNER,
+                        RECIPE,
+                        cast(JobContext, FakeJob()),
+                    )
+                    for s, out in ((a, outs[0]), (b, outs[1]))
+                )
+            )
+        assert first.id == second.id
+        async with maker() as s:
+            assert await count(s) == 1
+        kept = [out for out in outs if out.exists()]
+        assert [f"artifacts/{out.name}" for out in kept] == [first.path]
+
+    run(go())
+
+
+def test_run_given_a_link_to_a_folder_inside_the_data_dir_refuses_it(
+    lab_url: str, tmp_path: Path
+) -> None:
+    real = tmp_path / "artifacts" / "real"
+    real.mkdir(parents=True)
+    (real / "model.safetensors").write_bytes(CONTENT)
+    link = tmp_path / "artifacts" / "link"
+    try:
+        link.symlink_to(real, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks are not allowed on this machine")
+
+    class ReturnsTheLink(FolderQuantizer):
+        def execute(self, recipe: Recipe, job: JobContext) -> Path:
+            return link
+
+    async def body(s: AsyncSession) -> None:
+        job = cast(JobContext, FakeJob())
+        with pytest.raises(DomainError) as err:
+            await run_quantization(
+                s, registry(ReturnsTheLink(link)), tmp_path, OWNER, RECIPE, job
+            )
+        assert err.value.code == "artifact_unsafe"
+        assert (real / "model.safetensors").exists()  # the target is left alone
+        assert await count(s) == 0
 
     in_clean_session(lab_url, body)

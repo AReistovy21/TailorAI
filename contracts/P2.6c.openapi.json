@@ -25,10 +25,10 @@
         "summary": "Quantize a downloaded model as a job. Returns at once; follow it with the job stream (GET /api/lab/jobs/{jobId}/stream). When the job succeeds the artifact appears in GET /api/lab/artifacts.",
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QuantizationCreate" } } } },
         "responses": {
-          "202": { "description": "Job queued (kind quantization)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Job" } } } },
+          "202": { "description": "Job queued (kind quantization). The job can fail with code calibration_required (the method needs a dataset), calibration_too_short (fewer tokens than one window), calibration_invalid (the dataset is not UTF-8 text), quantization_failed or quantization_cancelled", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Job" } } } },
           "401": { "description": "No session", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
-          "404": { "description": "code quantizer_not_found, source_not_downloaded, engine_not_found or machine_not_found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
-          "422": { "description": "code recipe_invalid (the message lists every reason), or body malformed (validation shape)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "404": { "description": "code quantizer_not_found, source_not_downloaded, dataset_not_found, engine_not_found or machine_not_found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "422": { "description": "code recipe_invalid (the message lists every reason), unsafe_model_id (sourceModel is not a safe org/name id), or body malformed (validation shape)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
           "503": { "description": "code lab_database_unavailable", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } }
         }
       }
