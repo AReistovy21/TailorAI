@@ -25,3 +25,14 @@ class Hardware:
     disk_free_bytes: int
     # Empty when there is no NVIDIA GPU or its driver is missing (CPU-only).
     gpus: list[Gpu]
+
+
+@dataclass(frozen=True)
+class GpuSample:
+    """One `nvidia-smi` telemetry read of one GPU."""
+
+    memory_used_mb: int
+    utilization_pct: int
+    temperature_c: int
+    # None when the card has no power sensor (`[N/A]`).
+    power_w: float | None
