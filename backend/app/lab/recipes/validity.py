@@ -19,6 +19,15 @@ class RecipeValidity:
     reasons: tuple[str, ...]
 
 
+def plugin_gpu_reason(
+    meta: PluginMetadata, gpu_arch: tuple[int, int] | None
+) -> str | None:
+    """Why a CUDA plugin cannot run without a GPU; None when it can."""
+    if meta.hardware == "cuda" and gpu_arch is None:
+        return f"The {meta.method} plugin needs an NVIDIA GPU."
+    return None
+
+
 def check_recipe(
     recipe: Recipe,
     caps: EngineCapabilities,
@@ -31,8 +40,9 @@ def check_recipe(
     compat = check_compatibility(caps, recipe.format, gpu_arch)
     if compat.blocked_reason:
         reasons.append(compat.blocked_reason)
-    if meta.hardware == "cuda" and gpu_arch is None:
-        reasons.append(f"The {recipe.method} plugin needs an NVIDIA GPU.")
+    gpu_reason = plugin_gpu_reason(meta, gpu_arch)
+    if gpu_reason:
+        reasons.append(gpu_reason)
     if recipe.format not in meta.formats:
         reasons.append(
             f"The plugin for {recipe.method} does not produce the "

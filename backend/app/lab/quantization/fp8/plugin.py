@@ -84,6 +84,9 @@ class Fp8Quantizer:
                 _remove_tree(staging)  # same recipe, same bytes: keep the one in use
                 return final
             _write_model(files, shards, staging, job)
+            if final.is_dir() and self.verify(final):
+                _remove_tree(staging)  # another job promoted it while this one ran
+                return final
             _remove_tree(final)
             staging.rename(final)
         except BaseException:

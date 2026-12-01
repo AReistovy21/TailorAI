@@ -114,7 +114,7 @@ def test_run_given_a_verified_file_registers_the_artifact(
 def test_run_given_a_failed_verification_raises_and_saves_nothing(
     lab_url: str, tmp_path: Path
 ) -> None:
-    plugin = FakeQuantizer(tmp_path / "out.gguf", verified=False)
+    plugin = FakeQuantizer(tmp_path / "artifacts" / "out.gguf", verified=False)
 
     async def body(s: AsyncSession) -> None:
         job = cast(JobContext, FakeJob())

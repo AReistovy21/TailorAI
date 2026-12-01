@@ -122,10 +122,17 @@ class LlmcQuantizer:
         job.set_progress(0, f"Running {self.metadata.label}")
         try:
             self._compress(CompressRequest(source, dataset, staging, self._variant))
+            if job.is_cancelled():  # AutoRound cannot stop midway: drop its result
+                raise DomainError(
+                    "quantization_cancelled", "The quantization was cancelled."
+                )
             if not self.verify(staging):
                 raise DomainError(
                     "quantization_failed", "The quantized model is not valid."
                 )
+            if final.is_dir() and self.verify(final):
+                _remove_tree(staging)  # another job promoted it while this one ran
+                return final
             _remove_tree(final)
             staging.rename(final)
         except DomainError:
