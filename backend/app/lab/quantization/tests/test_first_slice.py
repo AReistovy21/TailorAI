@@ -325,3 +325,32 @@ def test_run_given_two_concurrent_jobs_with_the_same_bytes_keeps_one_artifact(
         assert [f"artifacts/{out.name}" for out in kept] == [first.path]
 
     run(go())
+
+
+def test_run_given_a_link_to_a_folder_inside_the_data_dir_refuses_it(
+    lab_url: str, tmp_path: Path
+) -> None:
+    real = tmp_path / "artifacts" / "real"
+    real.mkdir(parents=True)
+    (real / "model.safetensors").write_bytes(CONTENT)
+    link = tmp_path / "artifacts" / "link"
+    try:
+        link.symlink_to(real, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlinks are not allowed on this machine")
+
+    class ReturnsTheLink(FolderQuantizer):
+        def execute(self, recipe: Recipe, job: JobContext) -> Path:
+            return link
+
+    async def body(s: AsyncSession) -> None:
+        job = cast(JobContext, FakeJob())
+        with pytest.raises(DomainError) as err:
+            await run_quantization(
+                s, registry(ReturnsTheLink(link)), tmp_path, OWNER, RECIPE, job
+            )
+        assert err.value.code == "artifact_unsafe"
+        assert (real / "model.safetensors").exists()  # the target is left alone
+        assert await count(s) == 0
+
+    in_clean_session(lab_url, body)

@@ -469,3 +469,43 @@ def test_build_given_a_missing_library_returns_no_plugins(
         resolve_dataset=lambda name: tmp_path,
     )
     assert built == []
+
+
+def test_execute_given_a_cancel_while_waiting_for_the_gpu_never_runs_compress(
+    tmp_path: Path,
+) -> None:
+    inside = threading.Event()
+    release = threading.Event()
+
+    class Holds(FakeCompress):
+        def __call__(self, request: CompressRequest) -> None:
+            inside.set()
+            release.wait(timeout=10)
+            super().__call__(request)
+
+    waiting = FakeCompress()
+    holder = plugins_for(tmp_path, Holds())["autoround-w4a16-awq"]
+    second = plugins_for(tmp_path, waiting)["autoround-w8a16-gptq"]
+    cancelled = FakeJob()
+    errors: list[DomainError] = []
+
+    def first() -> None:
+        run(holder, AWQ)
+
+    def other() -> None:
+        try:
+            run(second, GPTQ8, cancelled)
+        except DomainError as error:
+            errors.append(error)
+
+    t1 = threading.Thread(target=first)
+    t1.start()
+    assert inside.wait(timeout=10)
+    t2 = threading.Thread(target=other)
+    t2.start()
+    cancelled.cancel = True  # cancelled while the GPU is taken by the first job
+    release.set()
+    t1.join(timeout=20)
+    t2.join(timeout=20)
+    assert [e.code for e in errors] == ["quantization_cancelled"]
+    assert waiting.requests == []
