@@ -255,3 +255,40 @@ def test_verify_given_wrong_or_missing_content_returns_false(tmp_path: Path) -> 
     (out / "config.json").write_text("{not json")
     assert not plugin.verify(out)
     assert not plugin.verify(tmp_path / "missing")
+
+
+def test_execute_given_a_cancel_during_compress_keeps_no_folder(
+    tmp_path: Path,
+) -> None:
+    job = FakeJob()
+
+    class CancelsDuringCompress(FakeCompress):
+        def __call__(self, request: CompressRequest) -> None:
+            super().__call__(request)
+            job.cancel = True  # the user cancelled while AutoRound was running
+
+    plugin = plugins_for(tmp_path, CancelsDuringCompress())["autoround-w4a16-awq"]
+    with pytest.raises(DomainError) as error:
+        run(plugin, AWQ, job)
+    assert error.value.code == "quantization_cancelled"
+    assert list((tmp_path / "artifacts").iterdir()) == []  # no final, no staging
+
+
+def test_execute_given_a_valid_folder_appearing_meanwhile_keeps_it(
+    tmp_path: Path,
+) -> None:
+    class OtherJobFinishesFirst(FakeCompress):
+        def __call__(self, request: CompressRequest) -> None:
+            super().__call__(request)
+            # staging is "<name>.<job>.partial"; the folder to register is "<name>"
+            name = request.output.name.removesuffix(".partial").rsplit(".", 1)[0]
+            final = request.output.with_name(name)
+            FakeCompress()(
+                CompressRequest(request.source, request.dataset, final, request.variant)
+            )
+            (final / "registered.txt").write_text("registered by the other job")
+
+    plugin = plugins_for(tmp_path, OtherJobFinishesFirst())["autoround-w4a16-awq"]
+    out = run(plugin, AWQ)
+    assert (out / "registered.txt").exists()  # the registered folder was not replaced
+    assert [p.name for p in (tmp_path / "artifacts").iterdir()] == [out.name]

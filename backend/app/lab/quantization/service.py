@@ -16,8 +16,20 @@ from app.lab.quantization.registry import PluginRegistry
 from app.lab.recipes.schema import Recipe
 
 
-def _discard(path: Path) -> None:
-    """Remove an output that will not be registered, so it is not left orphaned."""
+async def _discard(session: AsyncSession, root: Path, path: Path) -> None:
+    """Remove an output that will not be registered, so it is not left orphaned.
+
+    Only a path inside `<data dir>/artifacts` that no artifact row points to: never the
+    folder itself, the data dir, or something already registered.
+    """
+    work = root / "artifacts"
+    if path == work or not path.is_relative_to(work):
+        return
+    registered = await session.scalar(
+        select(Artifact.id).where(Artifact.path == path.relative_to(root).as_posix())
+    )
+    if registered is not None:
+        return
     if path.is_dir():
         shutil.rmtree(path, ignore_errors=True)
     else:
@@ -41,14 +53,14 @@ async def run_quantization(
             "artifact_outside_data_dir", "The artifact is outside the data directory."
         )
     if not plugin.verify(path):
-        _discard(path)
+        await _discard(session, root, path)
         raise DomainError(
             "artifact_verification_failed", "The artifact did not pass verification."
         )
     try:
         digest = hash_artifact(path)
     except DomainError:
-        _discard(path)
+        await _discard(session, root, path)
         raise
     existing = await session.scalar(
         select(Artifact).where(

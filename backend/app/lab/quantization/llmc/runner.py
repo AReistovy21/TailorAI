@@ -5,6 +5,7 @@ imported only inside the function.
 """
 
 from app.core.errors import DomainError
+from app.lab.quantization.gpu import release_gpu_memory
 from app.lab.quantization.llmc.plugin import CompressRequest
 
 _GROUP_SIZE = 128
@@ -34,24 +35,29 @@ def compress_with_auto_round(request: CompressRequest) -> None:
         )
     samples = list(ids[: count * _SEQLEN].view(count, _SEQLEN).split(1))
     bits = request.variant.bits
-    autoround = AutoRound(
-        # posix form: AutoRound names its export folder after the last "/" part, and
-        # a Windows path with "\\" would send the export next to the source model
-        request.source.as_posix(),
-        tokenizer=tokenizer,
-        scheme=f"W{bits}A16",
-        bits=bits,
-        group_size=_GROUP_SIZE,
-        dataset=samples,
-        nsamples=count,
-        seqlen=_SEQLEN,
-        batch_size=_BATCH_SIZE,
-        gradient_accumulate_steps=_ACCUMULATE,
-        low_gpu_mem_usage=True,  # offloads block inputs to CPU
-        device_map=0,  # first CUDA GPU: the plugin declares hardware "cuda"
-        trust_remote_code=False,  # a downloaded repo must not run its own code
-    )
-    autoround.quantize_and_save(str(request.output), format=request.variant.export)
+    autoround = None
+    try:
+        autoround = AutoRound(
+            # posix form: AutoRound names its export folder after the last "/" part, and
+            # a Windows path with "\\" would send the export next to the source model
+            request.source.as_posix(),
+            tokenizer=tokenizer,
+            scheme=f"W{bits}A16",
+            bits=bits,
+            group_size=_GROUP_SIZE,
+            dataset=samples,
+            nsamples=count,
+            seqlen=_SEQLEN,
+            batch_size=_BATCH_SIZE,
+            gradient_accumulate_steps=_ACCUMULATE,
+            low_gpu_mem_usage=True,  # offloads block inputs to CPU
+            device_map=0,  # first CUDA GPU: the plugin declares hardware "cuda"
+            trust_remote_code=False,  # a downloaded repo must not run its own code
+        )
+        autoround.quantize_and_save(str(request.output), format=request.variant.export)
+    finally:
+        del autoround  # drop the model before emptying the CUDA cache
+        release_gpu_memory()
     # AutoRound always exports into one "<model>-w<bits>g<group>" subfolder: lift it
     (export,) = [p for p in request.output.iterdir() if p.is_dir()]
     for item in export.iterdir():

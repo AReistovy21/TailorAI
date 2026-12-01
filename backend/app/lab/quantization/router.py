@@ -30,7 +30,7 @@ from app.lab.quantization.wiring import (
     resolve_source,
 )
 from app.lab.recipes.schema import Recipe
-from app.lab.recipes.validity import Goal, check_recipe
+from app.lab.recipes.validity import Goal, check_recipe, plugin_gpu_reason
 
 blueprint = Blueprint("lab_quantization", __name__, url_prefix="/api/lab")
 
@@ -59,14 +59,15 @@ async def list_options() -> Response:
     for meta in plugins.metadata():
         for format_ in sorted(meta.formats):
             verdict = check_compatibility(caps, format_, gpu_arch)
+            gpu_reason = plugin_gpu_reason(meta, gpu_arch)
             items.append(
                 QuantizationOption(
                     method=meta.method,
                     label=meta.label,
                     output=meta.output,
                     format=format_,
-                    enabled=verdict.enabled,
-                    blocked_reason=verdict.blocked_reason,
+                    enabled=verdict.enabled and gpu_reason is None,
+                    blocked_reason=verdict.blocked_reason or gpu_reason,
                     calibration=meta.calibration,
                     typical_seconds=meta.typical_seconds,
                 )
