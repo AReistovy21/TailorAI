@@ -17,6 +17,7 @@ def test_release_gpu_memory_returns_the_cached_vram() -> None:
         pytest.skip("needs a CUDA GPU")
     tensor = torch.empty(64 * 1024 * 1024, dtype=torch.uint8, device="cuda")
     del tensor
-    assert torch.cuda.memory_reserved() > 0  # torch keeps it in its cache
+    cached = torch.cuda.memory_reserved()  # torch keeps the freed block in its cache
     release_gpu_memory()
-    assert torch.cuda.memory_reserved() == 0
+    # other tests may still hold tensors, so compare with the cache, not with zero
+    assert torch.cuda.memory_reserved() < cached

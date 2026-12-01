@@ -1,6 +1,8 @@
 """Plugin registry, source folders and the job handler of a quantization."""
 
 import asyncio
+import logging
+import shutil
 from pathlib import Path
 from uuid import UUID
 
@@ -24,6 +26,8 @@ from app.lab.recipes.schema import Recipe
 
 KIND = "quantization"
 
+logger = logging.getLogger(__name__)
+
 
 def resolve_source(data_dir: Path, model_id: str) -> Path:
     """The downloaded folder of `model_id`, never outside `<data dir>/models`."""
@@ -40,9 +44,18 @@ def resolve_source(data_dir: Path, model_id: str) -> Path:
     return folder
 
 
+def remove_stale_partials(work_dir: Path) -> None:
+    """Delete the `*.partial` staging folders a killed run left in `work_dir`."""
+    for path in work_dir.glob("*.partial"):
+        if path.is_dir() and not path.is_symlink() and not path.is_junction():
+            shutil.rmtree(path, ignore_errors=True)
+
+
 def build_quantizers(settings: Settings) -> PluginRegistry:
     registry = PluginRegistry()
     data_dir = settings.lab_data_dir
+    # at app start no job runs yet, so every staging folder is from a dead process
+    remove_stale_partials(data_dir / "artifacts")
     cache = None
     if settings.lab_database_url:
         cache = DbImatrixCache(
@@ -103,7 +116,8 @@ def quantization_handler(
             asyncio.run(run(ctx))
         except DomainError as error:
             raise JobFailure(error.code, error.message) from None
-        except Exception:  # noqa: BLE001  # the text may hold paths or tool output
+        except Exception:  # the text may hold paths or tool output: log only
+            logger.exception("Quantization job failed")
             raise JobFailure(
                 "quantization_failed", "The quantization failed."
             ) from None

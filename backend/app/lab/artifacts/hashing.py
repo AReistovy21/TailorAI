@@ -70,6 +70,10 @@ def hash_artifact(path: Path) -> ArtifactDigest:
 
     The manifest has one JSON line `[sha256, size, path]` per file, sorted by path.
     """
+    if path.is_symlink() or path.is_junction():
+        raise _unsafe()
     if path.is_dir():
         return _folder_digest(path)
+    if not path.is_file():
+        raise _unsafe()
     return ArtifactDigest(_file_sha256(path), path.stat().st_size, False)
