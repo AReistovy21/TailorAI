@@ -82,7 +82,7 @@ def test_logits_give_one_float32_row_per_token(
 def test_logits_are_the_model_forward_pass(
     source: TransformersLogitsSource, model_dir: Path
 ) -> None:
-    model = LlamaForCausalLM.from_pretrained(model_dir).eval()
+    model = LlamaForCausalLM.from_pretrained(model_dir)  # loads in eval mode
     with torch.inference_mode():
         expected = model(torch.tensor([TOKENS[:5]])).logits[0].float().numpy()
     np.testing.assert_allclose(source.logits(TOKENS[:5]), expected, atol=1e-5)
