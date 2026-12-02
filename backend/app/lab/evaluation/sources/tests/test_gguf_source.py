@@ -64,7 +64,9 @@ def _quantize(f32: Path, kind: str) -> Path:
     if not tool.is_file():
         pytest.skip("needs llama-quantize next to llama-server")
     out = f32.with_name(f"model-{kind}.gguf")
-    subprocess.run([str(tool), str(f32), str(out), kind], capture_output=True, check=True)
+    subprocess.run(
+        [str(tool), str(f32), str(out), kind], capture_output=True, check=True
+    )
     return out
 
 
@@ -92,9 +94,7 @@ def other_vocab_gguf(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture(scope="module")
-def reference(
-    model_dir: Path, tmp_path_factory: pytest.TempPathFactory
-) -> Reference:
+def reference(model_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> Reference:
     path = tmp_path_factory.mktemp("ref") / "ref.parquet"
     source = TransformersLogitsSource(model_dir, "cpu", dtype="float32")
     try:
@@ -244,6 +244,7 @@ def test_dtype_is_not_set_so_the_compare_skips_the_dtype_check(
 @needs_server
 def test_close_stops_the_server_process(gguf: Path) -> None:
     created = GgufLogitsSource(gguf, Path(BINARY or ""))
+    assert created._tree is not None
     pid = created._tree.process.pid
     created.close()
     created.close()  # closing twice is harmless
@@ -265,16 +266,17 @@ def test_compare_given_the_f32_gguf_matches_the_transformers_reference(
 ) -> None:
     result = compare(reference, source, TOKENS)
     assert result.positions == len(TOKENS)
-    assert abs(result.kl.mean) < 1e-8  # float32 rounding only
+    # float32 rounding only: measured 2.3e-11 (k=4 lower bound), bound ~10x
+    assert abs(result.kl.mean) < 3e-10
     assert result.top1_agreement == 1.0
 
 
 @needs_server
 @pytest.mark.parametrize(
     ("kind", "kl_max"),
-    # measured KL mean on this model: F16 1.6e-8, Q8_0 5.1e-7; the bound is ~10x the
-    # measured value, a tiny random Llama has near-flat distributions
-    [("F16", 2e-7), ("Q8_0", 5e-6)],
+    # measured KL mean (k=4 lower bound) on this model: F16 2.6e-10, Q8_0 2.5e-7;
+    # bounds ~10x the measured value (a tiny random Llama has near-flat rows)
+    [("F16", 3e-9), ("Q8_0", 3e-6)],
 )
 def test_compare_given_a_quantized_gguf_has_a_small_positive_kl(
     gguf: Path, reference: Reference, kind: str, kl_max: float

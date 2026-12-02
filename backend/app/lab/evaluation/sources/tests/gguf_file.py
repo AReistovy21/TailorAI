@@ -44,14 +44,17 @@ def _array(key: str, kind: int, values: list[object]) -> bytes:
 
 
 def _permute(weights: npt.NDArray[np.float32], heads: int) -> npt.NDArray[np.float32]:
-    """HF rotates halves for RoPE, llama.cpp rotates pairs: reorder q/k rows (as the converter)."""
+    """HF rotates RoPE halves, llama.cpp pairs: reorder q/k rows as the converter."""
     shape = weights.shape
     split = weights.reshape(heads, 2, shape[0] // heads // 2, *shape[1:])
     return split.swapaxes(1, 2).reshape(shape)
 
 
 def _tensors(folder: Path, config: LlamaConfig) -> dict[str, npt.NDArray[np.float32]]:
-    hf = {k: v.astype(np.float32) for k, v in load_file(folder / "model.safetensors").items()}
+    hf = {
+        k: v.astype(np.float32)
+        for k, v in load_file(folder / "model.safetensors").items()
+    }
     out = {
         "token_embd.weight": hf["model.embed_tokens.weight"],
         "output_norm.weight": hf["model.norm.weight"],
@@ -74,7 +77,7 @@ def _tensors(folder: Path, config: LlamaConfig) -> dict[str, npt.NDArray[np.floa
             if gguf_name == "attn_q":
                 tensor = _permute(tensor, config.num_attention_heads)
             if gguf_name == "attn_k":
-                tensor = _permute(tensor, config.num_key_value_heads)
+                tensor = _permute(tensor, config.num_key_value_heads or 0)
             out[f"blk.{layer}.{gguf_name}.weight"] = tensor
     return out
 
@@ -85,9 +88,16 @@ def write_gguf(folder: Path, path: Path) -> Path:
     tokenizer = PreTrainedTokenizerFast.from_pretrained(folder)
     vocab = sorted(tokenizer.get_vocab().items(), key=lambda pair: pair[1])
     tokens: list[object] = [token for token, _ in vocab]
-    special = {tokenizer.eos_token_id: _TOKEN_CONTROL, tokenizer.unk_token_id: _TOKEN_UNKNOWN}
-    types: list[object] = [special.get(index, _TOKEN_NORMAL) for index in range(len(tokens))]
+    special = {
+        tokenizer.eos_token_id: _TOKEN_CONTROL,
+        tokenizer.unk_token_id: _TOKEN_UNKNOWN,
+    }
+    types: list[object] = [
+        special.get(index, _TOKEN_NORMAL) for index in range(len(tokens))
+    ]
     arch = "llama"
+    assert config.rope_parameters is not None  # LlamaConfig fills it
+    rope_theta = config.rope_parameters["rope_theta"]
     kvs = [
         _kv("general.architecture", _STRING, arch),
         _kv("general.alignment", _U32, ALIGNMENT),
@@ -99,7 +109,7 @@ def write_gguf(folder: Path, path: Path) -> Path:
         _kv(f"{arch}.attention.head_count", _U32, config.num_attention_heads),
         _kv(f"{arch}.attention.head_count_kv", _U32, config.num_key_value_heads),
         _kv(f"{arch}.attention.layer_norm_rms_epsilon", _F32, config.rms_norm_eps),
-        _kv(f"{arch}.rope.freq_base", _F32, config.rope_parameters["rope_theta"]),
+        _kv(f"{arch}.rope.freq_base", _F32, rope_theta),
         _kv("tokenizer.ggml.model", _STRING, "llama"),
         _array("tokenizer.ggml.tokens", _STRING, tokens),
         _array("tokenizer.ggml.scores", _F32, [0.0] * len(tokens)),
