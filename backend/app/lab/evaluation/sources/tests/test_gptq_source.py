@@ -18,7 +18,7 @@ from app.core.jobs.runner import JobContext
 from app.lab.evaluation.metrics.compare import Comparison, compare
 from app.lab.evaluation.reference.builder import build_reference
 from app.lab.evaluation.reference.parquet import read_reference
-from app.lab.evaluation.sources.fp8 import check_supported
+from app.lab.evaluation.sources.fp8 import check_supported, is_gptq_config
 from app.lab.evaluation.sources.tests.test_transformers_source import (
     WORDS,
     _save_tiny_llama,
@@ -38,12 +38,22 @@ needs_auto_round_and_cuda = pytest.mark.skipif(
 )
 
 
+def test_gptq_config_is_detected() -> None:
+    assert is_gptq_config({"quantization_config": {"quant_method": "gptq"}})
+    assert not is_gptq_config({"quantization_config": {"quant_method": "awq"}})
+    assert not is_gptq_config({})
+
+
 def _no_library(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(importlib.util, "find_spec", lambda name, *args: None)
 
 
 def _library(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *args: object())
+    monkeypatch.setattr(
+        importlib.util,
+        "find_spec",
+        lambda name, *args: object() if name == "auto_round" else None,
+    )
 
 
 def test_gptq_without_auto_round_is_refused_naming_the_library(
@@ -86,6 +96,7 @@ def test_source_on_a_gptq_folder_without_auto_round_is_refused(
     with pytest.raises(DomainError) as error:
         TransformersLogitsSource(folder, "cpu")
     assert error.value.code == "source_unsupported"
+    assert "auto-round" in error.value.message
 
 
 @pytest.fixture(scope="module")
