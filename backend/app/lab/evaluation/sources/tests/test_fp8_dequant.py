@@ -5,6 +5,8 @@ The plugin writes each linear weight as `float8_e4m3fn` plus a float32 `<name>_s
 expected results are worked out on paper.
 """
 
+import importlib.util
+
 import pytest
 import torch
 
@@ -66,8 +68,10 @@ def test_check_supported_accepts_plain_and_fp8_folders() -> None:
 
 @pytest.mark.parametrize("method", ["awq", "gptq", "bitsandbytes"])
 def test_check_supported_refuses_the_other_methods_with_a_clear_error(
-    method: str,
+    method: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # as in the shared venv: no auto_round (gptq loads only with it, see P3.2e)
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *args: None)
     with pytest.raises(DomainError) as error:
         check_supported({"quantization_config": {"quant_method": method}})
     assert error.value.code == "source_unsupported"
