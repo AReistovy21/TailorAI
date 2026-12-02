@@ -123,6 +123,22 @@ class _Server:
         conn.connect()  # OSError when nothing listens or the connect times out
         return conn
 
+    def total_slots(self, timeout: float) -> int:
+        """`total_slots` of `GET /props` (at the server root); 1 when it is unusable."""
+        try:
+            conn = self.connect(timeout)
+            try:
+                conn.request("GET", "/props")
+                response = conn.getresponse()
+                if response.status != http.client.OK:
+                    return 1
+                slots = _as_dict(json.load(response)).get("total_slots")
+            finally:
+                conn.close()
+        except (OSError, http.client.HTTPException, ValueError, TypeError):
+            return 1
+        return slots if type(slots) is int and slots > 0 else 1
+
 
 def served_model(base_url: str, timeout: float = MODELS_TIMEOUT_S) -> str | None:
     """The first model id of `GET /models`, None when the server does not tell.
@@ -147,12 +163,29 @@ def served_model(base_url: str, timeout: float = MODELS_TIMEOUT_S) -> str | None
 
 class OpenAICompatibleEngine:
     def __init__(
-        self, base_url: str, model: str, *, timeouts: Timeouts = Timeouts()
+        self,
+        base_url: str,
+        model: str,
+        *,
+        timeouts: Timeouts = Timeouts(),
+        max_concurrency: int | None = None,
     ) -> None:
+        if max_concurrency is not None and max_concurrency < 1:
+            raise ValueError("max_concurrency must be at least 1")
         self._server = _Server(base_url)
         self._model = model
         self._timeouts = timeouts
         self._open: list[_Open] = []
+        self._max_concurrency = max_concurrency
+
+    @property
+    def max_concurrency(self) -> int:
+        """Streams the capacity scan may run at once: the user's value, else the
+        `total_slots` of llama-server style `GET /props` (asked once, on first use so
+        a plain stream never probes), else 1 (other servers do not tell)."""
+        if self._max_concurrency is None:
+            self._max_concurrency = self._server.total_slots(MODELS_TIMEOUT_S)
+        return self._max_concurrency
 
     def stream(self, request: GenerationRequest) -> Generator[TokenEvent, None, None]:
         opened, chat = self._start(request)
