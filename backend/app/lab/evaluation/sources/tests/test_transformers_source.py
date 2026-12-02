@@ -6,6 +6,7 @@ tokenizer built with the `tokenizers` library: no download, CPU unless marked CU
 
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -33,19 +34,18 @@ def _save_tiny_llama(path: Path, seed: int, **sizes: int) -> Path:
         tokenizer_object=tokenizer, unk_token="<unk>", eos_token="<eos>"
     ).save_pretrained(path)
     torch.manual_seed(seed)  # the same random weights on every run
-    config = LlamaConfig(
-        **{
-            "vocab_size": len(WORDS),
-            "hidden_size": 32,
-            "intermediate_size": 64,
-            "num_hidden_layers": 2,
-            "num_attention_heads": 2,
-            "num_key_value_heads": 2,
-            "max_position_embeddings": 64,
-        }
-        | sizes
+    values: dict[str, Any] = {
+        "vocab_size": len(WORDS),
+        "hidden_size": 32,
+        "intermediate_size": 64,
+        "num_hidden_layers": 2,
+        "num_attention_heads": 2,
+        "num_key_value_heads": 2,
+        "max_position_embeddings": 64,
+    } | sizes
+    LlamaForCausalLM(LlamaConfig(**values)).save_pretrained(
+        path, safe_serialization=True
     )
-    LlamaForCausalLM(config).save_pretrained(path, safe_serialization=True)
     return path
 
 

@@ -7,6 +7,7 @@ the activation quantization of `activation_scheme: dynamic` is seen only when th
 real engine (vLLM) runs the model.
 """
 
+import importlib.util
 from collections.abc import Mapping
 from typing import Any
 
@@ -29,13 +30,29 @@ def is_fp8_config(config: Mapping[str, Any]) -> bool:
     return _quant_method(config) == "fp8"
 
 
+def is_gptq_config(config: Mapping[str, Any]) -> bool:
+    return _quant_method(config) == "gptq"
+
+
 def check_supported(config: Mapping[str, Any]) -> None:
-    """Plain and FP8 folders load here; other methods are `source_unsupported`."""
+    """Plain, FP8 and (with auto_round) GPTQ folders load here; others are refused.
+
+    AWQ stays refused: its backends (gptqmodel, autoawq, auto-round-lib) do not
+    install on Windows and auto_round's fallback fails at forward (P3.2e).
+    """
     method = _quant_method(config)
-    if method is not None and method != "fp8":
+    if method is None or method == "fp8":
+        return
+    if method != "gptq":
         raise DomainError(
             "source_unsupported",
             f"Models quantized with {method} cannot be evaluated here yet.",
+        )
+    # find_spec, not import: importing auto_round is slow
+    if importlib.util.find_spec("auto_round") is None:
+        raise DomainError(
+            "source_unsupported",
+            "Models quantized with gptq need the auto-round library (the gpu extra).",
         )
 
 

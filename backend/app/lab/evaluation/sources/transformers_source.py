@@ -8,7 +8,12 @@ import numpy as np
 import numpy.typing as npt
 import torch
 from safetensors.torch import load_file
-from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
+from transformers import (
+    AutoConfig,
+    AutoModelForCausalLM,
+    AutoRoundConfig,
+    AutoTokenizer,
+)
 
 from app.core.errors import DomainError
 from app.lab.evaluation.reference.tokenizer import tokenizer_hash
@@ -16,6 +21,7 @@ from app.lab.evaluation.sources.fp8 import (
     check_supported,
     dequantize_fp8_state,
     is_fp8_config,
+    is_gptq_config,
 )
 from app.lab.evaluation.sources.policy import (
     check_fits,
@@ -73,6 +79,8 @@ class TransformersLogitsSource:
         if is_fp8_config(config):
             with self._device:  # built and filled straight on the device
                 loaded = _load_fp8(folder, self._device, torch_dtype)
+        elif is_gptq_config(config):
+            loaded = _load_gptq(folder, self._device, torch_dtype)
         else:
             # shortcut: transformers 5 refuses a torch.device context (and device_map)
             # around from_pretrained without `accelerate`, so a plain folder still
@@ -134,6 +142,23 @@ def _read_config(folder: Path) -> dict[str, Any]:
     if not isinstance(config, dict):
         raise DomainError("source_invalid", "config.json is not a JSON object.")
     return config
+
+
+def _load_gptq(folder: Path, device: torch.device, dtype: torch.dtype) -> object:
+    """A GPTQ folder through auto_round's kernels, straight on `device`.
+
+    transformers' own GPTQ loader needs gptqmodel, which does not install on Windows;
+    `AutoRoundConfig` makes transformers hand the folder to auto_round instead
+    (`check_supported` has made sure auto_round, and with it accelerate, is there).
+    """
+    return AutoModelForCausalLM.from_pretrained(
+        folder,
+        quantization_config=AutoRoundConfig(backend="auto"),
+        device_map=str(device),
+        dtype=dtype,
+        local_files_only=True,
+        trust_remote_code=False,
+    )
 
 
 def _load_fp8(folder: Path, device: torch.device, dtype: torch.dtype) -> object:
