@@ -36,6 +36,14 @@ def _check_inputs(ref: Reference, source: LogitsSource, token_ids: list[int]) ->
             "reference_mismatch",
             "The number of tokens does not match the rows of the reference.",
         )
+    # otherwise the KL would measure the dtype, not the quantization
+    source_dtype = getattr(source, "dtype", None)
+    if None not in (ref.meta.dtype, source_dtype) and ref.meta.dtype != source_dtype:
+        raise DomainError(
+            "dtype_mismatch",
+            f"The reference was computed in {ref.meta.dtype} and the candidate"
+            f" runs in {source_dtype}.",
+        )
 
 
 def compare(ref: Reference, source: LogitsSource, token_ids: list[int]) -> Comparison:

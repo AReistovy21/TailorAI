@@ -1,15 +1,29 @@
 """Next-token logits of a downloaded Transformers folder (safetensors)."""
 
+import json
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 import numpy as np
 import numpy.typing as npt
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from safetensors.torch import load_file
+from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
 
 from app.core.errors import DomainError
 from app.lab.evaluation.reference.tokenizer import tokenizer_hash
+from app.lab.evaluation.sources.fp8 import (
+    check_supported,
+    dequantize_fp8_state,
+    is_fp8_config,
+)
+from app.lab.evaluation.sources.policy import (
+    check_fits,
+    count_parameters,
+    default_dtype,
+    pick_device,
+)
+from app.lab.quantization.gpu import release_gpu_memory
 
 
 class _Output(Protocol):
@@ -34,25 +48,49 @@ _WINDOW_ATTRS = ("n_positions", "max_position_embeddings", "n_ctx")
 
 
 class TransformersLogitsSource:
-    """A `LogitsSource` on the model in `folder`, run on `device` ("cpu", "cuda")."""
+    """A `LogitsSource` on the model in `folder`, run on `device` in `dtype`.
 
-    def __init__(self, folder: Path, device: str) -> None:
+    `device=None` picks the GPU when there is one; `dtype=None` is the default of the
+    device (`policy.default_dtype`). The model is loaded straight on the device.
+    """
+
+    def __init__(
+        self, folder: Path, device: str | None = None, dtype: str | None = None
+    ) -> None:
+        device = device or pick_device(torch.cuda.is_available())
+        self.dtype = dtype or default_dtype(device)
         self._device = torch.device(device)
+        config = _read_config(folder)
+        check_supported(config)
+        if self._device.type == "cuda":
+            free, _total = torch.cuda.mem_get_info(self._device)
+            check_fits(count_parameters(folder), self.dtype, free)
         self._tokenizer: _Tokenizer = AutoTokenizer.from_pretrained(
             folder, local_files_only=True, trust_remote_code=False
         )
         self._tokenizer_hash = tokenizer_hash(self._tokenizer.get_vocab())
-        loaded: object = AutoModelForCausalLM.from_pretrained(
-            folder, dtype="auto", local_files_only=True, trust_remote_code=False
-        )
+        torch_dtype = getattr(torch, self.dtype)
+        if is_fp8_config(config):
+            with self._device:  # built and filled straight on the device
+                loaded = _load_fp8(folder, self._device, torch_dtype)
+        else:
+            # shortcut: transformers 5 refuses a torch.device context (and device_map)
+            # around from_pretrained without `accelerate`, so a plain folder still
+            # passes through CPU RAM; load it on the device once accelerate is allowed
+            loaded = AutoModelForCausalLM.from_pretrained(
+                folder,
+                dtype=torch_dtype,
+                local_files_only=True,
+                trust_remote_code=False,
+            )
         if not isinstance(loaded, torch.nn.Module):
             raise DomainError("source_invalid", "The folder is not a PyTorch model.")
-        config = loaded.config
-        windows = (getattr(config, name, None) for name in _WINDOW_ATTRS)
+        loaded = loaded.to(self._device)
+        windows = (getattr(loaded.config, name, None) for name in _WINDOW_ATTRS)
         self._max_length = next(
             (w for w in windows if isinstance(w, int)), _DEFAULT_MAX_LENGTH
         )
-        self._model: _Model | None = loaded.to(self._device).eval()
+        self._model: _Model | None = loaded.eval()
 
     @property
     def tokenizer_hash(self) -> str:
@@ -83,7 +121,40 @@ class TransformersLogitsSource:
         if self._model is None:
             return
         self._model = None
-        # shortcut: inline because release_gpu_memory() (quantization/gpu.py) is not
-        # on this branch yet; switch to it once the P2.7 fix branch is merged
-        if self._device.type == "cuda":
-            torch.cuda.empty_cache()
+        release_gpu_memory()
+
+
+def _read_config(folder: Path) -> dict[str, Any]:
+    try:
+        config = json.loads((folder / "config.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise DomainError(
+            "source_invalid", "The model has no valid config.json."
+        ) from exc
+    if not isinstance(config, dict):
+        raise DomainError("source_invalid", "config.json is not a JSON object.")
+    return config
+
+
+def _load_fp8(folder: Path, device: torch.device, dtype: torch.dtype) -> object:
+    """Build the plain architecture and load the FP8 shards dequantized (see `fp8`)."""
+    config = AutoConfig.from_pretrained(
+        folder, local_files_only=True, trust_remote_code=False
+    )
+    del config.quantization_config  # else transformers wants its own FP8 loader
+    model = AutoModelForCausalLM.from_config(  # type: ignore[no-untyped-call]  # untyped in transformers
+        config, dtype=dtype, trust_remote_code=False
+    )
+    state: dict[str, torch.Tensor] = {}
+    for shard in sorted(folder.glob("*.safetensors")):
+        state |= load_file(shard, device=str(device))
+    result = model.load_state_dict(dequantize_fp8_state(state), strict=False)
+    model.tie_weights()
+    loaded = {t.data_ptr() for k, t in model.state_dict().items() if k in state}
+    tensors = model.state_dict()
+    missing = [k for k in result.missing_keys if tensors[k].data_ptr() not in loaded]
+    if missing:
+        raise DomainError(
+            "source_invalid", f"The FP8 folder misses {len(missing)} weights."
+        )
+    return model

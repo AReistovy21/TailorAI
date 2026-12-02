@@ -100,6 +100,7 @@ def test_on_cuda_the_model_is_on_the_gpu_in_bfloat16_and_matches_the_cpu(
         on_gpu.close()
         on_cpu.close()
     # bfloat16 keeps 8 bits of mantissa (relative step 2**-8 ~ 4e-3) on weights and
-    # activations through 2 layers; the logits of this tiny model are below 1 in
-    # absolute value, so 2e-2 is a few bfloat16 steps and far below a real change
+    # activations through 2 layers; the logits of this tiny model are below 0.3 in
+    # absolute value and the measured gap is 2.1e-3, so 2e-2 leaves a 10x margin
+    # and is still far below a real change
     np.testing.assert_allclose(gpu_logits, cpu_logits, atol=2e-2)

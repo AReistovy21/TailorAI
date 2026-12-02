@@ -76,7 +76,8 @@ def _dequantized_by_hand(folder: Path) -> LlamaForCausalLM:
     }
     model.load_state_dict(weights, strict=False)
     model.tie_weights()
-    return model.eval()
+    model.train(False)
+    return model
 
 
 def test_fp8_folder_has_fp8_weights_to_dequantize(fp8_dir: Path) -> None:
@@ -126,11 +127,11 @@ def test_compare_fp8_candidate_with_the_original_reference(
     finally:
         original.close()
     result = compare(read_reference(path), fp8_source, TOKENS)
-    # measured on this tiny model (seed 3): mean KL ~1e-5 and every top-1 agrees.
-    # A per-tensor e4m3 scale keeps about 3 significant bits of mantissa, so the
-    # logits move a little but the order of the top token does not: KL must be
-    # above float32 noise (1e-9) and well under 1e-3, top-1 at least 11 of 12.
-    assert 1e-9 < result.kl.mean < 1e-3
+    # measured on this tiny model (seed 3): mean KL 7.6e-7, p99 2.1e-6, top-1 12/12.
+    # A per-tensor e4m3 scale keeps 3 bits of mantissa, so the logits move a little
+    # but the top token does not: KL above float32 noise (1e-9) and under 1e-4
+    # (about 100x the measured mean), top-1 at least 11 of 12 (one near tie).
+    assert 1e-9 < result.kl.mean < 1e-4
     assert result.top1_agreement >= 11 / 12
 
 

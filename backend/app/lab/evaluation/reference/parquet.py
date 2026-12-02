@@ -24,6 +24,7 @@ class ReferenceMeta:
     tokenizer_hash: str
     k: int
     window: int
+    dtype: str | None = None  # None: a reference written before it was recorded
 
 
 @dataclass(frozen=True)
