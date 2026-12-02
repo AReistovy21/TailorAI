@@ -24,7 +24,8 @@ WORDS = ["<unk>", "<eos>", "the", "cat", "sat", "on", "mat", "a", "dog", "ran"]
 TOKENS = [2, 3, 4, 5, 2, 6, 7, 8, 9, 5, 2, 3]
 
 
-def _save_tiny_llama(path: Path, seed: int) -> Path:
+def _save_tiny_llama(path: Path, seed: int, **sizes: int) -> Path:
+    """`sizes` overrides the LlamaConfig sizes below (P3.2e needs wider layers)."""
     vocab = {word: index for index, word in enumerate(WORDS)}
     tokenizer = Tokenizer(models.WordLevel(vocab, unk_token="<unk>"))
     tokenizer.pre_tokenizer = pre_tokenizers.WhitespaceSplit()
@@ -33,13 +34,16 @@ def _save_tiny_llama(path: Path, seed: int) -> Path:
     ).save_pretrained(path)
     torch.manual_seed(seed)  # the same random weights on every run
     config = LlamaConfig(
-        vocab_size=len(WORDS),
-        hidden_size=32,
-        intermediate_size=64,
-        num_hidden_layers=2,
-        num_attention_heads=2,
-        num_key_value_heads=2,
-        max_position_embeddings=64,
+        **{
+            "vocab_size": len(WORDS),
+            "hidden_size": 32,
+            "intermediate_size": 64,
+            "num_hidden_layers": 2,
+            "num_attention_heads": 2,
+            "num_key_value_heads": 2,
+            "max_position_embeddings": 64,
+        }
+        | sizes
     )
     LlamaForCausalLM(config).save_pretrained(path, safe_serialization=True)
     return path
