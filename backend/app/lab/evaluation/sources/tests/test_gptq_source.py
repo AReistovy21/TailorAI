@@ -6,12 +6,14 @@ AWQ is refused everywhere (no backend installs on Windows, see docs/steps/P3.2e.
 """
 
 import importlib.util
+import json
 import random
 from pathlib import Path
 from typing import cast
 
 import pytest
 import torch
+from safetensors.torch import save_file
 
 from app.core.errors import DomainError
 from app.core.jobs.runner import JobContext
@@ -97,6 +99,27 @@ def test_source_on_a_gptq_folder_without_auto_round_is_refused(
         TransformersLogitsSource(folder, "cpu")
     assert error.value.code == "source_unsupported"
     assert "auto-round" in error.value.message
+
+
+@pytest.mark.skipif(
+    not torch.cuda.is_available(), reason="needs a CUDA GPU; run on a machine with one"
+)
+def test_on_cuda_a_gptq_folder_larger_than_free_memory_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "gptq"
+    folder.mkdir()
+    (folder / "config.json").write_text(json.dumps(GPTQ), encoding="utf-8")
+    # 1000 int32 values = 4000 bytes (4800 with 1.2x overhead); as bfloat16 it is 2400
+    save_file(
+        {"qweight": torch.zeros(1000, dtype=torch.int32)},
+        str(folder / "model.safetensors"),
+    )
+    _library(monkeypatch)
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda *_: (3000, 6 * 2**30))
+    with pytest.raises(DomainError) as error:
+        TransformersLogitsSource(folder, "cuda")
+    assert error.value.code == "model_too_big"
 
 
 @pytest.fixture(scope="module")

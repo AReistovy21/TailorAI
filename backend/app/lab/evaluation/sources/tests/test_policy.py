@@ -12,8 +12,10 @@ from safetensors.torch import save_file
 
 from app.core.errors import DomainError
 from app.lab.evaluation.sources.policy import (
+    check_bytes_fit,
     check_fits,
     count_parameters,
+    count_safetensors_bytes,
     default_dtype,
     pick_device,
 )
@@ -77,4 +79,48 @@ def test_count_parameters_sums_every_tensor_of_every_shard(tmp_path: Path) -> No
 def test_count_parameters_given_no_safetensors_raises(tmp_path: Path) -> None:
     with pytest.raises(DomainError) as error:
         count_parameters(tmp_path)
+    assert error.value.code == "source_invalid"
+
+
+def test_check_bytes_fit_boundary_is_exact() -> None:
+    # 1000 bytes with 1.2 overhead is 1200 bytes
+    check_bytes_fit(model_bytes=1000, free_bytes=1200)
+    with pytest.raises(DomainError) as error:
+        check_bytes_fit(model_bytes=1000, free_bytes=1199)
+    assert error.value.code == "model_too_big"
+    assert "MiB" in error.value.message
+
+
+def test_count_safetensors_bytes_uses_each_tensor_dtype_and_shape(
+    tmp_path: Path,
+) -> None:
+    # shard 1: (2, 3) int32 = 6 * 4 = 24 B, (4,) bfloat16 = 4 * 2 = 8 B
+    # shard 2: (5,) float32 = 5 * 4 = 20 B; total = 52 B
+    save_file(
+        {
+            "qweight": torch.zeros(2, 3, dtype=torch.int32),
+            "scales": torch.zeros(4, dtype=torch.bfloat16),
+        },
+        str(tmp_path / "model-1.safetensors"),
+    )
+    save_file(
+        {"bias": torch.zeros(5, dtype=torch.float32)},
+        str(tmp_path / "model-2.safetensors"),
+    )
+    assert count_safetensors_bytes(tmp_path) == 52
+
+
+def test_count_safetensors_bytes_given_no_safetensors_raises(tmp_path: Path) -> None:
+    with pytest.raises(DomainError) as error:
+        count_safetensors_bytes(tmp_path)
+    assert error.value.code == "source_invalid"
+
+
+def test_count_safetensors_bytes_given_unknown_dtype_raises(tmp_path: Path) -> None:
+    header = b'{"w":{"dtype":"F4","shape":[4],"data_offsets":[0,2]}}'
+    (tmp_path / "model.safetensors").write_bytes(
+        len(header).to_bytes(8, "little") + header
+    )
+    with pytest.raises(DomainError) as error:
+        count_safetensors_bytes(tmp_path)
     assert error.value.code == "source_invalid"
