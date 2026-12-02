@@ -143,8 +143,6 @@ def gptq_dir(
     float_dir: Path,
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Path:
-    if importlib.util.find_spec("auto_round") is None or not torch.cuda.is_available():
-        pytest.skip("needs auto_round (the gpu extra) and a CUDA GPU")
     bits = cast(int, request.param)
     data = tmp_path_factory.mktemp("calibration") / "calib.txt"
     words = random.Random(1)

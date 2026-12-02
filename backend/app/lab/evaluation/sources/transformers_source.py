@@ -24,8 +24,10 @@ from app.lab.evaluation.sources.fp8 import (
     is_gptq_config,
 )
 from app.lab.evaluation.sources.policy import (
+    check_bytes_fit,
     check_fits,
     count_parameters,
+    count_safetensors_bytes,
     default_dtype,
     pick_device,
 )
@@ -70,7 +72,10 @@ class TransformersLogitsSource:
         check_supported(config)
         if self._device.type == "cuda":
             free, _total = torch.cuda.mem_get_info(self._device)
-            check_fits(count_parameters(folder), self.dtype, free)
+            if is_gptq_config(config):
+                check_bytes_fit(count_safetensors_bytes(folder), free)
+            else:
+                check_fits(count_parameters(folder), self.dtype, free)
         self._tokenizer: _Tokenizer = AutoTokenizer.from_pretrained(
             folder, local_files_only=True, trust_remote_code=False
         )
