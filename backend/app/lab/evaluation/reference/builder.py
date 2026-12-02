@@ -53,7 +53,14 @@ def build_reference(
         top_k_with_residual(source.logits(token_ids[start : start + window]), k=k)
         for start in range(0, len(token_ids), window)
     ]
-    meta = ReferenceMeta(model_id, dataset_hash, source.tokenizer_hash, k, window)
+    meta = ReferenceMeta(
+        model_id,
+        dataset_hash,
+        source.tokenizer_hash,
+        k,
+        window,
+        dtype=getattr(source, "dtype", None),
+    )
     ref = Reference(
         meta=meta,
         ids=np.concatenate([p.ids for p in parts]),

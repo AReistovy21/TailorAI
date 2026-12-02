@@ -132,7 +132,8 @@ def test_compare_given_other_weights_has_a_positive_kl(
 def test_logits_on_cuda_match_the_cpu_run(
     source: TransformersLogitsSource, model_dir: Path
 ) -> None:
-    on_gpu = TransformersLogitsSource(model_dir, "cuda")
+    # float32 on both sides: the bfloat16 CUDA default is tested in test_source_policy
+    on_gpu = TransformersLogitsSource(model_dir, "cuda", dtype="float32")
     try:
         gpu_logits = on_gpu.logits(TOKENS)
     finally:
