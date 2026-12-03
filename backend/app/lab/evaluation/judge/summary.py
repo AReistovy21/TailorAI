@@ -22,7 +22,8 @@ class JudgeSummary:
     # None when no task has both orders valid.
     swap_agreement: float | None
     invalid_rate: float
-    length_ratio: float
+    # None when the original answers have no characters at all.
+    length_ratio: float | None
 
 
 def _sign(value: float) -> int:
@@ -59,11 +60,19 @@ def _interval(
     return min(float(low), point), max(float(high), point)
 
 
-def _length_ratio(tasks: Sequence[JudgeTask]) -> float:
+def _length_ratio(tasks: Sequence[JudgeTask]) -> float | None:
     original = sum(len(t.original_answer) for t in tasks)
     if original == 0:
-        raise DomainError("judge_answers_empty", "The original answers are empty.")
+        return None
     return sum(len(t.quantized_answer) for t in tasks) / original
+
+
+def _check_known(tasks: Sequence[JudgeTask], judgments: Sequence[Judgment]) -> None:
+    known = {t.task_id for t in tasks}
+    if any(j.task_id not in known for j in judgments):
+        raise DomainError(
+            "judgment_unknown_task", "A judgment refers to a task that is not given."
+        )
 
 
 def summarize(
@@ -73,6 +82,7 @@ def summarize(
     seed: int = 0,
     resamples: int = 2000,
 ) -> JudgeSummary:
+    _check_known(tasks, judgments)
     if not judgments:
         raise DomainError("judge_no_valid", "The judge gave no valid reply.")
     invalid_rate = _check_invalid(judgments)

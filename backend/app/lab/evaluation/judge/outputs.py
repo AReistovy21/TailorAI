@@ -93,10 +93,9 @@ def to_records(
     ]
     if summary.swap_agreement is not None:
         rows.append(("judge_swap_agreement", summary.swap_agreement, "ratio", None))
-    rows += [
-        ("judge_invalid_rate", summary.invalid_rate, "ratio", None),
-        ("judge_length_ratio", summary.length_ratio, "ratio", None),
-    ]
+    rows.append(("judge_invalid_rate", summary.invalid_rate, "ratio", None))
+    if summary.length_ratio is not None:
+        rows.append(("judge_length_ratio", summary.length_ratio, "ratio", None))
     return [
         MeasureRecord(
             kpi_id=kpi_id,
