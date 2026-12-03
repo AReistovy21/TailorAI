@@ -29,6 +29,8 @@ from app.lab.engines.custom.store import CustomEngineStore
 from app.lab.engines.manager.router import blueprint as lab_engine_manager_blueprint
 from app.lab.engines.manager.wiring import build_manager, register_managed_engine
 from app.lab.engines.router import blueprint as lab_engines_blueprint
+from app.lab.evaluation.api.router import blueprint as lab_evaluation_blueprint
+from app.lab.evaluation.api.service import BenchmarkRunner, LmEvalRunner
 from app.lab.first_start.router import blueprint as lab_first_start_blueprint
 from app.lab.fit.router import blueprint as lab_fit_blueprint
 from app.lab.generation.router import blueprint as lab_generation_blueprint
@@ -59,6 +61,7 @@ def create_app(
     oauth_providers: dict[str, OAuthProvider] | None = None,
     hf_token_validator: TokenValidator | None = None,
     quantizers: PluginRegistry | None = None,
+    evaluation_runner: BenchmarkRunner | None = None,
 ) -> Flask:
     """Build the TailorAI Flask application."""
     settings = settings or Settings.from_env()
@@ -111,6 +114,7 @@ def create_app(
     app.extensions["lab_quantizers"] = (
         quantizers if quantizers is not None else build_quantizers(settings)
     )
+    app.extensions["lab_evaluation_runner"] = evaluation_runner or LmEvalRunner()
     register_error_handlers(app)
     register_cors(app, settings.allowed_origin)
     app.before_request(verify_csrf)
@@ -130,6 +134,7 @@ def create_app(
     app.register_blueprint(lab_generation_blueprint)
     app.register_blueprint(lab_first_start_blueprint)
     app.register_blueprint(lab_quantization_blueprint)
+    app.register_blueprint(lab_evaluation_blueprint)
     app.register_blueprint(lab_artifacts_blueprint)
     app.register_blueprint(lab_inference_profiles_blueprint)
     return app

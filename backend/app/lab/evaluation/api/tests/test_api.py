@@ -128,10 +128,10 @@ def add_artifact(app: Flask, owner: uuid.UUID, name: str, fmt: str = "FP8") -> s
     return run(go())
 
 
-def wait_for_job(app: Flask, status: JobStatus) -> Job:
+def wait_for_job(app: Flask, owner: uuid.UUID, status: JobStatus) -> Job:
     async def get() -> Job | None:
         async with sessionmaker_of(app)() as s:
-            return (await s.scalars(select(Job))).first()
+            return (await s.scalars(select(Job).where(Job.owner_id == owner))).first()
 
     for _ in range(100):
         job = run(get())
@@ -155,7 +155,7 @@ def test_start_returns_202_with_an_evaluation_job_and_runs_the_runner(
     response = evaluate(client, session.headers, artifact)
     assert response.status_code == 202
     assert response.get_json()["kind"] == "evaluation"
-    wait_for_job(app, JobStatus.SUCCEEDED)
+    wait_for_job(app, session.user_id, JobStatus.SUCCEEDED)
     assert runner.calls[0][1:] == ("hellaswag", 5)
     assert runner.calls[0][0].parts[-2:] == ("artifacts", "a")
 
@@ -172,8 +172,7 @@ def test_compare_after_two_evaluations_returns_the_camel_case_deltas(
         time.sleep(0.5)
     for _ in range(100):
         response = client.get(
-            f"{COMPARE}?leftArtifactId={left}&rightArtifactId={right}"
-            "&dataset=hellaswag"
+            f"{COMPARE}?leftArtifactId={left}&rightArtifactId={right}&dataset=hellaswag"
         )
         if response.status_code == 200:
             break
@@ -193,7 +192,7 @@ def test_start_given_a_runner_error_fails_the_job(
     runner.error = DomainError("benchmark_unknown", "Unknown benchmark: x.")
     artifact = add_artifact(app, session.user_id, "a")
     assert evaluate(client, session.headers, artifact).status_code == 202
-    wait_for_job(app, JobStatus.FAILED)
+    wait_for_job(app, session.user_id, JobStatus.FAILED)
 
 
 def test_start_given_an_unknown_artifact_returns_404(
