@@ -53,6 +53,8 @@ from app.lab.quantization.calibration.router import (
 from app.lab.quantization.registry import PluginRegistry
 from app.lab.quantization.router import blueprint as lab_quantization_blueprint
 from app.lab.quantization.wiring import build_quantizers
+from app.lab.sandbox.router import blueprint as lab_sandbox_blueprint
+from app.lab.sandbox.service import ContainerSandbox
 
 
 def create_app(
@@ -114,6 +116,9 @@ def create_app(
     app.extensions["lab_quantizers"] = (
         quantizers if quantizers is not None else build_quantizers(settings)
     )
+    app.extensions["lab_sandbox"] = ContainerSandbox(
+        data_dir=settings.lab_data_dir, image=settings.sandbox_image
+    )
     register_error_handlers(app)
     register_cors(app, settings.allowed_origin)
     app.before_request(verify_csrf)
@@ -136,6 +141,7 @@ def create_app(
     app.register_blueprint(lab_calibration_blueprint)
     app.register_blueprint(lab_artifacts_blueprint)
     app.register_blueprint(lab_inference_profiles_blueprint)
+    app.register_blueprint(lab_sandbox_blueprint)
     return app
 
 

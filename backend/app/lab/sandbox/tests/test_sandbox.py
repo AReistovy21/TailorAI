@@ -585,7 +585,9 @@ def test_sandbox_protocol_given_adapter_and_fake_both_behave_alike(
 
     for impl in implementations:
         res = impl.run(["echo", "ok"], workdir, SandboxLimits())
-        assert res == SandboxResult(exit_code=0, stdout="ok", stderr="", timed_out=False)
+        assert res == SandboxResult(
+            exit_code=0, stdout="ok", stderr="", timed_out=False
+        )
         st = impl.status()
         assert st.available is True
 
@@ -728,7 +730,7 @@ def test_container_sandbox_given_real_runtime_enforces_isolation(
     (workdir / "hello.txt").write_text("sandbox-ok", encoding="utf-8")
 
     sandbox = ContainerSandbox(data_dir=data_dir, image=image)
-    # Use /bin/cat (no shell) to verify bind-mount read works inside the isolated container.
+    # Use /bin/cat (no shell) to verify bind-mount read works in the container.
     result = sandbox.run(
         ["/bin/cat", "/work/hello.txt"],
         workdir,

@@ -13,6 +13,8 @@ DEFAULT_GPU_CATALOG_PATH = (
 
 # The 9B variant can be set instead on workstations with 32+ GB RAM.
 DEFAULT_LOCAL_MODEL_PATH = "models/gemma-2-2b-it-q4_k_m.gguf"
+# Local-only container image for the D3 sandbox; never pulled at run time.
+DEFAULT_SANDBOX_IMAGE = "tailorai-sandbox:latest"
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,7 @@ class Settings:
     gpu_catalog_path: Path = DEFAULT_GPU_CATALOG_PATH
     lab_data_dir: Path = DEFAULT_LAB_DATA_DIR
     local_model_path: str = DEFAULT_LOCAL_MODEL_PATH
+    sandbox_image: str = DEFAULT_SANDBOX_IMAGE
     # Company HF token (gated models); repr=False keeps it out of logs.
     hf_token: str | None = field(default=None, repr=False)
     # Fernet key for users' HF tokens and cloud provider keys; without it they
@@ -64,6 +67,7 @@ class Settings:
             lab_data_dir=lab_data_dir_from_env(),
             local_model_path=os.environ.get("LOCAL_MODEL_PATH")
             or DEFAULT_LOCAL_MODEL_PATH,
+            sandbox_image=os.environ.get("SANDBOX_IMAGE") or DEFAULT_SANDBOX_IMAGE,
             llama_cpp_dir=Path(d) if (d := os.environ.get("LLAMA_CPP_DIR")) else None,
             llama_convert_python=os.environ.get("LLAMA_CONVERT_PYTHON") or None,
             hf_token=os.environ.get("HF_TOKEN") or None,
