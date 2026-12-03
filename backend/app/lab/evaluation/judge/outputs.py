@@ -76,13 +76,13 @@ def config_hash(
     A judge behind an API has no weights: the version the API declares stands in.
     The key is added only when given, so a local judge's hash does not change.
     """
-    if judge_weights_sha256 is None and judge_declared_version is None:
+    if not judge_weights_sha256 and not judge_declared_version:
         raise DomainError(
             "judge_identity_missing", "The judge needs weights or a declared version."
         )
     version = (
         {}
-        if judge_declared_version is None
+        if not judge_declared_version
         else {"declaredVersion": judge_declared_version}
     )
     return _sha256_json(

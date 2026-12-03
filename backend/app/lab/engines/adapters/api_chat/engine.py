@@ -37,6 +37,8 @@ class ApiChatEngine:
         *,
         url_check: Callable[[str], str] = validate_api_base_url,
     ) -> None:
+        if not (api_key and api_key.isascii() and api_key.isprintable()):
+            raise _fail("the API key is not valid")  # never the value
         parts = urlsplit(url_check(base_url).rstrip("/"))
         self._https = parts.scheme == "https"
         self._host = parts.hostname or ""
@@ -60,7 +62,14 @@ class ApiChatEngine:
             payload = json.loads(data)
             content = payload["choices"][0]["message"]["content"]
             model = payload.get("model")
-        except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
+        except (
+            ValueError,
+            KeyError,
+            IndexError,
+            TypeError,
+            AttributeError,
+            RecursionError,
+        ) as exc:
             raise _fail("the API sent an unreadable reply") from exc
         if not isinstance(content, str):
             raise _fail("the API sent an unreadable reply")
@@ -97,13 +106,14 @@ class ApiChatEngine:
                 },
             )
             response = conn.getresponse()
-            if response.status >= 400:
+            if not 200 <= response.status < 300:
                 raise _fail(f"the API answered with status {response.status}")
             data = response.read(MAX_BODY_BYTES + 1)
-        except TimeoutError as exc:
-            raise _fail("the API timed out") from exc
-        except (OSError, http.client.HTTPException) as exc:
-            raise _fail("the API could not be reached") from exc
+        except TimeoutError:
+            raise _fail("the API timed out") from None
+        except (OSError, ValueError, http.client.HTTPException):
+            # from None: the cause may hold the URL path or a header value (the key)
+            raise _fail("the API could not be reached") from None
         finally:
             conn.close()
         if len(data) > MAX_BODY_BYTES:
