@@ -69,9 +69,15 @@ def _judge(engine: InferenceEngine, task: JudgeTask, order: Order) -> Judgment:
     return Judgment(task.task_id, order, reply, two, one)
 
 
+def check_unique_ids(tasks: Sequence[JudgeTask]) -> None:
+    if len({t.task_id for t in tasks}) != len(tasks):
+        raise DomainError("duplicate_task_id", "Two tasks share the same id.")
+
+
 def judge_pairs(engine: InferenceEngine, tasks: Sequence[JudgeTask]) -> list[Judgment]:
     """Each task in input order, original first then quantized first; never closes."""
     if not tasks:
         raise DomainError("no_tasks", "At least one task is needed.")
+    check_unique_ids(tasks)
     orders: tuple[Order, Order] = ("original_first", "quantized_first")
     return [_judge(engine, task, order) for task in tasks for order in orders]

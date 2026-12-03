@@ -7,9 +7,11 @@ import numpy as np
 import numpy.typing as npt
 
 from app.core.errors import DomainError
-from app.lab.evaluation.judge.pairs import JudgeTask, Judgment
+from app.lab.evaluation.judge.pairs import JudgeTask, Judgment, check_unique_ids
 
 MAX_INVALID_RATE = 0.05
+DEFAULT_SEED = 0
+DEFAULT_RESAMPLES = 2000
 
 
 @dataclass(frozen=True)
@@ -79,9 +81,12 @@ def summarize(
     tasks: Sequence[JudgeTask],
     judgments: Sequence[Judgment],
     *,
-    seed: int = 0,
-    resamples: int = 2000,
+    seed: int = DEFAULT_SEED,
+    resamples: int = DEFAULT_RESAMPLES,
 ) -> JudgeSummary:
+    if resamples < 1:
+        raise DomainError("bad_resamples", "At least one resample is needed.")
+    check_unique_ids(tasks)
     _check_known(tasks, judgments)
     if not judgments:
         raise DomainError("judge_no_valid", "The judge gave no valid reply.")

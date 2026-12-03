@@ -1,8 +1,10 @@
 """P3.5b-2: cases from the `revisore` review (races, surrogates, duplicates, hashes)."""
 
 import json
+import os
 import tempfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -13,7 +15,11 @@ from app.lab.evaluation.judge.pairs import JudgeTask, Judgment, judge_pairs
 from app.lab.evaluation.judge.summary import summarize
 
 TASK = JudgeTask("t1", "Q?", "R.", "orig", "quant")
-CONFIG = {"judge_model_id": "j", "judge_weights_sha256": "a" * 64, "baseline_ref": "b"}
+CONFIG: dict[str, Any] = {
+    "judge_model_id": "j",
+    "judge_weights_sha256": "a" * 64,
+    "baseline_ref": "b",
+}
 
 
 def judged(
@@ -126,7 +132,7 @@ def test_the_log_never_overwrites_a_target_that_appears_late(
         path.write_text("keep", "utf-8")  # after the exists check
         return real(*args, **kwargs)  # type: ignore[call-overload,no-any-return]
 
-    monkeypatch.setattr(outputs.tempfile, "mkstemp", target_appears)
+    monkeypatch.setattr(tempfile, "mkstemp", target_appears)
 
     with pytest.raises(DomainError) as error:
         write_log(path, both("a", 3, 4))
@@ -142,7 +148,7 @@ def test_a_failure_before_the_link_leaves_nothing(
     def broken(*args: object, **kwargs: object) -> None:
         raise OSError("disk gone")
 
-    monkeypatch.setattr(outputs.os, "link", broken)
+    monkeypatch.setattr(os, "link", broken)
 
     with pytest.raises(OSError):
         write_log(tmp_path / "j.jsonl", both("a", 3, 4))
@@ -155,7 +161,7 @@ def test_a_failure_before_the_link_leaves_nothing(
 
 @pytest.mark.parametrize(("key", "value"), [("seed", 1), ("resamples", 500)])
 def test_the_config_hash_follows_the_bootstrap(key: str, value: int) -> None:
-    assert config_hash(**CONFIG, **{key: value}) != config_hash(**CONFIG)  # type: ignore[arg-type]
+    assert config_hash(**{**CONFIG, key: value}) != config_hash(**CONFIG)
 
 
 def test_the_config_hash_defaults_are_summarize_defaults() -> None:

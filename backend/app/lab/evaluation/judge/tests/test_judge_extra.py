@@ -2,6 +2,7 @@
 
 from collections.abc import Generator
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 
@@ -195,7 +196,7 @@ def test_the_tasks_hash_sees_where_one_field_ends() -> None:
 
 
 def test_the_config_hash_follows_the_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
-    args = {
+    args: dict[str, Any] = {
         "judge_model_id": "j",
         "judge_weights_sha256": "a" * 64,
         "baseline_ref": "b",

@@ -3,6 +3,7 @@
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -177,7 +178,7 @@ def test_the_log_refuses_no_judgments(tmp_path: Path) -> None:
 
 
 def test_the_config_hash_depends_on_the_judge_and_the_baseline() -> None:
-    base = {
+    base: dict[str, Any] = {
         "judge_model_id": "j",
         "judge_weights_sha256": "a" * 64,
         "baseline_ref": "b",
