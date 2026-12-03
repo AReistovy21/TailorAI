@@ -3,7 +3,6 @@
 from pathlib import Path
 
 import pytest
-from flask import Flask
 from flask.testing import FlaskClient
 from sqlalchemy import text
 
@@ -56,7 +55,9 @@ def clean_sets(lab_url: str) -> None:  # noqa: F811  # fixture of the imported m
 
 
 def test_create_given_a_profile_writes_a_dataset_usable_by_name(
-    client: FlaskClient, login: LoginFactory, data_dir: Path  # noqa: F811
+    client: FlaskClient,
+    login: LoginFactory,
+    data_dir: Path,  # noqa: F811
 ) -> None:
     session = login()
     response = client.post(URL, json={"profile": "finance"}, headers=session.headers)
@@ -88,7 +89,8 @@ def test_create_given_invalid_input_returns_422(
 
 
 def test_list_returns_only_the_callers_sets(
-    app: Flask, client: FlaskClient, login: LoginFactory  # noqa: F811
+    client: FlaskClient,
+    login: LoginFactory,
 ) -> None:
     mine = login()
     client.post(URL, json={"profile": "hr"}, headers=mine.headers)
