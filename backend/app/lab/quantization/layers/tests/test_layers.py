@@ -3,7 +3,7 @@
 import json
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -14,11 +14,11 @@ from flask import Flask
 from flask.testing import FlaskClient
 from sqlalchemy import text
 
+from app.core.errors import ConflictError
 from app.core.jobs.runner import JobContext
 from app.core.settings import Settings
 from app.db.lab import build_lab_sessionmaker
 from app.lab.artifacts.models import Artifact
-from app.core.errors import ConflictError
 from app.lab.quantization.layers.contribution import (
     AnalysisResult,
     ContributionAccumulator,
@@ -49,7 +49,7 @@ class FakeHiddenStateSource:
     def __init__(
         self,
         batches: list[tuple[int, FloatArray, FloatArray]] | None = None,
-        router_logits: list[tuple[FloatArray, ...]] | None = None,
+        router_logits: Sequence[tuple[FloatArray, ...]] | None = None,
         top_k: int = 1,
     ) -> None:
         eye = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float64)

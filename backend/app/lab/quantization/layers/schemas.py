@@ -13,7 +13,7 @@ class LayerAnalysisCreate(ApiModel):
 
     artifact_id: UUID
     calibration_set_id: UUID
-    max_tokens: int | None = Field(default=None, ge=1)
+    max_tokens: int = Field(default=2048, ge=1, le=8192)
 
 
 class LayerContribution(ApiModel):

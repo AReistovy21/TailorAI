@@ -13,6 +13,7 @@ from app.db.core import get_core_session
 from app.lab.machines.target import resolve_machine_target
 from app.lab.quantization.layers import service
 from app.lab.quantization.layers.schemas import LayerAnalysisCreate
+from app.lab.quantization.layers.source import HiddenStateSource
 
 blueprint = Blueprint("lab_layer_analyses", __name__, url_prefix="/api/lab")
 
@@ -35,11 +36,11 @@ async def start_layer_analysis() -> tuple[Response, int]:
     maker = _lab_maker()
     owner_id = current_user().user_id
     data_dir = current_app.extensions["lab_data_dir"]
-    source: service.HiddenStateSource = current_app.extensions["lab_layer_source"]
+    source: HiddenStateSource = current_app.extensions["lab_layer_source"]
 
     async with maker() as lab_session:
-        await service.validate_analysis_request(
-            lab_session, data_dir, owner_id, data.artifact_id, data.calibration_set_id
+        await service.check_analysis_request(
+            lab_session, source, data_dir, owner_id, data
         )
 
     handler = service.layer_analysis_handler(maker, source, data_dir, owner_id, data)

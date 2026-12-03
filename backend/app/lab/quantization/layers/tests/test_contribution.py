@@ -133,9 +133,7 @@ def test_accumulator_given_one_router_tensor_per_block_sets_frequency() -> None:
     assert layers[1].expert_frequency == pytest.approx([1.0, 0.0])
 
 
-def test_accumulator_given_three_blocks_and_two_router_tensors_sets_all_null() -> (
-    None
-):
+def test_accumulator_given_three_blocks_and_two_router_tensors_sets_all_null() -> None:
     acc = ContributionAccumulator(blocks=3, top_k=1)
     for block in range(3):
         acc.add(block, np.ones((2, 2)), np.ones((2, 2)))

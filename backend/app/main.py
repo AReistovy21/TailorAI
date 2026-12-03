@@ -53,7 +53,7 @@ from app.lab.quantization.calibration.router import (
 from app.lab.quantization.layers.router import (
     blueprint as lab_layer_analyses_blueprint,
 )
-from app.lab.quantization.layers.service import (
+from app.lab.quantization.layers.source import (
     HiddenStateSource,
     TransformersHiddenStateSource,
 )

@@ -1,7 +1,7 @@
 """P5.2: the transformers adapter on a tiny random model (skipped without torch)."""
 
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -13,8 +13,12 @@ from app.lab.quantization.layers.source import (
     weights_size_bytes,
 )
 
-torch = pytest.importorskip("torch")
-transformers = pytest.importorskip("transformers")
+pytest.importorskip("torch")
+pytest.importorskip("transformers")
+
+import torch  # noqa: E402
+import transformers  # noqa: E402
+from torch import nn  # noqa: E402
 
 TEXT = "hello world test model hello world again test"
 
@@ -44,7 +48,7 @@ def _tiny_llama(tmp_path: Path) -> Path:
     vocab = {"<unk>": 0, "hello": 1, "world": 2, "test": 3, "model": 4, "again": 5}
     tok = Tokenizer(WordLevel(vocab=vocab, unk_token="<unk>"))
     tok.pre_tokenizer = Whitespace()
-    # transformers stub leaves PreTrainedTokenizerFast.__init__ untyped
+    # transformers stub leaves the tokenizer __init__ untyped
     fast_tok = transformers.PreTrainedTokenizerFast(  # type: ignore[no-untyped-call]
         tokenizer_object=tok, unk_token="<unk>"
     )
@@ -61,19 +65,28 @@ def _tiny_llama(tmp_path: Path) -> Path:
         num_key_value_heads=2,
         max_position_embeddings=32,
     )
-    transformers.LlamaForCausalLM(config).save_pretrained(str(model_dir))
+    model = transformers.LlamaForCausalLM(config)
+    # an all-ones RMSNorm only rescales tokens and leaves cosines unchanged
+    with torch.no_grad():
+        model.model.norm.weight.uniform_(0.1, 3.0)
+    model.save_pretrained(str(model_dir))
     return model_dir
 
 
-def _manual_contributions(model_dir: Path, ids: Any) -> list[float]:
+def _manual_contributions(model_dir: Path, ids: torch.Tensor) -> list[float]:
     """Same hook rule computed by hand on CPU, to compare with the adapter."""
     model = transformers.AutoModelForCausalLM.from_pretrained(
         str(model_dir), local_files_only=True
     )
-    pairs: dict[int, tuple[Any, Any]] = {}
+    pairs: dict[int, tuple[torch.Tensor, torch.Tensor]] = {}
 
-    def hook(idx: int) -> Any:
-        def _hook(module: Any, args: Any, kwargs: Any, output: Any) -> None:
+    def hook(idx: int) -> Callable[..., None]:
+        def _hook(
+            module: nn.Module,
+            args: tuple[torch.Tensor, ...],
+            kwargs: dict[str, torch.Tensor],
+            output: torch.Tensor | tuple[torch.Tensor, ...],
+        ) -> None:
             x = args[0] if args else kwargs["hidden_states"]
             y = output[0] if isinstance(output, tuple) else output
             pairs[idx] = (x, y)
@@ -146,8 +159,6 @@ def test_ensure_fits_given_weights_larger_than_free_memory_raises_409(
 
 
 def test_find_decoder_blocks_prefers_get_decoder_layers() -> None:
-    nn = torch.nn
-
     class Decoder(nn.Module):
         def __init__(self) -> None:
             super().__init__()
