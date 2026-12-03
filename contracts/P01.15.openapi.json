@@ -31,6 +31,8 @@
           "engine": { "type": "string", "maxLength": 100, "description": "Engine name as listed by P01.9" },
           "modelFile": { "type": "string", "maxLength": 400, "description": "Relative to the models folder (P01.6): org/name/file.gguf for a file engine (llama.cpp), org/name for a folder engine (transformers, vllm); a folder must be a succeeded folder download (kind folder) of this user" },
           "modelName": { "type": "string", "maxLength": 200, "description": "Name served by a local OpenAI-compatible server; omit it for managed" },
+          "grammar": { "type": "string", "maxLength": 20000, "description": "P7.1: a GBNF grammar the output must follow. At most one of grammar and jsonSchema (both is 422). Only engines that declare grammar support accept it, otherwise 422 constraint_not_supported. Empty text is 422 constraint_invalid." },
+          "jsonSchema": { "type": "object", "additionalProperties": true, "description": "P7.1: a JSON Schema the output must follow, converted to GBNF by the backend. Supported: object (properties, required), array (items), string, number, integer, boolean, enum of scalars; title, description and $schema are ignored. Anything else, or nesting deeper than 32 levels, is 422 constraint_invalid. Engines without grammar support: 422 constraint_not_supported." },
           "prompt": { "type": "string", "minLength": 1, "maxLength": 8000 },
           "maxTokens": { "type": "integer", "minimum": 1, "maximum": 2048, "default": 256 },
           "context": { "type": "integer", "minimum": 256, "maximum": 131072, "default": 4096 },

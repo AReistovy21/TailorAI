@@ -22,10 +22,14 @@ class GenerationCreate(ApiModel):
     context: int = Field(default=4096, ge=256, le=131072)
     machine_id: uuid.UUID | None = None
     prompt_format: Literal["chat", "raw"] = "chat"
+    grammar: str | None = Field(default=None, max_length=20000)
+    json_schema: dict[str, object] | None = None
 
     @model_validator(mode="after")
     def _at_most_one_model(self) -> Self:
         # neither is checked against the engine: only some serve their own model
         if self.model_file is not None and self.model_name is not None:
             raise ValueError("give at most one of modelFile and modelName")
+        if self.grammar is not None and self.json_schema is not None:
+            raise ValueError("give at most one of grammar and jsonSchema")
         return self

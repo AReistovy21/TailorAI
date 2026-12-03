@@ -33,6 +33,7 @@ def llama_cpp_spec() -> EngineSpec:
             # shortcut: static like the other fields (CUDA builds use graphs by
             # default); the detection job should probe it per build.
             cuda_graphs=True,
+            supports_grammar=True,
         ),
     )
 
