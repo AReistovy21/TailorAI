@@ -1,7 +1,8 @@
 """llama.cpp adapter: runs `llama-server` as a subprocess and streams `/completion`.
 
 A chat request is first turned into a prompt by `/apply-template`, which uses the
-chat template stored in the GGUF; a build without that endpoint gets the raw prompt.
+chat template stored in the GGUF; a build without that endpoint gets the raw prompt,
+unless the request has a system prompt (then it fails).
 """
 
 import http.client
@@ -141,7 +142,10 @@ class LlamaCppEngine:
     def stream(self, request: GenerationRequest) -> Generator[TokenEvent, None, None]:
         if self._closed:
             raise LlamaCppError("engine is closed")
-        prompt = self._chat_prompt(request.prompt) if request.chat else None
+        prompt = self._chat_prompt(request.messages()) if request.chat else None
+        if prompt is None and request.system_prompt is not None:
+            # the raw prompt would drop the system turn: a different test
+            raise LlamaCppError("no chat template to send the system prompt with")
         body: dict[str, object] = {
             "prompt": request.prompt if prompt is None else prompt,
             "n_predict": request.max_tokens,
@@ -149,6 +153,8 @@ class LlamaCppEngine:
         }
         if request.top_logprobs > 0:
             body["n_probs"] = request.top_logprobs
+        if request.temperature is not None:
+            body["temperature"] = request.temperature
         conn = http.client.HTTPConnection(HOST, self._port, timeout=READ_TIMEOUT_S)
         try:
             yield from self._completion(conn, body)
@@ -157,10 +163,9 @@ class LlamaCppEngine:
         finally:
             conn.close()  # closing the generator lands here: drops the request
 
-    def _chat_prompt(self, text: str) -> str | None:
+    def _chat_prompt(self, messages: list[dict[str, str]]) -> str | None:
         """The prompt rendered by the model's chat template, None when unavailable."""
         conn = http.client.HTTPConnection(HOST, self._port, timeout=TEMPLATE_TIMEOUT_S)
-        messages = [{"role": "user", "content": text}]
         try:
             conn.request(
                 "POST",

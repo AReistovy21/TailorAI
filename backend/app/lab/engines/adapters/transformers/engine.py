@@ -113,6 +113,10 @@ class TransformersEngine:
     def stream(self, request: GenerationRequest) -> Generator[TokenEvent, None, None]:
         if self._model is None:
             raise TransformersError("engine is closed")
+        if request.temperature:
+            raise TransformersError(
+                "this engine decodes greedily: temperature must be 0"
+            )
         ids = self._input_ids(request)
         if ids.shape[1] > self._context:
             raise TransformersError(
@@ -141,12 +145,13 @@ class TransformersEngine:
 
     def _input_ids(self, request: GenerationRequest) -> torch.Tensor:
         """Through the tokenizer's chat template when asked and it has one."""
+        if request.system_prompt and not self._tokenizer.chat_template:
+            raise TransformersError("no chat template to send the system prompt with")
         if not (request.chat and self._tokenizer.chat_template):
             return self._tokenizer(request.prompt, return_tensors="pt").input_ids
-        messages = [{"role": "user", "content": request.prompt}]
         try:
             text = self._tokenizer.apply_chat_template(
-                messages, tokenize=False, add_generation_prompt=True
+                request.messages(), tokenize=False, add_generation_prompt=True
             )
         except Exception:
             raise TransformersError("the chat template could not be applied") from None

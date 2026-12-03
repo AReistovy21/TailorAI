@@ -313,7 +313,12 @@ def test_stream_given_a_system_prompt_puts_it_in_the_chat_template(
     engine = TransformersEngine(chat_model_dir, 64)
     try:
         request = GenerationRequest(
-            "dog", 3, top_logprobs=3, chat=True, system_prompt="mat"
+            # the template joins turns with no separator: the space ends the turn
+            "dog",
+            3,
+            top_logprobs=3,
+            chat=True,
+            system_prompt="mat ",
         )
         chat = list(engine.stream(request))
         templated = _tokens(engine, "the mat the dog cat", chat=False)

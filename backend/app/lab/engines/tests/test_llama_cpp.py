@@ -345,9 +345,7 @@ def test_stream_given_a_system_prompt_templates_it_before_the_user_turn(
     request = GenerationRequest("Capital?", 8, chat=True, system_prompt="Judge.")
     list(engine.stream(request))
 
-    assert _prompts(prompts_file) == [
-        "<|system|>Judge.<|user|>Capital?<|assistant|>"
-    ]
+    assert _prompts(prompts_file) == ["<|system|>Judge.<|user|>Capital?<|assistant|>"]
 
 
 def test_stream_given_a_system_prompt_and_no_template_raises_without_raw_fallback(
