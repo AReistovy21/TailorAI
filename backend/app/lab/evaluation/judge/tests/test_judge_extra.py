@@ -203,3 +203,36 @@ def test_the_config_hash_follows_the_prompt(monkeypatch: pytest.MonkeyPatch) -> 
     before = config_hash(**args)
     monkeypatch.setattr(outputs, "prompt_hash", lambda: "0" * 64)
     assert config_hash(**args) != before
+
+
+# Review answers (lead, P3.5b-2)
+
+
+def test_empty_original_answers_give_no_length_ratio_and_no_record() -> None:
+    tasks = [JudgeTask("a", "Q", "R", "", "q"), JudgeTask("b", "Q", "R", "", "")]
+    judgments = [judged(t.task_id, "original_first", 3, 4) for t in tasks]
+
+    summary = summarize(tasks, judgments)
+
+    assert summary.length_ratio is None
+    records = to_records(
+        summary,
+        model_id="m",
+        quantization="q",
+        dataset="d",
+        config_hash="a" * 64,
+        env_hash="b" * 64,
+        catalog_hash="c" * 64,
+        recorded_at=NOW,
+    )
+    assert "judge_length_ratio" not in [r.kpi_id for r in records]
+
+
+def test_a_judgment_of_an_unknown_task_is_refused_first() -> None:
+    tasks = [JudgeTask("a", "Q", "R", "o", "q")]
+    # Also all invalid: the unknown task must be reported before that.
+    judgments = [judged("a", "original_first", None, None)]
+    judgments += [judged("zz", "original_first", None, None)]
+    with pytest.raises(DomainError) as error:
+        summarize(tasks, judgments)
+    assert error.value.code == "judgment_unknown_task"
