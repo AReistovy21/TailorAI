@@ -327,7 +327,7 @@ def artifact_hash(app: Flask, artifact: str) -> str:
         async with app.extensions["lab_sessionmaker"]() as s:
             row = await s.get(Artifact, uuid.UUID(artifact))
             assert row is not None
-            return row.sha256
+            return str(row.sha256)
 
     return run(go())
 

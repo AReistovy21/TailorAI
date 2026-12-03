@@ -9,7 +9,7 @@ from flask import Blueprint, Response, current_app, jsonify, request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.auth.guard import current_user, require_login
-from app.core.errors import DomainError, ServiceUnavailableError
+from app.core.errors import ConflictError, DomainError, ServiceUnavailableError
 from app.core.jobs import service as jobs_service
 from app.core.jobs.runner import JobContext, JobFailure, JobHandler, JobRunner
 from app.core.jobs.schemas import JobRead
@@ -77,7 +77,11 @@ async def start_evaluation() -> tuple[Response, int]:
     maker = _lab_maker()
     owner_id = current_user().user_id
     async with maker() as session:
-        await service.find_artifact(session, owner_id, data.artifact_id)
+        artifact = await service.find_artifact(session, owner_id, data.artifact_id)
+    if not artifact.is_folder:
+        raise ConflictError(
+            "evaluation_unsupported", "Only folder artifacts can be evaluated."
+        )
     handler = _handler(
         maker,
         current_app.extensions["lab_evaluation_runner"],

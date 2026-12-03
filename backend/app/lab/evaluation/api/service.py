@@ -23,6 +23,7 @@ from app.lab.evaluation.results.service import store_records
 if TYPE_CHECKING:  # lm-eval is the optional `eval` extra: not imported at start-up
     from app.lab.evaluation.benchmarks.runner import BenchmarkRun, TaskResult
 
+_UNPINNED = "unpinned"
 _Z95 = 1.96  # normal approximation of the 95 % interval around an accuracy
 
 
@@ -57,15 +58,21 @@ class LmEvalRunner:
         job: ProgressJob,
     ) -> "BenchmarkRun":
         # imported here: torch and transformers are heavy and optional at start-up
-        from app.lab.evaluation.benchmarks.prepare import prepare_benchmark_data
-        from app.lab.evaluation.benchmarks.runner import run_benchmarks
-        from app.lab.evaluation.sources.transformers_source import (
-            TransformersLogitsSource,
-        )
+        try:
+            from app.lab.evaluation.benchmarks.prepare import prepare_benchmark_data
+            from app.lab.evaluation.benchmarks.runner import run_benchmarks
+            from app.lab.evaluation.sources.transformers_source import (
+                TransformersLogitsSource,
+            )
+        except ImportError:
+            raise DomainError(
+                "eval_extra_missing",
+                "The optional eval extra is not installed on this machine.",
+            ) from None
 
         if not artifact.is_dir():
             raise DomainError(
-                "evaluation_unsupported", "Only folder artifacts can be evaluated."
+                "evaluation_unsupported", "The model folder of the artifact is missing."
             )
         prepare_benchmark_data([benchmark], data_dir, job)
         source = TransformersLogitsSource(artifact)
@@ -101,8 +108,15 @@ def _records(
     env: str,
     now: datetime,
 ) -> list[MeasureRecord]:
+    revision = task.dataset_revision or _UNPINNED
     catalog = _hash(
-        {"lmEval": run.lm_eval_version, "task": task.name, "v": task.version}
+        {
+            "lmEval": run.lm_eval_version,
+            "task": task.name,
+            "v": task.version,
+            "dataset": task.dataset_ref,
+            "revision": revision,
+        }
     )
     measures = [("acc", task.acc, task.acc_stderr)]
     if task.acc_norm is not None:
@@ -110,13 +124,15 @@ def _records(
     records = []
     for kpi_id, value, stderr in measures:
         half = None if stderr is None else _Z95 * stderr
+        low = None if half is None else max(0.0, value - half)
+        high = None if half is None else min(1.0, value + half)
         records.append(
             MeasureRecord(
                 kpi_id=kpi_id,
                 value=value,
                 unit="fraction",
-                ci_low=None if half is None else value - half,
-                ci_high=None if half is None else value + half,
+                ci_low=low,
+                ci_high=high,
                 n=task.examples,
                 source="lm-eval",
                 config_hash=config_hash,
@@ -126,6 +142,8 @@ def _records(
                 model_id=artifact.source_model,
                 quantization=artifact.format,
                 dataset=task.name,
+                artifact_sha256=artifact.sha256,
+                dataset_revision=revision,
             )
         )
     return records
@@ -144,6 +162,12 @@ async def run_evaluation(
 ) -> None:
     """Score the artifact and store one record per measure."""
     artifact = await find_artifact(session, owner_id, artifact_id)
+    try:  # the runner module needs the optional eval extra
+        from app.lab.evaluation.benchmarks.runner import FEWSHOT, SEED
+    except ImportError:
+        raise DomainError(
+            "eval_extra_missing", "The optional eval extra is not installed."
+        ) from None
     # job.log runs its own event loop, so it must leave this one
     await asyncio.to_thread(job.log, f"Evaluating on {benchmark}")
     result = await asyncio.to_thread(
@@ -152,7 +176,14 @@ async def run_evaluation(
     engine = EngineInfo("transformers", result.lm_eval_version, ())
     env = env_hash(asdict(build_env(env_sources, engine)))
     config = _hash(
-        {"benchmark": benchmark, "limit": limit, "lmEval": result.lm_eval_version}
+        {
+            "benchmark": benchmark,
+            "limit": limit,
+            "lmEval": result.lm_eval_version,
+            "seed": SEED,
+            "fewshot": FEWSHOT,
+            "artifact": artifact.sha256,
+        }
     )
     now = datetime.now(UTC)
     records = [
@@ -179,8 +210,8 @@ async def compare_artifacts(
             session,
             owner_id,
             data_dir,
-            Target(left.source_model, left.format),
-            Target(right.source_model, right.format),
+            Target(left.source_model, left.format, left.sha256),
+            Target(right.source_model, right.format, right.sha256),
             dataset,
         )
     except DomainError as error:

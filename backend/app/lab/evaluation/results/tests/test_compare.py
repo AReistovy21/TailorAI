@@ -190,7 +190,10 @@ def test_compare_targets_reads_the_stored_records_of_the_owner(
             s,
             OWNER,
             tmp_path,
-            [record(value=0.9), record(value=0.5, quantization="q4", artifact_sha256=A2)],
+            [
+                record(value=0.9),
+                record(value=0.5, quantization="q4", artifact_sha256=A2),
+            ],
         )
         result = await compare_targets(s, OWNER, tmp_path, LEFT, RIGHT, "wikitext-2")
         [delta] = result.deltas
@@ -203,7 +206,12 @@ def test_compare_targets_never_reads_another_owners_files(
     lab_url: str, tmp_path: Path
 ) -> None:
     async def body(s: AsyncSession) -> None:
-        await store_records(s, OTHER, tmp_path, [record(), record(quantization="q4", artifact_sha256=A2)])
+        await store_records(
+            s,
+            OTHER,
+            tmp_path,
+            [record(), record(quantization="q4", artifact_sha256=A2)],
+        )
         with pytest.raises(DomainError) as error:
             await compare_targets(s, OWNER, tmp_path, LEFT, RIGHT, "wikitext-2")
         assert error.value.code == "no_records"
