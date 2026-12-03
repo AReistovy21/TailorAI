@@ -54,9 +54,7 @@ def test_evaluate_given_no_gpu_is_not_allowed_with_null_free_vram() -> None:
 
 
 def test_evaluate_given_several_gpus_uses_the_one_with_most_free_vram() -> None:
-    hw = Hardware(
-        "Linux", "6", 8, GIB, 1, [Gpu("a", 8000, 2000), Gpu("b", 8000, 7000)]
-    )
+    hw = Hardware("Linux", "6", 8, GIB, 1, [Gpu("a", 8000, 2000), Gpu("b", 8000, 7000)])
     assert evaluate(hw, "qlora").allowed
 
 
@@ -68,7 +66,12 @@ def test_evaluate_given_apple_silicon_uses_unified_memory(
     assert gate.allowed is allowed and gate.free_vram_gb == ram_gb
 
 
-def _login(app: Flask, client: FlaskClient, login: LoginFactory, tmp_path: Path) -> None:
+def _login(
+    app: Flask,  # noqa: F811
+    client: FlaskClient,
+    login: LoginFactory,
+    tmp_path: Path,
+) -> None:
     class Probe:
         def read(self) -> Hardware:
             return _hw(8 * 1024)
@@ -80,7 +83,10 @@ def _login(app: Flask, client: FlaskClient, login: LoginFactory, tmp_path: Path)
 
 
 def test_gate_endpoint_returns_the_decision(
-    app: Flask, client: FlaskClient, login: LoginFactory, tmp_path: Path
+    app: Flask,  # noqa: F811
+    client: FlaskClient,
+    login: LoginFactory,
+    tmp_path: Path,
 ) -> None:
     _login(app, client, login, tmp_path)
     ok = client.get(f"{URL}?method=qlora").get_json()
@@ -95,7 +101,10 @@ def test_gate_endpoint_returns_the_decision(
 
 
 def test_gate_given_an_unknown_machine_returns_404(
-    app: Flask, client: FlaskClient, login: LoginFactory, tmp_path: Path
+    app: Flask,  # noqa: F811
+    client: FlaskClient,
+    login: LoginFactory,
+    tmp_path: Path,
 ) -> None:
     _login(app, client, login, tmp_path)
     response = client.get(f"{URL}?method=qlora&machineId={uuid.uuid4()}")
@@ -104,7 +113,10 @@ def test_gate_given_an_unknown_machine_returns_404(
 
 
 def test_gate_given_a_bad_method_returns_422(
-    app: Flask, client: FlaskClient, login: LoginFactory, tmp_path: Path
+    app: Flask,  # noqa: F811
+    client: FlaskClient,
+    login: LoginFactory,
+    tmp_path: Path,
 ) -> None:
     _login(app, client, login, tmp_path)
     assert client.get(f"{URL}?method=full").status_code == 422

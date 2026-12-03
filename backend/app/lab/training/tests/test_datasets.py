@@ -94,7 +94,9 @@ def _post(
 
 
 def test_import_stores_the_file_hashed_under_its_own_folder(
-    client: FlaskClient, login: LoginFactory, data_dir: Path  # noqa: F811
+    client: FlaskClient,
+    login: LoginFactory,
+    data_dir: Path,  # noqa: F811
 ) -> None:
     session = login()
     content = _jsonl(INSTR, INSTR, INSTR)
@@ -118,7 +120,9 @@ def test_import_given_a_name_uses_it(client: FlaskClient, login: LoginFactory) -
 
 
 def test_import_given_an_invalid_line_returns_422_and_keeps_nothing(
-    client: FlaskClient, login: LoginFactory, data_dir: Path  # noqa: F811
+    client: FlaskClient,
+    login: LoginFactory,
+    data_dir: Path,  # noqa: F811
 ) -> None:
     session = login()
     response = _post(client, session, _jsonl(INSTR, CHAT))
