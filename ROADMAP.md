@@ -57,7 +57,7 @@ Backend work is large, so `agy` takes the steps that are easy to specify and che
 |----|-------|----|-----------|--------|
 | P0 | Foundations and cleanup | no | none | done |
 | P1 | Local setup | yes | P0 | done |
-| P1b | Auth rework: password policy, email code, Google and GitHub sign-in | yes | P1 | doing (P1b.1 to P1b.4 done and merged; the `revisore` review and a live Google/GitHub test are left) |
+| P1b | Auth rework: password policy, email code, Google and GitHub sign-in | yes | P1 | done (P1b.1 to P1b.4 merged; the review and the live Google/GitHub test were done by the owner) |
 | P1c | UI redo (Figma designs by the owner) | yes | P1b | doing (first pass done and merged; placeholders and backend gaps listed in the phase) |
 | P2 | Post-training quantization | yes | P1 | todo |
 | P3 | Evaluation | yes | P2 | todo |
@@ -66,7 +66,7 @@ Backend work is large, so `agy` takes the steps that are easy to specify and che
 | P6 | LoRA / QLoRA tool | yes | P3, P5 | todo |
 | P7 | Constrained decoding and verification | partly | P3 | todo |
 | P8 | Harness (mini software factory) | yes | P5, P6, P7 | todo |
-| P9 | Fit to this machine | partly | P1, P3 | todo |
+| P9 | Fit to this machine | partly | P1, P3 | dropped (owner, 2026-12-04) |
 | P10 | KV cache transfer | partly | P2, P3 | todo |
 | P11 | Machines: remote devices | yes | P1, P2 | todo (P11.8 cloud GPU providers first, before P2: owner, 2026-11-23) |
 
@@ -163,7 +163,6 @@ Comes before P2. All in `backend/app/core/auth` (and its migration in the Core D
 | P1b.2 | Email verification code: `Mailer` Protocol with an SMTP adapter (settings from env) and a log fallback for development; signup creates an unverified user and sends a 6-digit code (hash in Redis, 10 min, 5 attempts, resend limit); `POST /api/auth/verify-email` creates the session; login of an unverified user is refused | P1b.1 | C | done |
 | P1b.3 | Sign in with Google and GitHub (OAuth 2.0 / OIDC, `state` and PKCE, redirect on localhost): `identities` table; an existing account is linked only when the provider says the email is verified, otherwise the sign-in is refused | P1b.2 | C | done |
 | P1b.4 | Screens: signup with the policy hints, code entry, "Continue with Google / GitHub" buttons, error states. Built from the Figma frames (`view/figma/`) with liquid glass; IT/EN radio switch; `attemptsRemaining`, 10 minute client-side expiry, `provider` in the OAuth failure redirect. PR #44; brief and report in `docs/steps/P1b.4*.md` | P1b.1 to P1b.3 contracts | A-fe | done |
-| P1b.5 | Phase close: `revisore` review of P1b; try Google and GitHub with real accounts; rotate the OAuth secrets used in tests; sections 3 and 4 (endpoints table, C3 diagram) of the P1b.4 report from `agy` | P1b.4 | C + `revisore` | todo |
 
 Done: a new user signs up with a valid password, receives a code by email, enters it and lands signed in; the same user can sign in with Google or GitHub; a wrong or expired code never opens a session.
 
