@@ -72,6 +72,22 @@ Backend work is large, so `agy` takes the steps that are easy to specify and che
 
 Not scheduled (research): non-uniform quantization (AQLM, QuIP#), KV transfer across model families.
 
+### Scope until 2026-12-13 (owner, 2026-12-04)
+
+The deadline is 13 December 2026, so each phase is cut to a slice that works end to end. Everything outside the slice stays in the tables below as "later".
+
+| Phase | In the slice | Left for later |
+|-------|--------------|----------------|
+| P3 | P3.8 as one vertical slice (contract, a job that runs an evaluation, one screen to see the results and compare two artifacts); `revisore` on P3; issues 76 to 78; merge of P3.5b-3a and P3.5b-4 | P3.1b, BFCL, RULER, HumanEval, P3.5b-3b, issues 74 and 75 |
+| P5 | P5.1 calibration sets and imatrix, P5.2 layer contribution (no kernel), P5.3 mixed precision per tensor, the UI of these | P5.2b, P5.3b, P5.4, P5.4b (QDA loop, with the Suite) |
+| P6 | P6.1 hardware gate (D4; without the offer of a remote machine until P11.2), P6.2 dataset import, P6.3 training as a job, P6.5 evaluation, the UI of these | P6.4b multi-LoRA; P6.4 merge and export only if time is left |
+| P7 | P7.1 constrained decoding, P7.2 verification gates with the D3 sandbox | P7.3 entropy, P7.4 UI |
+| P8 | P8.1 D3 sandbox, P8.2 integration of an open-source harness (not chosen yet), P8.5 score of a configuration, P8.6 n8n-style node graph | P8.3 and P8.4 (dropped) |
+| P9 | dropped | everything |
+| P10 | the owner looks at it | everything |
+| P11 | the cloud providers already merged | P11.1 to P11.7 (the remote agent), P11.8h to P11.8j |
+
+
 ## Open decisions
 
 Resolve these before the phase that needs them.
