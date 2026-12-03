@@ -15,6 +15,7 @@ from app.lab.downloads.store import DownloadStore
 from app.lab.engines.contract import GenerationRequest
 from app.lab.engines.registry import EngineRegistry
 from app.lab.generation import service
+from app.lab.generation.constraints import Constraint, Grammar, JsonSchema
 from app.lab.generation.schemas import GenerationCreate
 from app.lab.machines.target import resolve_machine_target
 
@@ -38,15 +39,23 @@ async def start_generation() -> tuple[Response, int]:
         data.model_name,
         lambda model_id: downloads.finished_folder_size(store, owner_id, model_id),
     )
+    generation = GenerationRequest(
+        prompt=data.prompt,
+        max_tokens=data.max_tokens,
+        chat=data.prompt_format == "chat",
+    )
+    constraint: Constraint | None = None
+    if data.grammar is not None:
+        constraint = Grammar(data.grammar)
+    elif data.json_schema is not None:
+        constraint = JsonSchema(data.json_schema)
+    if constraint is not None:
+        generation = service.constrain(spec, generation, constraint)
     handler = service.make_handler(
         registry,
         data.engine,
         data.context,
-        GenerationRequest(
-            prompt=data.prompt,
-            max_tokens=data.max_tokens,
-            chat=data.prompt_format == "chat",
-        ),
+        generation,
         model,
         current_app.extensions["lab_hardware_probe"],
         current_app.extensions["lab_profile_store"],
