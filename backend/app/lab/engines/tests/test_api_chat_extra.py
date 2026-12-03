@@ -1,12 +1,12 @@
 """P3.5b-4 extra cases: address corners and a reply without a model string."""
 
 import pytest
+
 from app.lab.engines.adapters.api_chat.endpoint import (
     ApiEndpointError,
     validate_api_base_url,
 )
 from app.lab.engines.adapters.api_chat.engine import ApiChatEngine
-
 from app.lab.engines.contract import GenerationRequest
 from app.lab.engines.tests.test_api_chat import KEY, Fake, answer
 

@@ -10,12 +10,12 @@ from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
+
 from app.lab.engines.adapters.api_chat.endpoint import (
     ApiEndpointError,
     validate_api_base_url,
 )
 from app.lab.engines.adapters.api_chat.engine import ApiChatEngine, ApiChatError
-
 from app.lab.engines.contract import GenerationRequest, TokenEvent
 
 KEY = "sk-test-SECRET-123"

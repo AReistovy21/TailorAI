@@ -5,6 +5,7 @@ user is told what the run costs and where the text goes before it starts.
 """
 
 import math
+from typing import Any
 
 import pytest
 
@@ -23,7 +24,7 @@ TASKS = [
 
 
 def test_an_api_judge_is_identified_by_its_model_and_declared_version() -> None:
-    base = {
+    base: dict[str, Any] = {
         "judge_model_id": "gpt-x",
         "judge_weights_sha256": None,
         "judge_declared_version": "gpt-x-2026-11-01",
