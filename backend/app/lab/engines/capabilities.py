@@ -21,6 +21,8 @@ class EngineCapabilities:
     serves_own_model: bool = False
     # The engine can run with CUDA graphs (P2.10); needs an NVIDIA GPU.
     cuda_graphs: bool = False
+    # The engine follows a GBNF grammar while decoding (P7.1).
+    supports_grammar: bool = False
 
     def __post_init__(self) -> None:
         if not self.weight_formats:

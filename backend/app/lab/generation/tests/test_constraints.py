@@ -56,9 +56,7 @@ def test_json_schema_given_required_properties_lists_them_in_order() -> None:
     )
 
 
-def test_json_schema_given_an_optional_property_after_a_required_one_makes_it_optional() -> (
-    None
-):
+def test_json_schema_given_an_optional_property_after_a_required_one_wraps_it() -> None:
     schema: dict[str, object] = {
         "type": "object",
         "properties": {"name": {"type": "string"}, "age": {"type": "integer"}},

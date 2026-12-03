@@ -5,6 +5,7 @@ import logging
 import time
 import uuid
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Protocol
 
@@ -19,6 +20,7 @@ from app.lab.engines.capabilities import EngineSpec
 from app.lab.engines.contract import GenerationRequest, InferenceEngine
 from app.lab.engines.errors import EngineNotInstalledError
 from app.lab.engines.registry import EngineRegistry
+from app.lab.generation.constraints import Constraint
 from app.lab.generation.domain import Measurement, ResolvedModel
 from app.lab.hardware.domain import Gpu
 from app.lab.hardware.probe import HardwareProbe
@@ -60,6 +62,19 @@ def require_engine(registry: EngineRegistry, name: str) -> EngineSpec:
     if not registry.is_installed(name):
         raise EngineNotInstalledError(name)
     return specs[-1]
+
+
+def constrain(
+    spec: EngineSpec, request: GenerationRequest, constraint: Constraint
+) -> GenerationRequest:
+    """The request bound to the constraint's grammar; refused when the engine cannot."""
+    grammar = constraint.gbnf()
+    if not spec.capabilities.supports_grammar:
+        raise UnprocessableError(
+            "constraint_not_supported",
+            f"The engine {spec.name} cannot constrain its output.",
+        )
+    return replace(request, grammar=grammar)
 
 
 def _is_folder(model_file: str) -> bool:
