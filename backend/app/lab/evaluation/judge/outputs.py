@@ -127,16 +127,31 @@ def _sha256_json(data: object) -> str:
 def config_hash(
     *,
     judge_model_id: str,
-    judge_weights_sha256: str,
+    judge_weights_sha256: str | None,
+    judge_declared_version: str | None = None,
     baseline_ref: str,
     seed: int = DEFAULT_SEED,
     resamples: int = DEFAULT_RESAMPLES,
 ) -> str:
-    """Everything that decides the verdicts: the judge, the baseline and the rubric."""
+    """Everything that decides the verdicts: the judge, the baseline and the rubric.
+
+    A judge behind an API has no weights: the version the API declares stands in.
+    The key is added only when given, so a local judge's hash does not change.
+    """
+    if not judge_weights_sha256 and not judge_declared_version:
+        raise DomainError(
+            "judge_identity_missing", "The judge needs weights or a declared version."
+        )
+    version = (
+        {}
+        if not judge_declared_version
+        else {"declaredVersion": judge_declared_version}
+    )
     return _sha256_json(
         {
             "judgeModelId": judge_model_id,
             "judgeWeightsSha256": judge_weights_sha256,
+            **version,
             "baselineRef": baseline_ref,
             "promptHash": prompt_hash(),
             "rubricVersion": RUBRIC_VERSION,
