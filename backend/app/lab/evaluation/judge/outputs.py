@@ -3,10 +3,14 @@
 import hashlib
 import json
 import os
+import re
 import tempfile
+import uuid
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
+from types import TracebackType
+from typing import BinaryIO, Self
 
 from app.core.errors import DomainError
 from app.lab.artifacts.hashing import ArtifactDigest, hash_artifact
@@ -54,6 +58,64 @@ def write_log(path: Path, judgments: Sequence[Judgment]) -> ArtifactDigest:
     finally:
         os.unlink(tmp)
     return hash_artifact(path)
+
+
+class JudgmentLog:
+    """A new log file filled one judgment at a time; lines are kept on failure."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        try:
+            self._file: BinaryIO = path.open("xb")
+        except FileExistsError as exc:
+            raise _log_exists() from exc
+        self._count = 0
+
+    def append(self, judgment: Judgment) -> None:
+        self._file.write(_line(judgment).encode("ascii"))
+        self._file.flush()
+        self._count += 1
+
+    def close(self) -> ArtifactDigest:
+        self._file.close()
+        if not self._count:
+            self._path.unlink(missing_ok=True)
+            raise DomainError("log_empty", "There are no judgments to write.")
+        return hash_artifact(self._path)
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self._file.close()
+        if not self._count:
+            self._path.unlink(missing_ok=True)
+
+
+def judge_log_path(data_dir: Path, owner_id: uuid.UUID) -> Path:
+    """A fresh path under the owner's folder; no user input reaches it."""
+    folder = data_dir / "judge" / str(owner_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / f"{uuid.uuid4()}.jsonl"
+
+
+def _family(model_id: str) -> str:
+    # shortcut: leading letters of the name only (Meta-Llama and Llama differ),
+    # use a table of families when it matters.
+    match = re.match(r"[a-z]+", model_id.rsplit("/", 1)[-1].lower())
+    return match.group() if match else ""
+
+
+def judge_warnings(judge_model_id: str, candidate_model_id: str) -> tuple[str, ...]:
+    family = _family(judge_model_id)
+    if family and family == _family(candidate_model_id):
+        return ("judge_same_family",)
+    return ()
 
 
 def _sha256_json(data: object) -> str:
