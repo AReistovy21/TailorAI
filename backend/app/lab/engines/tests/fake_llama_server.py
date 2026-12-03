@@ -4,6 +4,7 @@ Run as a subprocess by the P1.13 tests. Env: FAKE_LLAMA_ARGV_FILE (write argv th
 FAKE_LLAMA_EXIT_EARLY=1 (exit with code 3 before serving), FAKE_LLAMA_HANG=1 (never
 serves), FAKE_LLAMA_PIDS_FILE (write own pid and a sleeping child's),
 FAKE_LLAMA_PROMPTS_FILE (append each /completion prompt as a JSON line),
+FAKE_LLAMA_BODIES_FILE (append each /completion body as a JSON line),
 FAKE_LLAMA_NO_TEMPLATE=1 (no /apply-template endpoint, like an old build),
 FAKE_LLAMA_SLOTS=<n> (GET /props answers `total_slots: n`; unset: no /props).
 """
@@ -64,6 +65,10 @@ class Handler(BaseHTTPRequestHandler):
         if prompts_file:
             with open(prompts_file, "a", encoding="utf-8") as handle:
                 handle.write(json.dumps(request["prompt"]) + "\n")
+        bodies_file = os.environ.get("FAKE_LLAMA_BODIES_FILE")
+        if bodies_file:
+            with open(bodies_file, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(request) + "\n")
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()

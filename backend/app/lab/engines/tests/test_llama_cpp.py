@@ -303,5 +303,68 @@ def test_stream_given_chat_on_a_server_without_template_endpoint_sends_raw(
     assert _prompts(prompts_file) == ["Capital?"]
 
 
+# P3.5b-1: temperature and system prompt.
+
+
+@pytest.fixture
+def bodies_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "bodies.jsonl"
+    monkeypatch.setenv("FAKE_LLAMA_BODIES_FILE", str(path))
+    return path
+
+
+def _bodies(path: Path) -> list[dict[str, object]]:
+    return [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+
+
+def test_stream_given_a_temperature_sends_it_in_the_body(
+    started: list[LlamaCppEngine], model: Path, bodies_file: Path
+) -> None:
+    engine = _engine(started, model)
+
+    list(engine.stream(GenerationRequest("Capital?", 8, temperature=0.0)))
+
+    assert _bodies(bodies_file)[0]["temperature"] == 0.0
+
+
+def test_stream_without_a_temperature_sends_none(
+    started: list[LlamaCppEngine], model: Path, bodies_file: Path
+) -> None:
+    engine = _engine(started, model)
+
+    list(engine.stream(GenerationRequest("Capital?", 8)))
+
+    assert "temperature" not in _bodies(bodies_file)[0]
+
+
+def test_stream_given_a_system_prompt_templates_it_before_the_user_turn(
+    started: list[LlamaCppEngine], model: Path, prompts_file: Path
+) -> None:
+    engine = _engine(started, model)
+
+    request = GenerationRequest("Capital?", 8, chat=True, system_prompt="Judge.")
+    list(engine.stream(request))
+
+    assert _prompts(prompts_file) == [
+        "<|system|>Judge.<|user|>Capital?<|assistant|>"
+    ]
+
+
+def test_stream_given_a_system_prompt_and_no_template_raises_without_raw_fallback(
+    started: list[LlamaCppEngine],
+    model: Path,
+    prompts_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FAKE_LLAMA_NO_TEMPLATE", "1")
+    engine = _engine(started, model)
+
+    request = GenerationRequest("Capital?", 8, chat=True, system_prompt="Judge.")
+    with pytest.raises(LlamaCppError):
+        list(engine.stream(request))
+
+    assert not prompts_file.exists()
+
+
 def test_llama_cpp_spec_declares_cuda_graphs() -> None:
     assert llama_cpp.llama_cpp_spec().capabilities.cuda_graphs is True
