@@ -77,6 +77,17 @@ def _check_known(tasks: Sequence[JudgeTask], judgments: Sequence[Judgment]) -> N
         )
 
 
+def _check_coverage(tasks: Sequence[JudgeTask], judgments: Sequence[Judgment]) -> None:
+    """Every task judged at least once, never twice in the same order."""
+    seen = {(j.task_id, j.order) for j in judgments}
+    if len(seen) != len(judgments):
+        raise DomainError(
+            "judgment_duplicate", "A task was judged twice in the same order."
+        )
+    if {t.task_id for t in tasks} - {task_id for task_id, _ in seen}:
+        raise DomainError("judgments_incomplete", "A task has no judgment.")
+
+
 def summarize(
     tasks: Sequence[JudgeTask],
     judgments: Sequence[Judgment],
@@ -91,6 +102,7 @@ def summarize(
     if not judgments:
         raise DomainError("judge_no_valid", "The judge gave no valid reply.")
     invalid_rate = _check_invalid(judgments)
+    _check_coverage(tasks, judgments)
     diffs = _diffs_by_task(judgments)
     per_task = [diffs[t.task_id] for t in tasks if t.task_id in diffs]
     if not per_task:
