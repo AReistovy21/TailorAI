@@ -3,19 +3,25 @@
 import json
 import re
 import sys
-from collections.abc import Iterator
+import time
+from collections.abc import Generator, Iterator
 from pathlib import Path
+from unittest.mock import ANY
 
 import pytest
+from flask import Flask
+from flask.testing import FlaskClient
 
 from app.core.errors import UnprocessableError
 from app.lab.engines.adapters import openai_compatible
 from app.lab.engines.adapters.llama_cpp import llama_cpp_spec
 from app.lab.engines.adapters.llama_cpp.engine import LlamaCppEngine
 from app.lab.engines.capabilities import EngineCapabilities, EngineSpec
-from app.lab.engines.contract import GenerationRequest
+from app.lab.engines.contract import GenerationRequest, TokenEvent
+from app.lab.engines.registry import EngineRegistry
 from app.lab.generation.constraints import Grammar, JsonSchema
 from app.lab.generation.service import constrain
+from conftest import Login, LoginFactory
 
 FAKE_SERVER = Path(__file__).parents[2] / "engines" / "tests" / "fake_llama_server.py"
 REQUEST = GenerationRequest(prompt="hi", max_tokens=8)
@@ -261,3 +267,123 @@ def test_llama_cpp_stream_given_a_grammar_sends_it_and_omits_it_otherwise(
     first, second = (json.loads(line) for line in lines)
     assert first["grammar"] == 'root ::= "a"'
     assert "grammar" not in second
+
+
+# Route: POST /api/lab/generate with grammar or jsonSchema (contract P01.15).
+
+URL = "/api/lab/generate"
+SCHEMA: dict[str, object] = {"type": "object", "properties": {}}
+
+
+class RecordingEngine:
+    def __init__(self, seen: list[GenerationRequest]) -> None:
+        self.seen = seen
+
+    def stream(self, request: GenerationRequest) -> Generator[TokenEvent, None, None]:
+        self.seen.append(request)
+        yield TokenEvent("{}")
+
+    def close(self) -> None:
+        return
+
+
+@pytest.fixture
+def seen(app: Flask, tmp_path: Path) -> Iterator[list[GenerationRequest]]:
+    file = tmp_path / "models" / "org" / "name" / "m.gguf"
+    file.parent.mkdir(parents=True)
+    file.write_bytes(b"x" * 10)
+    app.extensions["lab_data_dir"] = tmp_path
+    requests: list[GenerationRequest] = []
+    registry = EngineRegistry()
+    for name, supports in (("strict", True), ("free", False)):
+        spec = _spec(supports)
+        registry.register(EngineSpec(name, spec.version, spec.capabilities))
+        registry.register_factory(name, lambda m, c: RecordingEngine(requests))
+    app.extensions["lab_engines"] = registry
+    yield requests
+    time.sleep(0.3)  # let the job end before the database goes away
+
+
+def _generate(
+    client: FlaskClient, owner: Login, engine: str = "strict", **body: object
+) -> tuple[int, dict[str, object]]:
+    payload = {"engine": engine, "modelFile": "org/name/m.gguf", "prompt": "hi"}
+    response = client.post(URL, json={**payload, **body}, headers=owner.headers)
+    return response.status_code, response.get_json()
+
+
+def _first(seen: list[GenerationRequest]) -> GenerationRequest:
+    deadline = time.monotonic() + 10
+    while not seen and time.monotonic() < deadline:
+        time.sleep(0.05)
+    return seen[0]
+
+
+def test_generate_given_a_grammar_returns_202_and_the_engine_gets_it(
+    client: FlaskClient, login: LoginFactory, seen: list[GenerationRequest]
+) -> None:
+    status, _ = _generate(client, login(), grammar='root ::= "{}"')
+
+    assert status == 202
+    assert _first(seen).grammar == 'root ::= "{}"'
+
+
+def test_generate_given_a_json_schema_sends_its_gbnf_to_the_engine(
+    client: FlaskClient, login: LoginFactory, seen: list[GenerationRequest]
+) -> None:
+    status, _ = _generate(client, login(), jsonSchema=SCHEMA)
+
+    assert status == 202
+    assert _first(seen).grammar == JsonSchema(SCHEMA).gbnf()
+
+
+def test_generate_given_no_constraint_sends_no_grammar(
+    client: FlaskClient, login: LoginFactory, seen: list[GenerationRequest]
+) -> None:
+    status, _ = _generate(client, login())
+
+    assert status == 202
+    assert _first(seen).grammar is None
+
+
+def test_generate_given_grammar_and_json_schema_returns_422_validation(
+    client: FlaskClient, login: LoginFactory, seen: list[GenerationRequest]
+) -> None:
+    status, body = _generate(client, login(), grammar='root ::= "a"', jsonSchema=SCHEMA)
+
+    assert status == 422
+    assert isinstance(body["detail"], list)
+
+
+def test_generate_given_a_too_long_grammar_returns_422_validation(
+    client: FlaskClient, login: LoginFactory, seen: list[GenerationRequest]
+) -> None:
+    status, body = _generate(client, login(), grammar="a" * 20001)
+
+    assert status == 422
+    assert isinstance(body["detail"], list)
+
+
+@pytest.mark.parametrize(
+    ("engine", "body", "code"),
+    [
+        ("free", {"grammar": 'root ::= "a"'}, "constraint_not_supported"),
+        ("free", {"jsonSchema": SCHEMA}, "constraint_not_supported"),
+        ("strict", {"grammar": ""}, "constraint_invalid"),
+        ("strict", {"jsonSchema": {"type": "null"}}, "constraint_invalid"),
+    ],
+)
+def test_generate_given_a_refused_constraint_returns_422_and_starts_no_job(
+    client: FlaskClient,
+    login: LoginFactory,
+    seen: list[GenerationRequest],
+    engine: str,
+    body: dict[str, object],
+    code: str,
+) -> None:
+    status, answer = _generate(client, login(), engine, **body)
+
+    assert status == 422
+    assert answer["detail"] == {"code": code, "message": ANY}
+    time.sleep(0.2)
+    assert seen == []
