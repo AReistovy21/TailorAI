@@ -80,7 +80,7 @@ Resolve these before the phase that needs them.
 |----|----------|-----------|
 | D1 | **Decided (2026-11-17):** new features live in a new section `lab` (`backend/app/lab/<feature>/`) with its own PostgreSQL database (Lab DB, Alembic env `migrations/lab`). `fit` and `suite` keep their databases. | P1 |
 | D2 | **Revised and extended (2026-11-17):** no minimum OS or GPU and no fixed engine set. Inference engines and quantizers/exporters are fully pluggable through `Protocol` + registry, with zero lock-in on llama.cpp. Built-in adapters (llama.cpp, vLLM, Transformers, OpenAI-compatible endpoints) coexist with user-loaded binaries or scripts validated through a JSON capability manifest. The fit estimate says what the machine can run. | P1 |
-| D3 | **Proposed:** ephemeral rootless container (Docker / Podman) with `--network none`, read-only root filesystem (writable `/tmp` in RAM), CPU and RAM limits and a strict timeout. Automatic fallback to an OS-level restricted subprocess (rlimit/seccomp on Linux, Job Objects on Windows) when no container runtime exists. | P8 |
+| D3 | **Decided (owner, 2026-12-04):** code written by a model runs only in an ephemeral rootless container (Docker or Podman) with `--network none`, a read-only root filesystem (writable `/tmp` in RAM), CPU and RAM limits and a strict timeout. Without a container runtime the dangerous steps do not start: no weaker fallback (a restricted subprocess cannot cut the network on Windows). The harness itself runs on the machine in use (this one, or the remote one when the job targets it), outside the container, because it must reach the model's endpoint; only the commands and tests it wants to run go into the container, with the work folder mounted. The harness is part of the setup of a machine, with the models and the inference engine. | P8 |
 | D4 | **Proposed:** QLoRA (4-bit NF4, gradient checkpointing, `paged_adamw_8bit`) needs at least 6 GB free VRAM (NVIDIA compute capability 7.5 or higher, or Apple Silicon with 16 GB unified memory or more); 16-bit LoRA needs 12 GB free VRAM. Below 6 GB, local training is blocked in the UI with a prompt to pick a connected remote machine (P11). | P6 |
 | D5 | **Proposed:** TailorAI, keeping the existing `TAILOR-*` contract prefixes and the idea of tailoring models to local hardware and user domains. | P1 (UI copy) |
 | D6 | **Proposed:** a lightweight Python agent on the remote device connects outbound to the main Lab server over a TLS WebSocket or gRPC channel, authenticated by a per-node token or mTLS (no inbound firewall or NAT setup). Heavy artifacts (weights, Parquet) move by chunked HTTP/2 with mandatory SHA-256 verification. `HF_TOKEN` stays in volatile memory on the remote and only when the user explicitly allows it. | P11 |
@@ -300,11 +300,11 @@ Done: tool calls from a 4-bit model are always valid against the schema.
 | Step | What | Needs | Status |
 |------|------|-------|--------|
 | P8.1 | Sandbox per D3: model-written code is never run outside it | D3 | todo |
-| P8.2 | Orchestrator model plus quantized agents running a task pipeline (implement, test, review) as a DAG | P8.1, P7.2 | todo |
-| P8.3 | Semantic routing with a small model or embeddings and cosine similarity | P8.2 | todo |
-| P8.4 | ReAct loops with typed JSON state; context window management | P8.2 | todo |
+| P8.2 | **Integrate an existing open-source harness** (chosen by the owner, its licence checked first) instead of writing an orchestrator: it runs on the machine in use as a controlled process, talks to the model through the engine's OpenAI-compatible endpoint, and runs its commands in the D3 container; the harness belongs to the setup of the machine, with models and engine (owner, 2026-12-04) | P8.1, P7.2 | todo |
+| P8.3 | Semantic routing with a small model or embeddings and cosine similarity | P8.2 | dropped: the harness brings its own (owner, 2026-12-04) |
+| P8.4 | ReAct loops with typed JSON state; context window management | P8.2 | dropped: the harness brings its own (owner, 2026-12-04) |
 | P8.5 | Qualification of a setup: deterministic gates (tests, linters) give a score per configuration | P8.2 | todo |
-| P8.6 | **UI** (DAG view with ReactFlow, scores, logs) | contracts done | todo |
+| P8.6 | **UI** in the style of n8n: a node graph (ReactFlow, not n8n itself: its licence forbids embedding) with one node per step of the harness run, its state, logs and score | contracts done | todo |
 
 Done: the user runs a coding task on their own setup and gets a pass/fail score with logs.
 
