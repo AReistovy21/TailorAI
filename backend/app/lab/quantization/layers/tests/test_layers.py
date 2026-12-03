@@ -18,14 +18,13 @@ from app.core.jobs.runner import JobContext
 from app.core.settings import Settings
 from app.db.lab import build_lab_sessionmaker
 from app.lab.artifacts.models import Artifact
-from app.lab.quantization.layers.service import (
+from app.core.errors import ConflictError
+from app.lab.quantization.layers.contribution import (
+    AnalysisResult,
+    ContributionAccumulator,
     FloatArray,
-    LayerTrace,
-    TransformersHiddenStateSource,
-    compute_layer_contributions,
-    expert_frequency,
-    layer_contribution,
 )
+from app.lab.quantization.layers.schemas import LayerAnalysisCreate
 from app.lab.quantization.tests.test_quantization_api import (  # noqa: F401
     data_dir,
     lab_url,
@@ -49,116 +48,39 @@ class FakeHiddenStateSource:
 
     def __init__(
         self,
-        hidden_states: tuple[FloatArray, ...] | None = None,
-        router_logits: tuple[FloatArray | None, ...] | None = None,
+        batches: list[tuple[int, FloatArray, FloatArray]] | None = None,
+        router_logits: list[tuple[FloatArray, ...]] | None = None,
         top_k: int = 1,
     ) -> None:
-        h0 = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float64)
-        h1 = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float64)  # contrib 0.0
-        h2 = np.array([[0.0, 1.0], [1.0, 0.0]], dtype=np.float64)  # contrib 1.0
-        self._hidden_states = hidden_states or (h0, h1, h2)
-        self._router_logits = router_logits
+        eye = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float64)
+        swap = np.array([[0.0, 1.0], [1.0, 0.0]], dtype=np.float64)
+        # block 0 changes nothing (0.0), block 1 is orthogonal (1.0)
+        self._batches = batches or [(0, eye, eye), (1, eye, swap)]
+        self._router_logits = router_logits or []
         self._top_k = top_k
-        self.calls: list[tuple[Path, str, int | None]] = []
+        self.out_of_memory = False
+        self.calls: list[tuple[Path, str, int]] = []
+
+    def ensure_fits(self, model_dir: Path) -> None:
+        if self.out_of_memory:
+            raise ConflictError("analysis_out_of_memory", "Does not fit.")
 
     def collect(
         self,
         model_dir: Path,
         calibration_text: str,
-        max_tokens: int | None,
+        max_tokens: int,
         job: JobContext,
-    ) -> LayerTrace:
+    ) -> AnalysisResult:
         self.calls.append((model_dir, calibration_text, max_tokens))
         job.set_progress(50, "Running forward pass")
-        tokens = int(self._hidden_states[0].shape[0])
-        return LayerTrace(
-            tokens=tokens,
-            hidden_states=self._hidden_states,
-            router_logits=self._router_logits,
-            top_k=self._top_k,
-        )
-
-
-# --- Pure function tests: cosine similarity & expert frequency ---
-
-
-def test_layer_contribution_given_identical_vectors_returns_zero() -> None:
-    x = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float64)
-    assert layer_contribution(x, x) == pytest.approx(0.0, abs=1e-9)
-
-
-def test_layer_contribution_given_scaled_vectors_returns_zero() -> None:
-    x = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np.float64)
-    y = 5.0 * x
-    assert layer_contribution(x, y) == pytest.approx(0.0, abs=1e-9)
-
-
-def test_layer_contribution_given_orthogonal_vectors_returns_one() -> None:
-    x = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float64)
-    y = np.array([[0.0, 1.0], [1.0, 0.0]], dtype=np.float64)
-    assert layer_contribution(x, y) == pytest.approx(1.0, abs=1e-9)
-
-
-def test_layer_contribution_given_opposite_vectors_returns_two() -> None:
-    x = np.array([[1.0, 0.0], [0.0, -2.0]], dtype=np.float64)
-    y = -x
-    assert layer_contribution(x, y) == pytest.approx(2.0, abs=1e-9)
-
-
-def test_layer_contribution_given_mixed_tokens_returns_mean_contribution() -> None:
-    x = np.array([[1.0, 0.0], [1.0, 0.0]], dtype=np.float64)
-    y = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float64)
-    # token 0: cos=1.0; token 1: cos=0.0 -> mean=0.5 -> contribution=0.5
-    assert layer_contribution(x, y) == pytest.approx(0.5, abs=1e-9)
-
-
-def test_layer_contribution_given_zero_vectors_handles_boundary() -> None:
-    zero = np.array([[0.0, 0.0]], dtype=np.float64)
-    nonzero = np.array([[1.0, 0.0]], dtype=np.float64)
-    assert layer_contribution(zero, zero) == pytest.approx(0.0, abs=1e-9)
-    assert layer_contribution(zero, nonzero) == pytest.approx(1.0, abs=1e-9)
-
-
-def test_expert_frequency_given_router_logits_returns_per_expert_share() -> None:
-    logits = np.array(
-        [
-            [3.0, 1.0, 0.0],  # expert 0
-            [2.0, 0.5, 0.1],  # expert 0
-            [0.1, 4.0, 0.2],  # expert 1
-            [0.0, 0.1, 5.0],  # expert 2
-        ],
-        dtype=np.float64,
-    )
-    assert expert_frequency(logits, top_k=1) == pytest.approx([0.5, 0.25, 0.25])
-    # top-2: (0,1), (0,1), (1,2), (2,1) -> counts [2, 4, 2] / 8 = [0.25, 0.5, 0.25]
-    assert expert_frequency(logits, top_k=2) == pytest.approx([0.25, 0.5, 0.25])
-
-
-def test_compute_layer_contributions_given_dense_model_sets_expert_frequency_none() -> (
-    None
-):
-    h0 = np.array([[1.0, 0.0]], dtype=np.float64)
-    h1 = np.array([[1.0, 0.0]], dtype=np.float64)
-    h2 = np.array([[0.0, 1.0]], dtype=np.float64)
-    layers = compute_layer_contributions((h0, h1, h2))
-    assert len(layers) == 2
-    assert layers[0].layer == 0
-    assert layers[0].contribution == pytest.approx(0.0, abs=1e-9)
-    assert layers[0].expert_frequency is None
-    assert layers[1].layer == 1
-    assert layers[1].contribution == pytest.approx(1.0, abs=1e-9)
-    assert layers[1].expert_frequency is None
-
-
-def test_compute_layer_contributions_given_moe_logits_populates_expert_frequency() -> (
-    None
-):
-    h0 = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float64)
-    h1 = np.array([[0.0, 1.0], [1.0, 0.0]], dtype=np.float64)
-    router = (np.array([[2.0, 0.0], [0.0, 2.0]], dtype=np.float64),)
-    layers = compute_layer_contributions((h0, h1), router_logits=router, top_k=1)
-    assert len(layers) == 1
-    assert layers[0].expert_frequency == pytest.approx([0.5, 0.5])
+        blocks = 1 + max(block for block, _, _ in self._batches)
+        acc = ContributionAccumulator(blocks=blocks, top_k=self._top_k)
+        for block, inputs, outputs in self._batches:
+            acc.add(block, inputs, outputs)
+        for logits in self._router_logits:
+            acc.add_router_logits(logits)
+        return AnalysisResult(tokens=acc.tokens, layers=acc.result())
 
 
 # --- Fixtures for API and DB tests ---
@@ -340,9 +262,9 @@ def test_start_given_moe_source_persists_expert_frequency(
 ) -> None:
     h0 = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float64)
     h1 = np.array([[0.0, 1.0], [1.0, 0.0]], dtype=np.float64)
-    router = (np.array([[3.0, 1.0], [0.0, 2.0]], dtype=np.float64),)
+    router = [(np.array([[3.0, 1.0], [0.0, 2.0]], dtype=np.float64),)]
     moe_source = FakeHiddenStateSource(
-        hidden_states=(h0, h1), router_logits=router, top_k=1
+        batches=[(0, h0, h1)], router_logits=router, top_k=1
     )
     settings = Settings(
         core_database_url=core_database_url,
@@ -376,6 +298,37 @@ def test_start_given_moe_source_persists_expert_frequency(
     assert listed["items"][0]["layers"][0]["expertFrequency"] == pytest.approx(
         [0.5, 0.5]
     )
+    assert moe_source.calls[0][2] == 2048  # maxTokens omitted: default
+
+
+def test_create_schema_given_max_tokens_bounds_accepts_1_to_8192() -> None:
+    ids = {"artifactId": str(uuid.uuid4()), "calibrationSetId": str(uuid.uuid4())}
+    assert LayerAnalysisCreate.model_validate(ids).max_tokens == 2048
+    assert LayerAnalysisCreate.model_validate({**ids, "maxTokens": 1}).max_tokens == 1
+    top = LayerAnalysisCreate.model_validate({**ids, "maxTokens": 8192})
+    assert top.max_tokens == 8192
+
+
+def test_start_given_weights_larger_than_free_memory_returns_409(
+    client: FlaskClient,
+    login: LoginFactory,
+    lab_url: str,  # noqa: F811
+    data_dir: Path,  # noqa: F811
+    fake_source: FakeHiddenStateSource,
+) -> None:
+    fake_source.out_of_memory = True
+    session = login()
+    artifact_id = _create_artifact(lab_url, data_dir, session.user_id, is_folder=True)
+    cal_id = _create_calibration_set(client, session.headers)
+
+    res = client.post(
+        URL,
+        json={"artifactId": str(artifact_id), "calibrationSetId": cal_id},
+        headers=session.headers,
+    )
+    assert res.status_code == 409
+    assert res.get_json()["detail"]["code"] == "analysis_out_of_memory"
+    assert fake_source.calls == []
 
 
 def test_start_given_non_folder_artifact_returns_409_analysis_unsupported(
@@ -481,6 +434,11 @@ def test_start_given_other_owners_calibration_set_returns_404(
         {
             "artifactId": str(uuid.uuid4()),
             "calibrationSetId": str(uuid.uuid4()),
+            "maxTokens": 8193,
+        },
+        {
+            "artifactId": str(uuid.uuid4()),
+            "calibrationSetId": str(uuid.uuid4()),
             "unexpected": True,
         },
     ],
@@ -572,66 +530,3 @@ def test_get_given_invalid_uuid_returns_422(
 
 def test_get_without_session_returns_401(client: FlaskClient) -> None:
     assert client.get(f"{URL}/{uuid.uuid4()}").status_code == 401
-
-
-# --- Real-library smoke test for TransformersHiddenStateSource ---
-
-
-def test_transformers_source_given_tiny_local_model_returns_hidden_states(
-    tmp_path: Path,
-) -> None:
-    from tokenizers import Tokenizer
-    from tokenizers.models import WordLevel
-    from tokenizers.pre_tokenizers import Whitespace
-    from transformers import GPT2Config, GPT2LMHeadModel, PreTrainedTokenizerFast
-
-    vocab = {"<unk>": 0, "hello": 1, "world": 2, "test": 3, "model": 4}
-    tok = Tokenizer(WordLevel(vocab=vocab, unk_token="<unk>"))
-    tok.pre_tokenizer = Whitespace()
-    # transformers stub leaves PreTrainedTokenizerFast.__init__ untyped
-    fast_tok = PreTrainedTokenizerFast(  # type: ignore[no-untyped-call]
-        tokenizer_object=tok, unk_token="<unk>"
-    )
-
-    model_dir = tmp_path / "tiny_gpt2"
-    model_dir.mkdir()
-    fast_tok.save_pretrained(str(model_dir))
-    config = GPT2Config(
-        vocab_size=len(vocab),
-        n_positions=32,
-        n_embd=16,
-        n_layer=2,
-        n_head=2,
-    )
-    GPT2LMHeadModel(config).save_pretrained(str(model_dir))
-
-    class _StubJob:
-        def log(self, line: str) -> None:
-            pass
-
-        def set_progress(
-            self,
-            percent: int,
-            message: str | None = None,
-            bytes_per_second: int | None = None,
-            eta_seconds: int | None = None,
-        ) -> None:
-            pass
-
-        def is_cancelled(self) -> bool:
-            return False
-
-    trace = TransformersHiddenStateSource().collect(
-        model_dir,
-        "hello world test model hello world",
-        max_tokens=6,
-        job=_StubJob(),  # type: ignore[arg-type]
-    )
-    assert trace.tokens == 6
-    assert len(trace.hidden_states) == 3  # embedding + 2 layers
-    layers = compute_layer_contributions(
-        trace.hidden_states, trace.router_logits, trace.top_k
-    )
-    assert len(layers) == 2
-    assert all(0.0 <= item.contribution <= 2.0 for item in layers)
-    assert all(item.expert_frequency is None for item in layers)
