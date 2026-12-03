@@ -198,7 +198,9 @@ def app(
 def clean_tables(lab_url: str) -> None:  # noqa: F811
     async def _clean() -> None:
         async with build_lab_sessionmaker(lab_url)() as s:
-            await s.execute(text("TRUNCATE layer_analyses, calibration_sets, artifacts"))
+            await s.execute(
+                text("TRUNCATE layer_analyses, calibration_sets, artifacts")
+            )
             await s.commit()
 
     run(_clean())
@@ -371,7 +373,9 @@ def test_start_given_moe_source_persists_expert_frequency(
     )
     assert res.status_code == 202
     listed = _wait_for_analyses(moe_client, 1)
-    assert listed["items"][0]["layers"][0]["expertFrequency"] == pytest.approx([0.5, 0.5])
+    assert listed["items"][0]["layers"][0]["expertFrequency"] == pytest.approx(
+        [0.5, 0.5]
+    )
 
 
 def test_start_given_non_folder_artifact_returns_409_analysis_unsupported(
@@ -520,7 +524,7 @@ def test_list_returns_only_callers_analyses_with_paging(
     page = client.get(f"{URL}?limit=1&offset=1").get_json()
     assert page["total"] == 2 and len(page["items"]) == 1
 
-    second = login()
+    login()
     assert client.get(URL).get_json() == {"items": [], "total": 0}
 
 
@@ -584,7 +588,10 @@ def test_transformers_source_given_tiny_local_model_returns_hidden_states(
     vocab = {"<unk>": 0, "hello": 1, "world": 2, "test": 3, "model": 4}
     tok = Tokenizer(WordLevel(vocab=vocab, unk_token="<unk>"))
     tok.pre_tokenizer = Whitespace()
-    fast_tok = PreTrainedTokenizerFast(tokenizer_object=tok, unk_token="<unk>")
+    # transformers stub leaves PreTrainedTokenizerFast.__init__ untyped
+    fast_tok = PreTrainedTokenizerFast(  # type: ignore[no-untyped-call]
+        tokenizer_object=tok, unk_token="<unk>"
+    )
 
     model_dir = tmp_path / "tiny_gpt2"
     model_dir.mkdir()
