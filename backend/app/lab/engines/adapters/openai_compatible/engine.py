@@ -62,6 +62,14 @@ def _as_float(value: object) -> float:
     return float(value)
 
 
+def _with_temperature(
+    body: dict[str, object], request: GenerationRequest
+) -> dict[str, object]:
+    if request.temperature is not None:
+        body["temperature"] = request.temperature
+    return body
+
+
 def _ranked(pairs: list[tuple[str, float]], limit: int) -> tuple[TokenLogprob, ...]:
     pairs.sort(key=lambda item: item[1], reverse=True)
     return tuple(TokenLogprob(token, lp) for token, lp in pairs[:limit])
@@ -238,19 +246,23 @@ class OpenAICompatibleEngine:
             opened = self._post("/chat/completions", self._chat_body(request))
             if opened.response.status not in _CHAT_REFUSED:
                 return self._checked(opened), True
-            opened.close()  # no template or no chat endpoint: the raw prompt
+            opened.close()
+            if request.system_prompt is not None:
+                # the raw prompt would drop the system turn: a different test
+                raise _fail("the server refused the chat request with a system prompt")
+            # no template or no chat endpoint: the raw prompt
         return self._checked(self._post("/completions", self._raw_body(request))), False
 
     def _chat_body(self, request: GenerationRequest) -> dict[str, object]:
         body: dict[str, object] = {
             "model": self._model,
-            "messages": [{"role": "user", "content": request.prompt}],
+            "messages": request.messages(),
             "max_tokens": request.max_tokens,
             "stream": True,
         }
         if request.top_logprobs > 0:
             body |= {"logprobs": True, "top_logprobs": request.top_logprobs}
-        return body
+        return _with_temperature(body, request)
 
     def _raw_body(self, request: GenerationRequest) -> dict[str, object]:
         body: dict[str, object] = {
@@ -261,7 +273,7 @@ class OpenAICompatibleEngine:
         }
         if request.top_logprobs > 0:
             body["logprobs"] = request.top_logprobs
-        return body
+        return _with_temperature(body, request)
 
     def _post(self, path: str, body: dict[str, object]) -> _Open:
         try:

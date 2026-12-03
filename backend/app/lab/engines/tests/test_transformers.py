@@ -284,3 +284,56 @@ def test_stream_given_chat_and_no_template_sends_the_prompt_as_is(
     assert _tokens(engine, "the dog", chat=True) == _tokens(
         engine, "the dog", chat=False
     )
+
+
+# P3.5b-1: temperature and system prompt. The engine decodes greedily.
+
+
+def test_stream_given_a_temperature_above_zero_refuses_to_sample(
+    engine: TransformersEngine,
+) -> None:
+    with pytest.raises(TransformersError):
+        list(engine.stream(GenerationRequest("the cat", 3, temperature=0.7)))
+
+
+@pytest.mark.parametrize("temperature", [None, 0.0])
+def test_stream_given_no_or_zero_temperature_decodes_greedily(
+    engine: TransformersEngine, temperature: float | None
+) -> None:
+    request = GenerationRequest("the cat", 3, top_logprobs=3, temperature=temperature)
+
+    assert list(engine.stream(request)) == list(
+        engine.stream(GenerationRequest("the cat", 3, top_logprobs=3))
+    )
+
+
+def test_stream_given_a_system_prompt_puts_it_in_the_chat_template(
+    chat_model_dir: Path,
+) -> None:
+    engine = TransformersEngine(chat_model_dir, 64)
+    try:
+        request = GenerationRequest(
+            # the template joins turns with no separator: the space ends the turn
+            "dog",
+            3,
+            top_logprobs=3,
+            chat=True,
+            system_prompt="mat ",
+        )
+        chat = list(engine.stream(request))
+        templated = _tokens(engine, "the mat the dog cat", chat=False)
+        without_system = _tokens(engine, "dog", chat=True)
+    finally:
+        engine.close()
+
+    assert chat == templated
+    assert chat != without_system
+
+
+def test_stream_given_a_system_prompt_and_no_template_raises(
+    engine: TransformersEngine,
+) -> None:
+    request = GenerationRequest("the dog", 3, chat=True, system_prompt="mat")
+
+    with pytest.raises(TransformersError):
+        list(engine.stream(request))
