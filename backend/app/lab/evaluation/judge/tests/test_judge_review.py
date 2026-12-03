@@ -174,3 +174,28 @@ def test_the_config_hash_follows_the_invalid_limit(
     before = config_hash(**CONFIG)
     monkeypatch.setattr(outputs, "MAX_INVALID_RATE", 0.1)
     assert config_hash(**CONFIG) != before
+
+
+# Coverage of the given tasks
+
+
+def test_every_given_task_needs_a_judgment() -> None:
+    tasks = [JudgeTask(str(i), "Q", "R", "o", "q") for i in range(100)]
+    with pytest.raises(DomainError) as error:
+        summarize(tasks, both("0", 3, 4))  # judgments of 1 task out of 100
+    assert error.value.code == "judgments_incomplete"
+
+
+def test_one_order_per_task_is_enough() -> None:
+    summary = summarize([TASK], [judged("t1", "quantized_first", 3, 4)])
+    assert summary.tasks == 1 and summary.swap_agreement is None
+
+
+def test_a_task_may_not_have_the_same_order_twice() -> None:
+    judgments = [
+        judged("t1", "original_first", 3, 4),
+        judged("t1", "original_first", 3, 4),
+    ]
+    with pytest.raises(DomainError) as error:
+        summarize([TASK], judgments)
+    assert error.value.code == "judgment_duplicate"
