@@ -33,6 +33,9 @@ class GenerationRequest:
     temperature: float | None = None
     # A system turn before the prompt; only with chat=True.
     system_prompt: str | None = None
+    # GBNF the output must follow; None: free text. Only for engines that declare
+    # supports_grammar (the generation service checks it).
+    grammar: str | None = None
 
     def __post_init__(self) -> None:
         if self.temperature is not None and not 0 <= self.temperature < math.inf:

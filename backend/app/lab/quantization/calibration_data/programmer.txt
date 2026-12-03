@@ -1,0 +1,41 @@
+A function should do one thing and its name should say what that thing is.
+Write the failing test first, then the smallest code that makes it pass.
+Use a dictionary lookup instead of a long chain of if and elif branches.
+The pull request fixes a race condition in the job queue by holding the lock longer.
+Return early when the input is invalid so the main path stays flat and readable.
+A database index speeds up reads but slows down every insert on that table.
+Never build an SQL string by hand; pass the values as bound parameters.
+The stack trace points to line 42, where the list is empty and index zero fails.
+Run the linter and the type checker before you push the branch.
+A migration adds a nullable column first, then backfills it, then adds the constraint.
+Cache the result of the pure function; the same arguments always give the same value.
+The API returns 404 when the resource is missing and 403 when it belongs to someone else.
+Prefer composition to inheritance: pass the collaborator in through the constructor.
+A memory leak appeared because the callback kept a reference to the whole request object.
+Use git rebase to keep the history linear before opening the review.
+The unit test replaces the network client with a small fake that records the calls.
+Log the error with its context, but never log a password or a token.
+Async code must not call a blocking function inside the event loop.
+A regular expression is hard to read; add a comment that shows one example match.
+The build fails because two modules import each other in a circle.
+Pin the version of every dependency so a fresh install gives the same result.
+Profile before optimizing: the slow part is often not where you expect.
+A hash map gives constant time lookup on average, a sorted array gives log time.
+Handle the timeout explicitly and retry with exponential backoff and jitter.
+The container image is small because the build stage is dropped from the final image.
+def total(items): return sum(item.price * item.count for item in items)
+for name in sorted(users): print(name, users[name].email)
+try: value = int(text) except ValueError: value = None
+class Point: x: float; y: float; def norm(self): return (self.x ** 2 + self.y ** 2) ** 0.5
+SELECT owner_id, count(*) FROM jobs WHERE status = 'failed' GROUP BY owner_id;
+The deploy script is idempotent, so running it twice leaves the system unchanged.
+Feature flags let the team merge unfinished code without exposing it to users.
+A thread pool bounds the number of tasks running at the same time.
+Check the return code of the subprocess and capture its standard error.
+Immutable data structures remove a whole class of bugs caused by shared state.
+The code review asked for a clearer name and one more test for the empty case.
+Use a context manager so the file is closed even when an exception is raised.
+Semantic versioning says a breaking change needs a new major version.
+The endpoint validates the body at the boundary and trusts the types after that.
+Continuous integration runs the tests on every commit and blocks a failing merge.
+Delete dead code instead of commenting it out; the history keeps it anyway.

@@ -155,6 +155,8 @@ class LlamaCppEngine:
             body["n_probs"] = request.top_logprobs
         if request.temperature is not None:
             body["temperature"] = request.temperature
+        if request.grammar is not None:
+            body["grammar"] = request.grammar
         conn = http.client.HTTPConnection(HOST, self._port, timeout=READ_TIMEOUT_S)
         try:
             yield from self._completion(conn, body)
