@@ -1,7 +1,7 @@
 """Judging each (original, quantized) answer pair in both orders."""
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -74,10 +74,24 @@ def check_unique_ids(tasks: Sequence[JudgeTask]) -> None:
         raise DomainError("duplicate_task_id", "Two tasks share the same id.")
 
 
-def judge_pairs(engine: InferenceEngine, tasks: Sequence[JudgeTask]) -> list[Judgment]:
-    """Each task in input order, original first then quantized first; never closes."""
+def judge_pairs(
+    engine: InferenceEngine,
+    tasks: Sequence[JudgeTask],
+    on_judgment: Callable[[Judgment], None] | None = None,
+) -> list[Judgment]:
+    """Each task in input order, original first then quantized first; never closes.
+
+    `on_judgment` sees each judgment right after it is made, before the next call.
+    """
     if not tasks:
         raise DomainError("no_tasks", "At least one task is needed.")
     check_unique_ids(tasks)
     orders: tuple[Order, Order] = ("original_first", "quantized_first")
-    return [_judge(engine, task, order) for task in tasks for order in orders]
+    judgments: list[Judgment] = []
+    for task in tasks:
+        for order in orders:
+            judgment = _judge(engine, task, order)
+            judgments.append(judgment)
+            if on_judgment:
+                on_judgment(judgment)
+    return judgments
