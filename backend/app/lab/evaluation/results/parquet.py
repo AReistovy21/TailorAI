@@ -26,10 +26,13 @@ _COLUMNS: tuple[tuple[str, str], ...] = (
     ("model_id", "VARCHAR"),
     ("quantization", "VARCHAR"),
     ("dataset", "VARCHAR"),
+    ("artifact_sha256", "VARCHAR"),
+    ("dataset_revision", "VARCHAR"),
 )
+_OPTIONAL = ("artifact_sha256", "dataset_revision")  # files on disk may lack them
 assert [c for c, _ in _COLUMNS] == [f.name for f in fields(MeasureRecord)]
 _NAMES = ", ".join(c for c, _ in _COLUMNS)
-_FILTERS = ("kpi_id", "model_id", "quantization", "dataset")
+_FILTERS = ("kpi_id", "model_id", "quantization", "dataset", "artifact_sha256")
 
 
 def _connect() -> duckdb.DuckDBPyConnection:
@@ -70,11 +73,19 @@ def _unreadable() -> DomainError:
 def _select(files: list[str], where: str, params: list[object]) -> list[MeasureRecord]:
     scan = "read_parquet(?, filename = true, file_row_number = true)"
     with _connect() as con:
-        shape = con.execute(f"describe select {_NAMES} from {scan}", [files]).fetchall()
-        if [(r[0], r[1]) for r in shape] != list(_COLUMNS):
+        shape = con.execute(f"describe select * from {scan}", [files]).fetchall()
+        have = {r[0]: r[1] for r in shape}
+        # a column the old files lack reads as null, so it never matches a hash
+        project = ", ".join(
+            c if c in have else f"NULL::VARCHAR as {c}" for c, _ in _COLUMNS
+        )
+        if any(have.get(c, t) != t for c, t in _COLUMNS) or any(
+            c not in have for c, _ in _COLUMNS if c not in _OPTIONAL
+        ):
             raise _unreadable()
         rows = con.execute(
-            f"select {_NAMES} from {scan} {where}"
+            f"select {_NAMES} from (select {project}, filename, file_row_number"
+            f" from {scan}) {where}"
             " order by list_position(?, filename), file_row_number",
             [files, *params, files],
         ).fetchall()
@@ -88,11 +99,18 @@ def query_records(
     model_id: str | None = None,
     quantization: str | None = None,
     dataset: str | None = None,
+    artifact_sha256: str | None = None,
 ) -> list[MeasureRecord]:
     """The records of `paths` that match every given filter, in file then row order."""
     if not paths:
         return []
-    given = dict(zip(_FILTERS, (kpi_id, model_id, quantization, dataset), strict=True))
+    given = dict(
+        zip(
+            _FILTERS,
+            (kpi_id, model_id, quantization, dataset, artifact_sha256),
+            strict=True,
+        )
+    )
     used = {c: v for c, v in given.items() if v is not None}
     # Only fixed column names reach the text; every value is a bound parameter.
     where = ("where " + " and ".join(f"{c} = ?" for c in used)) if used else ""

@@ -16,6 +16,7 @@ from app.lab.evaluation.results.service import query_for_owner
 class Target:
     model_id: str
     quantization: str
+    artifact_sha256: str  # records of another artifact of the same format never match
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,10 @@ def _overlap(a: MeasureRecord, b: MeasureRecord) -> bool | None:
     return a.ci_low <= b.ci_high and b.ci_low <= a.ci_high
 
 
+def _unpinned(rec: MeasureRecord) -> bool:
+    return rec.source == "lm-eval" and rec.dataset_revision in (None, "unpinned")
+
+
 def _delta(a: MeasureRecord, b: MeasureRecord) -> KpiDelta:
     if a.catalog_hash != b.catalog_hash:
         raise DomainError(
@@ -65,6 +70,8 @@ def _delta(a: MeasureRecord, b: MeasureRecord) -> KpiDelta:
         for code, differs in (
             ("config_hash_differs", a.config_hash != b.config_hash),
             ("env_hash_differs", a.env_hash != b.env_hash),
+            ("limit_mismatch", a.n != b.n),
+            ("dataset_unpinned", _unpinned(a) or _unpinned(b)),
         )
         if differs
     )
@@ -113,6 +120,7 @@ async def compare_targets(
             model_id=t.model_id,
             quantization=t.quantization,
             dataset=dataset,
+            artifact_sha256=t.artifact_sha256,
         )
         for t in (left, right)
     ]

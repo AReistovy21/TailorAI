@@ -27,6 +27,7 @@ from conftest import BACKEND_DIR, run
 
 NOW = datetime(2026, 12, 3, 10, 0, tzinfo=UTC)
 OWNER, OTHER = uuid.uuid4(), uuid.uuid4()
+A1, A2 = "1" * 64, "2" * 64
 
 
 def record(**changes: object) -> MeasureRecord:
@@ -45,6 +46,7 @@ def record(**changes: object) -> MeasureRecord:
         "model_id": "org/model",
         "quantization": "fp16",
         "dataset": "wikitext-2",
+        "artifact_sha256": A1,
     }
     base.update(changes)
     return MeasureRecord(**base)  # type: ignore[arg-type]  # test helper
@@ -176,8 +178,8 @@ def with_session(url: str, body: object) -> None:
     run(go())
 
 
-LEFT = Target(model_id="org/model", quantization="fp16")
-RIGHT = Target(model_id="org/model", quantization="q4")
+LEFT = Target("org/model", "fp16", A1)
+RIGHT = Target("org/model", "q4", A2)
 
 
 def test_compare_targets_reads_the_stored_records_of_the_owner(
@@ -188,7 +190,10 @@ def test_compare_targets_reads_the_stored_records_of_the_owner(
             s,
             OWNER,
             tmp_path,
-            [record(value=0.9), record(value=0.5, quantization="q4")],
+            [
+                record(value=0.9),
+                record(value=0.5, quantization="q4", artifact_sha256=A2),
+            ],
         )
         result = await compare_targets(s, OWNER, tmp_path, LEFT, RIGHT, "wikitext-2")
         [delta] = result.deltas
@@ -201,7 +206,12 @@ def test_compare_targets_never_reads_another_owners_files(
     lab_url: str, tmp_path: Path
 ) -> None:
     async def body(s: AsyncSession) -> None:
-        await store_records(s, OTHER, tmp_path, [record(), record(quantization="q4")])
+        await store_records(
+            s,
+            OTHER,
+            tmp_path,
+            [record(), record(quantization="q4", artifact_sha256=A2)],
+        )
         with pytest.raises(DomainError) as error:
             await compare_targets(s, OWNER, tmp_path, LEFT, RIGHT, "wikitext-2")
         assert error.value.code == "no_records"
@@ -217,9 +227,76 @@ def test_compare_targets_ignores_records_of_another_dataset(
             s,
             OWNER,
             tmp_path,
-            [record(), record(quantization="q4"), record(dataset="c4", value=0.1)],
+            [
+                record(),
+                record(quantization="q4", artifact_sha256=A2),
+                record(dataset="c4", value=0.1),
+            ],
         )
         result = await compare_targets(s, OWNER, tmp_path, LEFT, RIGHT, "wikitext-2")
         assert result.deltas[0].left == 0.9
 
     with_session(lab_url, body)
+
+
+def test_two_artifacts_of_the_same_format_never_mix(
+    lab_url: str, tmp_path: Path
+) -> None:
+    async def body(s: AsyncSession) -> None:
+        await store_records(
+            s,
+            OWNER,
+            tmp_path,
+            [
+                record(value=0.9),
+                record(value=0.1, artifact_sha256=A2),  # same model, same format
+                record(value=0.5, quantization="q4", artifact_sha256="3" * 64),
+            ],
+        )
+        same_format = Target("org/model", "fp16", A2)
+        other = Target("org/model", "q4", "3" * 64)
+        [delta] = (
+            await compare_targets(s, OWNER, tmp_path, same_format, other, "wikitext-2")
+        ).deltas
+        assert (delta.left, delta.right) == (0.1, 0.5)
+
+    with_session(lab_url, body)
+
+
+def test_records_without_an_artifact_hash_never_match_a_target(
+    lab_url: str, tmp_path: Path
+) -> None:
+    async def body(s: AsyncSession) -> None:
+        old = {"artifact_sha256": None}
+        await store_records(
+            s, OWNER, tmp_path, [record(**old), record(quantization="q4", **old)]
+        )
+        with pytest.raises(DomainError) as error:
+            await compare_targets(s, OWNER, tmp_path, LEFT, RIGHT, "wikitext-2")
+        assert error.value.code == "no_records"
+
+    with_session(lab_url, body)
+
+
+def test_a_different_sample_size_warns_limit_mismatch() -> None:
+    [delta] = compare_records([record(n=100)], [record(n=50)]).deltas
+    assert "limit_mismatch" in delta.warnings
+    [same] = compare_records([record(n=100)], [record(n=100)]).deltas
+    assert "limit_mismatch" not in same.warnings
+
+
+@pytest.mark.parametrize("revision", [None, "unpinned"])
+def test_an_unpinned_lm_eval_dataset_warns_dataset_unpinned(
+    revision: str | None,
+) -> None:
+    unpinned = record(source="lm-eval", dataset_revision=revision)
+    pinned = record(source="lm-eval", dataset_revision="abc123")
+    [bad] = compare_records([unpinned], [pinned]).deltas
+    assert "dataset_unpinned" in bad.warnings
+    [good] = compare_records([pinned], [pinned]).deltas
+    assert "dataset_unpinned" not in good.warnings
+
+
+def test_a_non_lm_eval_record_does_not_warn_dataset_unpinned() -> None:
+    [delta] = compare_records([record()], [record()]).deltas
+    assert "dataset_unpinned" not in delta.warnings
