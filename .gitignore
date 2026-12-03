@@ -1,3 +1,6 @@
 
 # Profiler daemon files and other runtime data
 backend/data/
+
+# Design exports live outside the repo; the source is view/TailorAI-providers.figcraft
+view/**/*.png
