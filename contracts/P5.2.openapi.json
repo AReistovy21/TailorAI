@@ -44,7 +44,7 @@
             }
           },
           "409": {
-            "description": "analysis_unsupported (not a transformers folder artifact)",
+            "description": "analysis_unsupported (not a transformers folder artifact, or no decoder blocks found) or analysis_out_of_memory (the weights do not fit the free memory of the device)",
             "content": {
               "application/json": {
                 "schema": {
@@ -182,7 +182,8 @@
           "maxTokens": {
             "type": "integer",
             "minimum": 1,
-            "description": "calibration tokens to run, optional"
+            "description": "calibration tokens to run, 1 to 8192, optional (default 2048). The analysis keeps only a running sum per layer, so memory does not grow with it.",
+            "maximum": 8192
           }
         }
       },
@@ -199,7 +200,7 @@
           },
           "contribution": {
             "type": "number",
-            "description": "1 minus cosine similarity, 0 = the layer changes nothing"
+            "description": "1 minus the mean cosine similarity between the input and the output of the decoder block (taken with hooks on the block, so the final norm is never included); 0 = the block changes nothing"
           },
           "expertFrequency": {
             "type": "array",
@@ -207,7 +208,7 @@
               "type": "number"
             },
             "nullable": true,
-            "description": "MoE only: share of tokens routed to each expert"
+            "description": "MoE only: share of tokens routed to each expert; null when the model has no router or its router logits cannot be matched one-to-one with the decoder blocks"
           }
         }
       },
