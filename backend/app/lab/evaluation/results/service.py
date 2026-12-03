@@ -118,6 +118,7 @@ async def query_for_owner(
     model_id: str | None = None,
     quantization: str | None = None,
     dataset: str | None = None,
+    artifact_sha256: str | None = None,
 ) -> list[MeasureRecord]:
     """The records in the owner's files that match every given filter."""
     rows = await session.scalars(
@@ -137,6 +138,7 @@ async def query_for_owner(
             model_id=model_id,
             quantization=quantization,
             dataset=dataset,
+            artifact_sha256=artifact_sha256,
         )
 
     return await asyncio.to_thread(read)

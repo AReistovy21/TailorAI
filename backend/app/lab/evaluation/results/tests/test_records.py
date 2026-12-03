@@ -7,6 +7,7 @@ file exists, and the query filters by kpi, model, quantization and dataset.
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from app.core.errors import DomainError
@@ -37,6 +38,8 @@ def record(**changes: object) -> MeasureRecord:
         "model_id": "org/model",
         "quantization": "fp8",
         "dataset": "wikitext-2",
+        "artifact_sha256": None,
+        "dataset_revision": None,
     }
     base.update(changes)
     return MeasureRecord(**base)  # type: ignore[arg-type]  # test helper
@@ -205,3 +208,42 @@ def test_query_given_an_unreadable_file_raises(
     with pytest.raises(DomainError) as error:
         query_records([*two_files, bad])
     assert error.value.code == "records_unreadable"
+
+
+def test_artifact_hash_and_dataset_revision_round_trip_and_filter(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "a.parquet"
+    write_records(
+        path,
+        [record(artifact_sha256=H1, dataset_revision="r1"), record(artifact_sha256=H2)],
+    )
+    [first, second] = read_records(path)
+    assert (first.artifact_sha256, first.dataset_revision) == (H1, "r1")
+    assert (second.artifact_sha256, second.dataset_revision) == (H2, None)
+    assert query_records([path], artifact_sha256=H2) == [second]
+
+
+def test_a_bad_artifact_hash_is_refused() -> None:
+    with pytest.raises(DomainError) as error:
+        record(artifact_sha256="xyz")
+    assert error.value.code == "record_invalid"
+
+
+def test_a_file_written_before_the_artifact_column_reads_as_null(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "old.parquet"
+    con = duckdb.connect()
+    con.execute(
+        "create table t as select 'acc' kpi_id, 0.5::DOUBLE value, 'fraction' unit,"
+        " NULL::DOUBLE ci_low, NULL::DOUBLE ci_high, 10::BIGINT n, 'lm-eval' source,"
+        f" '{H1}' config_hash, '{H2}' env_hash, '{H3}' catalog_hash,"
+        " TIMESTAMPTZ '2026-12-03 10:00:00+00' recorded_at, 'm' model_id,"
+        " 'fp8' quantization, 'hellaswag' dataset"
+    )
+    con.execute(f"copy t to '{path.as_posix()}' (format parquet)")
+    con.close()
+    [old] = read_records(path)
+    assert old.artifact_sha256 is None and old.dataset_revision is None
+    assert query_records([path], artifact_sha256=H1) == []
