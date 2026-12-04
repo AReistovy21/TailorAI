@@ -52,6 +52,13 @@ from app.lab.machines.target import resolve_machine_target
 from app.lab.quantization.calibration.router import (
     blueprint as lab_calibration_blueprint,
 )
+from app.lab.quantization.layers.router import (
+    blueprint as lab_layer_analyses_blueprint,
+)
+from app.lab.quantization.layers.source import (
+    HiddenStateSource,
+    TransformersHiddenStateSource,
+)
 from app.lab.quantization.registry import PluginRegistry
 from app.lab.quantization.router import blueprint as lab_quantization_blueprint
 from app.lab.quantization.wiring import build_quantizers
@@ -67,6 +74,7 @@ def create_app(
     oauth_providers: dict[str, OAuthProvider] | None = None,
     hf_token_validator: TokenValidator | None = None,
     quantizers: PluginRegistry | None = None,
+    layer_source: HiddenStateSource | None = None,
     evaluation_runner: BenchmarkRunner | None = None,
 ) -> Flask:
     """Build the TailorAI Flask application."""
@@ -123,6 +131,9 @@ def create_app(
     app.extensions["lab_sandbox"] = ContainerSandbox(
         data_dir=settings.lab_data_dir, image=settings.sandbox_image
     )
+    app.extensions["lab_layer_source"] = (
+        layer_source if layer_source is not None else TransformersHiddenStateSource()
+    )
     app.extensions["lab_evaluation_runner"] = evaluation_runner or LmEvalRunner()
     register_error_handlers(app)
     register_cors(app, settings.allowed_origin)
@@ -145,6 +156,7 @@ def create_app(
     app.register_blueprint(lab_quantization_blueprint)
     app.register_blueprint(lab_evaluation_blueprint)
     app.register_blueprint(lab_calibration_blueprint)
+    app.register_blueprint(lab_layer_analyses_blueprint)
     app.register_blueprint(lab_training_blueprint)
     app.register_blueprint(lab_artifacts_blueprint)
     app.register_blueprint(lab_inference_profiles_blueprint)
