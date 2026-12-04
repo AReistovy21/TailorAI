@@ -18,7 +18,7 @@ from flask.testing import FlaskClient
 from sqlalchemy import select, text
 
 from app.core.errors import ConflictError
-from app.core.jobs.models import JobLog
+from app.core.jobs.models import Job, JobLog
 from app.core.settings import Settings
 from app.db.core import build_core_sessionmaker
 from app.db.lab import build_lab_sessionmaker
@@ -206,16 +206,30 @@ def _import_dataset(client: FlaskClient, session: Login) -> str:
 
 
 def _wait_job(
-    client: FlaskClient, job_id: str, timeout: float = 5.0
+    app: Flask,  # noqa: F811
+    core_database_url: str,
+    job_id: str,
+    timeout: float = 5.0,
 ) -> dict[str, object]:
+    runner = app.extensions["jobs_runner"]
+    jid = uuid.UUID(job_id)
+
+    async def read() -> tuple[str, str | None] | None:
+        async with build_core_sessionmaker(core_database_url)() as s:
+            job = await s.scalar(select(Job).where(Job.id == jid))
+            if job is None:
+                return None
+            return str(job.status), job.error_code
+
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        resp = client.get(f"{JOBS_URL}/{job_id}")
-        assert resp.status_code == 200
-        body = resp.get_json()
-        assert isinstance(body, dict)
-        if body["status"] in ("succeeded", "failed", "cancelled"):
-            return body
+        row = run(read())
+        if (
+            row is not None
+            and row[0] in ("succeeded", "failed", "cancelled")
+            and not runner.is_active(jid)
+        ):
+            return {"status": row[0], "errorCode": row[1]}
         time.sleep(0.05)
     raise AssertionError(f"Job {job_id} did not finish within {timeout}s")
 
@@ -244,6 +258,7 @@ def _base_body(dataset_id: str, **overrides: object) -> dict[str, object]:
 
 
 def test_start_training_given_valid_request_succeeds_and_registers_adapter_artifact(
+    app: Flask,  # noqa: F811
     client: FlaskClient,
     login: LoginFactory,
     data_dir: Path,  # noqa: F811
@@ -262,7 +277,7 @@ def test_start_training_given_valid_request_succeeds_and_registers_adapter_artif
     job = resp.get_json()
     assert job["kind"] == "training"
 
-    finished = _wait_job(client, job["id"])
+    finished = _wait_job(app, core_database_url, job["id"])
     assert finished["status"] == "succeeded"
 
     logs = _job_logs(core_database_url, job["id"])
@@ -317,9 +332,11 @@ def test_start_training_given_valid_request_succeeds_and_registers_adapter_artif
 
 
 def test_start_training_given_cancel_marks_cancelled_and_cleans_output_dir(
+    app: Flask,  # noqa: F811
     client: FlaskClient,
     login: LoginFactory,
     data_dir: Path,  # noqa: F811
+    core_database_url: str,
     fake_trainer: FakeTrainer,
 ) -> None:
     session = login()
@@ -333,10 +350,10 @@ def test_start_training_given_cancel_marks_cancelled_and_cleans_output_dir(
     assert fake_trainer.started.wait(timeout=5)
 
     cancel_resp = client.post(f"{JOBS_URL}/{job_id}/cancel", headers=session.headers)
-    assert cancel_resp.status_code == 200
+    assert cancel_resp.status_code == 202
     fake_trainer.release.set()
 
-    finished = _wait_job(client, job_id)
+    finished = _wait_job(app, core_database_url, job_id)
     assert finished["status"] == "cancelled"
 
     # Wait briefly for the worker thread to finish updating the Lab DB run row.
@@ -355,9 +372,11 @@ def test_start_training_given_cancel_marks_cancelled_and_cleans_output_dir(
 
 
 def test_start_training_given_trainer_error_marks_failed_and_leaves_no_artifact(
+    app: Flask,  # noqa: F811
     client: FlaskClient,
     login: LoginFactory,
     data_dir: Path,  # noqa: F811
+    core_database_url: str,
     fake_trainer: FakeTrainer,
 ) -> None:
     session = login()
@@ -368,7 +387,7 @@ def test_start_training_given_trainer_error_marks_failed_and_leaves_no_artifact(
     resp = client.post(RUNS_URL, json=_base_body(dataset_id), headers=session.headers)
     assert resp.status_code == 202
     job_id = resp.get_json()["id"]
-    finished = _wait_job(client, job_id)
+    finished = _wait_job(app, core_database_url, job_id)
     assert finished["status"] == "failed"
 
     run_item = client.get(RUNS_URL).get_json()["items"][0]
@@ -381,9 +400,11 @@ def test_start_training_given_trainer_error_marks_failed_and_leaves_no_artifact(
 
 
 def test_start_training_given_live_training_returns_409_training_running(
+    app: Flask,  # noqa: F811
     client: FlaskClient,
     login: LoginFactory,
     data_dir: Path,  # noqa: F811
+    core_database_url: str,
     fake_trainer: FakeTrainer,
 ) -> None:
     session = login()
@@ -402,7 +423,7 @@ def test_start_training_given_live_training_returns_409_training_running(
         assert second.get_json()["detail"]["code"] == "training_running"
     finally:
         fake_trainer.release.set()
-        _wait_job(client, first.get_json()["id"])
+        _wait_job(app, core_database_url, first.get_json()["id"])
 
 
 def test_start_training_given_missing_resources_returns_404(
@@ -529,9 +550,11 @@ def test_training_runs_without_session_returns_401_and_without_csrf_returns_403(
 
 
 def test_list_and_get_training_runs_enforce_pagination_and_owner_isolation(
+    app: Flask,  # noqa: F811
     client: FlaskClient,
     login: LoginFactory,
     data_dir: Path,  # noqa: F811
+    core_database_url: str,
 ) -> None:
     owner_a = login()
     _seed_folder_download(data_dir, owner_a.user_id)
@@ -540,11 +563,11 @@ def test_list_and_get_training_runs_enforce_pagination_and_owner_isolation(
     job1 = client.post(
         RUNS_URL, json=_base_body(ds_a, seed=1), headers=owner_a.headers
     ).get_json()["id"]
-    _wait_job(client, job1)
+    _wait_job(app, core_database_url, job1)
     job2 = client.post(
         RUNS_URL, json=_base_body(ds_a, seed=2), headers=owner_a.headers
     ).get_json()["id"]
-    _wait_job(client, job2)
+    _wait_job(app, core_database_url, job2)
 
     page = client.get(f"{RUNS_URL}?limit=1&offset=0").get_json()
     assert page["total"] == 2

@@ -65,6 +65,7 @@ from app.lab.quantization.wiring import build_quantizers
 from app.lab.sandbox.router import blueprint as lab_sandbox_blueprint
 from app.lab.sandbox.service import ContainerSandbox
 from app.lab.training.router import blueprint as lab_training_blueprint
+from app.lab.training.trainer import PeftTrainer, Trainer
 
 
 def create_app(
@@ -76,6 +77,7 @@ def create_app(
     quantizers: PluginRegistry | None = None,
     layer_source: HiddenStateSource | None = None,
     evaluation_runner: BenchmarkRunner | None = None,
+    trainer: Trainer | None = None,
 ) -> Flask:
     """Build the TailorAI Flask application."""
     settings = settings or Settings.from_env()
@@ -135,6 +137,7 @@ def create_app(
         layer_source if layer_source is not None else TransformersHiddenStateSource()
     )
     app.extensions["lab_evaluation_runner"] = evaluation_runner or LmEvalRunner()
+    app.extensions["lab_trainer"] = trainer if trainer is not None else PeftTrainer()
     register_error_handlers(app)
     register_cors(app, settings.allowed_origin)
     app.before_request(verify_csrf)

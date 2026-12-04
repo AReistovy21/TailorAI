@@ -1,4 +1,4 @@
-"""HTTP routes of training: the gate (P6.1) and datasets (P6.2)."""
+"""HTTP routes of training: gate (P6.1), datasets (P6.2), and runs (P6.3)."""
 
 from collections.abc import Mapping
 from uuid import UUID
@@ -12,11 +12,15 @@ from app.core.errors import (
     RequestValidationError,
     ServiceUnavailableError,
 )
+from app.core.jobs.runner import JobRunner
+from app.core.jobs.schemas import JobRead
 from app.core.schemas import PageQuery, parse, parse_query
+from app.db.core import get_core_session
 from app.lab.hardware.probe import HardwareProbe
 from app.lab.hardware.store import ProfileStore
-from app.lab.training import datasets, gate
-from app.lab.training.schemas import DatasetForm, TrainingGateQuery
+from app.lab.training import datasets, gate, runs
+from app.lab.training.schemas import DatasetForm, TrainingCreate, TrainingGateQuery
+from app.lab.training.trainer import Trainer
 
 blueprint = Blueprint("lab_training", __name__, url_prefix="/api/lab")
 
@@ -76,4 +80,58 @@ async def list_training_datasets() -> Response:
         body = await datasets.list_datasets(
             session, current_user().user_id, query.limit, query.offset
         )
+    return jsonify(body.model_dump(by_alias=True, mode="json"))
+
+
+@blueprint.post("/training-runs")
+@require_login
+async def start_training_run() -> tuple[Response, int]:
+    data = parse(TrainingCreate, request.get_json(silent=True), "body")
+    maker = _lab_maker()
+    runner: JobRunner = current_app.extensions["jobs_runner"]
+    trainer: Trainer = current_app.extensions["lab_trainer"]
+    probe: HardwareProbe = current_app.extensions["lab_hardware_probe"]
+    store: ProfileStore = current_app.extensions["lab_profile_store"]
+    table: Mapping[str, float] = current_app.extensions["lab_gpu_bandwidth"]
+    async with get_core_session() as core_session:
+        job = await runs.start_training(
+            core_session,
+            maker,
+            runner,
+            trainer,
+            probe,
+            store,
+            table,
+            current_app.extensions["lab_data_dir"],
+            current_user().user_id,
+            data,
+        )
+    return Response(
+        JobRead.model_validate(job).model_dump_json(by_alias=True),
+        mimetype="application/json",
+    ), 202
+
+
+@blueprint.get("/training-runs")
+@require_login
+async def list_training_runs() -> Response:
+    query = parse_query(PageQuery, request.args)
+    async with _lab_maker()() as session:
+        body = await runs.list_runs(
+            session, current_user().user_id, query.limit, query.offset
+        )
+    return jsonify(body.model_dump(by_alias=True, mode="json"))
+
+
+@blueprint.get("/training-runs/<runId>")
+@require_login
+async def get_training_run(runId: str) -> Response:  # noqa: N803  # matches contract
+    try:
+        run_id = UUID(runId)
+    except ValueError:
+        raise NotFoundError(
+            "training_run_not_found", "Training run not found."
+        ) from None
+    async with _lab_maker()() as session:
+        body = await runs.get_run(session, current_user().user_id, run_id)
     return jsonify(body.model_dump(by_alias=True, mode="json"))
