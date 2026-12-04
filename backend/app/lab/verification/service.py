@@ -33,6 +33,9 @@ from app.lab.verification.gates import (
 KIND_VERIFICATION = "verification"
 KIND_VERIFIED_GENERATION = "verified_generation"
 MESSAGE_MAX_CHARS = 4000
+DONE_CODE_MAX = 12000
+# The job runner cuts log lines at 16000 characters; JSON escapes can grow the code.
+DONE_LINE_MAX = 15000
 MAX_TEMPERATURE = 1.0
 # Fresh per-run workdirs live here, under the data directory.
 WORKDIRS = "verifications"
@@ -206,10 +209,25 @@ def run_verified_generation(
             ctx.set_progress(min(99, attempt * 100 // max_attempts))
             if passed:
                 break
-        done = {"passed": passed, "attempts": attempt, "code": code}
-        ctx.log(json.dumps({"done": done}))
+        ctx.log(done_line(passed, attempt, code))
     finally:
         engine.close()
+
+
+def done_line(passed: bool, attempts: int, code: str) -> str:
+    """The closing log line, with `code` cut so the line stays valid JSON."""
+    cut = code[:DONE_CODE_MAX]
+    while True:
+        done = {
+            "passed": passed,
+            "attempts": attempts,
+            "code": cut,
+            "codeTruncated": len(cut) < len(code),
+        }
+        line = json.dumps({"done": done}, ensure_ascii=False)
+        if len(line) <= DONE_LINE_MAX:
+            return line
+        cut = cut[: len(cut) * DONE_LINE_MAX // len(line) - 1]
 
 
 def make_verified_generation_handler(
