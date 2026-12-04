@@ -111,7 +111,9 @@ def test_build_plan_given_eight_blocks_returns_expected_golden_plan() -> None:
     assert plan.tensor_overrides == expected_overrides
     assert list(plan.tensor_overrides.items()) == list(expected_overrides.items())
     assert plan.rules == [
-        MixedRule(pattern=r"token_embd\.weight", bits=8, reason="sensitive", layer=None),
+        MixedRule(
+            pattern=r"token_embd\.weight", bits=8, reason="sensitive", layer=None
+        ),
         MixedRule(pattern=r"output\.weight", bits=8, reason="sensitive", layer=None),
         MixedRule(pattern=r"blk\.0\.", bits=8, reason="sensitive", layer=0),
         MixedRule(pattern=r"blk\.7\.", bits=8, reason="sensitive", layer=7),
@@ -139,7 +141,9 @@ def test_build_plan_given_eight_blocks_returns_expected_golden_plan() -> None:
     ]
 
 
-def test_build_plan_given_first_and_last_lowest_never_places_them_in_low_group() -> None:
+def test_build_plan_given_first_and_last_lowest_never_places_them_in_low_group() -> (
+    None
+):
     layers = _layers([0.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.0])
     request = MixedPlanCreate(
         analysis_id=uuid.uuid4(), base_bits=4, low_share_percent=50
@@ -495,7 +499,8 @@ def clean_tables(lab_url: str) -> None:  # noqa: F811
         async with build_lab_sessionmaker(lab_url)() as s:
             await s.execute(
                 text(
-                    "TRUNCATE layer_analyses, quantization_runs, calibration_sets, artifacts"
+                    "TRUNCATE layer_analyses, quantization_runs,"
+                    " calibration_sets, artifacts"
                 )
             )
             await s.commit()
@@ -549,9 +554,10 @@ def test_create_mixed_plan_without_session_returns_401(
 
 
 def test_create_mixed_plan_without_csrf_returns_403(
+    client: FlaskClient,
     login: LoginFactory,
 ) -> None:
-    client, _headers = login("mixed-nocsrf@example.com")
+    login()
     res = client.post(
         URL,
         json={"analysisId": str(uuid.uuid4()), "baseBits": 4},
@@ -560,60 +566,61 @@ def test_create_mixed_plan_without_csrf_returns_403(
 
 
 def test_create_mixed_plan_given_unknown_analysis_returns_404(
+    client: FlaskClient,
     login: LoginFactory,
 ) -> None:
-    client, headers = login("mixed-unknown@example.com")
+    user = login()
     res = client.post(
         URL,
         json={"analysisId": str(uuid.uuid4()), "baseBits": 4},
-        headers=headers,
+        headers=user.headers,
     )
     assert res.status_code == 404
     assert res.get_json()["detail"]["code"] == "analysis_not_found"
 
 
 def test_create_mixed_plan_given_other_owners_analysis_returns_404(
+    client: FlaskClient,
     login: LoginFactory,
     lab_url: str,  # noqa: F811
 ) -> None:
-    client_a, _headers_a = login("mixed-owner-a@example.com")
-    owner_a = uuid.UUID(client_a.get("/api/auth/me").get_json()["id"])
-    analysis_id = _insert_analysis(lab_url, owner_a, [0.1, 0.2, 0.3, 0.4])
+    user_a = login()
+    analysis_id = _insert_analysis(lab_url, user_a.user_id, [0.1, 0.2, 0.3, 0.4])
 
-    client_b, headers_b = login("mixed-owner-b@example.com")
-    res = client_b.post(
+    user_b = login()
+    res = client.post(
         URL,
         json={"analysisId": str(analysis_id), "baseBits": 4},
-        headers=headers_b,
+        headers=user_b.headers,
     )
     assert res.status_code == 404
     assert res.get_json()["detail"]["code"] == "analysis_not_found"
 
 
 def test_create_mixed_plan_given_small_analysis_returns_409(
+    client: FlaskClient,
     login: LoginFactory,
     lab_url: str,  # noqa: F811
 ) -> None:
-    client, headers = login("mixed-small@example.com")
-    owner_id = uuid.UUID(client.get("/api/auth/me").get_json()["id"])
-    analysis_id = _insert_analysis(lab_url, owner_id, [0.1, 0.2, 0.3])
+    user = login()
+    analysis_id = _insert_analysis(lab_url, user.user_id, [0.1, 0.2, 0.3])
 
     res = client.post(
         URL,
         json={"analysisId": str(analysis_id), "baseBits": 4},
-        headers=headers,
+        headers=user.headers,
     )
     assert res.status_code == 409
     assert res.get_json()["detail"]["code"] == "analysis_too_small"
 
 
 def test_create_mixed_plan_given_invalid_body_returns_422(
+    client: FlaskClient,
     login: LoginFactory,
     lab_url: str,  # noqa: F811
 ) -> None:
-    client, headers = login("mixed-422@example.com")
-    owner_id = uuid.UUID(client.get("/api/auth/me").get_json()["id"])
-    analysis_id = _insert_analysis(lab_url, owner_id, [0.1, 0.2, 0.3, 0.4])
+    user = login()
+    analysis_id = _insert_analysis(lab_url, user.user_id, [0.1, 0.2, 0.3, 0.4])
 
     for bad_body in (
         {"analysisId": str(analysis_id)},  # missing baseBits
@@ -623,33 +630,33 @@ def test_create_mixed_plan_given_invalid_body_returns_422(
         {"analysisId": str(analysis_id), "baseBits": 4, "sensitiveBits": 4},
         {"analysisId": str(analysis_id), "baseBits": 4, "extraField": True},
     ):
-        res = client.post(URL, json=bad_body, headers=headers)
+        res = client.post(URL, json=bad_body, headers=user.headers)
         assert res.status_code == 422
         assert isinstance(res.get_json()["detail"], list)
 
     res_low = client.post(
         URL,
         json={"analysisId": str(analysis_id), "baseBits": 4, "lowBits": 4},
-        headers=headers,
+        headers=user.headers,
     )
     assert res_low.status_code == 422
     assert res_low.get_json()["detail"]["code"] == "invalid_low_bits"
 
 
 def test_create_mixed_plan_given_valid_analysis_returns_200_matching_contract(
+    client: FlaskClient,
     login: LoginFactory,
     lab_url: str,  # noqa: F811
 ) -> None:
-    client, headers = login("mixed-ok@example.com")
-    owner_id = uuid.UUID(client.get("/api/auth/me").get_json()["id"])
+    user = login()
     analysis_id = _insert_analysis(
-        lab_url, owner_id, [0.01, 0.8, 0.2, 0.5, 0.7, 0.1, 0.6, 0.02]
+        lab_url, user.user_id, [0.01, 0.8, 0.2, 0.5, 0.7, 0.1, 0.6, 0.02]
     )
 
     res = client.post(
         URL,
         json={"analysisId": str(analysis_id), "baseBits": 4},
-        headers=headers,
+        headers=user.headers,
     )
     assert res.status_code == 200
     body = res.get_json()
@@ -669,9 +676,10 @@ def test_create_mixed_plan_given_valid_analysis_returns_200_matching_contract(
 
 
 def test_start_quantization_route_given_overrides_validates_and_copies_to_recipe(
+    client: FlaskClient,
     login: LoginFactory,
 ) -> None:
-    client, headers = login("mixed-quant@example.com")
+    user = login()
 
     bad_bits = client.post(
         QUANTIZE_URL,
@@ -682,7 +690,7 @@ def test_start_quantization_route_given_overrides_validates_and_copies_to_recipe
             "engine": "llama.cpp",
             "tensorOverrides": {r"blk\.0\.": 7},
         },
-        headers=headers,
+        headers=user.headers,
     )
     assert bad_bits.status_code == 422
     assert bad_bits.get_json()["detail"]["code"] == "override_bits_unsupported"
@@ -696,7 +704,7 @@ def test_start_quantization_route_given_overrides_validates_and_copies_to_recipe
             "engine": "vllm",
             "tensorOverrides": {r"blk\.0\.": 8},
         },
-        headers=headers,
+        headers=user.headers,
     )
     assert bad_method.status_code == 422
     assert bad_method.get_json()["detail"]["code"] == "overrides_not_supported"
@@ -709,7 +717,7 @@ def test_start_quantization_route_given_overrides_validates_and_copies_to_recipe
             "format": "Q4_K_M",
             "engine": "llama.cpp",
         },
-        headers=headers,
+        headers=user.headers,
     )
     assert ok_base.status_code == 202
 
@@ -722,7 +730,7 @@ def test_start_quantization_route_given_overrides_validates_and_copies_to_recipe
             "engine": "llama.cpp",
             "tensorOverrides": {r"token_embd\.weight": 8, r"blk\.2\.": 3},
         },
-        headers=headers,
+        headers=user.headers,
     )
     assert ok_mixed.status_code == 202
 
