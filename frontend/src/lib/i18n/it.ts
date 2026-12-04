@@ -26,6 +26,7 @@ export interface TranslationDictionary {
     models: string;
     machines: string;
     quantization: string;
+    evaluation: string;
     inferenceProfiles: string;
     firstAnswer: string;
     settings: string;
@@ -939,6 +940,67 @@ export interface TranslationDictionary {
       topKRange: string;
     };
   };
+  evaluation: {
+    heading: string;
+    subtitle: string;
+    loadingArtifacts: string;
+    loadArtifactsError: string;
+    emptyArtifactsTitle: string;
+    emptyArtifactsDescription: string;
+    goToQuantization: string;
+    runHeading: string;
+    runSubtitle: string;
+    artifactLabel: string;
+    benchmarkLabel: string;
+    benchmarkPlaceholder: string;
+    limitLabel: string;
+    limitPlaceholder: string;
+    limitHint: string;
+    submitButton: string;
+    submittingButton: string;
+    submitErrorFallback: string;
+    errorCodeLabel: string;
+    logsHeading: string;
+    validation: {
+      artifactRequired: string;
+      benchmarkRequired: string;
+      benchmarkMax: string;
+      limitInvalid: string;
+      limitMin: string;
+      leftArtifactRequired: string;
+      rightArtifactRequired: string;
+      datasetRequired: string;
+      datasetMax: string;
+    };
+    compare: {
+      heading: string;
+      subtitle: string;
+      leftArtifactLabel: string;
+      rightArtifactLabel: string;
+      datasetLabel: string;
+      datasetPlaceholder: string;
+      submitButton: string;
+      comparingButton: string;
+      compareErrorFallback: string;
+      idleHint: string;
+      loading: string;
+      emptyComparison: string;
+      colKpi: string;
+      colLeft: string;
+      colRight: string;
+      colDifference: string;
+      colRelative: string;
+      colOverlap: string;
+      colWarnings: string;
+      overlapYes: string;
+      overlapNo: string;
+      noWarnings: string;
+      warningLabels: Record<string, string>;
+      onlyLeftHeading: string;
+      onlyRightHeading: string;
+      onlySideEmpty: string;
+    };
+  };
   errors: {
     generic: string;
     forbidden: string;
@@ -979,6 +1041,13 @@ export interface TranslationDictionary {
       profile_name_taken: string;
       profile_invalid: string;
       profile_not_found: string;
+      artifact_not_found: string;
+      no_records: string;
+      dataset_mismatch: string;
+      catalog_mismatch: string;
+      unit_mismatch: string;
+      evaluation_unsupported: string;
+      evaluation_failed: string;
       csrf_invalid: string;
       invalid_csrf_payload: string;
       forbidden: string;
@@ -1014,6 +1083,7 @@ export const it: TranslationDictionary = {
     models: 'Modelli',
     machines: 'Macchine',
     quantization: 'Quantizzazione',
+    evaluation: 'Valutazione',
     inferenceProfiles: 'Profili di inferenza',
     firstAnswer: 'Prima risposta',
     settings: 'Impostazioni',
@@ -1972,6 +2042,70 @@ export const it: TranslationDictionary = {
       topKRange: 'Inserisci un intero compreso tra 0 e 1000.',
     },
   },
+  evaluation: {
+    heading: 'Valutazione',
+    subtitle: 'Esegui benchmark sugli artefatti e confronta i KPI memorizzati su un dataset.',
+    loadingArtifacts: 'Caricamento artefatti…',
+    loadArtifactsError: 'Impossibile caricare gli artefatti.',
+    emptyArtifactsTitle: 'Nessun artefatto disponibile',
+    emptyArtifactsDescription: 'Quantizza prima un modello per poterlo valutare e confrontare.',
+    goToQuantization: 'Vai a Quantizzazione',
+    runHeading: 'Esegui valutazione',
+    runSubtitle: 'Scegli un artefatto e il nome di un benchmark supportato.',
+    artifactLabel: 'Artefatto',
+    benchmarkLabel: 'Benchmark',
+    benchmarkPlaceholder: 'es. hellaswag, mmlu…',
+    limitLabel: 'Limite esempi (opzionale)',
+    limitPlaceholder: 'es. 100…',
+    limitHint: 'Intero positivo opzionale',
+    submitButton: 'Avvia valutazione',
+    submittingButton: 'Avvio…',
+    submitErrorFallback: 'Impossibile avviare il job di valutazione.',
+    errorCodeLabel: 'Codice',
+    logsHeading: 'Log di esecuzione',
+    validation: {
+      artifactRequired: 'Seleziona un artefatto.',
+      benchmarkRequired: 'Inserisci il nome del benchmark.',
+      benchmarkMax: 'Il nome del benchmark può avere al massimo 100 caratteri.',
+      limitInvalid: 'Inserisci un numero intero valido.',
+      limitMin: 'Il limite deve essere almeno 1.',
+      leftArtifactRequired: 'Seleziona l’artefatto sinistro.',
+      rightArtifactRequired: 'Seleziona l’artefatto destro.',
+      datasetRequired: 'Inserisci il nome del dataset.',
+      datasetMax: 'Il nome del dataset può avere al massimo 100 caratteri.',
+    },
+    compare: {
+      heading: 'Confronta artefatti',
+      subtitle: 'Confronta le misure registrate di due artefatti sullo stesso dataset.',
+      leftArtifactLabel: 'Artefatto sinistro',
+      rightArtifactLabel: 'Artefatto destro',
+      datasetLabel: 'Dataset',
+      datasetPlaceholder: 'es. hellaswag…',
+      submitButton: 'Confronta artefatti',
+      comparingButton: 'Confronto…',
+      compareErrorFallback: 'Impossibile confrontare gli artefatti.',
+      idleHint: 'Seleziona due artefatti e un dataset per visualizzare le differenze dei KPI.',
+      loading: 'Calcolo del confronto in corso…',
+      emptyComparison: 'Nessun KPI trovato per questo confronto.',
+      colKpi: 'KPI',
+      colLeft: 'Sinistro',
+      colRight: 'Destro',
+      colDifference: 'Differenza',
+      colRelative: 'Relativa',
+      colOverlap: 'Sovrapposizione IC',
+      colWarnings: 'Avvisi',
+      overlapYes: 'Sì',
+      overlapNo: 'No',
+      noWarnings: 'Nessuno',
+      warningLabels: {
+        config_hash_differs: 'Configurazione diversa',
+        env_hash_differs: 'Ambiente diverso',
+      },
+      onlyLeftHeading: 'KPI solo su sinistro',
+      onlyRightHeading: 'KPI solo su destro',
+      onlySideEmpty: 'Nessuno',
+    },
+  },
   errors: {
     generic: 'Si è verificato un errore imprevisto.',
     forbidden: 'Non hai i permessi per eseguire questa operazione.',
@@ -2020,6 +2154,13 @@ export const it: TranslationDictionary = {
       profile_name_taken: 'Esiste già un profilo con questo nome.',
       profile_invalid: 'Le opzioni del profilo non sono valide per il motore selezionato.',
       profile_not_found: 'Il profilo non esiste più o non è accessibile.',
+      artifact_not_found: 'Artefatto non trovato.',
+      no_records: 'Uno dei due artefatti non ha misure registrate per questo dataset.',
+      dataset_mismatch: 'I due artefatti usano dataset diversi.',
+      catalog_mismatch: 'I KPI sono stati misurati con cataloghi diversi.',
+      unit_mismatch: 'Lo stesso KPI ha unità di misura diverse.',
+      evaluation_unsupported: 'Questo tipo di artefatto non è supportato per la valutazione.',
+      evaluation_failed: 'La valutazione non è riuscita durante l’esecuzione.',
       csrf_invalid: 'Sessione non valida, ricarica la pagina.',
       invalid_csrf_payload: 'Sessione non valida, ricarica la pagina.',
       forbidden: 'Non hai i permessi per eseguire questa operazione.',
