@@ -1,5 +1,6 @@
 """P7.2 smoke: lint and execute in the real D3 container (Docker + tailorai-sandbox)."""
 
+import json
 import subprocess
 import time
 from pathlib import Path
@@ -8,7 +9,7 @@ import pytest
 
 from app.lab.sandbox.service import SANDBOX_LABEL, ContainerSandbox
 from app.lab.verification.gates import GateResult
-from app.lab.verification.service import run_gates
+from app.lab.verification.service import gate_line, run_gates
 
 IMAGE = "tailorai-sandbox:latest"
 
@@ -134,3 +135,43 @@ def test_execute_given_a_cancel_after_2_s_kills_the_container_and_returns_fast(
     assert not result.passed
     assert "cancelled" in result.message
     assert _sandbox_containers() - before == set()
+
+
+def test_image_has_coreutils_timeout_for_the_backstop(
+    sandbox: ContainerSandbox, tmp_path: Path
+) -> None:
+    workdir = tmp_path / "probe"
+    workdir.mkdir()
+
+    result = sandbox.run(["timeout", "--version"], workdir)
+
+    assert result.exit_code == 0, result.stderr
+    assert "coreutils" in result.stdout
+
+
+def test_lint_given_a_file_level_noqa_still_fails(
+    sandbox: ContainerSandbox, tmp_path: Path
+) -> None:
+    result = _gate(sandbox, tmp_path, "lint", "# ruff: noqa\nimport os\n")
+
+    assert not result.passed
+    assert "F401" in result.message
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "import sys\nsys.stdout.write(chr(1) * 4000)\nraise SystemExit(1)\n",
+        "import sys\nsys.stdout.buffer.write(b'\xff' * 4000)\nraise SystemExit(1)\n",
+    ],
+    ids=["ctrl", "invalid_utf8"],
+)
+def test_execute_given_hostile_output_gives_a_valid_json_gate_line(
+    sandbox: ContainerSandbox, tmp_path: Path, code: str
+) -> None:
+    result = _gate(sandbox, tmp_path, "execute", code)
+
+    line = gate_line(result)
+    assert not result.passed
+    assert len(line) < 16000
+    assert json.loads(line)["gate"] == "execute"

@@ -22,10 +22,19 @@ class Call:
     code_seen: str
     should_cancel: Callable[[], bool] | None = None
 
+    @property
+    def command(self) -> str:
+        return command_of(self.argv)
+
+
+def command_of(argv: Sequence[str]) -> str:
+    """The tool run in the sandbox, past the `timeout -s KILL <n>` backstop."""
+    return argv[4] if argv[0] == "timeout" else argv[0]
+
 
 @dataclass
 class FakeSandbox:
-    """Answers `run` from `results` (by argv[0]), records what it was given.
+    """Answers `run` from `results` (by command), records what it was given.
 
     With `hold` set, `run` waits until `hold` is released or `should_cancel()`
     turns true (then it answers as the real sandbox does after a kill).
@@ -55,7 +64,7 @@ class FakeSandbox:
             if time.monotonic() > deadline:
                 break
             time.sleep(0.05)
-        return self.results.get(argv[0], OK)
+        return self.results.get(command_of(argv), OK)
 
     def status(self) -> SandboxStatus:
         return SandboxStatus(

@@ -266,3 +266,28 @@ def test_verified_generation_given_a_cancel_during_the_gates_stops_at_once(
     assert len(engine.temperatures) == 1
     assert ctx.lines == []
     assert engine.closed
+
+
+def test_verified_generation_given_a_job_cancelled_while_queued_never_starts_the_engine(
+    tmp_path: Path,
+) -> None:
+    ctx = FakeCtx()
+    ctx.is_cancelled = lambda: True  # type: ignore[method-assign]
+    started: list[bool] = []
+
+    def make_engine() -> ScriptedEngine:
+        started.append(True)
+        return ScriptedEngine(["print(1)"])
+
+    run_verified_generation(
+        ctx,
+        make_engine,
+        GenerationRequest(prompt="write code", max_tokens=64, chat=True),
+        lambda _code, _cancel: [],
+        3,
+        0.2,
+        0.2,
+    )
+
+    assert started == []
+    assert ctx.lines == []

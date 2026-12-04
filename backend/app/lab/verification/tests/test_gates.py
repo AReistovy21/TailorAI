@@ -1,6 +1,8 @@
 """P7.2: the gates and `run_gates`, with a fake sandbox (nothing runs for real)."""
 
+import json
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -8,14 +10,26 @@ import pytest
 from app.core.errors import ServiceUnavailableError
 from app.core.jobs.runner import JobFailure
 from app.lab.sandbox.service import SandboxResult
+from app.lab.verification import service
 from app.lab.verification.gates import (
     GATES,
     LINT_TIMEOUT_S,
     START_UP_ALLOWANCE_S,
     GateContext,
+    GateResult,
     SyntaxGate,
 )
-from app.lab.verification.service import MESSAGE_MAX_CHARS, run_gates
+from app.lab.verification.service import (
+    LOG_LINE_MAX,
+    MESSAGE_MAX_CHARS,
+    STALE_WORKDIR_S,
+    WORKDIRS,
+    attempt_line,
+    gate_line,
+    run_gates,
+    sweep_stale_workdirs,
+    sweep_stale_workdirs_once,
+)
 from app.lab.verification.tests.fakes import CANCELLED, FakeSandbox
 
 
@@ -103,10 +117,15 @@ def test_run_gates_given_lint_runs_ruff_isolated_on_the_code_file(
     assert [(r.gate, r.passed) for r in results] == [("lint", True)]
     (call,) = sandbox.calls
     assert call.argv == [
+        "timeout",
+        "-s",
+        "KILL",
+        "40",  # backstop: the 30 s lint limit plus 10 s, inside the container
         "ruff",
         "check",
         "--no-cache",
         "--isolated",
+        "--ignore-noqa",  # file-level noqa in the code must not pass the gate
         "--extend-ignore",
         "EXE001,EXE002",  # the mount sets the file mode, not the code
         "/work/main.py",
@@ -125,7 +144,8 @@ def test_run_gates_given_execute_runs_python_with_the_start_up_allowance(
     run_gates(sandbox, tmp_path, "python", "print(1)\n", ["execute"], 7)
 
     (call,) = sandbox.calls
-    assert call.argv == ["python", "/work/main.py"]
+    # backstop inside the container: host limit (7 + 5) plus 10 s
+    assert call.argv == ["timeout", "-s", "KILL", "22", "python", "/work/main.py"]
     assert call.limits is not None
     assert call.limits.timeout_s == 7 + START_UP_ALLOWANCE_S
     assert not call.limits.writable
@@ -227,7 +247,7 @@ def test_run_gates_given_gates_in_any_order_runs_syntax_lint_execute(
     )
 
     assert [r.gate for r in results] == ["syntax", "lint", "execute"]
-    assert [c.argv[0] for c in sandbox.calls] == ["ruff", "python"]
+    assert [c.command for c in sandbox.calls] == ["ruff", "python"]
 
 
 def test_run_gates_given_a_syntax_failure_stops_before_the_sandbox(
@@ -253,7 +273,7 @@ def test_run_gates_given_a_lint_failure_does_not_execute(tmp_path: Path) -> None
     )
 
     assert [(r.gate, r.passed) for r in results] == [("lint", False)]
-    assert [c.argv[0] for c in sandbox.calls] == ["ruff"]
+    assert [c.command for c in sandbox.calls] == ["ruff"]
 
 
 def test_run_gates_uses_a_fresh_workdir_under_the_data_dir_and_deletes_it(
@@ -357,3 +377,112 @@ def test_run_gates_given_a_cancelled_run_fails_the_gate_and_stops(
     assert "cancelled" in results[0].message
     assert len(sandbox.calls) == 1
     assert not sandbox.calls[0].workdir.exists()
+
+
+# --- log lines stay valid JSON under 16000 characters ------------------------------
+
+HOSTILE = [chr(1) * 4000, "\ufffd" * 4000, '"' * 4000, "\\" * 4000]
+
+
+@pytest.mark.parametrize(
+    "text", HOSTILE, ids=["ctrl", "replacement", "quote", "backslash"]
+)
+def test_gate_line_given_hostile_output_stays_valid_json_under_the_limit(
+    text: str,
+) -> None:
+    line = gate_line(GateResult("execute", False, text))
+
+    parsed = json.loads(line)
+    assert len(line) <= LOG_LINE_MAX < 16000
+    assert parsed["gate"] == "execute"
+    assert text.startswith(parsed["message"])
+
+
+def test_gate_line_given_plain_output_keeps_it_whole() -> None:
+    line = gate_line(GateResult("lint", True, "é ok"))
+
+    assert json.loads(line) == {"gate": "lint", "passed": True, "message": "é ok"}
+    assert "é" in line  # written as-is, not escaped
+
+
+@pytest.mark.parametrize(
+    "text", HOSTILE, ids=["ctrl", "replacement", "quote", "backslash"]
+)
+def test_attempt_line_given_three_hostile_messages_stays_valid_json(text: str) -> None:
+    results = [
+        GateResult("syntax", True, text),
+        GateResult("lint", True, text),
+        GateResult("execute", False, text),
+    ]
+
+    line = attempt_line(2, 0.4, results)
+
+    parsed = json.loads(line)
+    assert len(line) <= LOG_LINE_MAX
+    assert parsed["attempt"] == 2
+    assert [g["gate"] for g in parsed["gates"]] == ["syntax", "lint", "execute"]
+
+
+# --- leftover workdirs -----------------------------------------------------------
+
+
+def _aged(path: Path, seconds: float) -> None:
+    old = time.time() - seconds
+    os.utime(path, (old, old))
+
+
+def test_sweep_removes_only_stale_uuid_named_directories(tmp_path: Path) -> None:
+    root = tmp_path / WORKDIRS
+    stale, fresh, other = root / ("a" * 32), root / ("b" * 32), root / "keep-me"
+    for folder in (stale, fresh, other):
+        folder.mkdir(parents=True)
+        (folder / "main.py").write_text("x", encoding="utf-8")
+    loose = root / ("c" * 32)
+    loose.write_text("a file, not a directory", encoding="utf-8")
+    for path in (stale, other, loose):
+        _aged(path, STALE_WORKDIR_S + 60)
+    _aged(fresh, STALE_WORKDIR_S - 60)
+
+    sweep_stale_workdirs(tmp_path, time.time())
+
+    assert not stale.exists()
+    assert fresh.is_dir()
+    assert other.is_dir()
+    assert loose.is_file()
+
+
+def test_sweep_given_a_stale_symlink_does_not_follow_it(tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "host.txt").write_text("host file", encoding="utf-8")
+    root = tmp_path / "data" / WORKDIRS
+    root.mkdir(parents=True)
+    link = root / ("d" * 32)
+    os.symlink(outside, link, target_is_directory=True)
+    _aged(outside, STALE_WORKDIR_S + 60)
+
+    sweep_stale_workdirs(tmp_path / "data", time.time() + 2 * STALE_WORKDIR_S)
+
+    assert (outside / "host.txt").read_text(encoding="utf-8") == "host file"
+
+
+def test_sweep_given_no_workdirs_folder_does_nothing(tmp_path: Path) -> None:
+    sweep_stale_workdirs(tmp_path, time.time())
+
+    assert not (tmp_path / WORKDIRS).exists()
+
+
+def test_sweep_once_runs_only_at_the_first_call_of_the_process(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service, "_SWEPT", service.threading.Event())
+    root = tmp_path / WORKDIRS
+    first, second = root / ("e" * 32), root / ("f" * 32)
+    first.mkdir(parents=True)
+
+    sweep_stale_workdirs_once(tmp_path, clock=lambda: time.time() + 2 * STALE_WORKDIR_S)
+    second.mkdir()
+    sweep_stale_workdirs_once(tmp_path, clock=lambda: time.time() + 2 * STALE_WORKDIR_S)
+
+    assert not first.exists()
+    assert second.is_dir()

@@ -11,14 +11,16 @@ import pytest
 from flask import Flask
 from flask.testing import FlaskClient
 
-from app.core.errors import ServiceUnavailableError
+from app.core.errors import DomainError, ServiceUnavailableError
 from app.core.jobs import router as jobs_router
+from app.core.jobs.runner import JobContext
 from app.lab.engines.capabilities import EngineCapabilities, EngineSpec
 from app.lab.engines.contract import GenerationRequest, TokenEvent
 from app.lab.engines.registry import EngineRegistry
 from app.lab.sandbox.service import SandboxResult
+from app.lab.verification import service
 from app.lab.verification.tests.fakes import FakeSandbox
-from conftest import Login, LoginFactory
+from conftest import Login, LoginFactory, create_user, run, sessionmaker_of
 
 VERIFY = "/api/lab/verifications"
 VERIFIED = "/api/lab/verified-generations"
@@ -656,3 +658,206 @@ def test_verified_given_no_csrf_token_returns_403(
     client: FlaskClient, owner: Login
 ) -> None:
     assert client.post(VERIFIED, json={"engine": "fake"}).status_code == 403
+
+
+# --- hostile gate output: every streamed line is valid JSON under 16000 -----------
+
+HOSTILE_OUTPUT = {
+    "ctrl": chr(1) * 4000,
+    # what 4000 bytes of invalid UTF-8 become once the sandbox decodes them
+    "invalid_utf8": (b"\xff" * 4000).decode("utf-8", errors="replace"),
+}
+
+
+def _assert_lines_fit(events: list[tuple[str, dict[str, object]]]) -> None:
+    lines = [str(data["line"]) for name, data in events if name == "log"]
+    assert lines
+    for line in lines:
+        assert len(line) < 16000
+        json.loads(line)
+
+
+@pytest.mark.parametrize("output", HOSTILE_OUTPUT.values(), ids=HOSTILE_OUTPUT.keys())
+def test_verify_given_hostile_output_streams_valid_json_lines(
+    client: FlaskClient, owner: Login, data_dir: Path, sandbox: FakeSandbox, output: str
+) -> None:
+    sandbox.results["python"] = SandboxResult(1, output, output, False, False)
+
+    _, job = _verify(client, owner, gates=["syntax", "execute"])
+
+    _assert_lines_fit(_events(client, job["id"]))
+
+
+@pytest.mark.parametrize("output", HOSTILE_OUTPUT.values(), ids=HOSTILE_OUTPUT.keys())
+def test_verified_given_hostile_output_streams_valid_json_lines(
+    client: FlaskClient, owner: Login, data_dir: Path, sandbox: FakeSandbox, output: str
+) -> None:
+    sandbox.results["python"] = SandboxResult(1, output, output, False, False)
+
+    _, job = _verified(client, owner, gates=["syntax", "execute"], maxAttempts=2)
+
+    _assert_lines_fit(_events(client, job["id"]))
+
+
+# --- global cap: 4 live sandbox jobs of all users ------------------------------------
+
+
+def test_verify_given_four_live_sandbox_jobs_of_four_users_refuses_the_fifth(
+    client: FlaskClient, login: LoginFactory, data_dir: Path, sandbox: FakeSandbox
+) -> None:
+    sandbox.hold = HOLD
+    statuses = [_verify(client, login(), gates=["execute"])[0] for _ in range(4)]
+
+    status, body = _verify(client, login(), gates=["lint"])
+
+    assert statuses == [202, 202, 202, 202]
+    assert status == 409
+    assert _code(body) == "sandbox_busy"
+
+
+def test_verified_given_four_live_sandbox_jobs_refuses_a_sandbox_generation(
+    client: FlaskClient, login: LoginFactory, data_dir: Path, sandbox: FakeSandbox
+) -> None:
+    sandbox.hold = HOLD
+    for _ in range(3):
+        _verify(client, login(), gates=["execute"])
+    fourth, _ = _verified(client, login(), gates=["execute"])
+
+    status, body = _verified(client, login(), gates=["execute"])
+
+    assert fourth == 202
+    assert status == 409
+    assert _code(body) == "sandbox_busy"
+
+
+def test_verify_given_four_live_sandbox_jobs_accepts_a_syntax_only_job(
+    client: FlaskClient, login: LoginFactory, data_dir: Path, sandbox: FakeSandbox
+) -> None:
+    sandbox.hold = HOLD
+    for _ in range(4):
+        _verify(client, login(), gates=["execute"])
+
+    status, _ = _verify(client, login(), gates=["syntax"])
+
+    assert status == 202
+
+
+def test_verify_given_syntax_only_jobs_do_not_take_sandbox_slots(
+    app: Flask, client: FlaskClient, login: LoginFactory, data_dir: Path
+) -> None:
+    def hold(ctx: JobContext) -> None:
+        HOLD.wait(10)
+
+    runner = app.extensions["jobs_runner"]
+    for _ in range(4):
+        user = login()
+
+        async def queue(owner_id: uuid.UUID = user.user_id) -> None:
+            async with sessionmaker_of(app)() as session:
+                await service.queue_verification(
+                    session, runner, owner_id, None, hold, uses_sandbox=False
+                )
+
+        run(queue())
+
+    status, _ = _verify(client, login(), gates=["execute"])
+
+    assert status == 202
+
+
+def test_verify_given_a_finished_sandbox_job_frees_its_global_slot(
+    client: FlaskClient, login: LoginFactory, data_dir: Path, sandbox: FakeSandbox
+) -> None:
+    _, done = _verify(client, login(), gates=["execute"])
+    _events(client, done["id"])
+    time.sleep(0.2)  # the runner frees the slot right after the final status
+    sandbox.hold = HOLD
+    for _ in range(3):
+        _verify(client, login(), gates=["execute"])
+
+    status, _ = _verify(client, login(), gates=["execute"])
+
+    assert status == 202
+
+
+# --- the lock: 20 parallel requests never pass a limit --------------------------
+
+
+def _parallel(attempt: object, count: int = 20) -> list[str]:
+    outcomes: list[str] = []
+    lock = threading.Lock()
+
+    def one(index: int) -> None:
+        try:
+            run(attempt(index))  # type: ignore[operator]
+            result = "ok"
+        except DomainError as error:
+            result = error.code
+        with lock:
+            outcomes.append(result)
+
+    threads = [threading.Thread(target=one, args=(i,)) for i in range(count)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    return outcomes
+
+
+def _hold(ctx: JobContext) -> None:
+    HOLD.wait(10)
+
+
+def test_queue_verification_given_20_parallel_requests_of_one_user_creates_2(
+    app: Flask, owner: Login, data_dir: Path
+) -> None:
+    runner = app.extensions["jobs_runner"]
+
+    async def attempt(_index: int) -> None:
+        async with sessionmaker_of(app)() as session:
+            await service.queue_verification(
+                session, runner, owner.user_id, None, _hold, uses_sandbox=False
+            )
+
+    outcomes = _parallel(attempt)
+
+    assert outcomes.count("ok") == 2
+    assert outcomes.count("verification_running") == 18
+
+
+def test_queue_verified_generation_given_20_parallel_requests_creates_2(
+    app: Flask, owner: Login, data_dir: Path
+) -> None:
+    runner = app.extensions["jobs_runner"]
+
+    async def attempt(_index: int) -> None:
+        async with sessionmaker_of(app)() as session:
+            await service.queue_verified_generation(
+                session, runner, owner.user_id, None, _hold, uses_sandbox=False
+            )
+
+    outcomes = _parallel(attempt)
+
+    assert outcomes.count("ok") == 2
+    assert outcomes.count("generation_running") == 18
+
+
+def test_queue_given_20_parallel_sandbox_requests_of_10_users_creates_4(
+    app: Flask, owner: Login, data_dir: Path
+) -> None:
+    runner = app.extensions["jobs_runner"]
+    users = [
+        create_user(app, f"{uuid.uuid4().hex[:12]}@example.com", "x" * 12)
+        for _ in range(10)
+    ]
+
+    async def attempt(index: int) -> None:
+        async with sessionmaker_of(app)() as session:
+            await service.queue_verification(
+                session, runner, users[index % 10], None, _hold, uses_sandbox=True
+            )
+
+    outcomes = _parallel(attempt)
+
+    assert outcomes.count("ok") == 4
+    assert outcomes.count("sandbox_busy") == 16
