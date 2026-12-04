@@ -30,7 +30,15 @@ def _gate(
 
 def _sandbox_containers() -> set[str]:
     out = subprocess.run(
-        ["docker", "ps", "-a", "--filter", f"label={SANDBOX_LABEL}", "--format", "{{.Names}}"],
+        [
+            "docker",
+            "ps",
+            "-a",
+            "--filter",
+            f"label={SANDBOX_LABEL}",
+            "--format",
+            "{{.Names}}",
+        ],
         capture_output=True,
         text=True,
         timeout=10,
@@ -97,7 +105,9 @@ def test_lint_given_an_unused_import_fails(
     assert "F401" in result.message
 
 
-def test_lint_given_clean_code_passes(sandbox: ContainerSandbox, tmp_path: Path) -> None:
+def test_lint_given_clean_code_passes(
+    sandbox: ContainerSandbox, tmp_path: Path
+) -> None:
     result = _gate(sandbox, tmp_path, "lint", "print(1)\n")
 
     assert result.passed, result.message

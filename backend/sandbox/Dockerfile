@@ -5,9 +5,11 @@
 # shortcut: base pinned by tag, not digest; pin the digest when builds must be reproducible.
 FROM python:3.12.8-slim-bookworm
 
+# ruff for the P7.2 lint gate, pinned (same version as backend/uv.lock), no cache.
 # No package manager left behind, so model code cannot fetch network tools;
 # no setuid/setgid binaries, so nothing in the image can raise privileges.
-RUN rm -rf /var/lib/apt/lists/* /usr/bin/apt* /usr/bin/dpkg* \
+RUN pip install --no-cache-dir --disable-pip-version-check ruff==0.17.5 \
+    && rm -rf /var/lib/apt/lists/* /usr/bin/apt* /usr/bin/dpkg* \
     && find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
     && mkdir /work && chown 65534:65534 /work
 

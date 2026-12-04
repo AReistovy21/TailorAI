@@ -114,7 +114,9 @@ def test_attempt_temperature_never_goes_above_one() -> None:
 def test_verified_generation_given_two_failures_then_a_pass_stops_at_attempt_3(
     tmp_path: Path,
 ) -> None:
-    engine = ScriptedEngine(["def (:", "```python\nx = (\n```", "```python\nprint(1)\n```"])
+    engine = ScriptedEngine(
+        ["def (:", "```python\nx = (\n```", "```python\nprint(1)\n```"]
+    )
 
     lines = _run(tmp_path, engine, max_attempts=5)
 

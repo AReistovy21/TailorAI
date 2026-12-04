@@ -28,6 +28,8 @@ from app.lab.hardware.profile import record_measurement
 from app.lab.hardware.store import ProfileStore
 
 KIND = "generation"
+# Job kinds that hold the engine: one of them live per user (P7.2 verified runs).
+LIVE_GENERATION_KINDS: tuple[str, ...] = (KIND, "verified_generation")
 # Reading the job status is a database call: ask every few tokens, not every token.
 CANCEL_CHECK_EVERY_TOKENS = 8
 MIN_PATH_PARTS = 3  # org/name/file
@@ -106,14 +108,18 @@ def check_model_kind(
 
 
 async def require_no_live_generation(
-    session: AsyncSession, runner: JobRunner, owner_id: uuid.UUID
+    session: AsyncSession,
+    runner: JobRunner,
+    owner_id: uuid.UUID,
+    kinds: tuple[str, ...] = LIVE_GENERATION_KINDS,
 ) -> None:
+    """Refuse a new generation while a job of one of `kinds` of the owner runs."""
     # shortcut: check then create is not atomic, two simultaneous requests can both
     # pass; upgrade with a claim like ActiveDownloads if that matters.
     live = await session.scalars(
         select(Job.id).where(
             Job.owner_id == owner_id,
-            Job.kind == KIND,
+            Job.kind.in_(kinds),
             Job.status.in_((JobStatus.QUEUED, JobStatus.RUNNING)),
         )
     )

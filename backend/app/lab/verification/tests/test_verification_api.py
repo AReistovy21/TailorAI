@@ -154,12 +154,16 @@ def test_verify_given_all_gates_returns_202_and_streams_one_line_per_gate_then_d
 def test_verify_given_a_failing_gate_reports_it_in_done_and_the_job_succeeds(
     client: FlaskClient, owner: Login, data_dir: Path, sandbox: FakeSandbox
 ) -> None:
-    sandbox.results["python"] = SandboxResult(3, "", "", timed_out=False, truncated=False)
+    sandbox.results["python"] = SandboxResult(
+        3, "", "", timed_out=False, truncated=False
+    )
 
     _, job = _verify(client, owner, gates=["syntax", "execute"])
 
     events = _events(client, job["id"])
-    assert _log_lines(events)[-1] == {"done": {"passed": False, "failedGate": "execute"}}
+    assert _log_lines(events)[-1] == {
+        "done": {"passed": False, "failedGate": "execute"}
+    }
     assert events[-1][0] == "done"
 
 
@@ -203,7 +207,7 @@ def test_verify_given_the_sandbox_fails_at_run_time_fails_the_job(
     app: Flask, client: FlaskClient, owner: Login, data_dir: Path
 ) -> None:
     class Gone(FakeSandbox):
-        def run(self, *args: object, **kwargs: object) -> SandboxResult:  # type: ignore[override]
+        def run(self, *args: object, **kwargs: object) -> SandboxResult:
             raise ServiceUnavailableError("sandbox_unavailable", "gone")
 
     app.extensions["lab_sandbox"] = Gone()

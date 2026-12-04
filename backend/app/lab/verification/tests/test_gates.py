@@ -102,7 +102,15 @@ def test_run_gates_given_lint_runs_ruff_isolated_on_the_code_file(
 
     assert [(r.gate, r.passed) for r in results] == [("lint", True)]
     (call,) = sandbox.calls
-    assert call.argv == ["ruff", "check", "--no-cache", "--isolated", "/work/main.py"]
+    assert call.argv == [
+        "ruff",
+        "check",
+        "--no-cache",
+        "--isolated",
+        "--extend-ignore",
+        "EXE001,EXE002",  # the mount sets the file mode, not the code
+        "/work/main.py",
+    ]
     assert call.code_seen == "print(1)\n"
     assert call.limits is not None
     assert call.limits.timeout_s == LINT_TIMEOUT_S
@@ -126,7 +134,9 @@ def test_run_gates_given_execute_runs_python_with_the_start_up_allowance(
 def test_run_gates_given_a_lint_failure_reports_ruff_output(tmp_path: Path) -> None:
     ruff_out = "main.py:1:8: F401 [*] `os` imported but unused\nFound 1 error.\n"
     sandbox = FakeSandbox(
-        results={"ruff": SandboxResult(1, ruff_out, "", timed_out=False, truncated=False)}
+        results={
+            "ruff": SandboxResult(1, ruff_out, "", timed_out=False, truncated=False)
+        }
     )
 
     (result,) = run_gates(sandbox, tmp_path, "python", "import os\n", ["lint"], 10)
@@ -140,7 +150,9 @@ def test_run_gates_given_a_timeout_fails_and_says_so(tmp_path: Path) -> None:
         results={"python": SandboxResult(-1, "", "", timed_out=True, truncated=False)}
     )
 
-    (result,) = run_gates(sandbox, tmp_path, "python", "while True: pass\n", ["execute"], 2)
+    (result,) = run_gates(
+        sandbox, tmp_path, "python", "while True: pass\n", ["execute"], 2
+    )
 
     assert not result.passed
     assert "timed out" in result.message
@@ -160,7 +172,9 @@ def test_run_gates_given_exit_zero_but_timed_out_flag_still_fails(
 
 def test_run_gates_given_truncated_output_says_so(tmp_path: Path) -> None:
     sandbox = FakeSandbox(
-        results={"python": SandboxResult(0, "x" * 10, "", timed_out=False, truncated=True)}
+        results={
+            "python": SandboxResult(0, "x" * 10, "", timed_out=False, truncated=True)
+        }
     )
 
     (result,) = run_gates(sandbox, tmp_path, "python", "print('x')\n", ["execute"], 2)
@@ -173,10 +187,14 @@ def test_run_gates_given_a_non_zero_exit_fails_with_the_exit_code(
     tmp_path: Path,
 ) -> None:
     sandbox = FakeSandbox(
-        results={"python": SandboxResult(3, "", "boom", timed_out=False, truncated=False)}
+        results={
+            "python": SandboxResult(3, "", "boom", timed_out=False, truncated=False)
+        }
     )
 
-    (result,) = run_gates(sandbox, tmp_path, "python", "raise SystemExit(3)\n", ["execute"], 2)
+    (result,) = run_gates(
+        sandbox, tmp_path, "python", "raise SystemExit(3)\n", ["execute"], 2
+    )
 
     assert not result.passed
     assert "3" in result.message
@@ -185,7 +203,9 @@ def test_run_gates_given_a_non_zero_exit_fails_with_the_exit_code(
 
 def test_run_gates_given_a_huge_output_cuts_the_message_at_4000(tmp_path: Path) -> None:
     sandbox = FakeSandbox(
-        results={"python": SandboxResult(1, "y" * 9000, "", timed_out=False, truncated=False)}
+        results={
+            "python": SandboxResult(1, "y" * 9000, "", timed_out=False, truncated=False)
+        }
     )
 
     (result,) = run_gates(sandbox, tmp_path, "python", "pass\n", ["execute"], 2)
@@ -228,7 +248,9 @@ def test_run_gates_given_a_lint_failure_does_not_execute(tmp_path: Path) -> None
         results={"ruff": SandboxResult(1, "F401", "", timed_out=False, truncated=False)}
     )
 
-    results = run_gates(sandbox, tmp_path, "python", "import os\n", ["lint", "execute"], 5)
+    results = run_gates(
+        sandbox, tmp_path, "python", "import os\n", ["lint", "execute"], 5
+    )
 
     assert [(r.gate, r.passed) for r in results] == [("lint", False)]
     assert [c.argv[0] for c in sandbox.calls] == ["ruff"]
@@ -266,7 +288,7 @@ def test_run_gates_given_the_sandbox_raises_deletes_the_workdir_and_fails_the_jo
     tmp_path: Path,
 ) -> None:
     class Broken(FakeSandbox):
-        def run(self, *args: object, **kwargs: object) -> SandboxResult:  # type: ignore[override]
+        def run(self, *args: object, **kwargs: object) -> SandboxResult:
             self.seen = Path(str(args[1]))
             raise ServiceUnavailableError("sandbox_image_missing", "no image")
 
