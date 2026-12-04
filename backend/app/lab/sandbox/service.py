@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import logging
 import math
 import re
 import secrets
@@ -9,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +23,9 @@ from app.lab.downloads.paths import UnsafePathError, _inside, _is_device_name
 type ContainerRuntime = Literal["docker", "podman"]
 type WhichFn = Callable[[str], str | None]
 type SubprocessRunner = Callable[[Sequence[str], float, int], "ProcessOutput"]
+type Clock = Callable[[], float]
+
+logger = logging.getLogger(__name__)
 
 CONTAINER_WORKDIR: str = "/work"
 NON_ROOT_USER: str = "65534:65534"
@@ -27,10 +33,26 @@ PROBE_TIMEOUT_S: float = 5.0
 CLEANUP_TIMEOUT_S: float = 5.0
 PROBE_MAX_BYTES: int = 4096
 _READ_CHUNK_BYTES: int = 4096
+STATUS_CACHE_S: float = 30.0
+# A timed-out run kills its own container right after the deadline; the sweep
+# waits this long more so it never races a live run of another process.
+SWEEP_GRACE_S: float = 60.0
+SANDBOX_LABEL: str = "tailorai.sandbox=1"
+RUN_LABEL_KEY: str = "tailorai.sandbox.run"
+_INFO_FORMAT: dict[ContainerRuntime, str] = {
+    "docker": "{{json .SecurityOptions}}",
+    "podman": "{{.Host.Security.Rootless}}",
+}
 
 _IMAGE_RE: re.Pattern[str] = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@-]*$")
 _CONTAINER_NAME_RE: re.Pattern[str] = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
-_FORBIDDEN_PART_CHARS: tuple[str, ...] = (",", ":", "\0", "\r", "\n")
+_RUN_ID_RE: re.Pattern[str] = re.compile(r"^[0-9a-f]{16}$")
+_IMAGE_ID_RE: re.Pattern[str] = re.compile(r"^(sha256:)?[0-9a-f]{64}$")
+_SANDBOX_NAME_RE: re.Pattern[str] = re.compile(r"^tailor-sbx-(\d+)-[0-9a-f]{16}$")
+_FORBIDDEN_PART_CHARS: tuple[str, ...] = (":",)
+# `--mount` is parsed as CSV: a comma or quote anywhere in the source path
+# (data dir included) would add mount options.
+_MOUNT_UNSAFE_CHARS: tuple[str, ...] = (",", '"', "\0", "\r", "\n")
 
 
 @dataclass(frozen=True)
@@ -43,6 +65,8 @@ class SandboxLimits:
     pids: int = 64
     max_output_bytes: int = 65_536
     tmpfs_mb: int = 64
+    open_files: int = 256
+    file_size_mb: int = 64
     writable: bool = False
 
     def __post_init__(self) -> None:
@@ -58,6 +82,10 @@ class SandboxLimits:
             raise ValueError("max_output_bytes must be positive")
         if self.tmpfs_mb <= 0:
             raise ValueError("tmpfs_mb must be positive")
+        if self.open_files <= 0:
+            raise ValueError("open_files must be positive")
+        if self.file_size_mb <= 0:
+            raise ValueError("file_size_mb must be positive")
 
 
 @dataclass(frozen=True)
@@ -68,6 +96,7 @@ class SandboxResult:
     stdout: str
     stderr: str
     timed_out: bool
+    truncated: bool
 
 
 @dataclass(frozen=True)
@@ -77,6 +106,7 @@ class SandboxStatus:
     available: bool
     runtime: ContainerRuntime | None
     image_present: bool
+    rootless: bool
     reason: str | None
 
 
@@ -88,6 +118,7 @@ class ProcessOutput:
     stdout: str
     stderr: str
     timed_out: bool
+    truncated: bool = False
 
 
 class Sandbox(Protocol):
@@ -115,6 +146,8 @@ def validate_workdir(data_dir: Path, workdir: Path) -> Path:
     resolved = _inside(root, workdir)
     if resolved == root:
         raise UnsafePathError("workdir cannot be the data directory itself")
+    if any(ch in str(resolved) for ch in _MOUNT_UNSAFE_CHARS):
+        raise UnsafePathError("workdir path contains a character unsafe in a mount")
     for part in resolved.relative_to(root).parts:
         if any(ch in part for ch in _FORBIDDEN_PART_CHARS) or _is_device_name(part):
             raise UnsafePathError("workdir contains an unsafe path component")
@@ -125,6 +158,7 @@ def build_run_args(
     runtime: ContainerRuntime | None,
     image: str,
     container_name: str,
+    run_id: str,
     argv: Sequence[str],
     workdir: Path,
     data_dir: Path,
@@ -140,24 +174,39 @@ def build_run_args(
         raise ValueError("sandbox image name is invalid")
     if not _CONTAINER_NAME_RE.fullmatch(container_name):
         raise ValueError("sandbox container name is invalid")
+    if not _RUN_ID_RE.fullmatch(run_id):
+        raise ValueError("sandbox run id is invalid")
     if not argv or any("\0" in arg for arg in argv):
         raise ValueError("sandbox command argv must be non-empty and contain no NUL")
+    # argv[0] becomes --entrypoint: empty would restore the image's own, `[` is
+    # parsed as JSON by Podman, `-` would read as a flag.
+    if not argv[0] or argv[0][0] in "[-":
+        raise ValueError("sandbox command executable is invalid")
 
     resolved_workdir = validate_workdir(data_dir, workdir)
     mount = f"type=bind,source={resolved_workdir},target={CONTAINER_WORKDIR}"
     if not limits.writable:
         mount += ",readonly"
 
+    file_size = limits.file_size_mb * 1024 * 1024
     return [
         runtime,
         "run",
         "--rm",
         "--name",
         container_name,
+        "--label",
+        SANDBOX_LABEL,
+        "--label",
+        f"{RUN_LABEL_KEY}={run_id}",
         "--pull",
         "never",
         "--network",
         "none",
+        "--ipc",
+        "none",
+        "--cgroupns",
+        "private",
         "--read-only",
         "--tmpfs",
         f"/tmp:rw,noexec,nosuid,nodev,size={limits.tmpfs_mb}m",
@@ -169,6 +218,14 @@ def build_run_args(
         f"{limits.memory_mb}m",
         "--pids-limit",
         str(limits.pids),
+        "--ulimit",
+        f"nofile={limits.open_files}:{limits.open_files}",
+        "--ulimit",
+        f"nproc={limits.pids}:{limits.pids}",
+        "--ulimit",
+        f"fsize={file_size}:{file_size}",
+        "--ulimit",
+        "core=0:0",
         "--cap-drop",
         "ALL",
         "--security-opt",
@@ -179,8 +236,10 @@ def build_run_args(
         mount,
         "--workdir",
         CONTAINER_WORKDIR,
+        "--entrypoint",
+        argv[0],
         image,
-        *argv,
+        *argv[1:],
     ]
 
 
@@ -224,14 +283,15 @@ def run_bounded_subprocess(
 
     stdout_buf = bytearray()
     stderr_buf = bytearray()
+    # keep one byte past the cap so a truncation can be told apart from a fit
     t_out = threading.Thread(
         target=_drain_capped,
-        args=(proc.stdout, max_output_bytes, stdout_buf),
+        args=(proc.stdout, max_output_bytes + 1, stdout_buf),
         daemon=True,
     )
     t_err = threading.Thread(
         target=_drain_capped,
-        args=(proc.stderr, max_output_bytes, stderr_buf),
+        args=(proc.stderr, max_output_bytes + 1, stderr_buf),
         daemon=True,
     )
     t_out.start()
@@ -252,12 +312,25 @@ def run_bounded_subprocess(
     t_err.join(timeout=2.0)
 
     exit_code = -1 if timed_out or proc.returncode is None else proc.returncode
+    truncated = max(len(stdout_buf), len(stderr_buf)) > max_output_bytes
     return ProcessOutput(
         exit_code=exit_code,
-        stdout=stdout_buf.decode("utf-8", errors="replace"),
-        stderr=stderr_buf.decode("utf-8", errors="replace"),
+        stdout=stdout_buf[:max_output_bytes].decode("utf-8", errors="replace"),
+        stderr=stderr_buf[:max_output_bytes].decode("utf-8", errors="replace"),
         timed_out=timed_out,
+        truncated=truncated,
     )
+
+
+def _parse_rootless(runtime: ContainerRuntime, info_stdout: str) -> bool:
+    """Read rootless mode from the runtime's `info` output; unknown means False."""
+    if runtime == "podman":
+        return info_stdout.strip() == "true"
+    try:
+        options: object = json.loads(info_stdout)
+    except ValueError:
+        return False
+    return isinstance(options, list) and "name=rootless" in options
 
 
 class ContainerSandbox:
@@ -269,6 +342,7 @@ class ContainerSandbox:
         image: str,
         which: WhichFn | None = None,
         runner: SubprocessRunner | None = None,
+        clock: Clock | None = None,
     ) -> None:
         self._data_dir = data_dir
         self._image = image
@@ -276,54 +350,77 @@ class ContainerSandbox:
         self._runner: SubprocessRunner = (
             runner if runner is not None else run_bounded_subprocess
         )
+        # wall clock: container deadlines must compare across app processes
+        self._clock: Clock = clock if clock is not None else time.time
+        self._status_cache: tuple[float, SandboxStatus] | None = None
 
-    def _detect_runtime(self) -> ContainerRuntime | None:
+    def _detect_runtime(self) -> tuple[ContainerRuntime, bool] | None:
+        """Return the first reachable runtime and whether it runs rootless."""
         candidates: tuple[ContainerRuntime, ...] = ("docker", "podman")
         for candidate in candidates:
             if self._which(candidate) is None:
                 continue
             try:
                 probe = self._runner(
-                    [candidate, "info"], PROBE_TIMEOUT_S, PROBE_MAX_BYTES
+                    [candidate, "info", "--format", _INFO_FORMAT[candidate]],
+                    PROBE_TIMEOUT_S,
+                    PROBE_MAX_BYTES,
                 )
             except OSError:
                 continue
             if probe.exit_code == 0 and not probe.timed_out:
-                return candidate
+                return candidate, _parse_rootless(candidate, probe.stdout)
         return None
 
-    def _image_present(self, runtime: ContainerRuntime) -> bool:
+    def _image_id(self, runtime: ContainerRuntime) -> str | None:
+        """Resolve the configured image tag to its immutable local ID."""
         try:
             probe = self._runner(
-                [runtime, "image", "inspect", self._image],
+                [runtime, "image", "inspect", "--format", "{{.Id}}", self._image],
                 PROBE_TIMEOUT_S,
                 PROBE_MAX_BYTES,
             )
         except OSError:
-            return False
-        return probe.exit_code == 0 and not probe.timed_out
+            return None
+        image_id = probe.stdout.strip()
+        if probe.exit_code != 0 or probe.timed_out:
+            return None
+        return image_id if _IMAGE_ID_RE.fullmatch(image_id) else None
 
     def status(self) -> SandboxStatus:
-        """Probe the local container runtime and whether the configured image exists."""
-        runtime = self._detect_runtime()
-        if runtime is None:
+        """Report runtime, image and rootless mode, cached for `STATUS_CACHE_S`."""
+        now = self._clock()
+        cached = self._status_cache
+        if cached is not None and 0 <= now - cached[0] < STATUS_CACHE_S:
+            return cached[1]
+        status = self._probe_status()
+        self._status_cache = (now, status)
+        return status
+
+    def _probe_status(self) -> SandboxStatus:
+        detected = self._detect_runtime()
+        if detected is None:
             return SandboxStatus(
                 available=False,
                 runtime=None,
                 image_present=False,
+                rootless=False,
                 reason="No container runtime (Docker or Podman) is available.",
             )
-        if not self._image_present(runtime):
+        runtime, rootless = detected
+        if self._image_id(runtime) is None:
             return SandboxStatus(
                 available=False,
                 runtime=runtime,
                 image_present=False,
+                rootless=rootless,
                 reason=f"Sandbox image '{self._image}' is not present locally.",
             )
         return SandboxStatus(
             available=True,
             runtime=runtime,
             image_present=True,
+            rootless=rootless,
             reason=None,
         )
 
@@ -341,23 +438,29 @@ class ContainerSandbox:
                 "workdir must be an existing directory inside data_dir"
             )
 
-        runtime = self._detect_runtime()
-        if runtime is None:
+        detected = self._detect_runtime()
+        if detected is None:
             raise ServiceUnavailableError(
                 "sandbox_unavailable",
                 "No container runtime (Docker or Podman) is available.",
             )
-        if not self._image_present(runtime):
+        runtime = detected[0]  # a rootful runtime still runs (owner, option A)
+        image_id = self._image_id(runtime)
+        if image_id is None:
             raise ServiceUnavailableError(
                 "sandbox_image_missing",
                 f"Sandbox image '{self._image}' is not present locally.",
             )
+        self._sweep_dead_containers(runtime)
 
-        container_name = f"tailor-sbx-{secrets.token_hex(8)}"
+        run_id = secrets.token_hex(8)
+        deadline = math.ceil(self._clock() + active_limits.timeout_s)
+        container_name = f"tailor-sbx-{deadline}-{run_id}"
         cmd = build_run_args(
             runtime=runtime,
-            image=self._image,
+            image=image_id,
             container_name=container_name,
+            run_id=run_id,
             argv=argv,
             workdir=resolved_workdir,
             data_dir=self._data_dir,
@@ -372,7 +475,37 @@ class ContainerSandbox:
             stdout=out.stdout,
             stderr=out.stderr,
             timed_out=out.timed_out,
+            truncated=out.truncated,
         )
+
+    def _sweep_dead_containers(self, runtime: ContainerRuntime) -> None:
+        """Remove labelled sandbox containers whose run deadline has passed."""
+        listing = [runtime, "ps", "-a", "--filter", f"label={SANDBOX_LABEL}"]
+        try:
+            out = self._runner(
+                [*listing, "--format", "{{.Names}}"], CLEANUP_TIMEOUT_S, PROBE_MAX_BYTES
+            )
+        except OSError as exc:
+            logger.warning("sandbox sweep could not list containers: %s", exc)
+            return
+        if out.exit_code != 0 or out.timed_out:
+            logger.warning("sandbox sweep could not list containers")
+            return
+        horizon = self._clock() - SWEEP_GRACE_S
+        dead = [
+            name
+            for name in out.stdout.split()
+            if (match := _SANDBOX_NAME_RE.fullmatch(name))
+            and int(match.group(1)) < horizon
+        ]
+        if not dead:
+            return
+        try:
+            self._runner(
+                [runtime, "rm", "-f", *dead], CLEANUP_TIMEOUT_S, PROBE_MAX_BYTES
+            )
+        except OSError as exc:
+            logger.warning("sandbox sweep could not remove containers: %s", exc)
 
     def _force_stop(self, runtime: ContainerRuntime, container_name: str) -> None:
         """Kill and remove a timed-out container in the daemon."""

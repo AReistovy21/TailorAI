@@ -336,7 +336,14 @@ def test_build_run_args_given_missing_runtime_raises_sandbox_unavailable(
 
 
 @pytest.mark.parametrize(
-    "bad_argv", [[], ["python", "ok\0bad"], ["", "-V"], ['["sh", "-c"]', "id"]]
+    "bad_argv",
+    [
+        [],
+        ["python", "ok\0bad"],
+        ["", "-V"],
+        ["--privileged", "-V"],
+        ['["sh", "-c"]', "id"],
+    ],
 )
 def test_build_run_args_given_invalid_argv_raises_value_error(
     tmp_path: Path, bad_argv: list[str]

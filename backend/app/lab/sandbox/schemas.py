@@ -20,6 +20,7 @@ class SandboxStatusRead(ApiModel):
     available: bool
     runtime: ContainerRuntime | None
     image_present: bool
+    rootless: bool
     reason: str | None
 
     @classmethod
@@ -29,5 +30,6 @@ class SandboxStatusRead(ApiModel):
             available=status.available,
             runtime=status.runtime,
             image_present=status.image_present,
+            rootless=status.rootless,
             reason=status.reason,
         )
