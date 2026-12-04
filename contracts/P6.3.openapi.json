@@ -1,0 +1,487 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "P6.3 LoRA / QLoRA training as a job",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/lab/training-runs": {
+      "post": {
+        "operationId": "startTraining",
+        "summary": "Start a LoRA or QLoRA training job on a downloaded model folder with an imported dataset (P6.2). The job is a normal job (kind training): follow it on GET /api/lab/jobs/{jobId}/stream. Each optimizer log step is one 'log' event whose line is the JSON text {\"step\": n, \"totalSteps\": m, \"loss\": x, \"learningRate\": y}; the last log line is {\"done\": {\"steps\": n, \"finalLoss\": x | null}}. Cancel with the job cancel call; a cancelled run leaves no adapter. The result is a folder artifact of kind adapter (adapter_config.json and the weights) linked on the run. Training data never leaves the machine. Only one training per user can be live. Without the optional training packages (peft, trl, bitsandbytes for qlora) the call is refused: no weaker fallback. Quality is not claimed: P6.5 evaluates the adapter.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrainingCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Job queued (kind training)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF token missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code model_file_not_found (the folder has no succeeded folder download of this user), training_dataset_not_found or machine_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code hardware_insufficient (below the D4 minimum for the method on that machine; the message says which number is short), training_running (a training of this user is still queued or running) or training_dependency_missing (peft, trl or bitsandbytes not installed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Body malformed (validation shape), or code invalid_model_file (the path leaves the models folder) or invalid_model_kind (not a folder org/name), or alpha_rank_invalid (alpha more than 8 times the rank)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listTrainingRuns",
+        "summary": "Training runs of the user, newest first",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingRunList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bad limit or offset",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/training-runs/{runId}": {
+      "get": {
+        "operationId": "getTrainingRun",
+        "summary": "One training run",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainingRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code training_run_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DomainError": {
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Job": {
+        "type": "object",
+        "description": "Same shape as the job returned by POST /api/lab/jobs; follow it on GET /api/lab/jobs/{jobId}/stream"
+      },
+      "TrainingCreate": {
+        "type": "object",
+        "required": [
+          "baseModel",
+          "datasetId",
+          "method"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "baseModel": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "org/name, a succeeded folder download of this user (safetensors)"
+          },
+          "datasetId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A dataset imported with P6.2"
+          },
+          "machineId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Default: the local machine"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "qlora",
+              "lora16"
+            ],
+            "description": "The hardware gate of P6.1 (decision D4) is checked here too"
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 4,
+            "maximum": 128,
+            "default": 16
+          },
+          "alpha": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512,
+            "default": 32
+          },
+          "learningRate": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "default": 0.0002
+          },
+          "epochs": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 1
+          },
+          "batchSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "default": 4
+          },
+          "maxSeqLength": {
+            "type": "integer",
+            "minimum": 128,
+            "maximum": 8192,
+            "default": 1024
+          },
+          "maxSteps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 100000,
+            "description": "Optional cap on optimizer steps (smoke runs); null means the epochs decide"
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "default": 42
+          }
+        }
+      },
+      "TrainingRun": {
+        "type": "object",
+        "required": [
+          "id",
+          "jobId",
+          "baseModel",
+          "datasetId",
+          "machineId",
+          "params",
+          "status",
+          "errorCode",
+          "message",
+          "createdAt",
+          "durationSeconds",
+          "finalLoss",
+          "adapterArtifactId"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "baseModel": {
+            "type": "string"
+          },
+          "datasetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "machineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "params": {
+            "type": "object",
+            "required": [
+              "method",
+              "rank",
+              "alpha",
+              "learningRate",
+              "epochs",
+              "batchSize",
+              "maxSeqLength",
+              "maxSteps",
+              "seed"
+            ],
+            "properties": {
+              "method": {
+                "type": "string",
+                "enum": [
+                  "qlora",
+                  "lora16"
+                ],
+                "description": "The hardware gate of P6.1 (decision D4) is checked here too"
+              },
+              "rank": {
+                "type": "integer",
+                "minimum": 4,
+                "maximum": 128,
+                "default": 16
+              },
+              "alpha": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 512,
+                "default": 32
+              },
+              "learningRate": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "default": 0.0002
+              },
+              "epochs": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10,
+                "default": 1
+              },
+              "batchSize": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 64,
+                "default": 4
+              },
+              "maxSeqLength": {
+                "type": "integer",
+                "minimum": 128,
+                "maximum": 8192,
+                "default": 1024
+              },
+              "maxSteps": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 100000,
+                "description": "Optional cap on optimizer steps (smoke runs); null means the epochs decide"
+              },
+              "seed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647,
+                "default": 42
+              }
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "errorCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "durationSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "finalLoss": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "adapterArtifactId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Set when the run succeeded"
+          }
+        }
+      },
+      "TrainingRunList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrainingRun"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  }
+}
