@@ -83,6 +83,7 @@
           "available",
           "runtime",
           "imagePresent",
+          "rootless",
           "reason"
         ],
         "properties": {
@@ -100,6 +101,10 @@
           "imagePresent": {
             "type": "boolean",
             "description": "the configured sandbox image exists locally (it is never pulled at run time, the container has no network)"
+          },
+          "rootless": {
+            "type": "boolean",
+            "description": "the runtime runs without root privileges (Podman rootless, or Docker in rootless mode). false means a container escape would reach a root daemon: the sandbox still runs, the UI shows a warning (owner decision, option A)"
           },
           "reason": {
             "type": "string",
