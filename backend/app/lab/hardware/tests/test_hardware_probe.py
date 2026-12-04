@@ -1,7 +1,7 @@
 import subprocess
 from unittest.mock import patch
 
-from app.lab.hardware.probe import SystemProbe, parse_nvidia_smi
+from app.lab.hardware.probe import SystemProbe, parse_nvidia_smi, ram_available_bytes
 
 
 def test_parse_nvidia_smi_given_two_gpus_returns_both() -> None:
@@ -40,3 +40,8 @@ def test_system_probe_given_failing_nvidia_smi_reports_cpu_only_machine() -> Non
     failure = subprocess.CalledProcessError(9, "nvidia-smi")
     with patch("subprocess.run", side_effect=failure):
         assert SystemProbe().read().gpus == []
+
+
+def test_ram_available_bytes_is_positive_and_below_total() -> None:
+    available = ram_available_bytes()
+    assert 0 < available <= SystemProbe().read().ram_total_bytes
