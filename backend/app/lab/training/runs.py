@@ -10,7 +10,8 @@ import shutil
 import threading
 import time
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 from uuid import UUID
@@ -54,15 +55,26 @@ ADAPTERS_FOLDER = "adapters"
 ADAPTER_FORMAT = "adapter"
 _FORBIDDEN_CHARS = ("\\", "\0", ":")
 _INTERRUPTED_MESSAGE = "The server restarted during training"
+RESTART_GRACE_S = 30
 
-# Serializes the check-then-submit critical section in a single app process.
+# shortcut: per process only (one app process) and held during database calls,
+# a hung database stalls every start request; upgrade to a database advisory
+# lock if the app runs with several processes.
 _START_LOCK = threading.Lock()
 
 logger = logging.getLogger(__name__)
 
 
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
 def _reconcile_status(
-    row: TrainingRun, job: Job | None, runner: JobRunner
+    row: TrainingRun,
+    job: Job | None,
+    runner: JobRunner,
+    *,
+    now: Callable[[], datetime] | None = None,
 ) -> tuple[TrainingStatus, str | None, str | None]:
     """Compute display status for queued/running rows from the Core job and runner."""
     if row.status not in ("queued", "running"):
@@ -77,6 +89,10 @@ def _reconcile_status(
         message = job.message if job.message is not None else row.message
         return status, error_code, message
     if not runner.is_active(row.job_id):
+        if job is not None and job.created_at is not None:
+            clock = now or _utc_now
+            if (clock() - job.created_at).total_seconds() < RESTART_GRACE_S:
+                return cast(TrainingStatus, row.status), row.error_code, row.message
         return "failed", "interrupted", _INTERRUPTED_MESSAGE
     return cast(TrainingStatus, row.status), row.error_code, row.message
 
@@ -382,9 +398,13 @@ def _make_handler(
                 )
             )
         except DomainError as error:
+            if artifact_committed:
+                logger.warning(
+                    "Post-commit training step failed: %s", type(error).__name__
+                )
+                return
             duration = int(time.monotonic() - started)
-            if not artifact_committed:
-                _cleanup_dir(spec.output_dir)
+            _cleanup_dir(spec.output_dir)
             if ctx.is_cancelled():
                 asyncio.run(
                     _update_run(
@@ -408,9 +428,13 @@ def _make_handler(
             )
             raise JobFailure(error.code, error.message) from None
         except Exception as error:  # noqa: BLE001  # never leak host paths or traces
+            if artifact_committed:
+                logger.warning(
+                    "Post-commit training step failed: %s", type(error).__name__
+                )
+                return
             duration = int(time.monotonic() - started)
-            if not artifact_committed:
-                _cleanup_dir(spec.output_dir)
+            _cleanup_dir(spec.output_dir)
             if ctx.is_cancelled():
                 asyncio.run(
                     _update_run(
@@ -549,6 +573,8 @@ async def list_runs(
     owner_id: UUID,
     limit: int,
     offset: int,
+    *,
+    now: Callable[[], datetime] | None = None,
 ) -> TrainingRunList:
     """The owner's training runs, newest first."""
     total = await session.scalar(
@@ -574,7 +600,7 @@ async def list_runs(
     items: list[TrainingRunRead] = []
     for row in rows:
         status, error_code, message = _reconcile_status(
-            row, jobs_by_id.get(row.job_id), runner
+            row, jobs_by_id.get(row.job_id), runner, now=now
         )
         items.append(
             _to_read(
@@ -594,6 +620,8 @@ async def get_run(
     runner: JobRunner,
     owner_id: UUID,
     run_id: UUID,
+    *,
+    now: Callable[[], datetime] | None = None,
 ) -> TrainingRunRead:
     """One training run owned by `owner_id`, or 404."""
     row = await session.scalar(
@@ -609,7 +637,7 @@ async def get_run(
         if row.status in ("queued", "running")
         else None
     )
-    status, error_code, message = _reconcile_status(row, job, runner)
+    status, error_code, message = _reconcile_status(row, job, runner, now=now)
     return _to_read(
         row,
         status=status,
