@@ -282,7 +282,12 @@ def test_verified_given_valid_body_returns_202_and_streams_attempts_then_done(
     assert lines[0]["attempt"] == 1
     assert lines[0]["temperature"] == pytest.approx(0.2)
     assert [g["gate"] for g in lines[0]["gates"]] == ["syntax", "execute"]  # type: ignore[attr-defined]
-    assert lines[-1] == {"done": {"passed": True, "attempts": 1, "code": "print(1)\n"}}
+    assert lines[-1]["done"] == {
+        "passed": True,
+        "attempts": 1,
+        "code": "print(1)\n",
+        "codeTruncated": False,
+    }
     assert events[-1][0] == "done"
     assert sandbox.calls[0].code_seen == "print(1)\n"
     assert REQUESTS[0].max_tokens == 512

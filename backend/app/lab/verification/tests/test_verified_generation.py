@@ -8,6 +8,7 @@ import pytest
 
 from app.lab.engines.contract import GenerationRequest, TokenEvent
 from app.lab.verification.service import (
+    DONE_CODE_MAX,
     attempt_temperature,
     extract_code,
     run_gates,
@@ -126,7 +127,12 @@ def test_verified_generation_given_two_failures_then_a_pass_stops_at_attempt_3(
     assert [a["temperature"] for a in attempts] == pytest.approx([0.2, 0.4, 0.6])
     assert [a["gates"][0]["passed"] for a in attempts] == [False, False, True]  # type: ignore[index]
     assert attempts[0]["gates"][0]["gate"] == "syntax"  # type: ignore[index]
-    assert lines[-1] == {"done": {"passed": True, "attempts": 3, "code": "print(1)\n"}}
+    assert lines[-1]["done"] == {
+        "passed": True,
+        "attempts": 3,
+        "code": "print(1)\n",
+        "codeTruncated": False,
+    }
     assert engine.closed
 
 
@@ -138,7 +144,14 @@ def test_verified_generation_given_no_pass_ends_with_passed_false_and_last_code(
     lines = _run(tmp_path, engine, max_attempts=3)
 
     assert len(lines) == 4
-    assert lines[-1] == {"done": {"passed": False, "attempts": 3, "code": "x = ("}}
+    assert lines[-1] == {
+        "done": {
+            "passed": False,
+            "attempts": 3,
+            "code": "x = (",
+            "codeTruncated": False,
+        }
+    }
     assert engine.closed
 
 
@@ -159,3 +172,63 @@ def test_verified_generation_does_not_log_tokens(tmp_path: Path) -> None:
 
     assert all("text" not in line for line in lines)
     assert len(lines) == 2
+
+
+# --- the done line: code cut at DONE_CODE_MAX characters ------------------------
+
+LINE_MAX = 16000  # the job runner cuts longer log lines
+
+
+def _done_line(code: str) -> str:
+    ctx = FakeCtx()
+    run_verified_generation(
+        ctx,
+        lambda: ScriptedEngine([code]),
+        GenerationRequest(prompt="write code", max_tokens=64, chat=True),
+        lambda _code: [],
+        1,
+        0.2,
+        0.2,
+    )
+    return ctx.lines[-1]
+
+
+def test_done_given_12000_characters_keeps_the_code_whole() -> None:
+    code = "x" * 12000
+
+    done = json.loads(_done_line(code))["done"]
+
+    assert DONE_CODE_MAX == 12000
+    assert done["code"] == code
+    assert done["codeTruncated"] is False
+
+
+def test_done_given_12001_characters_cuts_at_12000_and_flags_it() -> None:
+    line = _done_line("y" * 12001)
+
+    done = json.loads(line)["done"]  # still valid JSON
+    assert done["code"] == "y" * 12000
+    assert done["codeTruncated"] is True
+    assert len(line) < LINE_MAX
+
+
+@pytest.mark.parametrize("char", ["é", "漢", "😀"])
+def test_done_given_multi_byte_characters_counts_characters_and_fits_a_line(
+    char: str,
+) -> None:
+    line = _done_line(char * 12001)
+
+    done = json.loads(line)["done"]
+    assert done["code"] == char * 12000
+    assert done["codeTruncated"] is True
+    assert len(line) < LINE_MAX
+
+
+@pytest.mark.parametrize("char", [chr(10), chr(34), chr(1)])  # newline, quote, control
+def test_done_given_characters_json_escapes_still_fits_a_line(char: str) -> None:
+    line = _done_line("a" + char * 11999)
+
+    done = json.loads(line)["done"]
+    assert len(line) < LINE_MAX
+    assert done["codeTruncated"] is True
+    assert ("a" + char * 11999).startswith(done["code"])
