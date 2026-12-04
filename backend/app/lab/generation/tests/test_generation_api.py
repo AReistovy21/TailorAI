@@ -61,7 +61,11 @@ def data_dir(app: Flask, tmp_path: Path) -> Iterator[Path]:
     GATE.clear()
     yield tmp_path
     GATE.set()  # let a blocked job end before the database goes away
-    time.sleep(0.3)
+    # wait for every handler: one still writing deadlocks the next test's TRUNCATE
+    runner = app.extensions["jobs_runner"]
+    deadline = time.monotonic() + 15
+    while runner._active and time.monotonic() < deadline:  # noqa: SLF001
+        time.sleep(0.05)
 
 
 def _engine() -> InferenceEngine:

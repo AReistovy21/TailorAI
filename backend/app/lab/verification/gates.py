@@ -24,6 +24,8 @@ CODE_FILE = "main.py"
 MAX_CODE_CHARS = 20000
 START_UP_ALLOWANCE_S = 5
 LINT_TIMEOUT_S = 30.0
+# Kill from inside the container too, in case the app dies and never stops it.
+BACKSTOP_S = 10
 _CODE_PATH = f"{CONTAINER_WORKDIR}/{CODE_FILE}"
 # The file mode is set by the host mount (0777 on Docker Desktop), not by the code.
 _IGNORE = ("--extend-ignore", "EXE001,EXE002")
@@ -101,8 +103,18 @@ class LintGate:
 
     def check(self, ctx: GateContext) -> GateResult:
         limits = SandboxLimits(timeout_s=LINT_TIMEOUT_S)
-        argv = ["ruff", "check", "--no-cache", "--isolated", *_IGNORE, _CODE_PATH]
-        result = ctx.sandbox.run(argv, ctx.workdir, limits, ctx.should_cancel)
+        argv = [
+            "ruff",
+            "check",
+            "--no-cache",
+            "--isolated",
+            "--ignore-noqa",  # noqa comments in the model's code must not pass
+            *_IGNORE,
+            _CODE_PATH,
+        ]
+        result = ctx.sandbox.run(
+            _backstopped(argv, limits), ctx.workdir, limits, ctx.should_cancel
+        )
         return _judge("lint", result, limits)
 
 
@@ -112,8 +124,15 @@ class ExecuteGate:
     def check(self, ctx: GateContext) -> GateResult:
         limits = SandboxLimits(timeout_s=ctx.timeout_seconds + START_UP_ALLOWANCE_S)
         argv = ["python", _CODE_PATH]
-        result = ctx.sandbox.run(argv, ctx.workdir, limits, ctx.should_cancel)
+        result = ctx.sandbox.run(
+            _backstopped(argv, limits), ctx.workdir, limits, ctx.should_cancel
+        )
         return _judge("execute", result, limits)
+
+
+def _backstopped(argv: list[str], limits: SandboxLimits) -> list[str]:
+    """`argv` under coreutils `timeout`, killed `BACKSTOP_S` after the host limit."""
+    return ["timeout", "-s", "KILL", f"{limits.timeout_s + BACKSTOP_S:g}", *argv]
 
 
 def _judge(gate: GateName, result: SandboxResult, limits: SandboxLimits) -> GateResult:

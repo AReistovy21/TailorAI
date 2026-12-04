@@ -2,6 +2,7 @@
 
 import json
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -475,7 +476,7 @@ def test_sweep_given_no_workdirs_folder_does_nothing(tmp_path: Path) -> None:
 def test_sweep_once_runs_only_at_the_first_call_of_the_process(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(service, "_SWEPT", service.threading.Event())
+    monkeypatch.setattr(service, "_SWEPT", threading.Event())
     root = tmp_path / WORKDIRS
     first, second = root / ("e" * 32), root / ("f" * 32)
     first.mkdir(parents=True)

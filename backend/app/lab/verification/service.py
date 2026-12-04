@@ -4,16 +4,19 @@ import json
 import logging
 import re
 import shutil
+import stat
+import threading
 import time
 import uuid
 from collections.abc import Callable, Iterable
-from dataclasses import asdict, replace
+from dataclasses import replace
 from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, ServiceUnavailableError, UnprocessableError
+from app.core.jobs import service as jobs_service
 from app.core.jobs.models import Job, JobStatus
 from app.core.jobs.runner import JobFailure, JobHandler, JobRunner
 from app.lab.downloads.paths import UnsafePathError
@@ -21,7 +24,13 @@ from app.lab.engines.contract import GenerationRequest, InferenceEngine
 from app.lab.engines.errors import EngineNotInstalledError
 from app.lab.engines.registry import EngineRegistry
 from app.lab.generation.domain import ResolvedModel
-from app.lab.generation.service import GenerationContext, stream_reply
+from app.lab.generation.service import (
+    LIVE_JOBS_LOCK,
+    GenerationContext,
+    require_no_live_generation,
+    stream_reply,
+)
+from app.lab.machines.target import resolve_machine_target
 from app.lab.sandbox.service import Sandbox
 from app.lab.verification.gates import (
     CODE_FILE,
@@ -39,12 +48,22 @@ KIND_VERIFICATION = "verification"
 KIND_VERIFIED_GENERATION = "verified_generation"
 MESSAGE_MAX_CHARS = 4000
 DONE_CODE_MAX = 12000
-# The job runner cuts log lines at 16000 characters; JSON escapes can grow the code.
-DONE_LINE_MAX = 15000
+# The job runner cuts log lines at 16000 characters; JSON escapes can grow a text.
+LOG_LINE_MAX = 15000
 MAX_TEMPERATURE = 1.0
 MAX_LIVE_VERIFICATIONS = 2
+# Live jobs of all users that use the sandbox (lint or execute), in this process.
+MAX_LIVE_SANDBOX_JOBS = 4
 # Fresh per-run workdirs live here, under the data directory.
 WORKDIRS = "verifications"
+# A workdir older than this is a leftover of a crashed process.
+STALE_WORKDIR_S = 3600
+_WORKDIR_NAME = re.compile(r"^[0-9a-f]{32}$")
+_LIVE = (JobStatus.QUEUED, JobStatus.RUNNING)
+_SANDBOX_KINDS = (KIND_VERIFICATION, KIND_VERIFIED_GENERATION)
+# Ids of the jobs queued with a sandbox gate: the jobs table does not store gates.
+_SANDBOX_JOBS: set[uuid.UUID] = set()
+_SWEPT = threading.Event()
 
 _FENCE = re.compile(r"```[^\n`]*\n(.*?)```", re.DOTALL)
 
@@ -78,13 +97,11 @@ async def require_free_verification_slot(
     session: AsyncSession, runner: JobRunner, owner_id: uuid.UUID
 ) -> None:
     """Refuse a verification while `MAX_LIVE_VERIFICATIONS` of the owner are live."""
-    # shortcut: check then create is not atomic (as the generation check), two
-    # simultaneous requests can both pass; upgrade with a claim if that matters.
     live = await session.scalars(
         select(Job.id).where(
             Job.owner_id == owner_id,
             Job.kind == KIND_VERIFICATION,
-            Job.status.in_((JobStatus.QUEUED, JobStatus.RUNNING)),
+            Job.status.in_(_LIVE),
         )
     )
     if sum(1 for job_id in live if runner.is_active(job_id)) >= MAX_LIVE_VERIFICATIONS:
@@ -160,7 +177,7 @@ def make_verification_handler(check: Check, code: str) -> JobHandler:
         if ctx.is_cancelled():
             return
         for result in results:
-            ctx.log(json.dumps(asdict(result)))
+            ctx.log(gate_line(result))
         failed = next((r.gate for r in results if not r.passed), None)
         ctx.log(json.dumps({"done": {"passed": failed is None, "failedGate": failed}}))
 
@@ -233,6 +250,8 @@ def run_verified_generation(
     clock: Callable[[], float] = time.monotonic,
 ) -> None:
     """Generate and verify up to `max_attempts` times, warmer after each failure."""
+    if ctx.is_cancelled():
+        return  # cancelled while queued: never start the engine
     engine = _start(make_engine)
     try:
         passed, code, attempt = False, "", 0
@@ -252,15 +271,7 @@ def run_verified_generation(
             if ctx.is_cancelled():
                 return
             passed = all(r.passed for r in results)
-            ctx.log(
-                json.dumps(
-                    {
-                        "attempt": attempt,
-                        "temperature": temperature,
-                        "gates": [asdict(r) for r in results],
-                    }
-                )
-            )
+            ctx.log(attempt_line(attempt, temperature, results))
             ctx.set_progress(min(99, attempt * 100 // max_attempts))
             if passed:
                 break
@@ -269,20 +280,184 @@ def run_verified_generation(
         engine.close()
 
 
+def fit_line(build: Callable[[list[str]], object], texts: list[str]) -> str:
+    """JSON of `build(texts)` in at most `LOG_LINE_MAX` characters.
+
+    Shortens the longest text until the line fits; texts are cut before encoding,
+    so a JSON string is never cut in the middle.
+    """
+    texts = list(texts)
+    while True:
+        line = json.dumps(build(texts), ensure_ascii=False)
+        excess = len(line) - LOG_LINE_MAX
+        longest = max(range(len(texts)), key=lambda i: len(texts[i]), default=None)
+        if excess <= 0 or longest is None or not texts[longest]:
+            return line  # nothing left to cut: the fixed part alone is small
+        # each character removed takes at least one character off the line
+        texts[longest] = texts[longest][: max(0, len(texts[longest]) - excess)]
+
+
+def gate_line(result: GateResult) -> str:
+    """The log line of one gate."""
+    return fit_line(
+        lambda t: {"gate": result.gate, "passed": result.passed, "message": t[0]},
+        [result.message],
+    )
+
+
+def attempt_line(attempt: int, temperature: float, results: list[GateResult]) -> str:
+    """The log line of one attempt of a verified generation."""
+    return fit_line(
+        lambda t: {
+            "attempt": attempt,
+            "temperature": temperature,
+            "gates": [
+                {"gate": r.gate, "passed": r.passed, "message": m}
+                for r, m in zip(results, t, strict=True)
+            ],
+        },
+        [r.message for r in results],
+    )
+
+
 def done_line(passed: bool, attempts: int, code: str) -> str:
     """The closing log line, with `code` cut so the line stays valid JSON."""
-    cut = code[:DONE_CODE_MAX]
-    while True:
-        done = {
-            "passed": passed,
-            "attempts": attempts,
-            "code": cut,
-            "codeTruncated": len(cut) < len(code),
-        }
-        line = json.dumps({"done": done}, ensure_ascii=False)
-        if len(line) <= DONE_LINE_MAX:
-            return line
-        cut = cut[: len(cut) * DONE_LINE_MAX // len(line) - 1]
+    return fit_line(
+        lambda t: {
+            "done": {
+                "passed": passed,
+                "attempts": attempts,
+                "code": t[0],
+                "codeTruncated": len(t[0]) < len(code),
+            }
+        },
+        [code[:DONE_CODE_MAX]],
+    )
+
+
+async def _require_sandbox_capacity(session: AsyncSession, runner: JobRunner) -> None:
+    live = await session.scalars(
+        select(Job.id).where(Job.kind.in_(_SANDBOX_KINDS), Job.status.in_(_LIVE))
+    )
+    _SANDBOX_JOBS.intersection_update(j for j in _SANDBOX_JOBS if runner.is_active(j))
+    if sum(1 for job_id in live if job_id in _SANDBOX_JOBS) >= MAX_LIVE_SANDBOX_JOBS:
+        raise ConflictError(
+            "sandbox_busy",
+            f"{MAX_LIVE_SANDBOX_JOBS} sandbox jobs are already running: retry later.",
+        )
+
+
+async def _queue(
+    session: AsyncSession,
+    runner: JobRunner,
+    owner_id: uuid.UUID,
+    kind: str,
+    machine_id: uuid.UUID | None,
+    handler: JobHandler,
+    uses_sandbox: bool,
+) -> Job:
+    job, handler = await jobs_service.create_job(
+        session, owner_id, kind, machine_id, {kind: handler}, resolve_machine_target
+    )
+    # submitted under the lock: a job not yet active would not count as live
+    runner.submit(handler, job.id, job.machine_id)
+    if uses_sandbox:
+        _SANDBOX_JOBS.add(job.id)
+    return job
+
+
+async def queue_verification(
+    session: AsyncSession,
+    runner: JobRunner,
+    owner_id: uuid.UUID,
+    machine_id: uuid.UUID | None,
+    handler: JobHandler,
+    uses_sandbox: bool,
+) -> Job:
+    """Check the owner's and the sandbox limits, then create and start the job.
+
+    The checks and the creation hold `LIVE_JOBS_LOCK`, a per-process lock: with
+    more than one app process the limits hold per process only.
+    """
+    with LIVE_JOBS_LOCK:
+        await require_free_verification_slot(session, runner, owner_id)
+        if uses_sandbox:
+            await _require_sandbox_capacity(session, runner)
+        return await _queue(
+            session,
+            runner,
+            owner_id,
+            KIND_VERIFICATION,
+            machine_id,
+            handler,
+            uses_sandbox,
+        )
+
+
+async def queue_verified_generation(
+    session: AsyncSession,
+    runner: JobRunner,
+    owner_id: uuid.UUID,
+    machine_id: uuid.UUID | None,
+    handler: JobHandler,
+    uses_sandbox: bool,
+) -> Job:
+    """As `queue_verification`, with the owner's generation slots."""
+    with LIVE_JOBS_LOCK:
+        await require_no_live_generation(session, runner, owner_id)
+        if uses_sandbox:
+            await _require_sandbox_capacity(session, runner)
+        return await _queue(
+            session,
+            runner,
+            owner_id,
+            KIND_VERIFIED_GENERATION,
+            machine_id,
+            handler,
+            uses_sandbox,
+        )
+
+
+def needs_sandbox(gates: Iterable[GateName]) -> bool:
+    """Whether any of the gates runs in the sandbox."""
+    return bool(SANDBOX_GATES & set(gates))
+
+
+def sweep_stale_workdirs(data_dir: Path, now: float) -> None:
+    """Delete workdirs older than `STALE_WORKDIR_S`, left by a crashed process.
+
+    Only real directories named as a run (32 hex characters); links are skipped.
+    """
+    root = data_dir / WORKDIRS
+    if not _is_real_dir(root):
+        return
+    for entry in root.iterdir():
+        if not _WORKDIR_NAME.fullmatch(entry.name) or not _is_real_dir(entry):
+            continue
+        if entry.lstat().st_mtime >= now - STALE_WORKDIR_S:
+            continue
+        try:
+            shutil.rmtree(entry)  # removes links inside, never follows them
+        except OSError as error:
+            logger.warning("stale workdir not removed: %s", type(error).__name__)
+
+
+def _is_real_dir(path: Path) -> bool:
+    try:
+        mode = path.lstat().st_mode
+    except FileNotFoundError:
+        return False
+    return stat.S_ISDIR(mode) and not path.is_junction()
+
+
+def sweep_stale_workdirs_once(
+    data_dir: Path, clock: Callable[[], float] = time.time
+) -> None:
+    """`sweep_stale_workdirs` at the first call of the process only."""
+    if _SWEPT.is_set():
+        return
+    _SWEPT.set()
+    sweep_stale_workdirs(data_dir, clock())
 
 
 def make_verified_generation_handler(

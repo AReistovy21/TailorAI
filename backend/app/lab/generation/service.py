@@ -2,6 +2,7 @@
 
 import json
 import logging
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -31,6 +32,9 @@ KIND = "generation"
 # Job kinds that hold the engine: one of them live per user (P7.2 verified runs).
 LIVE_GENERATION_KINDS: tuple[str, ...] = (KIND, "verified_generation")
 MAX_LIVE_GENERATIONS = 2
+# Held from the live-jobs check to the job's submit, so parallel requests cannot pass
+# the limits; per process (one app process), shared with the verification routes.
+LIVE_JOBS_LOCK = threading.Lock()
 # Reading the job status is a database call: ask every few tokens, not every token.
 CANCEL_CHECK_EVERY_TOKENS = 8
 MIN_PATH_PARTS = 3  # org/name/file
@@ -116,8 +120,7 @@ async def require_no_live_generation(
 ) -> None:
     """Refuse a new generation while `MAX_LIVE_GENERATIONS` jobs of `kinds` of the
     owner are live."""
-    # shortcut: check then create is not atomic, two simultaneous requests can both
-    # pass; upgrade with a claim like ActiveDownloads if that matters.
+    # Atomic only when the caller holds LIVE_JOBS_LOCK until the job is submitted.
     live = await session.scalars(
         select(Job.id).where(
             Job.owner_id == owner_id,

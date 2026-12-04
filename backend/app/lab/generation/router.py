@@ -61,17 +61,18 @@ async def start_generation() -> tuple[Response, int]:
         current_app.extensions["lab_profile_store"],
     )
     runner: JobRunner = current_app.extensions["jobs_runner"]
-    async with get_core_session() as session:
-        await service.require_no_live_generation(session, runner, owner_id)
-        job, handler = await jobs_service.create_job(
-            session,
-            owner_id,
-            service.KIND,
-            target.id,
-            {service.KIND: handler},
-            resolve_machine_target,
-        )
-    runner.submit(handler, job.id, job.machine_id)
+    with service.LIVE_JOBS_LOCK:
+        async with get_core_session() as session:
+            await service.require_no_live_generation(session, runner, owner_id)
+            job, handler = await jobs_service.create_job(
+                session,
+                owner_id,
+                service.KIND,
+                target.id,
+                {service.KIND: handler},
+                resolve_machine_target,
+            )
+        runner.submit(handler, job.id, job.machine_id)
     return Response(
         JobRead.model_validate(job).model_dump_json(by_alias=True),
         mimetype="application/json",
