@@ -31,6 +31,8 @@ class MeasureRecord:
     model_id: str
     quantization: str
     dataset: str
+    artifact_sha256: str | None = None  # None: written before it was recorded
+    dataset_revision: str | None = None  # "unpinned" when lm-eval gave none
 
     def __post_init__(self) -> None:
         if not _KPI_ID.fullmatch(self.kpi_id):
@@ -43,6 +45,10 @@ class MeasureRecord:
         for name in ("config_hash", "env_hash", "catalog_hash"):
             if not _HASH.fullmatch(getattr(self, name)):
                 raise _invalid(f"The {name} must be 64 lower-case hex characters.")
+        if self.artifact_sha256 is not None and not _HASH.fullmatch(
+            self.artifact_sha256
+        ):
+            raise _invalid("The artifact_sha256 must be 64 lower-case hex characters.")
         if self.recorded_at.utcoffset() is None:
             raise _invalid("The time must carry its time zone.")
         object.__setattr__(self, "recorded_at", self.recorded_at.astimezone(UTC))
