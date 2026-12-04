@@ -44,7 +44,7 @@ CLEANUP_TIMEOUT_S: float = 5.0
 PROBE_MAX_BYTES: int = 4096
 _READ_CHUNK_BYTES: int = 4096
 STATUS_CACHE_S: float = 30.0
-CANCEL_POLL_S: float = 0.5
+CANCEL_POLL_S: float = 1.0
 # A timed-out run kills its own container right after the deadline; the sweep
 # waits this long more so it never races a live run of another process.
 SWEEP_GRACE_S: float = 60.0

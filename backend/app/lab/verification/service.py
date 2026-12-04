@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import re
 import shutil
 import stat
@@ -63,7 +64,7 @@ _LIVE = (JobStatus.QUEUED, JobStatus.RUNNING)
 _SANDBOX_KINDS = (KIND_VERIFICATION, KIND_VERIFIED_GENERATION)
 # Ids of the jobs queued with a sandbox gate: the jobs table does not store gates.
 _SANDBOX_JOBS: set[uuid.UUID] = set()
-_SWEPT = threading.Event()
+_SWEEP_ONCE = threading.Lock()
 
 _FENCE = re.compile(r"```[^\n`]*\n(.*?)```", re.DOTALL)
 
@@ -286,7 +287,8 @@ def fit_line(build: Callable[[list[str]], object], texts: list[str]) -> str:
     Shortens the longest text until the line fits; texts are cut before encoding,
     so a JSON string is never cut in the middle.
     """
-    texts = list(texts)
+    # lone surrogates cannot be stored or streamed as UTF-8: they become "?"
+    texts = [t.encode("utf-8", "replace").decode("utf-8") for t in texts]
     while True:
         line = json.dumps(build(texts), ensure_ascii=False)
         excess = len(line) - LOG_LINE_MAX
@@ -427,36 +429,36 @@ def sweep_stale_workdirs(data_dir: Path, now: float) -> None:
     """Delete workdirs older than `STALE_WORKDIR_S`, left by a crashed process.
 
     Only real directories named as a run (32 hex characters); links are skipped.
+    An entry another request removes meanwhile is skipped, never an error.
     """
     root = data_dir / WORKDIRS
-    if not _is_real_dir(root):
-        return
-    for entry in root.iterdir():
-        if not _WORKDIR_NAME.fullmatch(entry.name) or not _is_real_dir(entry):
-            continue
-        if entry.lstat().st_mtime >= now - STALE_WORKDIR_S:
+    try:
+        if not _is_real_dir(root.lstat(), root):
+            return
+        entries = list(root.iterdir())
+    except OSError:
+        return  # no workdirs yet
+    for entry in entries:
+        if not _WORKDIR_NAME.fullmatch(entry.name):
             continue
         try:
-            shutil.rmtree(entry)  # removes links inside, never follows them
+            info = entry.lstat()
+            if _is_real_dir(info, entry) and info.st_mtime < now - STALE_WORKDIR_S:
+                shutil.rmtree(entry)  # removes links inside, never follows them
         except OSError as error:
             logger.warning("stale workdir not removed: %s", type(error).__name__)
 
 
-def _is_real_dir(path: Path) -> bool:
-    try:
-        mode = path.lstat().st_mode
-    except FileNotFoundError:
-        return False
-    return stat.S_ISDIR(mode) and not path.is_junction()
+def _is_real_dir(info: os.stat_result, path: Path) -> bool:
+    return stat.S_ISDIR(info.st_mode) and not path.is_junction()
 
 
 def sweep_stale_workdirs_once(
     data_dir: Path, clock: Callable[[], float] = time.time
 ) -> None:
     """`sweep_stale_workdirs` at the first call of the process only."""
-    if _SWEPT.is_set():
-        return
-    _SWEPT.set()
+    if not _SWEEP_ONCE.acquire(blocking=False):
+        return  # never released: the sweep runs once per process
     sweep_stale_workdirs(data_dir, clock())
 
 
