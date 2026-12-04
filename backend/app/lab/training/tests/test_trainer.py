@@ -226,10 +226,9 @@ def test_peft_trainer_given_tiny_llama_trains_lora16_and_reproduces_losses(
     assert not (out_a / "README.md").exists()
 
     forbidden_paths = {
-        str(tmp_path),
-        tmp_path.as_posix(),
-        str(model_dir),
-        model_dir.as_posix(),
+        variant
+        for p in (tmp_path, model_dir)
+        for variant in (str(p), p.as_posix(), json.dumps(str(p))[1:-1])
     }
     for file_path in out_a.rglob("*"):
         if file_path.is_file():

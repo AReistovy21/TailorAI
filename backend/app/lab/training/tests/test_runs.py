@@ -6,6 +6,7 @@ import threading
 import time
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,7 @@ from sqlalchemy import select, text
 
 from app.core.errors import ConflictError
 from app.core.jobs.models import Job, JobLog, JobStatus
+from app.core.jobs.runner import JobContext, JobRunner
 from app.core.settings import Settings
 from app.db.core import build_core_sessionmaker
 from app.db.lab import build_lab_sessionmaker
@@ -639,6 +641,7 @@ def test_ghost_runs_reconcile_status_from_core_job(
                         kind="training",
                         machine_id=machine_id,
                         status=JobStatus.RUNNING,
+                        created_at=datetime.now(UTC) - timedelta(seconds=31),
                     ),
                 ]
             )
@@ -1004,3 +1007,165 @@ def test_start_training_given_invalid_alpha_on_low_vram_returns_422(
     )
     assert resp.status_code == 422
     assert resp.get_json()["detail"]["code"] == "alpha_rank_invalid"
+
+
+def test_reconcile_status_grace_period_for_not_active_queued_job() -> None:
+    t0 = datetime(2026, 12, 4, 12, 0, 0, tzinfo=UTC)
+    job_id = uuid.uuid4()
+    owner_id = uuid.uuid4()
+    machine_id = uuid.uuid4()
+
+    row = TrainingRun(
+        id=uuid.uuid4(),
+        owner_id=owner_id,
+        job_id=job_id,
+        base_model="org/m",
+        dataset_id=uuid.uuid4(),
+        machine_id=machine_id,
+        method="qlora",
+        rank=16,
+        alpha=32,
+        learning_rate=0.0002,
+        epochs=1,
+        batch_size=4,
+        max_seq_length=1024,
+        max_steps=2,
+        seed=42,
+        status="queued",
+    )
+    job = Job(
+        id=job_id,
+        owner_id=owner_id,
+        kind="training",
+        machine_id=machine_id,
+        status=JobStatus.QUEUED,
+        created_at=t0,
+    )
+
+    class _InactiveRunner(JobRunner):
+        def __init__(self) -> None:
+            pass
+
+        def is_active(self, target_job_id: uuid.UUID) -> bool:
+            return False
+
+    runner = _InactiveRunner()
+    assert runs_service.RESTART_GRACE_S == 30
+    assert runs_service._reconcile_status(row, job, runner, now=lambda: t0) == (
+        "queued",
+        None,
+        None,
+    )
+    assert runs_service._reconcile_status(
+        row, job, runner, now=lambda: t0 + timedelta(seconds=31)
+    ) == ("failed", "interrupted", "The server restarted during training")
+
+
+def test_not_active_queued_run_stays_queued_within_grace_and_fails_after_31s(
+    client: FlaskClient,
+    login: LoginFactory,
+    data_dir: Path,  # noqa: F811
+    core_database_url: str,
+    lab_url: str,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = login()
+    _seed_folder_download(data_dir, session.user_id)
+    dataset_id = _import_dataset(client, session)
+    machine_id = uuid.uuid4()
+    job_id = uuid.uuid4()
+    run_id = uuid.uuid4()
+
+    async def seed_fresh_queued() -> None:
+        async with build_core_sessionmaker(core_database_url)() as cs:
+            cs.add(
+                Job(
+                    id=job_id,
+                    owner_id=session.user_id,
+                    kind="training",
+                    machine_id=machine_id,
+                    status=JobStatus.QUEUED,
+                )
+            )
+            await cs.commit()
+        async with build_lab_sessionmaker(lab_url)() as ls:
+            ls.add(
+                TrainingRun(
+                    id=run_id,
+                    owner_id=session.user_id,
+                    job_id=job_id,
+                    base_model="org/m",
+                    dataset_id=uuid.UUID(dataset_id),
+                    machine_id=machine_id,
+                    method="qlora",
+                    rank=16,
+                    alpha=32,
+                    learning_rate=0.0002,
+                    epochs=1,
+                    batch_size=4,
+                    max_seq_length=1024,
+                    max_steps=2,
+                    seed=42,
+                    status="queued",
+                )
+            )
+            await ls.commit()
+
+    run(seed_fresh_queued())
+
+    # Freshly created (< 30s) not-active queued job stays "queued"
+    listed = client.get(RUNS_URL).get_json()["items"]
+    assert listed[0]["id"] == str(run_id)
+    assert listed[0]["status"] == "queued"
+    got = client.get(f"{RUNS_URL}/{run_id}").get_json()
+    assert got["status"] == "queued"
+
+    # Same job 31s later becomes failed / interrupted
+    monkeypatch.setattr(
+        runs_service,
+        "_utc_now",
+        lambda: datetime.now(UTC) + timedelta(seconds=31),
+    )
+    listed_old = client.get(RUNS_URL).get_json()["items"]
+    assert listed_old[0]["status"] == "failed"
+    assert listed_old[0]["errorCode"] == "interrupted"
+    got_old = client.get(f"{RUNS_URL}/{run_id}").get_json()
+    assert got_old["status"] == "failed"
+    assert got_old["errorCode"] == "interrupted"
+
+
+def test_finish_success_given_post_commit_log_error_keeps_run_succeeded_with_artifact(
+    app: Flask,  # noqa: F811
+    client: FlaskClient,
+    login: LoginFactory,
+    data_dir: Path,  # noqa: F811
+    core_database_url: str,
+    fake_trainer: FakeTrainer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = login()
+    _seed_folder_download(data_dir, session.user_id)
+    dataset_id = _import_dataset(client, session)
+
+    real_log = JobContext.log
+
+    def failing_done_log(self: JobContext, line: str) -> None:
+        if '"done"' in line:
+            raise RuntimeError("simulated_post_commit_log_failure")
+        real_log(self, line)
+
+    monkeypatch.setattr(JobContext, "log", failing_done_log)
+
+    resp = client.post(RUNS_URL, json=_base_body(dataset_id), headers=session.headers)
+    assert resp.status_code == 202
+    job_id = resp.get_json()["id"]
+
+    finished = _wait_job(app, core_database_url, job_id)
+    assert finished["status"] == "succeeded"
+
+    run_item = client.get(RUNS_URL).get_json()["items"][0]
+    assert run_item["status"] == "succeeded"
+    assert run_item["errorCode"] is None
+    assert run_item["adapterArtifactId"] is not None
+    assert fake_trainer.output_dirs[0].exists()
+    assert client.get(ARTIFACTS_URL).get_json()["total"] == 1
