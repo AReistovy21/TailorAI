@@ -26,6 +26,7 @@ from app.lab.verification.service import (
     STALE_WORKDIR_S,
     WORKDIRS,
     attempt_line,
+    done_line,
     gate_line,
     run_gates,
     sweep_stale_workdirs,
@@ -476,7 +477,7 @@ def test_sweep_given_no_workdirs_folder_does_nothing(tmp_path: Path) -> None:
 def test_sweep_once_runs_only_at_the_first_call_of_the_process(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(service, "_SWEPT", threading.Event())
+    monkeypatch.setattr(service, "_SWEEP_ONCE", threading.Lock())
     root = tmp_path / WORKDIRS
     first, second = root / ("e" * 32), root / ("f" * 32)
     first.mkdir(parents=True)
@@ -487,3 +488,103 @@ def test_sweep_once_runs_only_at_the_first_call_of_the_process(
 
     assert not first.exists()
     assert second.is_dir()
+
+
+# --- characters JSON can carry but a stored line cannot ---------------------------
+
+ODD_TEXTS = {
+    "lone_surrogate": "a\ud800b" * 2000,
+    "line_separator": "a\u2028b" * 2000,
+    "emoji": "\U0001f600" * 6000,
+}
+
+
+def _assert_storable(line: str) -> None:
+    json.loads(line)
+    assert len(line) < 16000
+    line.encode("utf-8")  # the database and the stream need valid UTF-8
+
+
+@pytest.mark.parametrize("text", ODD_TEXTS.values(), ids=ODD_TEXTS.keys())
+def test_gate_line_given_odd_characters_is_storable(text: str) -> None:
+    _assert_storable(gate_line(GateResult("execute", False, text)))
+
+
+@pytest.mark.parametrize("text", ODD_TEXTS.values(), ids=ODD_TEXTS.keys())
+def test_attempt_line_given_odd_characters_is_storable(text: str) -> None:
+    results = [GateResult("syntax", True, text), GateResult("execute", False, text)]
+
+    _assert_storable(attempt_line(1, 0.2, results))
+
+
+@pytest.mark.parametrize("text", ODD_TEXTS.values(), ids=ODD_TEXTS.keys())
+def test_done_line_given_odd_characters_is_storable(text: str) -> None:
+    _assert_storable(done_line(False, 3, text))
+
+
+# --- the sweep under concurrency -------------------------------------------------
+
+
+def test_sweep_once_given_two_threads_together_sweeps_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service, "_SWEEP_ONCE", threading.Lock())
+    calls: list[float] = []
+    entered = threading.Barrier(2)
+
+    def slow_sweep(data_dir: Path, now: float) -> None:
+        calls.append(now)
+        time.sleep(0.2)
+
+    monkeypatch.setattr(service, "sweep_stale_workdirs", slow_sweep)
+
+    def first_request() -> None:
+        entered.wait()
+        sweep_stale_workdirs_once(tmp_path)
+
+    threads = [threading.Thread(target=first_request) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(5)
+
+    assert len(calls) == 1
+
+
+def test_sweep_given_an_entry_removed_by_another_request_does_not_raise(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / WORKDIRS
+    gone, stale = root / ("1" * 32), root / ("2" * 32)
+    gone.mkdir(parents=True)
+    stale.mkdir()
+    real_lstat = Path.lstat
+    seen: dict[str, int] = {}
+
+    def racing_lstat(self: Path) -> os.stat_result:
+        if self.name == gone.name:
+            seen[self.name] = seen.get(self.name, 0) + 1
+            if seen[self.name] > 1:  # deleted by the other request after its first look
+                raise FileNotFoundError(self)
+        return real_lstat(self)
+
+    monkeypatch.setattr(Path, "lstat", racing_lstat)
+
+    sweep_stale_workdirs(tmp_path, time.time() + 2 * STALE_WORKDIR_S)
+
+    assert not stale.exists()
+
+
+def test_sweep_given_an_entry_gone_before_its_lstat_skips_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / WORKDIRS
+    root.mkdir()
+    stale = root / ("3" * 32)
+    stale.mkdir()
+    phantom = root / ("4" * 32)
+    monkeypatch.setattr(Path, "iterdir", lambda self: iter([phantom, stale]))
+
+    sweep_stale_workdirs(tmp_path, time.time() + 2 * STALE_WORKDIR_S)
+
+    assert not stale.exists()
