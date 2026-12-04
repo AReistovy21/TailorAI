@@ -99,41 +99,44 @@ def test_build_plan_given_eight_blocks_returns_expected_golden_plan() -> None:
     assert plan.layers == 8
     assert plan.base_bits == 4
     expected_overrides = {
-        r"token_embd\.weight": 8,
-        r"output\.weight": 8,
-        r"blk\.0\.": 8,
-        r"blk\.7\.": 8,
-        r"blk\.\d+\.attn_v\.weight": 8,
-        r"blk\.\d+\.attn_output\.weight": 8,
-        r"blk\.5\.(?!attn_v\.|attn_output\.)": 3,
-        r"blk\.2\.(?!attn_v\.|attn_output\.)": 3,
+        r"^token_embd\.weight$": 8,
+        r"^output\.weight$": 8,
+        r"^blk\.0\.": 8,
+        r"^blk\.7\.": 8,
+        r"^blk\.\d+\.attn_v\.weight$": 8,
+        r"^blk\.\d+\.attn_output\.weight$": 8,
+        r"^blk\.5\.(?!attn_v\.|attn_output\.)": 3,
+        r"^blk\.2\.(?!attn_v\.|attn_output\.)": 3,
     }
     assert plan.tensor_overrides == expected_overrides
     assert list(plan.tensor_overrides.items()) == list(expected_overrides.items())
     assert plan.rules == [
         MixedRule(
-            pattern=r"token_embd\.weight", bits=8, reason="sensitive", layer=None
+            pattern=r"^token_embd\.weight$", bits=8, reason="sensitive", layer=None
         ),
-        MixedRule(pattern=r"output\.weight", bits=8, reason="sensitive", layer=None),
-        MixedRule(pattern=r"blk\.0\.", bits=8, reason="sensitive", layer=0),
-        MixedRule(pattern=r"blk\.7\.", bits=8, reason="sensitive", layer=7),
+        MixedRule(pattern=r"^output\.weight$", bits=8, reason="sensitive", layer=None),
+        MixedRule(pattern=r"^blk\.0\.", bits=8, reason="sensitive", layer=0),
+        MixedRule(pattern=r"^blk\.7\.", bits=8, reason="sensitive", layer=7),
         MixedRule(
-            pattern=r"blk\.\d+\.attn_v\.weight", bits=8, reason="sensitive", layer=None
-        ),
-        MixedRule(
-            pattern=r"blk\.\d+\.attn_output\.weight",
+            pattern=r"^blk\.\d+\.attn_v\.weight$",
             bits=8,
             reason="sensitive",
             layer=None,
         ),
         MixedRule(
-            pattern=r"blk\.5\.(?!attn_v\.|attn_output\.)",
+            pattern=r"^blk\.\d+\.attn_output\.weight$",
+            bits=8,
+            reason="sensitive",
+            layer=None,
+        ),
+        MixedRule(
+            pattern=r"^blk\.5\.(?!attn_v\.|attn_output\.)",
             bits=3,
             reason="low_contribution",
             layer=5,
         ),
         MixedRule(
-            pattern=r"blk\.2\.(?!attn_v\.|attn_output\.)",
+            pattern=r"^blk\.2\.(?!attn_v\.|attn_output\.)",
             bits=3,
             reason="low_contribution",
             layer=2,
@@ -197,7 +200,7 @@ def test_build_plan_given_four_blocks_succeeds() -> None:
     assert plan.layers == 4
     low_layers = [r.layer for r in plan.rules if r.reason == "low_contribution"]
     assert low_layers == [2]
-    assert r"blk\.3\." in plan.tensor_overrides
+    assert r"^blk\.3\." in plan.tensor_overrides
 
 
 def test_build_plan_given_three_blocks_raises_analysis_too_small() -> None:
@@ -274,24 +277,52 @@ def test_build_plan_given_generated_patterns_compile_and_match_target_gguf_names
 
     compiled = {pattern: re.compile(pattern) for pattern in plan.tensor_overrides}
 
-    assert compiled[r"token_embd\.weight"].search("token_embd.weight") is not None
-    assert compiled[r"output\.weight"].search("output.weight") is not None
-    assert compiled[r"blk\.0\."].search("blk.0.attn_q.weight") is not None
+    assert compiled[r"^token_embd\.weight$"].search("token_embd.weight") is not None
+    assert compiled[r"^output\.weight$"].search("output.weight") is not None
+    assert compiled[r"^blk\.0\."].search("blk.0.attn_q.weight") is not None
     assert (
-        compiled[r"blk\.3\.(?!attn_v\.|attn_output\.)"].search("blk.3.ffn_down.weight")
+        compiled[r"^blk\.3\.(?!attn_v\.|attn_output\.)"].search("blk.3.ffn_down.weight")
         is not None
     )
     assert (
-        compiled[r"blk\.\d+\.attn_v\.weight"].search("blk.5.attn_v.weight") is not None
-    )
-    assert (
-        compiled[r"blk\.\d+\.attn_output\.weight"].search("blk.5.attn_output.weight")
+        compiled[r"^blk\.\d+\.attn_v\.weight$"].search("blk.5.attn_v.weight")
         is not None
     )
-    low_5 = compiled[r"blk\.5\.(?!attn_v\.|attn_output\.)"]
+    assert (
+        compiled[r"^blk\.\d+\.attn_output\.weight$"].search("blk.5.attn_output.weight")
+        is not None
+    )
+    low_5 = compiled[r"^blk\.5\.(?!attn_v\.|attn_output\.)"]
     assert low_5.search("blk.5.ffn_down.weight") is not None
     assert low_5.search("blk.5.attn_v.weight") is None
     assert low_5.search("blk.5.attn_output.weight") is None
+
+
+def test_build_plan_given_real_gguf_names_matches_exact_expected_rule_sets() -> None:
+    # 12 blocks (0..11), low_share_percent=10 -> k=1; block 1 is lowest middle block.
+    layers = _layers([0.01, 0.05, 0.8, 0.7, 0.6, 0.5, 0.5, 0.5, 0.5, 0.5, 0.9, 0.01])
+    plan = build_plan(
+        layers,
+        MixedPlanCreate(analysis_id=uuid.uuid4(), base_bits=4, low_share_percent=10),
+    )
+
+    def matching_patterns(tensor_name: str) -> set[str]:
+        return {
+            rule.pattern
+            for rule in plan.rules
+            if re.search(rule.pattern, tensor_name) is not None
+        }
+
+    assert matching_patterns("token_embd.weight") == {r"^token_embd\.weight$"}
+    assert matching_patterns("output.weight") == {r"^output\.weight$"}
+    assert matching_patterns("blk.0.attn_q.weight") == {r"^blk\.0\."}
+    assert matching_patterns("blk.3.attn_output.weight") == {
+        r"^blk\.\d+\.attn_output\.weight$"
+    }
+    assert matching_patterns("blk.10.ffn_down.weight") == set()
+    assert matching_patterns("blk.1.attn_k.weight") == {
+        r"^blk\.1\.(?!attn_v\.|attn_output\.)"
+    }
 
 
 # --- Overrides schema, Recipe hash, and GgufQuantizer tests ---
