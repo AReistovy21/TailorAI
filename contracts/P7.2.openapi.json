@@ -61,7 +61,7 @@
             }
           },
           "409": {
-            "description": "code sandbox_unavailable (no container runtime or image on that machine; checked before queueing); code verification_running (two verification jobs of this user are already queued or running)",
+            "description": "code sandbox_unavailable (no container runtime or image on that machine; checked before queueing); code verification_running (two verification jobs of this user are already queued or running); code sandbox_busy (four sandbox jobs of all users are already live: wait and retry)",
             "content": {
               "application/json": {
                 "schema": {
@@ -86,7 +86,7 @@
     "/api/lab/verified-generations": {
       "post": {
         "operationId": "startVerifiedGeneration",
-        "summary": "Generate, verify and retry: the engine answers the prompt, the gates check the answer, and on a failure the generation is repeated with a higher temperature (dynamic temperature: temperatureStart, then +temperatureStep each retry, never above 1.0) up to maxAttempts. A job (kind verified_generation): one 'log' event per attempt with {\"attempt\": n, \"temperature\": t, \"gates\": [{\"gate\": ..., \"passed\": bool, \"message\": ...}]}; the last log line is {\"done\": {\"passed\": bool, \"attempts\": n, \"code\": \"<code of the last attempt>\", \"codeTruncated\": bool}} (code is the text the gates checked: the first fenced block of the last answer or the whole answer; cut at 12000 characters, codeTruncated true when it was cut, so the line stays valid JSON). The job succeeds even when no attempt passed (passed false): the answer is data, not an error. Generation fields behave as in POST /api/lab/generate (P01.15), including grammar and jsonSchema (P7.1); only one generation per user can be live. The code is taken from the first fenced block of the answer when there is one, otherwise from the whole answer.",
+        "summary": "Generate, verify and retry: the engine answers the prompt, the gates check the answer, and on a failure the generation is repeated with a higher temperature (dynamic temperature: temperatureStart, then +temperatureStep each retry, never above 1.0) up to maxAttempts. A job (kind verified_generation): one 'log' event per attempt with {\"attempt\": n, \"temperature\": t, \"gates\": [{\"gate\": ..., \"passed\": bool, \"message\": ...}]}; the last log line is {\"done\": {\"passed\": bool, \"attempts\": n, \"code\": \"<code of the last attempt>\", \"codeTruncated\": bool}} (code is the text the gates checked: the first fenced block of the last answer or the whole answer; cut at 12000 characters, codeTruncated true when it was cut, so the line stays valid JSON). The job succeeds even when no attempt passed (passed false): the answer is data, not an error. Generation fields behave as in POST /api/lab/generate (P01.15), including grammar and jsonSchema (P7.1); at most two generations per user can be live (plain and verified together). The code is taken from the first fenced block of the answer when there is one, otherwise from the whole answer.",
         "requestBody": {
           "required": true,
           "content": {
@@ -139,7 +139,7 @@
             }
           },
           "409": {
-            "description": "code engine_not_installed, generation_running (two generations of this user, plain or verified, are already live) or sandbox_unavailable",
+            "description": "code engine_not_installed, generation_running (two generations of this user, plain or verified, are already live), sandbox_busy (four sandbox jobs of all users are live) or sandbox_unavailable",
             "content": {
               "application/json": {
                 "schema": {
