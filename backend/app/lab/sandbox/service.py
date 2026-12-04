@@ -44,6 +44,7 @@ CLEANUP_TIMEOUT_S: float = 5.0
 PROBE_MAX_BYTES: int = 4096
 _READ_CHUNK_BYTES: int = 4096
 STATUS_CACHE_S: float = 30.0
+CANCEL_POLL_S: float = 0.5
 # A timed-out run kills its own container right after the deadline; the sweep
 # waits this long more so it never races a live run of another process.
 SWEEP_GRACE_S: float = 60.0
@@ -107,6 +108,7 @@ class SandboxResult:
     stderr: str
     timed_out: bool
     truncated: bool
+    cancelled: bool = False
 
 
 @dataclass(frozen=True)
@@ -442,8 +444,13 @@ class ContainerSandbox:
         argv: Sequence[str],
         workdir: Path,
         limits: SandboxLimits | None = None,
+        should_cancel: Callable[[], bool] | None = None,
     ) -> SandboxResult:
-        """Execute `argv` inside an isolated ephemeral container; no fallback."""
+        """Execute `argv` inside an isolated ephemeral container; no fallback.
+
+        `should_cancel` is polled every `CANCEL_POLL_S` while the code runs; when
+        it turns true the container is killed and the result has `cancelled=True`.
+        """
         active_limits = limits if limits is not None else SandboxLimits()
         resolved_workdir = validate_workdir(self._data_dir, workdir)
         if not resolved_workdir.is_dir():
@@ -479,7 +486,23 @@ class ContainerSandbox:
             data_dir=self._data_dir,
             limits=active_limits,
         )
-        out = self._runner(cmd, active_limits.timeout_s, active_limits.max_output_bytes)
+        finished, cancelled = threading.Event(), threading.Event()
+        watcher = None
+        if should_cancel is not None:
+            watcher = threading.Thread(
+                target=self._watch_cancel,
+                args=(should_cancel, finished, cancelled, runtime, container_name),
+                daemon=True,
+            )
+            watcher.start()
+        try:
+            out = self._runner(
+                cmd, active_limits.timeout_s, active_limits.max_output_bytes
+            )
+        finally:
+            finished.set()
+            if watcher is not None:
+                watcher.join()
         if out.timed_out:
             self._force_stop(runtime, container_name)
 
@@ -489,7 +512,30 @@ class ContainerSandbox:
             stderr=out.stderr,
             timed_out=out.timed_out,
             truncated=out.truncated,
+            cancelled=cancelled.is_set(),
         )
+
+    def _watch_cancel(
+        self,
+        should_cancel: Callable[[], bool],
+        finished: threading.Event,
+        cancelled: threading.Event,
+        runtime: ContainerRuntime,
+        container_name: str,
+    ) -> None:
+        """Poll `should_cancel`; once true, kill the container until the run ends."""
+        while not finished.wait(CANCEL_POLL_S):
+            if not cancelled.is_set():
+                try:
+                    if should_cancel():
+                        cancelled.set()
+                except Exception as exc:  # noqa: BLE001  # a failed check is not a cancel
+                    logger.warning(
+                        "sandbox cancel check failed: %s", type(exc).__name__
+                    )
+            # repeated: a kill sent before the container exists does nothing
+            if cancelled.is_set():
+                self._force_stop(runtime, container_name)
 
     def _sweep_dead_containers(self, runtime: ContainerRuntime) -> None:
         """Remove labelled sandbox containers whose run deadline has passed."""

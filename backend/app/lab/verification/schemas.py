@@ -20,7 +20,8 @@ def _unique(gates: list[GateName]) -> list[GateName]:
 Gates = Annotated[
     list[GateName], Field(min_length=1, max_length=3), AfterValidator(_unique)
 ]
-TimeoutSeconds = Annotated[int, Field(ge=1, le=30)]
+# Execute gets this plus START_UP_ALLOWANCE_S; up to 15 minutes for tests and builds.
+TimeoutSeconds = Annotated[int, Field(ge=1, le=900)]
 
 
 class VerificationCreate(ApiModel):
@@ -31,7 +32,7 @@ class VerificationCreate(ApiModel):
     language: Language
     code: str = Field(min_length=1, max_length=20000)
     gates: Gates
-    timeout_seconds: TimeoutSeconds = 10
+    timeout_seconds: TimeoutSeconds = 60
     machine_id: uuid.UUID | None = None
 
 
@@ -41,7 +42,7 @@ class VerifiedGenerationCreate(GenerationCreate):
     max_tokens: int = Field(default=512, ge=1, le=2048)
     language: Language
     gates: Gates
-    timeout_seconds: TimeoutSeconds = 10
+    timeout_seconds: TimeoutSeconds = 60
     max_attempts: int = Field(default=3, ge=1, le=5)
     temperature_start: float = Field(default=0.2, ge=0, le=1)
     temperature_step: float = Field(default=0.2, ge=0.05, le=0.5)

@@ -30,6 +30,7 @@ from app.lab.hardware.store import ProfileStore
 KIND = "generation"
 # Job kinds that hold the engine: one of them live per user (P7.2 verified runs).
 LIVE_GENERATION_KINDS: tuple[str, ...] = (KIND, "verified_generation")
+MAX_LIVE_GENERATIONS = 2
 # Reading the job status is a database call: ask every few tokens, not every token.
 CANCEL_CHECK_EVERY_TOKENS = 8
 MIN_PATH_PARTS = 3  # org/name/file
@@ -113,7 +114,8 @@ async def require_no_live_generation(
     owner_id: uuid.UUID,
     kinds: tuple[str, ...] = LIVE_GENERATION_KINDS,
 ) -> None:
-    """Refuse a new generation while a job of one of `kinds` of the owner runs."""
+    """Refuse a new generation while `MAX_LIVE_GENERATIONS` jobs of `kinds` of the
+    owner are live."""
     # shortcut: check then create is not atomic, two simultaneous requests can both
     # pass; upgrade with a claim like ActiveDownloads if that matters.
     live = await session.scalars(
@@ -123,9 +125,10 @@ async def require_no_live_generation(
             Job.status.in_((JobStatus.QUEUED, JobStatus.RUNNING)),
         )
     )
-    if any(runner.is_active(job_id) for job_id in live):
+    if sum(1 for job_id in live if runner.is_active(job_id)) >= MAX_LIVE_GENERATIONS:
         raise ConflictError(
-            "generation_running", "A generation of yours is still running."
+            "generation_running",
+            f"{MAX_LIVE_GENERATIONS} generations of yours are still running.",
         )
 
 

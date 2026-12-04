@@ -1,6 +1,5 @@
 """HTTP routes that start a verification or a verified generation job."""
 
-from functools import partial
 from pathlib import Path
 
 from flask import Blueprint, Response, current_app, request
@@ -19,7 +18,7 @@ from app.lab.engines.registry import EngineRegistry
 from app.lab.generation import service as generation
 from app.lab.generation.constraints import Constraint, Grammar, JsonSchema
 from app.lab.machines.target import resolve_machine_target
-from app.lab.sandbox.service import Sandbox
+from app.lab.sandbox.service import ContainerSandbox
 from app.lab.verification import service
 from app.lab.verification.schemas import VerificationCreate, VerifiedGenerationCreate
 
@@ -33,18 +32,19 @@ async def start_verification() -> tuple[Response, int]:
     owner_id = current_user().user_id
     target = resolve_machine_target(data.machine_id)
     service.require_gates_supported(data.language, data.gates)
-    sandbox: Sandbox = current_app.extensions["lab_sandbox"]
+    sandbox: ContainerSandbox = current_app.extensions["lab_sandbox"]
     service.require_sandbox(sandbox, data.gates)
-    check = partial(
-        service.run_gates,
+    check = service.make_check(
         sandbox,
         current_app.extensions["lab_data_dir"],
         data.language,
-        gates=data.gates,
-        timeout_seconds=data.timeout_seconds,
+        data.gates,
+        data.timeout_seconds,
     )
     handler = service.make_verification_handler(check, data.code)
+    runner: JobRunner = current_app.extensions["jobs_runner"]
     async with get_core_session() as session:
+        await service.require_free_verification_slot(session, runner, owner_id)
         job, handler = await jobs_service.create_job(
             session,
             owner_id,
@@ -86,15 +86,10 @@ async def start_verified_generation() -> tuple[Response, int]:
         constraint = JsonSchema(data.json_schema)
     if constraint is not None:
         generation_request = generation.constrain(spec, generation_request, constraint)
-    sandbox: Sandbox = current_app.extensions["lab_sandbox"]
+    sandbox: ContainerSandbox = current_app.extensions["lab_sandbox"]
     service.require_sandbox(sandbox, data.gates)
-    check = partial(
-        service.run_gates,
-        sandbox,
-        data_dir,
-        data.language,
-        gates=data.gates,
-        timeout_seconds=data.timeout_seconds,
+    check = service.make_check(
+        sandbox, data_dir, data.language, data.gates, data.timeout_seconds
     )
     handler = service.make_verified_generation_handler(
         registry,

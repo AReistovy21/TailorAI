@@ -8,16 +8,12 @@ gates hand it to the sandbox. `ExecuteGate` gives the sandbox `timeoutSeconds` p
 
 import ast
 import json
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
 
-from app.lab.sandbox.service import (
-    CONTAINER_WORKDIR,
-    Sandbox,
-    SandboxLimits,
-    SandboxResult,
-)
+from app.lab.sandbox.service import CONTAINER_WORKDIR, SandboxLimits, SandboxResult
 
 Language = Literal["python", "json"]
 GateName = Literal["syntax", "lint", "execute"]
@@ -33,6 +29,18 @@ _CODE_PATH = f"{CONTAINER_WORKDIR}/{CODE_FILE}"
 _IGNORE = ("--extend-ignore", "EXE001,EXE002")
 
 
+class CancellableSandbox(Protocol):
+    """The sandbox port the gates need: a run that a cancel can stop."""
+
+    def run(
+        self,
+        argv: Sequence[str],
+        workdir: Path,
+        limits: SandboxLimits | None = None,
+        should_cancel: Callable[[], bool] | None = None,
+    ) -> SandboxResult: ...
+
+
 @dataclass(frozen=True)
 class GateContext:
     """What a gate checks: the code, already written to `workdir/CODE_FILE`."""
@@ -40,8 +48,9 @@ class GateContext:
     language: Language
     code: str
     workdir: Path
-    sandbox: Sandbox
+    sandbox: CancellableSandbox
     timeout_seconds: int
+    should_cancel: Callable[[], bool] | None = None
 
 
 @dataclass(frozen=True)
@@ -93,7 +102,8 @@ class LintGate:
     def check(self, ctx: GateContext) -> GateResult:
         limits = SandboxLimits(timeout_s=LINT_TIMEOUT_S)
         argv = ["ruff", "check", "--no-cache", "--isolated", *_IGNORE, _CODE_PATH]
-        return _judge("lint", ctx.sandbox.run(argv, ctx.workdir, limits), limits)
+        result = ctx.sandbox.run(argv, ctx.workdir, limits, ctx.should_cancel)
+        return _judge("lint", result, limits)
 
 
 class ExecuteGate:
@@ -102,10 +112,13 @@ class ExecuteGate:
     def check(self, ctx: GateContext) -> GateResult:
         limits = SandboxLimits(timeout_s=ctx.timeout_seconds + START_UP_ALLOWANCE_S)
         argv = ["python", _CODE_PATH]
-        return _judge("execute", ctx.sandbox.run(argv, ctx.workdir, limits), limits)
+        result = ctx.sandbox.run(argv, ctx.workdir, limits, ctx.should_cancel)
+        return _judge("execute", result, limits)
 
 
 def _judge(gate: GateName, result: SandboxResult, limits: SandboxLimits) -> GateResult:
+    if result.cancelled:
+        return GateResult(gate, False, "cancelled")
     notes = []
     if result.timed_out:
         notes.append(f"timed out after {limits.timeout_s:g} s")

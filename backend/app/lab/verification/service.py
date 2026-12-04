@@ -10,8 +10,12 @@ from collections.abc import Callable, Iterable
 from dataclasses import asdict, replace
 from pathlib import Path
 
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.errors import ConflictError, ServiceUnavailableError, UnprocessableError
-from app.core.jobs.runner import JobFailure, JobHandler
+from app.core.jobs.models import Job, JobStatus
+from app.core.jobs.runner import JobFailure, JobHandler, JobRunner
 from app.lab.downloads.paths import UnsafePathError
 from app.lab.engines.contract import GenerationRequest, InferenceEngine
 from app.lab.engines.errors import EngineNotInstalledError
@@ -24,6 +28,7 @@ from app.lab.verification.gates import (
     GATE_ORDER,
     GATES,
     SANDBOX_GATES,
+    CancellableSandbox,
     GateContext,
     GateName,
     GateResult,
@@ -37,12 +42,15 @@ DONE_CODE_MAX = 12000
 # The job runner cuts log lines at 16000 characters; JSON escapes can grow the code.
 DONE_LINE_MAX = 15000
 MAX_TEMPERATURE = 1.0
+MAX_LIVE_VERIFICATIONS = 2
 # Fresh per-run workdirs live here, under the data directory.
 WORKDIRS = "verifications"
 
 _FENCE = re.compile(r"```[^\n`]*\n(.*?)```", re.DOTALL)
 
-type Check = Callable[[str], list[GateResult]]
+type ShouldCancel = Callable[[], bool]
+# Runs the gates over one piece of code; the job's cancel check stops a sandbox run.
+type Check = Callable[[str, ShouldCancel], list[GateResult]]
 
 logger = logging.getLogger(__name__)
 
@@ -66,13 +74,34 @@ def require_sandbox(sandbox: Sandbox, gates: Iterable[GateName]) -> None:
         )
 
 
+async def require_free_verification_slot(
+    session: AsyncSession, runner: JobRunner, owner_id: uuid.UUID
+) -> None:
+    """Refuse a verification while `MAX_LIVE_VERIFICATIONS` of the owner are live."""
+    # shortcut: check then create is not atomic (as the generation check), two
+    # simultaneous requests can both pass; upgrade with a claim if that matters.
+    live = await session.scalars(
+        select(Job.id).where(
+            Job.owner_id == owner_id,
+            Job.kind == KIND_VERIFICATION,
+            Job.status.in_((JobStatus.QUEUED, JobStatus.RUNNING)),
+        )
+    )
+    if sum(1 for job_id in live if runner.is_active(job_id)) >= MAX_LIVE_VERIFICATIONS:
+        raise ConflictError(
+            "verification_running",
+            f"{MAX_LIVE_VERIFICATIONS} verifications of yours are still running.",
+        )
+
+
 def run_gates(
-    sandbox: Sandbox,
+    sandbox: CancellableSandbox,
     data_dir: Path,
     language: Language,
     code: str,
     gates: Iterable[GateName],
     timeout_seconds: int,
+    should_cancel: ShouldCancel | None = None,
 ) -> list[GateResult]:
     """Run the asked gates in the fixed order, stopping at the first failure.
 
@@ -86,7 +115,9 @@ def run_gates(
         # "x": create only, so the write never goes through an existing link
         with (workdir / CODE_FILE).open("x", encoding="utf-8", errors="replace") as f:
             f.write(code)
-        ctx = GateContext(language, code, workdir, sandbox, timeout_seconds)
+        ctx = GateContext(
+            language, code, workdir, sandbox, timeout_seconds, should_cancel
+        )
         results: list[GateResult] = []
         for name in (gate for gate in GATE_ORDER if gate in asked):
             result = GATES[name].check(ctx)
@@ -103,11 +134,31 @@ def run_gates(
         shutil.rmtree(workdir)  # removes links, never follows them
 
 
+def make_check(
+    sandbox: CancellableSandbox,
+    data_dir: Path,
+    language: Language,
+    gates: Iterable[GateName],
+    timeout_seconds: int,
+) -> Check:
+    """`run_gates` bound to one request's sandbox, language, gates and timeout."""
+    asked = tuple(gates)
+
+    def check(code: str, should_cancel: ShouldCancel) -> list[GateResult]:
+        return run_gates(
+            sandbox, data_dir, language, code, asked, timeout_seconds, should_cancel
+        )
+
+    return check
+
+
 def make_verification_handler(check: Check, code: str) -> JobHandler:
-    """A job that logs one line per gate, then `done`."""
+    """A job that logs one line per gate, then `done`; nothing after a cancel."""
 
     def handler(ctx: GenerationContext) -> None:
-        results = check(code)
+        results = check(code, ctx.is_cancelled)
+        if ctx.is_cancelled():
+            return
         for result in results:
             ctx.log(json.dumps(asdict(result)))
         failed = next((r.gate for r in results if not r.passed), None)
@@ -194,8 +245,12 @@ def run_verified_generation(
             answer = _answer(
                 ctx, engine, replace(request, temperature=temperature), clock
             )
+            if ctx.is_cancelled():
+                return
             code = extract_code(answer)
-            results = check(code)
+            results = check(code, ctx.is_cancelled)
+            if ctx.is_cancelled():
+                return
             passed = all(r.passed for r in results)
             ctx.log(
                 json.dumps(
