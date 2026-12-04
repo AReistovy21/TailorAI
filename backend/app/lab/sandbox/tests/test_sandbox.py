@@ -84,6 +84,8 @@ def test_build_run_args_given_valid_inputs_includes_every_d3_isolation_flag(
         "never",
         "--network",
         "none",
+        "--log-driver",
+        "none",
         "--ipc",
         "none",
         "--cgroupns",
@@ -101,8 +103,6 @@ def test_build_run_args_given_valid_inputs_includes_every_d3_isolation_flag(
         "64",
         "--ulimit",
         "nofile=256:256",
-        "--ulimit",
-        "nproc=64:64",
         "--ulimit",
         f"fsize={64 * 1024 * 1024}:{64 * 1024 * 1024}",
         "--ulimit",
@@ -187,7 +187,6 @@ def test_build_run_args_given_custom_limits_applies_cpu_memory_pids_and_tmpfs(
     assert _flag_value(args, "--tmpfs") == "/tmp:rw,noexec,nosuid,nodev,size=128m"
     assert _flag_values(args, "--ulimit") == [
         "nofile=512:512",
-        "nproc=128:128",
         "fsize=8388608:8388608",
         "core=0:0",
     ]
@@ -220,6 +219,8 @@ def test_build_run_args_given_any_limits_never_weakens_the_security_profile(
         assert _flag_value(args, "--ipc") == "none"
         assert _flag_value(args, "--cgroupns") == "private"
         assert _flag_value(args, "--network") == "none"
+        assert _flag_value(args, "--log-driver") == "none"
+        assert not any(u.startswith("nproc=") for u in _flag_values(args, "--ulimit"))
         assert args[-2:] == [IMAGE_ID, "-V"]
 
 
@@ -923,6 +924,64 @@ def test_container_sandbox_status_given_cache_expired_probes_again(
     assert later.available is False
 
 
+def test_container_sandbox_status_given_dead_containers_sweeps_them(
+    tmp_path: Path,
+) -> None:
+    clock = _FakeClock(now=2_000_000.0)
+    dead = "tailor-sbx-1999000-aaaaaaaaaaaaaaaa"
+    alive = "tailor-sbx-2000500-cccccccccccccccc"
+    runner = _FakeRunner(ps_stdout=f"{dead}\n{alive}\n")
+    sandbox = _docker_sandbox(tmp_path, runner, clock)
+
+    status = sandbox.status()
+
+    assert status.available is True
+    assert runner.commands("rm") == [["docker", "rm", "-f", dead]]
+
+
+def test_container_sandbox_status_given_image_missing_still_sweeps(
+    tmp_path: Path,
+) -> None:
+    clock = _FakeClock(now=2_000_000.0)
+    dead = "tailor-sbx-1999000-aaaaaaaaaaaaaaaa"
+    runner = _FakeRunner(image_ok=False, ps_stdout=f"{dead}\n")
+    sandbox = _docker_sandbox(tmp_path, runner, clock)
+
+    sandbox.status()
+
+    assert runner.commands("rm") == [["docker", "rm", "-f", dead]]
+
+
+def test_container_sandbox_status_given_no_runtime_runs_no_sweep(
+    tmp_path: Path,
+) -> None:
+    runner = _FakeRunner(info_ok=set())
+    sandbox = ContainerSandbox(
+        data_dir=tmp_path,
+        image="tailorai-sandbox:latest",
+        which=lambda _name: None,
+        runner=runner,
+    )
+
+    sandbox.status()
+
+    assert runner.calls == []
+
+
+def test_container_sandbox_status_given_cached_status_runs_no_second_sweep(
+    tmp_path: Path,
+) -> None:
+    clock = _FakeClock()
+    runner = _FakeRunner()
+    sandbox = _docker_sandbox(tmp_path, runner, clock)
+
+    sandbox.status()
+    clock.now += 10.0
+    sandbox.status()
+
+    assert len(runner.commands("ps")) == 1
+
+
 class _FakeSandbox:
     """Minimal in-memory Sandbox implementation for protocol conformance tests."""
 
@@ -1100,6 +1159,20 @@ def _real_runtime() -> Literal["docker", "podman"]:
     )
 
 
+def _root_user_image(runtime: str) -> str:
+    """Tag a local copy of the sandbox image whose USER is root (no network)."""
+    tag = "tailorai-sandbox-root-test:latest"
+    subprocess.run(
+        [runtime, "build", "-q", "-t", tag, "-"],
+        input=f"FROM {SANDBOX_IMAGE}\nUSER 0:0\n",
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=True,
+    )
+    return tag
+
+
 def _leftover_sandbox_containers(runtime: str) -> list[str]:
     out = subprocess.run(
         [runtime, "ps", "-a", "--filter", "label=tailorai.sandbox=1", "-q"],
@@ -1130,6 +1203,48 @@ def test_container_sandbox_given_real_runtime_enforces_isolation(
 
     user = py("import os; print(os.getuid(), os.getgid())")
     assert user.stdout.split() == ["65534", "65534"]
+
+    proc_status = py("print(open('/proc/self/status').read())").stdout
+    assert "CapEff:\t0000000000000000" in proc_status
+    assert "NoNewPrivs:\t1" in proc_status
+    assert "Seccomp:\t2" in proc_status
+
+    rlimits = py(
+        "import resource as r\n"
+        "for name in ('RLIMIT_NOFILE', 'RLIMIT_FSIZE', 'RLIMIT_CORE'):\n"
+        "    print(*r.getrlimit(getattr(r, name)))\n"
+    )
+    fsize = 64 * 1024 * 1024
+    assert rlimits.stdout.splitlines() == ["256 256", f"{fsize} {fsize}", "0 0"]
+
+    noexec = py(
+        "import os, subprocess\n"
+        "open('/tmp/x', 'w').write('#!/bin/sh\\necho ran\\n')\n"
+        "os.chmod('/tmp/x', 0o755)\n"
+        "try:\n"
+        "    subprocess.run(['/tmp/x'], check=True)\n"
+        "except PermissionError:\n"
+        "    raise SystemExit(9)\n"
+    )
+    assert noexec.exit_code == 9, noexec.stderr
+    assert "ran" not in noexec.stdout
+
+    root_image = _root_user_image(runtime)
+    try:
+        as_root_image = ContainerSandbox(data_dir=data_dir, image=root_image).run(
+            ["python", "-c", "import os; print(os.getuid())"], workdir, limits
+        )
+    finally:
+        subprocess.run(
+            [runtime, "image", "rm", "-f", root_image],
+            capture_output=True,
+            timeout=30,
+            check=False,
+        )
+    assert as_root_image.stdout.strip() == "65534"
+
+    logged = py("print('x' * 10)")
+    assert logged.stdout == "x" * 10 + "\n"  # still arrives with --log-driver none
 
     net = py(
         "import socket\n"
