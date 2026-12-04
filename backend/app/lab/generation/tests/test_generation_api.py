@@ -230,3 +230,19 @@ def test_generate_given_a_live_generation_of_the_same_user_returns_409(
     assert first == 202
     assert status == 409
     assert body["detail"]["code"] == "generation_running"  # type: ignore[index]
+
+
+def test_generate_given_a_live_verified_generation_of_the_same_user_returns_409(
+    app: Flask, client: FlaskClient, owner: Login, data_dir: Path
+) -> None:
+    # P7.2: a verified generation counts as a live generation of its owner
+    app.extensions["lab_job_handlers"] = {"verified_generation": lambda ctx: GATE.wait(10)}
+    live = client.post(
+        "/api/lab/jobs", json={"kind": "verified_generation"}, headers=owner.headers
+    )
+
+    status, body = _post(client, owner)
+
+    assert live.status_code == 202
+    assert status == 409
+    assert body["detail"]["code"] == "generation_running"  # type: ignore[index]
