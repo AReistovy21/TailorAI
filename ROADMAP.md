@@ -273,8 +273,8 @@ Done: a report per artifact, comparable across artifacts.
 
 | Step | What | Needs | Status |
 |------|------|-------|--------|
-| P5.1 | Calibration sets per profile (programmer, finance, HR), imatrix generation; rule: every set mixes about 70% domain data and 30% general text, to avoid a quantization that overfits the domain (the ratio is a setting, and P3 checks general quality) | P3.6 | todo |
-| P5.2 | **Layer contribution:** run the calibration set and measure, per layer, how much it changes the hidden state (input/output similarity). For MoE models, also expert routing frequency. In a dense transformer every layer runs on every token, so "unused" means low contribution, not skipped | P5.1 | todo |
+| P5.1 | Calibration sets per profile (programmer, finance, HR), imatrix generation; rule: every set mixes about 70% domain data and 30% general text, to avoid a quantization that overfits the domain (the ratio is a setting, and P3 checks general quality) | P3.6 | done (PR 104: `quantization/calibration`, profiles programmer/finance/hr/general, `calibration_data`, migration 0007) |
+| P5.2 | **Layer contribution:** run the calibration set and measure, per layer, how much it changes the hidden state (input/output similarity). For MoE models, also expert routing frequency. In a dense transformer every layer runs on every token, so "unused" means low contribution, not skipped | P5.1 | done (PR 113: `quantization/layers`, per-block contribution with hooks on the decoder blocks and a streaming accumulator, memory check before queueing, migration 0009; not verified on a trained model, MoE only when router tensors map one per block) |
 | P5.2b | (AM) **Fused Triton kernel for layer metrics:** cosine similarity, L2 norm of the delta and per-channel kurtosis in one reduction on the GPU, without intermediate tensors; behind an adapter, tested against the PyTorch reference of P5.2 | P5.2 | todo |
 | P5.3 | Mixed precision per tensor: sensitive tensors (embeddings, `lm_head`, first and last blocks, `v_proj`, `o_proj`) stay high precision; low-contribution layers get stronger compression | P5.2, P2.2 | todo |
 | P5.3b | (AM) **Pre-transform by rotation** (QuaRot/SpinQuant idea): a Fast Walsh-Hadamard Transform applied to weight blocks before 4-bit or lower quantization, to spread outliers; written as a Triton kernel (`fwht_rotate.py`, one program per weight block, butterfly stages in registers) behind an adapter, with a plain PyTorch reference to test it against; it is a `pre_transforms` value of the recipe (P2.1) | P5.3, P2.1 | todo |
@@ -290,8 +290,8 @@ Optional. Fine-tune on user data (domain adaptation) or recover quality after P5
 
 | Step | What | Needs | Status |
 |------|------|-------|--------|
-| P6.1 | Hardware gate from D4 on the chosen machine; below the minimum, offer a remote machine | D4 | todo |
-| P6.2 | Dataset import | P1.3 | todo |
+| P6.1 | Hardware gate from D4 on the chosen machine; below the minimum, offer a remote machine | D4 | done (PR 112: `training/gate`, D4 table) |
+| P6.2 | Dataset import | P1.3 | done (PR 112: `training/datasets`, migration 0008) |
 | P6.3 | LoRA / QLoRA training as a job with live logs | P6.1, P6.2 | todo |
 | P6.4 | Adapter merge and export in the format of the engine the user chose (`ExporterPlugin` from P2, GGUF is only one case) | P6.3, P2.2 | todo |
 | P6.4b | **Multi-LoRA at runtime:** export the adapter without merging (`convert_lora_to_gguf.py` for llama.cpp) and load several adapters on one `llama-server`, with a `scale` per request; the engine capability snapshot says whether the engine supports it. Used by P8 to run several specialised agents on one GPU | P6.3, P1.13 | todo |
@@ -304,7 +304,7 @@ Done: a fine-tuned and exported model whose metrics are compared with the base i
 
 | Step | What | Needs | Status |
 |------|------|-------|--------|
-| P7.1 | Grammar / JSON Schema constrained decoding (GBNF in llama.cpp) | P1.13 | todo |
+| P7.1 | Grammar / JSON Schema constrained decoding (GBNF in llama.cpp) | P1.13 | done (PR 105: `generation/constraints`, fields `grammar` and `jsonSchema`) |
 | P7.2 | Verification gates: syntax parser, linter, sandboxed execution (D3), retry with dynamic temperature | P7.1, D3 | todo |
 | P7.3 | Entropy monitoring of generated tokens | P7.1 | todo |
 | P7.4 | **UI** (the parts that need it) | contracts done | todo |
@@ -315,7 +315,7 @@ Done: tool calls from a 4-bit model are always valid against the schema.
 
 | Step | What | Needs | Status |
 |------|------|-------|--------|
-| P8.1 | Sandbox per D3: model-written code is never run outside it | D3 | todo |
+| P8.1 | Sandbox per D3: model-written code is never run outside it | D3 | done (PR 114: `lab/sandbox`, `GET /api/lab/sandbox` with `rootless`, image `backend/sandbox/Dockerfile`; two `revisore` rounds) |
 | P8.2 | **Integrate an existing open-source harness** (chosen by the owner, 2026-12-04: DeepSeek Harness `dsh`, github.com/deepseek-ai/deepseek-harness, MIT per its README, alpha 0.2.3, a developer preview with breaking changes expected; still to verify before use: how it can be driven by another app (Python SDK or HTTP), that its custom OpenAI-compatible endpoint setting works, that its commands can run in the D3 container, the LICENSE text and its `SAFETY.md`; pin one exact version) instead of writing an orchestrator: it runs on the machine in use as a controlled process, talks to the model through the engine's OpenAI-compatible endpoint, and runs its commands in the D3 container; the harness belongs to the setup of the machine, with models and engine (owner, 2026-12-04) | P8.1, P7.2 | todo |
 | P8.3 | Semantic routing with a small model or embeddings and cosine similarity | P8.2 | dropped: the harness brings its own (owner, 2026-12-04) |
 | P8.4 | ReAct loops with typed JSON state; context window management | P8.2 | dropped: the harness brings its own (owner, 2026-12-04) |
