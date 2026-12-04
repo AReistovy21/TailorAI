@@ -42,25 +42,28 @@ class SensitiveTensors:
         last = layers[-1].layer
         return [
             MixedRule(
-                pattern=r"token_embd\.weight", bits=bits, reason="sensitive", layer=None
-            ),
-            MixedRule(
-                pattern=r"output\.weight", bits=bits, reason="sensitive", layer=None
-            ),
-            MixedRule(
-                pattern=rf"blk\.{first}\.", bits=bits, reason="sensitive", layer=first
-            ),
-            MixedRule(
-                pattern=rf"blk\.{last}\.", bits=bits, reason="sensitive", layer=last
-            ),
-            MixedRule(
-                pattern=r"blk\.\d+\.attn_v\.weight",
+                pattern=r"^token_embd\.weight$",
                 bits=bits,
                 reason="sensitive",
                 layer=None,
             ),
             MixedRule(
-                pattern=r"blk\.\d+\.attn_output\.weight",
+                pattern=r"^output\.weight$", bits=bits, reason="sensitive", layer=None
+            ),
+            MixedRule(
+                pattern=rf"^blk\.{first}\.", bits=bits, reason="sensitive", layer=first
+            ),
+            MixedRule(
+                pattern=rf"^blk\.{last}\.", bits=bits, reason="sensitive", layer=last
+            ),
+            MixedRule(
+                pattern=r"^blk\.\d+\.attn_v\.weight$",
+                bits=bits,
+                reason="sensitive",
+                layer=None,
+            ),
+            MixedRule(
+                pattern=r"^blk\.\d+\.attn_output\.weight$",
                 bits=bits,
                 reason="sensitive",
                 layer=None,
@@ -83,7 +86,7 @@ class LowContributionBlocks:
         return [
             MixedRule(
                 # Negative lookahead keeps the rule order-independent in llama.cpp.
-                pattern=rf"blk\.{item.layer}\.(?!attn_v\.|attn_output\.)",
+                pattern=rf"^blk\.{item.layer}\.(?!attn_v\.|attn_output\.)",
                 bits=low_bits,
                 reason="low_contribution",
                 layer=item.layer,
