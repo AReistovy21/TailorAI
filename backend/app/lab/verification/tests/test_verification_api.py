@@ -3,6 +3,7 @@
 import json
 import threading
 import time
+import uuid
 from collections.abc import Generator, Iterator
 from pathlib import Path
 
@@ -26,6 +27,7 @@ LOCAL_MACHINE_ID = "00000000-0000-0000-0000-000000000001"
 OTHER_MACHINE_ID = "11111111-1111-1111-1111-111111111111"
 
 GATE = threading.Event()
+HOLD = threading.Event()  # keeps a fake sandbox run going
 REQUESTS: list[GenerationRequest] = []
 
 
@@ -75,9 +77,11 @@ def data_dir(app: Flask, tmp_path: Path, sandbox: FakeSandbox) -> Iterator[Path]
     registry.register_factory("slow", lambda model, context: SlowEngine())
     app.extensions["lab_engines"] = registry
     GATE.clear()
+    HOLD.clear()
     REQUESTS.clear()
     yield tmp_path
     GATE.set()  # let a blocked job end before the database goes away
+    HOLD.set()
     time.sleep(0.3)
 
 
@@ -230,7 +234,7 @@ def test_verify_given_the_sandbox_fails_at_run_time_fails_the_job(
         {"language": "python", "code": "x", "gates": ["syntax", "syntax"]},
         {"language": "python", "code": "x", "gates": ["compile"]},
         {"language": "python", "code": "x", "gates": ["syntax"], "timeoutSeconds": 0},
-        {"language": "python", "code": "x", "gates": ["syntax"], "timeoutSeconds": 31},
+        {"language": "python", "code": "x", "gates": ["syntax"], "timeoutSeconds": 901},
         {"language": "python", "code": "x", "gates": ["syntax"], "extra": 1},
     ],
 )
@@ -360,26 +364,32 @@ def test_verified_given_no_sandbox_returns_409_sandbox_unavailable(
     assert REQUESTS == []
 
 
-def test_verified_given_a_live_generation_returns_409_generation_running(
-    client: FlaskClient, owner: Login, data_dir: Path
-) -> None:
-    first = client.post(
+def _slow_generate(client: FlaskClient, owner: Login) -> int:
+    response = client.post(
         GENERATE,
         json={"engine": "slow", "modelFile": "org/name/m.gguf", "prompt": "hi"},
         headers=owner.headers,
     )
+    return response.status_code
+
+
+def test_verified_given_two_live_generations_returns_409_generation_running(
+    client: FlaskClient, owner: Login, data_dir: Path
+) -> None:
+    live = (_slow_generate(client, owner), _slow_generate(client, owner))
 
     status, body = _verified(client, owner)
 
-    assert first.status_code == 202
+    assert live == (202, 202)
     assert status == 409
     assert _code(body) == "generation_running"
 
 
-def test_generate_given_a_live_verified_generation_returns_409_generation_running(
+def test_generate_given_two_live_verified_generations_returns_409(
     client: FlaskClient, owner: Login, data_dir: Path
 ) -> None:
     first, _ = _verified(client, owner, engine="slow")
+    second, _ = _verified(client, owner, engine="slow")
 
     response = client.post(
         GENERATE,
@@ -387,21 +397,219 @@ def test_generate_given_a_live_verified_generation_returns_409_generation_runnin
         headers=owner.headers,
     )
 
-    assert first == 202
+    assert (first, second) == (202, 202)
     assert response.status_code == 409
     assert _code(response.get_json()) == "generation_running"
 
 
-def test_verified_given_a_live_verified_generation_returns_409(
+def test_verified_given_one_live_generation_and_one_verified_refuses_the_third(
     client: FlaskClient, owner: Login, data_dir: Path
 ) -> None:
-    first, _ = _verified(client, owner, engine="slow")
+    plain = _slow_generate(client, owner)
+    verified, _ = _verified(client, owner, engine="slow")
 
     status, body = _verified(client, owner, engine="slow")
 
-    assert first == 202
+    assert (plain, verified) == (202, 202)
     assert status == 409
     assert _code(body) == "generation_running"
+
+
+def test_verified_given_two_live_of_another_user_returns_202(
+    client: FlaskClient, login: LoginFactory, data_dir: Path
+) -> None:
+    other = login()
+    _verified(client, other, engine="slow")
+    _verified(client, other, engine="slow")
+    owner = login()
+
+    status, _ = _verified(client, owner, engine="slow")
+
+    assert status == 202
+
+
+def test_verified_given_a_finished_verified_generation_frees_its_slot(
+    client: FlaskClient, owner: Login, data_dir: Path
+) -> None:
+    _verified(client, owner, engine="slow")
+    _, fast = _verified(client, owner)
+    _events(client, fast["id"])
+    time.sleep(0.2)  # the runner frees the slot right after the final status
+
+    status, _ = _verified(client, owner, engine="slow")
+
+    assert status == 202
+
+
+# --- two live verifications per user ---------------------------------------------
+
+
+def test_verify_given_two_live_verifications_refuses_the_third_with_409(
+    client: FlaskClient, owner: Login, data_dir: Path, sandbox: FakeSandbox
+) -> None:
+    sandbox.hold = HOLD
+    first, _ = _verify(client, owner, gates=["execute"])
+    second, _ = _verify(client, owner, gates=["execute"])
+
+    status, body = _verify(client, owner, gates=["execute"])
+
+    assert (first, second) == (202, 202)
+    assert status == 409
+    assert _code(body) == "verification_running"
+
+
+def test_verify_given_a_finished_verification_frees_its_slot(
+    client: FlaskClient, owner: Login, data_dir: Path, sandbox: FakeSandbox
+) -> None:
+    _, done = _verify(client, owner)
+    _events(client, done["id"])
+    time.sleep(0.2)  # the runner frees the slot right after the final status
+    sandbox.hold = HOLD
+    _verify(client, owner, gates=["execute"])
+
+    status, _ = _verify(client, owner, gates=["execute"])
+
+    assert status == 202
+
+
+def test_verify_given_two_live_verifications_of_another_user_returns_202(
+    client: FlaskClient, login: LoginFactory, data_dir: Path, sandbox: FakeSandbox
+) -> None:
+    sandbox.hold = HOLD
+    other = login()
+    _verify(client, other, gates=["execute"])
+    _verify(client, other, gates=["execute"])
+    owner = login()
+
+    status, _ = _verify(client, owner, gates=["execute"])
+
+    assert status == 202
+
+
+def test_verify_and_generation_slots_are_counted_apart(
+    client: FlaskClient, owner: Login, data_dir: Path, sandbox: FakeSandbox
+) -> None:
+    sandbox.hold = HOLD
+    _verify(client, owner, gates=["execute"])
+    _verify(client, owner, gates=["execute"])
+
+    generation = _slow_generate(client, owner)
+    verified, _ = _verified(client, owner, engine="slow")
+
+    assert (generation, verified) == (202, 202)
+
+
+# --- timeoutSeconds 1..900 -------------------------------------------------------
+
+
+@pytest.mark.parametrize(("timeout", "sandbox_timeout"), [(1, 6), (900, 905)])
+def test_verify_given_a_timeout_at_the_bounds_gives_execute_plus_5_s(
+    client: FlaskClient,
+    owner: Login,
+    data_dir: Path,
+    sandbox: FakeSandbox,
+    timeout: int,
+    sandbox_timeout: int,
+) -> None:
+    status, job = _verify(client, owner, gates=["execute"], timeoutSeconds=timeout)
+
+    assert status == 202
+    _events(client, job["id"])
+    assert sandbox.calls[0].limits is not None
+    assert sandbox.calls[0].limits.timeout_s == sandbox_timeout
+
+
+def test_verify_given_no_timeout_uses_60_s(
+    client: FlaskClient, owner: Login, data_dir: Path, sandbox: FakeSandbox
+) -> None:
+    _, job = _verify(client, owner, gates=["execute"])
+
+    _events(client, job["id"])
+    assert sandbox.calls[0].limits is not None
+    assert sandbox.calls[0].limits.timeout_s == 65
+
+
+@pytest.mark.parametrize("timeout", [1, 900])
+def test_verified_given_a_timeout_at_the_bounds_returns_202(
+    client: FlaskClient, owner: Login, data_dir: Path, timeout: int
+) -> None:
+    status, _ = _verified(client, owner, timeoutSeconds=timeout)
+
+    assert status == 202
+
+
+@pytest.mark.parametrize("timeout", [0, 901])
+def test_verify_and_verified_given_a_timeout_out_of_bounds_return_422(
+    client: FlaskClient, owner: Login, data_dir: Path, timeout: int
+) -> None:
+    verify, _ = _verify(client, owner, timeoutSeconds=timeout)
+    verified, _ = _verified(client, owner, timeoutSeconds=timeout)
+
+    assert (verify, verified) == (422, 422)
+
+
+# --- cancel --------------------------------------------------------------------
+
+
+def _cancel(client: FlaskClient, owner: Login, job_id: object) -> int:
+    response = client.post(f"/api/lab/jobs/{job_id}/cancel", headers=owner.headers)
+    return response.status_code
+
+
+def _wait_for_call(sandbox: FakeSandbox) -> None:
+    deadline = time.monotonic() + 10
+    while not sandbox.calls and time.monotonic() < deadline:
+        time.sleep(0.02)
+
+
+def _handler_ended(app: Flask, job_id: object, within_s: float = 3.0) -> bool:
+    runner = app.extensions["jobs_runner"]
+    deadline = time.monotonic() + within_s
+    while runner.is_active(uuid.UUID(str(job_id))):
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.02)
+    return True
+
+
+def test_verify_given_a_cancel_during_execute_ends_cancelled_and_stops_the_run(
+    app: Flask, client: FlaskClient, owner: Login, data_dir: Path, sandbox: FakeSandbox
+) -> None:
+    sandbox.hold = HOLD
+    _, job = _verify(client, owner, gates=["execute"], timeoutSeconds=900)
+    _wait_for_call(sandbox)
+
+    cancelled_at = time.monotonic()
+
+    assert _cancel(client, owner, job["id"]) == 202
+    assert _handler_ended(app, job["id"])
+    assert time.monotonic() - cancelled_at < 3  # not the 10 s the fake holds
+    events = _events(client, job["id"])
+    assert events[-1][0] == "error"
+    assert events[-1][1]["code"] == "job_cancelled"
+    assert not any("done" in line for line in _log_lines(events))
+    assert sandbox.calls[0].should_cancel is not None
+    assert not HOLD.is_set()  # the run ended through the cancel, not the release
+
+
+def test_verified_given_a_cancel_during_the_gates_stops_the_retry_loop(
+    app: Flask, client: FlaskClient, owner: Login, data_dir: Path, sandbox: FakeSandbox
+) -> None:
+    sandbox.hold = HOLD
+    _, job = _verified(client, owner, gates=["execute"], maxAttempts=5)
+    _wait_for_call(sandbox)
+
+    cancelled_at = time.monotonic()
+
+    assert _cancel(client, owner, job["id"]) == 202
+    assert _handler_ended(app, job["id"])
+    assert time.monotonic() - cancelled_at < 3  # not the 10 s the fake holds
+    events = _events(client, job["id"])
+
+    assert events[-1][0] == "error"
+    assert events[-1][1]["code"] == "job_cancelled"
+    assert len(REQUESTS) == 1
+    assert len(sandbox.calls) == 1
 
 
 @pytest.mark.parametrize(
@@ -412,7 +620,7 @@ def test_verified_given_a_live_verified_generation_returns_409(
         {"temperatureStart": 1.1},
         {"temperatureStep": 0.01},
         {"temperatureStep": 0.6},
-        {"timeoutSeconds": 31},
+        {"timeoutSeconds": 901},
         {"gates": []},
         {"language": "ruby"},
         {"prompt": ""},

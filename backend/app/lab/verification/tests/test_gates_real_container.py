@@ -1,6 +1,7 @@
 """P7.2 smoke: lint and execute in the real D3 container (Docker + tailorai-sandbox)."""
 
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -111,3 +112,25 @@ def test_lint_given_clean_code_passes(
     result = _gate(sandbox, tmp_path, "lint", "print(1)\n")
 
     assert result.passed, result.message
+
+
+def test_execute_given_a_cancel_after_2_s_kills_the_container_and_returns_fast(
+    sandbox: ContainerSandbox, tmp_path: Path
+) -> None:
+    before = _sandbox_containers()
+    started = time.monotonic()
+
+    (result,) = run_gates(
+        sandbox,
+        tmp_path,
+        "python",
+        "while True:\n    pass\n",
+        ["execute"],
+        900,
+        lambda: time.monotonic() - started > 2,
+    )
+
+    assert time.monotonic() - started < 15
+    assert not result.passed
+    assert "cancelled" in result.message
+    assert _sandbox_containers() - before == set()

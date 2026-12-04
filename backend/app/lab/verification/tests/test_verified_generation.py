@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from app.lab.engines.contract import GenerationRequest, TokenEvent
+from app.lab.verification.gates import GateResult
 from app.lab.verification.service import (
     DONE_CODE_MAX,
     attempt_temperature,
@@ -62,7 +63,9 @@ def _run(
         ctx,
         lambda: engine,
         GenerationRequest(prompt="write code", max_tokens=64, chat=True),
-        lambda code: run_gates(FakeSandbox(), tmp_path, "python", code, ["syntax"], 5),
+        lambda code, _cancel: run_gates(
+            FakeSandbox(), tmp_path, "python", code, ["syntax"], 5
+        ),
         max_attempts,
         start,
         step,
@@ -185,7 +188,7 @@ def _done_line(code: str) -> str:
         ctx,
         lambda: ScriptedEngine([code]),
         GenerationRequest(prompt="write code", max_tokens=64, chat=True),
-        lambda _code: [],
+        lambda _code, _cancel: [],
         1,
         0.2,
         0.2,
@@ -232,3 +235,34 @@ def test_done_given_characters_json_escapes_still_fits_a_line(char: str) -> None
     assert len(line) < LINE_MAX
     assert done["codeTruncated"] is True
     assert ("a" + char * 11999).startswith(done["code"])
+
+
+# --- cancel ----------------------------------------------------------------
+
+
+def test_verified_generation_given_a_cancel_during_the_gates_stops_at_once(
+    tmp_path: Path,
+) -> None:
+    ctx = FakeCtx()
+    engine = ScriptedEngine(["def (:"])
+    cancelled: list[bool] = []
+
+    def check(code: str, should_cancel: object) -> list[GateResult]:
+        assert should_cancel == ctx.is_cancelled  # the gates can see the cancel
+        cancelled.append(True)
+        ctx.is_cancelled = lambda: True  # type: ignore[method-assign]
+        return [GateResult("execute", False, "cancelled")]
+
+    run_verified_generation(
+        ctx,
+        lambda: engine,
+        GenerationRequest(prompt="write code", max_tokens=64, chat=True),
+        check,
+        5,
+        0.2,
+        0.2,
+    )
+
+    assert len(engine.temperatures) == 1
+    assert ctx.lines == []
+    assert engine.closed

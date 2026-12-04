@@ -220,31 +220,67 @@ def test_generate_given_a_file_for_a_server_engine_returns_422(
     assert body["detail"]["code"] == "invalid_model_kind"  # type: ignore[index]
 
 
-def test_generate_given_a_live_generation_of_the_same_user_returns_409(
+def _wait_done(client: FlaskClient, job_id: object) -> None:
+    deadline = time.monotonic() + 10
+    stream = ""
+    while "event: done" not in stream and time.monotonic() < deadline:
+        stream = client.get(f"/api/lab/jobs/{job_id}/stream").get_data(as_text=True)
+        time.sleep(0.05)
+    time.sleep(0.2)  # the runner frees the slot right after the final status
+
+
+def test_generate_given_two_live_generations_allows_them_and_refuses_the_third(
     client: FlaskClient, owner: Login, data_dir: Path
 ) -> None:
     first, _ = _post(client, owner, engine="slow")
+    second, _ = _post(client, owner, engine="slow")
 
     status, body = _post(client, owner, engine="slow")
 
-    assert first == 202
+    assert (first, second) == (202, 202)
     assert status == 409
     assert body["detail"]["code"] == "generation_running"  # type: ignore[index]
 
 
-def test_generate_given_a_live_verified_generation_of_the_same_user_returns_409(
+def test_generate_given_a_finished_generation_frees_its_slot(
+    client: FlaskClient, owner: Login, data_dir: Path
+) -> None:
+    _post(client, owner, engine="slow")
+    _, fast = _post(client, owner)
+    _wait_done(client, fast["id"])
+
+    status, _ = _post(client, owner, engine="slow")
+
+    assert status == 202
+
+
+def test_generate_given_two_live_generations_of_another_user_returns_202(
+    client: FlaskClient, login: LoginFactory, data_dir: Path
+) -> None:
+    other = login()
+    _post(client, other, engine="slow")
+    _post(client, other, engine="slow")
+    owner = login()
+
+    status, _ = _post(client, owner, engine="slow")
+
+    assert status == 202
+
+
+def test_generate_given_a_live_verified_and_a_live_plain_generation_returns_409(
     app: Flask, client: FlaskClient, owner: Login, data_dir: Path
 ) -> None:
-    # P7.2: a verified generation counts as a live generation of its owner
+    # P7.2: plain and verified generations share the two slots of their owner
     app.extensions["lab_job_handlers"] = {
         "verified_generation": lambda ctx: GATE.wait(10)
     }
     live = client.post(
         "/api/lab/jobs", json={"kind": "verified_generation"}, headers=owner.headers
     )
+    second, _ = _post(client, owner, engine="slow")
 
     status, body = _post(client, owner)
 
-    assert live.status_code == 202
+    assert (live.status_code, second) == (202, 202)
     assert status == 409
     assert body["detail"]["code"] == "generation_running"  # type: ignore[index]

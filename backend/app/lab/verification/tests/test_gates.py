@@ -16,7 +16,7 @@ from app.lab.verification.gates import (
     SyntaxGate,
 )
 from app.lab.verification.service import MESSAGE_MAX_CHARS, run_gates
-from app.lab.verification.tests.fakes import FakeSandbox
+from app.lab.verification.tests.fakes import CANCELLED, FakeSandbox
 
 
 def _syntax(language: str, code: str, tmp_path: Path) -> tuple[bool, str]:
@@ -328,3 +328,32 @@ def test_run_gates_given_a_planted_symlink_does_not_follow_it(tmp_path: Path) ->
 
 def test_gates_registry_has_the_three_gates_by_name() -> None:
     assert set(GATES) == {"syntax", "lint", "execute"}
+
+
+# --- cancel ----------------------------------------------------------------
+
+
+def test_run_gates_hands_should_cancel_to_every_sandbox_run(tmp_path: Path) -> None:
+    sandbox = FakeSandbox()
+
+    def never() -> bool:
+        return False
+
+    run_gates(sandbox, tmp_path, "python", "print(1)\n", ["lint", "execute"], 5, never)
+
+    assert [c.should_cancel for c in sandbox.calls] == [never, never]
+
+
+def test_run_gates_given_a_cancelled_run_fails_the_gate_and_stops(
+    tmp_path: Path,
+) -> None:
+    sandbox = FakeSandbox(results={"ruff": CANCELLED})
+
+    results = run_gates(
+        sandbox, tmp_path, "python", "print(1)\n", ["lint", "execute"], 5, lambda: True
+    )
+
+    assert [(r.gate, r.passed) for r in results] == [("lint", False)]
+    assert "cancelled" in results[0].message
+    assert len(sandbox.calls) == 1
+    assert not sandbox.calls[0].workdir.exists()
