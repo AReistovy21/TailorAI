@@ -18,7 +18,7 @@ from flask.testing import FlaskClient
 from sqlalchemy import select, text
 
 from app.core.errors import ConflictError
-from app.core.jobs.models import Job, JobLog
+from app.core.jobs.models import Job, JobLog, JobStatus
 from app.core.settings import Settings
 from app.db.core import build_core_sessionmaker
 from app.db.lab import build_lab_sessionmaker
@@ -30,6 +30,8 @@ from app.lab.quantization.tests.test_quantization_api import (  # noqa: F401
     data_dir,
     lab_url,
 )
+from app.lab.training import runs as runs_service
+from app.lab.training.models import TrainingDataset, TrainingRun
 from app.lab.training.trainer import TrainContext, TrainOutcome, TrainSpec
 from app.main import create_app
 from conftest import (
@@ -40,6 +42,7 @@ from conftest import (
     Login,
     LoginFactory,
     run,
+    sign_in,
 )
 
 RUNS_URL = "/api/lab/training-runs"
@@ -597,3 +600,407 @@ def test_lab_migration_0010_has_single_head_and_downgrades_cleanly(
     command.upgrade(cfg, "head")
     command.downgrade(cfg, "-1")
     command.upgrade(cfg, "head")
+
+
+def test_ghost_runs_reconcile_status_from_core_job(
+    app: Flask,  # noqa: F811
+    client: FlaskClient,
+    login: LoginFactory,
+    data_dir: Path,  # noqa: F811
+    core_database_url: str,
+    lab_url: str,  # noqa: F811
+    fake_trainer: FakeTrainer,
+) -> None:
+    session = login()
+    _seed_folder_download(data_dir, session.user_id)
+    dataset_id = _import_dataset(client, session)
+    machine_id = uuid.uuid4()
+
+    cancelled_job_id = uuid.uuid4()
+    cancelled_run_id = uuid.uuid4()
+    ghost_job_id = uuid.uuid4()
+    ghost_run_id = uuid.uuid4()
+
+    async def seed_ghosts() -> None:
+        async with build_core_sessionmaker(core_database_url)() as cs:
+            cs.add_all(
+                [
+                    Job(
+                        id=cancelled_job_id,
+                        owner_id=session.user_id,
+                        kind="training",
+                        machine_id=machine_id,
+                        status=JobStatus.CANCELLED,
+                    ),
+                    Job(
+                        id=ghost_job_id,
+                        owner_id=session.user_id,
+                        kind="training",
+                        machine_id=machine_id,
+                        status=JobStatus.RUNNING,
+                    ),
+                ]
+            )
+            await cs.commit()
+        async with build_lab_sessionmaker(lab_url)() as ls:
+            ls.add_all(
+                [
+                    TrainingRun(
+                        id=cancelled_run_id,
+                        owner_id=session.user_id,
+                        job_id=cancelled_job_id,
+                        base_model="org/m",
+                        dataset_id=uuid.UUID(dataset_id),
+                        machine_id=machine_id,
+                        method="qlora",
+                        rank=16,
+                        alpha=32,
+                        learning_rate=0.0002,
+                        epochs=1,
+                        batch_size=4,
+                        max_seq_length=1024,
+                        max_steps=2,
+                        seed=42,
+                        status="queued",
+                    ),
+                    TrainingRun(
+                        id=ghost_run_id,
+                        owner_id=session.user_id,
+                        job_id=ghost_job_id,
+                        base_model="org/m",
+                        dataset_id=uuid.UUID(dataset_id),
+                        machine_id=machine_id,
+                        method="qlora",
+                        rank=16,
+                        alpha=32,
+                        learning_rate=0.0002,
+                        epochs=1,
+                        batch_size=4,
+                        max_seq_length=1024,
+                        max_steps=2,
+                        seed=42,
+                        status="running",
+                    ),
+                ]
+            )
+            await ls.commit()
+
+    run(seed_ghosts())
+
+    # Start a live active run to verify active runs stay running and done stay untouched.
+    fake_trainer.release = threading.Event()
+    resp = client.post(RUNS_URL, json=_base_body(dataset_id), headers=session.headers)
+    assert resp.status_code == 202
+    active_job_id = resp.get_json()["id"]
+    assert fake_trainer.started.wait(timeout=5)
+    try:
+        listed = client.get(RUNS_URL).get_json()["items"]
+        by_id = {item["id"]: item for item in listed}
+
+        # 1) Cancelled-before-start run shows "cancelled"
+        assert by_id[str(cancelled_run_id)]["status"] == "cancelled"
+        got_cancelled = client.get(f"{RUNS_URL}/{cancelled_run_id}").get_json()
+        assert got_cancelled["status"] == "cancelled"
+
+        # 2) Running row whose job is not active shows failed / interrupted
+        ghost = by_id[str(ghost_run_id)]
+        assert ghost["status"] == "failed"
+        assert ghost["errorCode"] == "interrupted"
+        assert ghost["message"] == "The server restarted during training"
+        got_ghost = client.get(f"{RUNS_URL}/{ghost_run_id}").get_json()
+        assert got_ghost["status"] == "failed"
+        assert got_ghost["errorCode"] == "interrupted"
+        assert got_ghost["message"] == "The server restarted during training"
+
+        # 3) Active run still shows "running"
+        active_items = [i for i in listed if i["jobId"] == active_job_id]
+        assert len(active_items) == 1
+        active_run_id = active_items[0]["id"]
+        assert active_items[0]["status"] == "running"
+        assert (
+            client.get(f"{RUNS_URL}/{active_run_id}").get_json()["status"] == "running"
+        )
+    finally:
+        fake_trainer.release.set()
+        _wait_job(app, core_database_url, active_job_id)
+
+    # 4) Finished run is untouched
+    got_done = client.get(f"{RUNS_URL}/{active_run_id}").get_json()
+    assert got_done["status"] == "succeeded"
+    assert got_done["errorCode"] is None
+
+
+def test_start_training_given_8_parallel_requests_allows_only_one(
+    app: Flask,  # noqa: F811
+    client: FlaskClient,
+    login: LoginFactory,
+    session_store: FakeSessionStore,
+    data_dir: Path,  # noqa: F811
+    core_database_url: str,
+    fake_trainer: FakeTrainer,
+) -> None:
+    session = login()
+    _seed_folder_download(data_dir, session.user_id)
+    dataset_id = _import_dataset(client, session)
+    fake_trainer.release = threading.Event()
+
+    n = 8
+    barrier = threading.Barrier(n)
+    results: list[tuple[int, dict[str, object]]] = []
+    results_lock = threading.Lock()
+
+    def worker() -> None:
+        with app.test_client() as local_client:
+            local_login = sign_in(local_client, session_store, session.user_id)
+            barrier.wait(timeout=5)
+            r = local_client.post(
+                RUNS_URL, json=_base_body(dataset_id), headers=local_login.headers
+            )
+            with results_lock:
+                results.append((r.status_code, r.get_json()))
+
+    threads = [threading.Thread(target=worker) for _ in range(n)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=15)
+
+    try:
+        assert len(results) == n
+        accepted = [body for status, body in results if status == 202]
+        rejected = [body for status, body in results if status == 409]
+        assert len(accepted) == 1
+        assert len(rejected) == n - 1
+        for body in rejected:
+            detail = body["detail"]
+            assert isinstance(detail, dict)
+            assert detail["code"] == "training_running"
+    finally:
+        fake_trainer.release.set()
+        for status, body in results:
+            if status == 202:
+                _wait_job(app, core_database_url, str(body["id"]))
+
+
+def test_attack_cross_owner_dataset_and_model_return_404(
+    client: FlaskClient,
+    login: LoginFactory,
+    data_dir: Path,  # noqa: F811
+) -> None:
+    owner_b = login()
+    _seed_folder_download(data_dir, owner_b.user_id, model_id="org/only-b")
+    ds_b = _import_dataset(client, owner_b)
+
+    owner_a = login()
+    _seed_folder_download(data_dir, owner_a.user_id, model_id="org/only-a")
+    ds_a = _import_dataset(client, owner_a)
+
+    # User A with User B's datasetId -> 404 training_dataset_not_found
+    r_ds = client.post(
+        RUNS_URL,
+        json=_base_body(ds_b, baseModel="org/only-a"),
+        headers=owner_a.headers,
+    )
+    assert r_ds.status_code == 404
+    assert r_ds.get_json()["detail"]["code"] == "training_dataset_not_found"
+
+    # User A with a model folder only User B downloaded -> 404 model_file_not_found
+    r_model = client.post(
+        RUNS_URL,
+        json=_base_body(ds_a, baseModel="org/only-b"),
+        headers=owner_a.headers,
+    )
+    assert r_model.status_code == 404
+    assert r_model.get_json()["detail"]["code"] == "model_file_not_found"
+
+
+@pytest.mark.parametrize(
+    ("bad_base_model", "expected_status", "expected_code"),
+    [
+        ("C:/x", 422, "invalid_model_file"),
+        ("org\\name", 422, "invalid_model_file"),
+        ("org/..", 422, "invalid_model_file"),
+        ("/abs", 422, "invalid_model_file"),
+        ("org:x", 422, "invalid_model_file"),
+        ("../outside", 422, "invalid_model_file"),
+        ("org/name/extra", 422, "invalid_model_kind"),
+    ],
+)
+def test_attack_malicious_base_model_rejected(
+    client: FlaskClient,
+    login: LoginFactory,
+    data_dir: Path,  # noqa: F811
+    bad_base_model: str,
+    expected_status: int,
+    expected_code: str,
+) -> None:
+    session = login()
+    _seed_folder_download(data_dir, session.user_id)
+    dataset_id = _import_dataset(client, session)
+
+    resp = client.post(
+        RUNS_URL,
+        json=_base_body(dataset_id, baseModel=bad_base_model),
+        headers=session.headers,
+    )
+    assert resp.status_code == expected_status
+    assert resp.get_json()["detail"]["code"] == expected_code
+
+
+def test_attack_symlink_dataset_outside_data_dir_refused(
+    client: FlaskClient,
+    login: LoginFactory,
+    data_dir: Path,  # noqa: F811
+    lab_url: str,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    session = login()
+    _seed_folder_download(data_dir, session.user_id)
+    dataset_id = _import_dataset(client, session)
+
+    outside = tmp_path / "outside_secret.jsonl"
+    outside.write_text('{"prompt": "p", "completion": "c"}\n', encoding="utf-8")
+
+    async def get_rel_path() -> str:
+        async with build_lab_sessionmaker(lab_url)() as s:
+            ds = await s.scalar(
+                select(TrainingDataset).where(
+                    TrainingDataset.id == uuid.UUID(dataset_id)
+                )
+            )
+            assert ds is not None
+            return ds.path
+
+    rel_path = run(get_rel_path())
+    stored_file = data_dir / rel_path
+    stored_file.unlink()
+    stored_file.symlink_to(outside)
+
+    resp = client.post(RUNS_URL, json=_base_body(dataset_id), headers=session.headers)
+    assert resp.status_code == 404
+    assert resp.get_json()["detail"]["code"] == "training_dataset_not_found"
+
+
+def test_finish_success_given_commit_failure_rolls_back_artifact_and_removes_folder(
+    app: Flask,  # noqa: F811
+    client: FlaskClient,
+    login: LoginFactory,
+    data_dir: Path,  # noqa: F811
+    core_database_url: str,
+    fake_trainer: FakeTrainer,
+) -> None:
+    session = login()
+    _seed_folder_download(data_dir, session.user_id)
+    dataset_id = _import_dataset(client, session)
+
+    real_maker = app.extensions["lab_sessionmaker"]
+
+    class _FailingSuccessCommitSession:
+        def __init__(self, inner: object) -> None:
+            self._inner = inner
+            self._saw_succeeded_update = False
+
+        async def __aenter__(self) -> "_FailingSuccessCommitSession":
+            await self._inner.__aenter__()  # type: ignore[attr-defined]
+            return self
+
+        async def __aexit__(self, exc_type: object, exc: object, tb: object) -> object:
+            return await self._inner.__aexit__(exc_type, exc, tb)  # type: ignore[attr-defined]
+
+        async def execute(
+            self, stmt: object, *args: object, **kwargs: object
+        ) -> object:
+            text_stmt = str(stmt)
+            if "training_runs" in text_stmt and "adapter_artifact_id" in text_stmt:
+                self._saw_succeeded_update = True
+            return await self._inner.execute(stmt, *args, **kwargs)  # type: ignore[attr-defined]
+
+        async def commit(self) -> None:
+            if self._saw_succeeded_update:
+                raise RuntimeError("simulated_commit_failure")
+            await self._inner.commit()  # type: ignore[attr-defined]
+
+        def __getattr__(self, name: str) -> object:
+            return getattr(self._inner, name)
+
+    def wrapped_maker() -> _FailingSuccessCommitSession:
+        return _FailingSuccessCommitSession(real_maker())
+
+    app.extensions["lab_sessionmaker"] = wrapped_maker
+
+    resp = client.post(RUNS_URL, json=_base_body(dataset_id), headers=session.headers)
+    assert resp.status_code == 202
+    job_id = resp.get_json()["id"]
+
+    finished = _wait_job(app, core_database_url, job_id)
+    assert finished["status"] == "failed"
+
+    # Restore maker so normal GETs work
+    app.extensions["lab_sessionmaker"] = real_maker
+    assert not fake_trainer.output_dirs[0].exists()
+    assert client.get(ARTIFACTS_URL).get_json()["total"] == 0
+
+
+def test_finish_success_given_cancel_during_hashing_marks_cancelled_and_removes_folder(
+    app: Flask,  # noqa: F811
+    client: FlaskClient,
+    login: LoginFactory,
+    session_store: FakeSessionStore,
+    data_dir: Path,  # noqa: F811
+    core_database_url: str,
+    fake_trainer: FakeTrainer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session = login()
+    _seed_folder_download(data_dir, session.user_id)
+    dataset_id = _import_dataset(client, session)
+
+    real_hash = runs_service.hash_artifact
+    job_id_holder: list[str] = []
+
+    def hash_that_cancels(path: Path) -> object:
+        # Cancel the job in Core DB while hashing runs.
+        with app.test_client() as local_client:
+            local_login = sign_in(local_client, session_store, session.user_id)
+            r = local_client.post(
+                f"{JOBS_URL}/{job_id_holder[0]}/cancel",
+                headers=local_login.headers,
+            )
+            assert r.status_code == 202
+        return real_hash(path)
+
+    monkeypatch.setattr(runs_service, "hash_artifact", hash_that_cancels)
+    fake_trainer.release = threading.Event()
+
+    resp = client.post(RUNS_URL, json=_base_body(dataset_id), headers=session.headers)
+    assert resp.status_code == 202
+    job_id = resp.get_json()["id"]
+    job_id_holder.append(job_id)
+    assert fake_trainer.started.wait(timeout=5)
+    fake_trainer.release.set()
+
+    finished = _wait_job(app, core_database_url, job_id)
+    assert finished["status"] == "cancelled"
+
+    run_item = client.get(RUNS_URL).get_json()["items"][0]
+    assert run_item["status"] == "cancelled"
+    assert run_item["adapterArtifactId"] is None
+    assert not fake_trainer.output_dirs[0].exists()
+    assert client.get(ARTIFACTS_URL).get_json()["total"] == 0
+
+
+def test_start_training_given_invalid_alpha_on_low_vram_returns_422(
+    client: FlaskClient,
+    login: LoginFactory,
+    fake_probe: _FakeProbe,
+) -> None:
+    session = login()
+    fake_probe.free_mb = 1024  # below D4 minimum, and no model/dataset seeded
+
+    resp = client.post(
+        RUNS_URL,
+        json=_base_body(str(uuid.uuid4()), rank=4, alpha=33),
+        headers=session.headers,
+    )
+    assert resp.status_code == 422
+    assert resp.get_json()["detail"]["code"] == "alpha_rank_invalid"
