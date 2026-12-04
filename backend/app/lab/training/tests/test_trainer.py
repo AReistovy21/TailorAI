@@ -514,7 +514,7 @@ def test_trl_masks_prompt_tokens_in_completion_only_loss(tmp_path: Path) -> None
     )
     dataset_path = tmp_path / "inst.jsonl"
     dataset_path.write_text(
-        json.dumps({"prompt": "question one two", "completion": "answer hello world"})
+        json.dumps({"prompt": "question one two\n", "completion": "answer hello world"})
         + "\n",
         encoding="utf-8",
     )

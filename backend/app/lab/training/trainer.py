@@ -33,6 +33,7 @@ class TrainContext(Protocol):
 class TrainSpec:
     """Everything a trainer needs to run one LoRA / QLoRA fine-tuning job."""
 
+    base_model: str
     model_dir: Path
     dataset_path: Path
     output_dir: Path
@@ -81,6 +82,12 @@ class _TrainingControl(Protocol):
     should_training_stop: bool
 
 
+class _SftTrainer(Protocol):
+    model: object
+
+    def train(self) -> object: ...
+
+
 class TrainingProgressHandler:
     """Translates trainer callbacks into JSON job logs, progress, and cancel stops."""
 
@@ -121,35 +128,50 @@ class TrainingProgressHandler:
             control.should_training_stop = True
 
 
-def _format_row(row: dict[str, object], tokenizer: object) -> str:
-    """Turn one validated instruction or chat JSONL row into plain training text."""
-    if "messages" in row:
-        messages = row["messages"]
-        apply_chat = getattr(tokenizer, "apply_chat_template", None)
-        has_template = bool(getattr(tokenizer, "chat_template", None))
-        if callable(apply_chat) and has_template:
-            rendered = apply_chat(messages, tokenize=False)
-            if isinstance(rendered, str):
-                return rendered
-        if isinstance(messages, list):
-            parts = [
-                f"{m['role']}: {m['content']}" for m in messages if isinstance(m, dict)
-            ]
-            return "\n".join(parts)
-    prompt = str(row.get("prompt", ""))
-    completion = str(row.get("completion", ""))
-    return f"{prompt}\n{completion}"
+def _messages_to_prompt_completion(messages: list[object]) -> dict[str, str]:
+    """Fallback without chat_template: split messages at the last assistant turn."""
+    dicts = [m for m in messages if isinstance(m, dict)]
+    last_assistant: int | None = None
+    for idx, msg in enumerate(dicts):
+        if msg.get("role") == "assistant":
+            last_assistant = idx
+    if last_assistant is None:
+        return {
+            "prompt": "",
+            "completion": "\n".join(f"{m['role']}: {m['content']}" for m in dicts),
+        }
+    prompt_lines = [f"{m['role']}: {m['content']}" for m in dicts[:last_assistant]]
+    prompt = ("\n".join(prompt_lines) + "\n") if prompt_lines else ""
+    completion = str(dicts[last_assistant]["content"])
+    return {"prompt": prompt, "completion": completion}
 
 
-def _load_texts(dataset_path: Path, tokenizer: object) -> list[dict[str, str]]:
-    """Read a validated JSONL dataset safely (JSON only, never eval/exec)."""
-    records: list[dict[str, str]] = []
+def _load_records(dataset_path: Path, tokenizer: object) -> list[dict[str, object]]:
+    """Read a validated JSONL dataset in TRL-native format (JSON only, never eval)."""
+    has_template = bool(getattr(tokenizer, "chat_template", None))
+    records: list[dict[str, object]] = []
     with dataset_path.open("r", encoding="utf-8") as handle:
         for line in handle:
             row: object = json.loads(line)
             if not isinstance(row, dict):
                 raise DomainError("dataset_invalid", "Dataset row must be an object.")
-            records.append({"text": _format_row(row, tokenizer)})
+            if "messages" in row:
+                messages = row["messages"]
+                if not isinstance(messages, list):
+                    raise DomainError(
+                        "dataset_invalid", "Dataset messages must be a list."
+                    )
+                if has_template:
+                    records.append({"messages": messages})
+                else:
+                    records.append(dict(_messages_to_prompt_completion(messages)))
+            else:
+                records.append(
+                    {
+                        "prompt": str(row.get("prompt", "")),
+                        "completion": str(row.get("completion", "")),
+                    }
+                )
     return records
 
 
@@ -197,7 +219,7 @@ class PeftTrainer:
             if eos is not None:
                 tokenizer.pad_token = eos
 
-        records = _load_texts(spec.dataset_path, tokenizer)
+        records = _load_records(spec.dataset_path, tokenizer)
         train_dataset = dataset_cls.from_list(records)
 
         use_bf16 = has_cuda and torch.cuda.is_bf16_supported()
@@ -224,9 +246,6 @@ class PeftTrainer:
         else:
             model_kwargs["dtype"] = compute_dtype
 
-        model = AutoModelForCausalLM.from_pretrained(
-            str(spec.model_dir), **model_kwargs
-        )
         progress = TrainingProgressHandler(ctx)
 
         class _Callback(TrainerCallback):
@@ -257,41 +276,58 @@ class PeftTrainer:
             bias="none",
         )
 
-        spec.output_dir.mkdir(parents=True, exist_ok=True)
-        sft_config = sft_config_cls(
-            output_dir=str(spec.output_dir),
-            num_train_epochs=spec.epochs,
-            max_steps=spec.max_steps if spec.max_steps is not None else -1,
-            per_device_train_batch_size=spec.batch_size,
-            learning_rate=spec.learning_rate,
-            logging_steps=1,
-            logging_strategy="steps",
-            save_strategy="no",
-            report_to=[],
-            seed=spec.seed,
-            data_seed=spec.seed,
-            max_length=spec.max_seq_length,
-            dataset_text_field="text",
-            bf16=use_bf16,
-            fp16=use_fp16,
-            use_cpu=not has_cuda,
-            dataloader_pin_memory=has_cuda,
-        )
-
-        trainer = sft_trainer_cls(
-            model=model,
-            args=sft_config,
-            train_dataset=train_dataset,
-            processing_class=tokenizer,
-            peft_config=peft_config,
-            callbacks=[_Callback()],
-        )
+        model: object | None = None
+        trainer: _SftTrainer | None = None
         try:
+            model = AutoModelForCausalLM.from_pretrained(
+                str(spec.model_dir), **model_kwargs
+            )
+            if ctx.is_cancelled():
+                return TrainOutcome(steps=0, final_loss=None)
+
+            spec.output_dir.mkdir(parents=True, exist_ok=True)
+            sft_config = sft_config_cls(
+                output_dir=str(spec.output_dir),
+                num_train_epochs=spec.epochs,
+                max_steps=spec.max_steps if spec.max_steps is not None else -1,
+                per_device_train_batch_size=spec.batch_size,
+                learning_rate=spec.learning_rate,
+                logging_steps=1,
+                logging_strategy="steps",
+                save_strategy="no",
+                report_to=[],
+                seed=spec.seed,
+                data_seed=spec.seed,
+                max_length=spec.max_seq_length,
+                bf16=use_bf16,
+                fp16=use_fp16,
+                use_cpu=not has_cuda,
+                dataloader_pin_memory=has_cuda,
+            )
+
+            trainer = sft_trainer_cls(
+                model=model,
+                args=sft_config,
+                train_dataset=train_dataset,
+                processing_class=tokenizer,
+                peft_config=peft_config,
+                callbacks=[_Callback()],
+            )
+            assert trainer is not None
+            if ctx.is_cancelled():
+                return TrainOutcome(steps=0, final_loss=None)
+
             trainer.train()
             if not ctx.is_cancelled():
+                peft_configs = getattr(trainer.model, "peft_config", None)
+                if isinstance(peft_configs, Mapping):
+                    default_cfg = peft_configs.get("default")
+                    if default_cfg is not None:
+                        default_cfg.base_model_name_or_path = spec.base_model
                 save_pretrained = getattr(trainer.model, "save_pretrained", None)
                 if callable(save_pretrained):
                     save_pretrained(str(spec.output_dir))
+                (spec.output_dir / "README.md").unlink(missing_ok=True)
         finally:
             del trainer
             del model

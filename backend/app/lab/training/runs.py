@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import shutil
+import threading
 import time
 import uuid
 from collections.abc import Mapping
@@ -27,7 +28,7 @@ from app.core.errors import (
 from app.core.jobs import service as jobs_service
 from app.core.jobs.models import Job, JobStatus
 from app.core.jobs.runner import JobContext, JobFailure, JobHandler, JobRunner
-from app.lab.artifacts.hashing import hash_artifact
+from app.lab.artifacts.hashing import ArtifactDigest, hash_artifact
 from app.lab.artifacts.models import Artifact
 from app.lab.downloads import service as downloads
 from app.lab.downloads.paths import UnsafePathError, safe_folder
@@ -52,11 +53,49 @@ KIND = "training"
 ADAPTERS_FOLDER = "adapters"
 ADAPTER_FORMAT = "adapter"
 _FORBIDDEN_CHARS = ("\\", "\0", ":")
+_INTERRUPTED_MESSAGE = "The server restarted during training"
+
+# Serializes the check-then-submit critical section in a single app process.
+_START_LOCK = threading.Lock()
 
 logger = logging.getLogger(__name__)
 
 
-def _to_read(row: TrainingRun) -> TrainingRunRead:
+def _reconcile_status(
+    row: TrainingRun, job: Job | None, runner: JobRunner
+) -> tuple[TrainingStatus, str | None, str | None]:
+    """Compute display status for queued/running rows from the Core job and runner."""
+    if row.status not in ("queued", "running"):
+        return cast(TrainingStatus, row.status), row.error_code, row.message
+    if job is not None and job.status in (
+        JobStatus.CANCELLED,
+        JobStatus.FAILED,
+        JobStatus.SUCCEEDED,
+    ):
+        status = cast(TrainingStatus, str(job.status))
+        error_code = job.error_code if job.status == JobStatus.FAILED else None
+        message = job.message if job.message is not None else row.message
+        return status, error_code, message
+    if not runner.is_active(row.job_id):
+        return "failed", "interrupted", _INTERRUPTED_MESSAGE
+    return cast(TrainingStatus, row.status), row.error_code, row.message
+
+
+def _to_read(
+    row: TrainingRun,
+    *,
+    status: TrainingStatus | None = None,
+    error_code: str | None = None,
+    message: str | None = None,
+    use_override: bool = False,
+) -> TrainingRunRead:
+    final_status = (
+        status
+        if use_override and status is not None
+        else cast(TrainingStatus, row.status)
+    )
+    final_error = error_code if use_override else row.error_code
+    final_message = message if use_override else row.message
     return TrainingRunRead(
         id=row.id,
         job_id=row.job_id,
@@ -74,9 +113,9 @@ def _to_read(row: TrainingRun) -> TrainingRunRead:
             max_steps=row.max_steps,
             seed=row.seed,
         ),
-        status=cast(TrainingStatus, row.status),
-        error_code=row.error_code,
-        message=row.message,
+        status=final_status,
+        error_code=final_error,
+        message=final_message,
         created_at=row.created_at,
         duration_seconds=row.duration_seconds,
         final_loss=row.final_loss,
@@ -185,15 +224,10 @@ async def _find_artifact(
     )
 
 
-async def _register_adapter_artifact(
-    session: AsyncSession,
-    data_dir: Path,
-    owner_id: UUID,
-    base_model: str,
-    method: str,
-    recipe_hash: str,
-    output_dir: Path,
-) -> Artifact:
+def _prepare_adapter_digest(
+    data_dir: Path, output_dir: Path
+) -> tuple[Path, str, ArtifactDigest]:
+    """Validate adapter folder confinement and compute its manifest digest."""
     if output_dir.is_symlink() or output_dir.is_junction():
         raise DomainError("artifact_unsafe", "The adapter folder path is a link.")
     resolved = output_dir.resolve()
@@ -204,9 +238,26 @@ async def _register_adapter_artifact(
         )
     digest = hash_artifact(resolved)
     rel = resolved.relative_to(root).as_posix()
+    return resolved, rel, digest
+
+
+async def _upsert_adapter_in_tx(
+    session: AsyncSession,
+    owner_id: UUID,
+    base_model: str,
+    method: str,
+    recipe_hash: str,
+    rel: str,
+    digest: ArtifactDigest,
+) -> tuple[Artifact, bool]:
+    """Stage the adapter Artifact in the current transaction (no commit).
+
+    Returns `(artifact, should_remove_duplicate_dir)`.
+    """
     existing = await _find_artifact(session, owner_id, digest.sha256)
     if existing is None:
         artifact = Artifact(
+            id=uuid.uuid4(),
             owner_id=owner_id,
             source_model=base_model,
             method=method,
@@ -217,18 +268,16 @@ async def _register_adapter_artifact(
             sha256=digest.sha256,
             is_folder=digest.is_folder,
         )
-        session.add(artifact)
         try:
-            await session.commit()
-            return artifact
+            async with session.begin_nested():
+                session.add(artifact)
+                await session.flush()
+            return artifact, False
         except IntegrityError:
-            await session.rollback()
             existing = await _find_artifact(session, owner_id, digest.sha256)
             if existing is None:
                 raise
-    if existing.path != rel:
-        shutil.rmtree(resolved, ignore_errors=True)
-    return existing
+    return existing, existing.path != rel
 
 
 async def _update_run(
@@ -259,16 +308,21 @@ def _make_handler(
 ) -> JobHandler:
     """Build the synchronous job handler executed by `JobRunner`."""
 
-    async def _finish_success(outcome: TrainOutcome, duration: int) -> None:
+    async def _finish_success(
+        rel: str,
+        digest: ArtifactDigest,
+        outcome: TrainOutcome,
+        duration: int,
+    ) -> bool:
         async with lab_maker() as session:
-            artifact = await _register_adapter_artifact(
+            artifact, dedup_remove = await _upsert_adapter_in_tx(
                 session,
-                data_dir,
                 owner_id,
                 base_model,
                 spec.method,
                 recipe_hash,
-                spec.output_dir,
+                rel,
+                digest,
             )
             await session.execute(
                 update(TrainingRun)
@@ -283,25 +337,40 @@ def _make_handler(
                 )
             )
             await session.commit()
+            return dedup_remove
+
+    def _mark_cancelled(duration: int) -> None:
+        _cleanup_dir(spec.output_dir)
+        asyncio.run(
+            _update_run(
+                lab_maker,
+                run_id,
+                status="cancelled",
+                duration_seconds=duration,
+                message="Training cancelled.",
+            )
+        )
 
     def handler(ctx: JobContext) -> None:
         started = time.monotonic()
+        artifact_committed = False
         asyncio.run(_update_run(lab_maker, run_id, status="running"))
         try:
             outcome = trainer.train(spec, ctx)
             duration = int(time.monotonic() - started)
             if ctx.is_cancelled():
-                _cleanup_dir(spec.output_dir)
-                asyncio.run(
-                    _update_run(
-                        lab_maker,
-                        run_id,
-                        status="cancelled",
-                        duration_seconds=duration,
-                        message="Training cancelled.",
-                    )
-                )
+                _mark_cancelled(duration)
                 return
+            resolved, rel, digest = _prepare_adapter_digest(data_dir, spec.output_dir)
+            if ctx.is_cancelled():
+                _mark_cancelled(int(time.monotonic() - started))
+                return
+            dedup_remove = asyncio.run(
+                _finish_success(rel, digest, outcome, int(time.monotonic() - started))
+            )
+            artifact_committed = True
+            if dedup_remove:
+                _cleanup_dir(resolved)
             ctx.log(
                 json.dumps(
                     {
@@ -312,10 +381,10 @@ def _make_handler(
                     }
                 )
             )
-            asyncio.run(_finish_success(outcome, duration))
         except DomainError as error:
             duration = int(time.monotonic() - started)
-            _cleanup_dir(spec.output_dir)
+            if not artifact_committed:
+                _cleanup_dir(spec.output_dir)
             if ctx.is_cancelled():
                 asyncio.run(
                     _update_run(
@@ -340,7 +409,8 @@ def _make_handler(
             raise JobFailure(error.code, error.message) from None
         except Exception as error:  # noqa: BLE001  # never leak host paths or traces
             duration = int(time.monotonic() - started)
-            _cleanup_dir(spec.output_dir)
+            if not artifact_committed:
+                _cleanup_dir(spec.output_dir)
             if ctx.is_cancelled():
                 asyncio.run(
                     _update_run(
@@ -383,6 +453,11 @@ async def start_training(
     data: TrainingCreate,
 ) -> Job:
     """Validate inputs, create the run and job, and queue training."""
+    if data.alpha > 8 * data.rank:
+        raise UnprocessableError(
+            "alpha_rank_invalid",
+            "Alpha must be at most 8 times the rank.",
+        )
     model_dir = _resolve_base_model(data_dir, owner_id, data.base_model)
     async with lab_maker() as lab_session:
         dataset = await datasets.get_dataset(lab_session, owner_id, data.dataset_id)
@@ -396,17 +471,12 @@ async def start_training(
             "hardware_insufficient",
             verdict.reason or "Hardware does not meet training requirements.",
         )
-    if data.alpha > 8 * data.rank:
-        raise UnprocessableError(
-            "alpha_rank_invalid",
-            "Alpha must be at most 8 times the rank.",
-        )
     trainer.check_dependencies(data.method)
-    await require_no_live_training(core_session, runner, owner_id)
 
     run_id = uuid.uuid4()
     output_dir = _adapter_output_dir(data_dir, run_id)
     spec = TrainSpec(
+        base_model=data.base_model,
         model_dir=model_dir,
         dataset_path=dataset_path,
         output_dir=output_dir,
@@ -432,46 +502,53 @@ async def start_training(
         spec,
     )
 
-    job, bound_handler = await jobs_service.create_job(
-        core_session,
-        owner_id,
-        KIND,
-        target.id,
-        {KIND: handler},
-        resolve_machine_target,
-    )
-    try:
-        async with lab_maker() as lab_session:
-            row = TrainingRun(
-                id=run_id,
-                owner_id=owner_id,
-                job_id=job.id,
-                base_model=data.base_model,
-                dataset_id=data.dataset_id,
-                machine_id=job.machine_id,
-                method=data.method,
-                rank=data.rank,
-                alpha=data.alpha,
-                learning_rate=data.learning_rate,
-                epochs=data.epochs,
-                batch_size=data.batch_size,
-                max_seq_length=data.max_seq_length,
-                max_steps=data.max_steps,
-                seed=data.seed,
-                status="queued",
-            )
-            lab_session.add(row)
-            await lab_session.commit()
-    except Exception:
-        await jobs_service.cancel_job(core_session, owner_id, job.id)
-        raise
+    with _START_LOCK:
+        await require_no_live_training(core_session, runner, owner_id)
+        job, bound_handler = await jobs_service.create_job(
+            core_session,
+            owner_id,
+            KIND,
+            target.id,
+            {KIND: handler},
+            resolve_machine_target,
+        )
+        try:
+            async with lab_maker() as lab_session:
+                row = TrainingRun(
+                    id=run_id,
+                    owner_id=owner_id,
+                    job_id=job.id,
+                    base_model=data.base_model,
+                    dataset_id=data.dataset_id,
+                    machine_id=job.machine_id,
+                    method=data.method,
+                    rank=data.rank,
+                    alpha=data.alpha,
+                    learning_rate=data.learning_rate,
+                    epochs=data.epochs,
+                    batch_size=data.batch_size,
+                    max_seq_length=data.max_seq_length,
+                    max_steps=data.max_steps,
+                    seed=data.seed,
+                    status="queued",
+                )
+                lab_session.add(row)
+                await lab_session.commit()
+        except Exception:
+            await jobs_service.cancel_job(core_session, owner_id, job.id)
+            raise
 
-    runner.submit(bound_handler, job.id, job.machine_id)
+        runner.submit(bound_handler, job.id, job.machine_id)
     return job
 
 
 async def list_runs(
-    session: AsyncSession, owner_id: UUID, limit: int, offset: int
+    session: AsyncSession,
+    core_session: AsyncSession,
+    runner: JobRunner,
+    owner_id: UUID,
+    limit: int,
+    offset: int,
 ) -> TrainingRunList:
     """The owner's training runs, newest first."""
     total = await session.scalar(
@@ -479,21 +556,44 @@ async def list_runs(
         .select_from(TrainingRun)
         .where(TrainingRun.owner_id == owner_id)
     )
-    rows = await session.scalars(
-        select(TrainingRun)
-        .where(TrainingRun.owner_id == owner_id)
-        .order_by(TrainingRun.created_at.desc(), TrainingRun.id)
-        .limit(limit)
-        .offset(offset)
+    rows = list(
+        await session.scalars(
+            select(TrainingRun)
+            .where(TrainingRun.owner_id == owner_id)
+            .order_by(TrainingRun.created_at.desc(), TrainingRun.id)
+            .limit(limit)
+            .offset(offset)
+        )
     )
-    return TrainingRunList(
-        items=[_to_read(row) for row in rows],
-        total=total or 0,
+    live_job_ids = [r.job_id for r in rows if r.status in ("queued", "running")]
+    jobs_by_id = (
+        await jobs_service.get_jobs(core_session, owner_id, live_job_ids)
+        if live_job_ids
+        else {}
     )
+    items: list[TrainingRunRead] = []
+    for row in rows:
+        status, error_code, message = _reconcile_status(
+            row, jobs_by_id.get(row.job_id), runner
+        )
+        items.append(
+            _to_read(
+                row,
+                status=status,
+                error_code=error_code,
+                message=message,
+                use_override=True,
+            )
+        )
+    return TrainingRunList(items=items, total=total or 0)
 
 
 async def get_run(
-    session: AsyncSession, owner_id: UUID, run_id: UUID
+    session: AsyncSession,
+    core_session: AsyncSession,
+    runner: JobRunner,
+    owner_id: UUID,
+    run_id: UUID,
 ) -> TrainingRunRead:
     """One training run owned by `owner_id`, or 404."""
     row = await session.scalar(
@@ -504,4 +604,16 @@ async def get_run(
     )
     if row is None:
         raise NotFoundError("training_run_not_found", "Training run not found.")
-    return _to_read(row)
+    job = (
+        await jobs_service.get_job(core_session, owner_id, row.job_id)
+        if row.status in ("queued", "running")
+        else None
+    )
+    status, error_code, message = _reconcile_status(row, job, runner)
+    return _to_read(
+        row,
+        status=status,
+        error_code=error_code,
+        message=message,
+        use_override=True,
+    )

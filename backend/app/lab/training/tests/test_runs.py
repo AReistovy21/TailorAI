@@ -22,6 +22,7 @@ from app.core.jobs.models import Job, JobLog, JobStatus
 from app.core.settings import Settings
 from app.db.core import build_core_sessionmaker
 from app.db.lab import build_lab_sessionmaker
+from app.lab.artifacts.hashing import hash_artifact as real_hash_artifact
 from app.lab.downloads.domain import DownloadRecord
 from app.lab.downloads.store import DownloadStore
 from app.lab.hardware.domain import Gpu, Hardware
@@ -687,7 +688,7 @@ def test_ghost_runs_reconcile_status_from_core_job(
 
     run(seed_ghosts())
 
-    # Start a live active run to verify active runs stay running and done stay untouched.
+    # Start a live run to verify active runs stay running and done stay untouched.
     fake_trainer.release = threading.Event()
     resp = client.post(RUNS_URL, json=_base_body(dataset_id), headers=session.headers)
     assert resp.status_code == 202
@@ -955,7 +956,6 @@ def test_finish_success_given_cancel_during_hashing_marks_cancelled_and_removes_
     _seed_folder_download(data_dir, session.user_id)
     dataset_id = _import_dataset(client, session)
 
-    real_hash = runs_service.hash_artifact
     job_id_holder: list[str] = []
 
     def hash_that_cancels(path: Path) -> object:
@@ -967,7 +967,7 @@ def test_finish_success_given_cancel_during_hashing_marks_cancelled_and_removes_
                 headers=local_login.headers,
             )
             assert r.status_code == 202
-        return real_hash(path)
+        return real_hash_artifact(path)
 
     monkeypatch.setattr(runs_service, "hash_artifact", hash_that_cancels)
     fake_trainer.release = threading.Event()

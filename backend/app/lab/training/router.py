@@ -116,9 +116,15 @@ async def start_training_run() -> tuple[Response, int]:
 @require_login
 async def list_training_runs() -> Response:
     query = parse_query(PageQuery, request.args)
-    async with _lab_maker()() as session:
+    runner: JobRunner = current_app.extensions["jobs_runner"]
+    async with _lab_maker()() as session, get_core_session() as core_session:
         body = await runs.list_runs(
-            session, current_user().user_id, query.limit, query.offset
+            session,
+            core_session,
+            runner,
+            current_user().user_id,
+            query.limit,
+            query.offset,
         )
     return jsonify(body.model_dump(by_alias=True, mode="json"))
 
@@ -132,6 +138,9 @@ async def get_training_run(runId: str) -> Response:  # noqa: N803  # matches con
         raise NotFoundError(
             "training_run_not_found", "Training run not found."
         ) from None
-    async with _lab_maker()() as session:
-        body = await runs.get_run(session, current_user().user_id, run_id)
+    runner: JobRunner = current_app.extensions["jobs_runner"]
+    async with _lab_maker()() as session, get_core_session() as core_session:
+        body = await runs.get_run(
+            session, core_session, runner, current_user().user_id, run_id
+        )
     return jsonify(body.model_dump(by_alias=True, mode="json"))
