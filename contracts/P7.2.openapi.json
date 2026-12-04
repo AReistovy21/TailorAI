@@ -8,7 +8,7 @@
     "/api/lab/verifications": {
       "post": {
         "operationId": "startVerification",
-        "summary": "Run the gates over a text: a job (kind verification), follow it on GET /api/lab/jobs/{jobId}/stream. One 'log' event per gate with the JSON text {\"gate\": \"syntax\", \"passed\": bool, \"message\": \"...\"}; the last log line is {\"done\": {\"passed\": bool, \"failedGate\": \"...\" | null}}. The execute and lint gates need the D3 sandbox (P8.1): without it the job fails with sandbox_unavailable and nothing runs (no weaker fallback). Model-written code is never run outside the sandbox. Output of a gate is truncated to 4000 characters.",
+        "summary": "Run the gates over a text: a job (kind verification), follow it on GET /api/lab/jobs/{jobId}/stream. One 'log' event per gate with the JSON text {\"gate\": \"syntax\", \"passed\": bool, \"message\": \"...\"}; the last log line is {\"done\": {\"passed\": bool, \"failedGate\": \"...\" | null}}. The execute and lint gates need the D3 sandbox (P8.1): without it the job fails with sandbox_unavailable and nothing runs (no weaker fallback). Model-written code is never run outside the sandbox. Output of a gate is truncated to 4000 characters. At most two verification jobs per user can be live at once (409 verification_running).",
         "requestBody": {
           "required": true,
           "content": {
@@ -61,7 +61,7 @@
             }
           },
           "409": {
-            "description": "code sandbox_unavailable (no container runtime or image on that machine; checked before queueing)",
+            "description": "code sandbox_unavailable (no container runtime or image on that machine; checked before queueing); code verification_running (two verification jobs of this user are already queued or running)",
             "content": {
               "application/json": {
                 "schema": {
@@ -139,7 +139,7 @@
             }
           },
           "409": {
-            "description": "code engine_not_installed, generation_running or sandbox_unavailable",
+            "description": "code engine_not_installed, generation_running (two generations of this user, plain or verified, are already live) or sandbox_unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -230,8 +230,9 @@
           "timeoutSeconds": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 30,
-            "default": 10
+            "maximum": 900,
+            "default": 60,
+            "description": "Time the execute gate gives the code, in seconds (the backend adds a fixed 5 s for the container start-up). Up to 15 minutes for tests and builds; the job can be cancelled at any time and the container is killed. The lint gate has its own fixed limit of 30 s."
           },
           "machineId": {
             "type": "string",
@@ -325,8 +326,9 @@
           "timeoutSeconds": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 30,
-            "default": 10
+            "maximum": 900,
+            "default": 60,
+            "description": "Time the execute gate gives the code, in seconds (the backend adds a fixed 5 s for the container start-up). Up to 15 minutes for tests and builds; the job can be cancelled at any time and the container is killed. The lint gate has its own fixed limit of 30 s."
           },
           "maxAttempts": {
             "type": "integer",
