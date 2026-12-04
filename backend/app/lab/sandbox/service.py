@@ -1,4 +1,14 @@
-"""Ephemeral container sandbox for model-written code (decision D3)."""
+"""Ephemeral container sandbox for model-written code (decision D3).
+
+Caller duties:
+- A writable workdir (`SandboxLimits.writable=True`) must be a fresh directory
+  dedicated to one run, never the parent of another run's workdir.
+- Host code reading files back from a workdir must not follow symlinks: the
+  sandboxed code can plant links pointing anywhere on the host.
+
+The dead-container sweep compares deadlines with the wall clock (`time.time`);
+a host clock moved far forward makes it remove live containers early.
+"""
 
 from __future__ import annotations
 
@@ -203,6 +213,9 @@ def build_run_args(
         "never",
         "--network",
         "none",
+        # the daemon's json-file log is uncapped; our own capture is the only copy
+        "--log-driver",
+        "none",
         "--ipc",
         "none",
         "--cgroupns",
@@ -220,8 +233,6 @@ def build_run_args(
         str(limits.pids),
         "--ulimit",
         f"nofile={limits.open_files}:{limits.open_files}",
-        "--ulimit",
-        f"nproc={limits.pids}:{limits.pids}",
         "--ulimit",
         f"fsize={file_size}:{file_size}",
         "--ulimit",
@@ -408,6 +419,8 @@ class ContainerSandbox:
                 reason="No container runtime (Docker or Podman) is available.",
             )
         runtime, rootless = detected
+        # containers left by a crashed app process go away even if no run follows
+        self._sweep_dead_containers(runtime)
         if self._image_id(runtime) is None:
             return SandboxStatus(
                 available=False,

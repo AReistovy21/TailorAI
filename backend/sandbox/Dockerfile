@@ -2,10 +2,13 @@
 # Build: docker build -t tailorai-sandbox:latest backend/sandbox
 # The app never pulls it at run time and runs it with --network none, a
 # read-only root and the uid below; this file only keeps the image small.
+# shortcut: base pinned by tag, not digest; pin the digest when builds must be reproducible.
 FROM python:3.12.8-slim-bookworm
 
-# No package manager left behind, so model code cannot fetch network tools.
+# No package manager left behind, so model code cannot fetch network tools;
+# no setuid/setgid binaries, so nothing in the image can raise privileges.
 RUN rm -rf /var/lib/apt/lists/* /usr/bin/apt* /usr/bin/dpkg* \
+    && find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
     && mkdir /work && chown 65534:65534 /work
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
