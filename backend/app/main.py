@@ -39,6 +39,8 @@ from app.lab.hardware.lookup import load_bandwidth_table
 from app.lab.hardware.probe import SystemProbe
 from app.lab.hardware.router import blueprint as lab_hardware_blueprint
 from app.lab.hardware.store import ProfileStore
+from app.lab.harness.dsh import DshRunner
+from app.lab.harness.router import blueprint as lab_harness_blueprint
 from app.lab.hf_connector.client import UrllibHubClient
 from app.lab.hf_connector.errors import HubError
 from app.lab.inference_profiles.router import (
@@ -140,6 +142,9 @@ def create_app(
     app.extensions["lab_sandbox"] = ContainerSandbox(
         data_dir=settings.lab_data_dir, image=settings.sandbox_image
     )
+    # Pinned dsh launcher (P8.2); its commands run in the sandbox image.
+    app.extensions["lab_harness"] = DshRunner(settings.dsh_command)
+    app.extensions["lab_harness_image"] = settings.sandbox_image
     app.extensions["lab_layer_source"] = (
         layer_source if layer_source is not None else TransformersHiddenStateSource()
     )
@@ -174,6 +179,7 @@ def create_app(
     app.register_blueprint(lab_model_providers_blueprint)
     app.register_blueprint(lab_sandbox_blueprint)
     app.register_blueprint(lab_verification_blueprint)
+    app.register_blueprint(lab_harness_blueprint)
     return app
 
 
