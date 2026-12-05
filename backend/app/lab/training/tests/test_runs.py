@@ -1124,7 +1124,8 @@ def test_not_active_queued_run_stays_queued_within_grace_and_fails_after_31s(
     monkeypatch.setattr(
         runs_service,
         "_utc_now",
-        lambda: datetime.now(UTC) + timedelta(seconds=31),
+        # margin over the 30 s grace: the database clock may drift from the host's
+        lambda: datetime.now(UTC) + timedelta(seconds=45),
     )
     listed_old = client.get(RUNS_URL).get_json()["items"]
     assert listed_old[0]["status"] == "failed"
