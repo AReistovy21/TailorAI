@@ -29,8 +29,7 @@ export const en: TranslationDictionary = {
     machines: 'Machines',
     quantization: 'Quantization',
     evaluation: 'Evaluation',
-    inferenceProfiles: 'Inference profiles',
-    firstAnswer: 'First Answer',
+    harness: 'Harness',
     settings: 'Settings',
     activeSession: 'Active session',
     signOut: 'Sign out',
@@ -41,6 +40,9 @@ export const en: TranslationDictionary = {
   settings: {
     heading: 'Settings',
     subtitle: 'Manage your account preferences and external service tokens.',
+    tabListLabel: 'Settings sections',
+    accountTabLabel: 'Account & tokens',
+    inferenceProfilesTabLabel: 'Inference profiles',
     loadingStatus: 'Checking token status…',
     loadErrorFallback: 'Unable to read Hugging Face token status.',
     hfToken: {
@@ -597,6 +599,13 @@ export const en: TranslationDictionary = {
       endSandboxText: 'This ends the Sandbox and cannot be undone.',
       closeAria: 'Close dialog',
     },
+  },
+  harness: {
+    heading: 'Harness',
+    subtitle: 'Test model responses live or run deterministic sandboxed verification.',
+    tabListLabel: 'Harness sections',
+    provaTabLabel: 'Try',
+    verificaTabLabel: 'Verification',
   },
   chat: {
     heading: 'First answer',

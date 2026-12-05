@@ -1,12 +1,20 @@
-import { BarChart3, Cpu, Layers, LogOut, MessageSquare, Settings, Sliders, SlidersHorizontal } from 'lucide-react';
+import {
+  BarChart3,
+  Cpu,
+  Layers,
+  LogOut,
+  Settings,
+  SlidersHorizontal,
+  Workflow,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LanguageSwitch, useT } from '@/lib/i18n';
+import { LanguageSwitch, useLanguage } from '@/lib/i18n';
 import { useAuth } from '../useAuth';
 
 export function AppShell() {
   const { user, logout } = useAuth();
-  const t = useT();
+  const { t } = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -26,8 +34,7 @@ export function AppShell() {
     { to: '/machines', label: t.nav.machines, icon: Cpu },
     { to: '/quantization', label: t.nav.quantization, icon: SlidersHorizontal },
     { to: '/evaluation', label: t.nav.evaluation, icon: BarChart3 },
-    { to: '/inference-profiles', label: t.nav.inferenceProfiles, icon: Sliders },
-    { to: '/first-answer', label: t.nav.firstAnswer, icon: MessageSquare },
+    { to: '/harness', label: t.nav.harness, icon: Workflow },
     { to: '/settings', label: t.nav.settings, icon: Settings },
   ];
 

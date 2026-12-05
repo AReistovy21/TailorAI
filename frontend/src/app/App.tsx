@@ -5,9 +5,8 @@ import { AuthPage } from '@/features/auth/components/AuthPage';
 import { ForgotPasswordPage } from '@/features/auth/components/ForgotPasswordPage';
 import { RequireAuth } from '@/features/auth/components/RequireAuth';
 import { VerifyEmailPage } from '@/features/auth/components/VerifyEmailPage';
-import { FirstAnswerPage } from '@/features/chat/components/FirstAnswerPage';
 import { EvaluationPage } from '@/features/evaluation/components/EvaluationPage';
-import { InferenceProfilesPage } from '@/features/inference-profiles/components/InferenceProfilesPage';
+import { HarnessPage } from '@/features/harness/HarnessPage';
 import { MachinesPage } from '@/features/machines/components/MachinesPage';
 import { QuantizationPage } from '@/features/quantization/components/QuantizationPage';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
@@ -31,8 +30,19 @@ export function AppRoutes() {
               <Route path="/machines" element={<MachinesPage />} />
               <Route path="/quantization" element={<QuantizationPage />} />
               <Route path="/evaluation" element={<EvaluationPage />} />
-              <Route path="/inference-profiles" element={<InferenceProfilesPage />} />
-              <Route path="/first-answer" element={<FirstAnswerPage />} />
+              <Route path="/harness" element={<HarnessPage />} />
+              <Route
+                path="/first-answer"
+                element={<Navigate to="/harness?tab=prova" replace />}
+              />
+              <Route
+                path="/verification"
+                element={<Navigate to="/harness?tab=verifica" replace />}
+              />
+              <Route
+                path="/inference-profiles"
+                element={<Navigate to="/settings?section=inference-profiles" replace />}
+              />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>
           </Route>
