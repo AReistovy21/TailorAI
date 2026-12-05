@@ -76,6 +76,86 @@ export interface TranslationDictionary {
       validationMax: string;
       validationNoSpaces: string;
     };
+    modelProviders: {
+      title: string;
+      description: string;
+      loading: string;
+      loadError: string;
+      emptyTitle: string;
+      emptyDescription: string;
+      addButton: string;
+      editButton: string;
+      deleteButton: string;
+      refreshButton: string;
+      refreshingButton: string;
+      secretSavedBadge: string;
+      enabledLabel: string;
+      enabledSwitchAria: string;
+      modelsCountLabel: string;
+      statuses: {
+        unknown: string;
+        not_found: string;
+        not_authenticated: string;
+        authenticated: string;
+      };
+      drivers: {
+        openrouter: string;
+        openai: string;
+        anthropic: string;
+        gemini: string;
+        custom: string;
+      };
+      form: {
+        createTitle: string;
+        editTitle: string;
+        driverLabel: string;
+        labelLabel: string;
+        labelPlaceholder: string;
+        baseUrlLabel: string;
+        baseUrlPlaceholder: string;
+        baseUrlChangeWarning: string;
+        apiKeyLabel: string;
+        apiKeyPlaceholder: string;
+        apiKeyEditHint: string;
+        apiKeyNotValidatedNote: string;
+        enabledFieldLabel: string;
+        modelsSectionLabel: string;
+        addModelButton: string;
+        modelIdPlaceholder: string;
+        modelIdAriaLabel: string;
+        removeModelAria: string;
+        saveButton: string;
+        savingButton: string;
+        createButton: string;
+        creatingButton: string;
+      };
+      dialogs: {
+        deleteTitle: string;
+        deleteDescription: string;
+        deleteConfirm: string;
+        deletingConfirm: string;
+      };
+      errors: {
+        tooManyProviders: string;
+        invalidBaseUrl: string;
+        notFound: string;
+        credentialsUnavailable: string;
+        tooManyAttempts: string;
+        tooManyAttemptsWithSeconds: string;
+        forbidden: string;
+        generic: string;
+      };
+      validation: {
+        labelRequired: string;
+        labelMax: string;
+        baseUrlRequired: string;
+        apiKeyMax: string;
+        apiKeyAsciiNoSpaces: string;
+        modelIdRequired: string;
+        modelIdMax: string;
+        modelsMax: string;
+      };
+    };
   };
   auth: {
     signInTitle: string;
@@ -1149,6 +1229,94 @@ export const it: TranslationDictionary = {
       validationRequired: 'Inserisci un token di accesso.',
       validationMax: 'Il token deve avere al massimo 256 caratteri.',
       validationNoSpaces: 'Il token non può contenere spazi.',
+    },
+    modelProviders: {
+      title: 'Chiavi dei modelli',
+      description:
+        'Configura le chiavi API per provider esterni (OpenRouter, OpenAI, Anthropic, Gemini o endpoint HTTPS personalizzati).',
+      loading: 'Caricamento provider dei modelli…',
+      loadError: 'Impossibile caricare i provider dei modelli.',
+      emptyTitle: 'Nessun provider configurato',
+      emptyDescription:
+        'Aggiungi un provider per salvare la chiave API e verificare la connessione con Aggiorna stato.',
+      addButton: 'Aggiungi provider',
+      editButton: 'Modifica',
+      deleteButton: 'Elimina',
+      refreshButton: 'Aggiorna stato',
+      refreshingButton: 'Aggiornamento…',
+      secretSavedBadge: 'Segreto salvato',
+      enabledLabel: 'Abilitato',
+      enabledSwitchAria: 'Abilita o disabilita {label}',
+      modelsCountLabel: '{count} modelli',
+      statuses: {
+        unknown: 'Non verificato',
+        not_found: 'Non trovato',
+        not_authenticated: 'Non autenticato',
+        authenticated: 'Autenticato',
+      },
+      drivers: {
+        openrouter: 'OpenRouter',
+        openai: 'OpenAI',
+        anthropic: 'Anthropic',
+        gemini: 'Gemini',
+        custom: 'Personalizzato',
+      },
+      form: {
+        createTitle: 'Aggiungi provider',
+        editTitle: 'Modifica provider',
+        driverLabel: 'Driver',
+        labelLabel: 'Etichetta',
+        labelPlaceholder: 'Es. OpenAI lavoro…',
+        baseUrlLabel: 'URL base (HTTPS pubblico)',
+        baseUrlPlaceholder: 'https://api.example.com/v1…',
+        baseUrlChangeWarning:
+          'Attenzione: cambiare l’URL base di un provider personalizzato rimuove la chiave salvata, a meno che non ne inserisci una nuova.',
+        apiKeyLabel: 'Chiave API (opzionale)',
+        apiKeyPlaceholder: 'sk-••••••••••••••••••••…',
+        apiKeyEditHint: 'Lascia vuoto per mantenere la chiave già salvata.',
+        apiKeyNotValidatedNote:
+          'La chiave è salvata cifrata e non viene verificata al salvataggio: usa “Aggiorna stato” per controllarla.',
+        enabledFieldLabel: 'Provider abilitato',
+        modelsSectionLabel: 'ID modelli personalizzati (opzionali)',
+        addModelButton: 'Aggiungi modello',
+        modelIdPlaceholder: 'Es. gpt-4o-mini…',
+        modelIdAriaLabel: 'ID modello personalizzato',
+        removeModelAria: 'Rimuovi modello',
+        saveButton: 'Salva modifiche',
+        savingButton: 'Salvataggio…',
+        createButton: 'Salva provider',
+        creatingButton: 'Salvataggio…',
+      },
+      dialogs: {
+        deleteTitle: 'Elimina provider',
+        deleteDescription:
+          'L’istanza del provider e la chiave API salvata verranno rimosse definitivamente.',
+        deleteConfirm: 'Elimina',
+        deletingConfirm: 'Eliminazione…',
+      },
+      errors: {
+        tooManyProviders: 'Hai raggiunto il limite massimo di 20 provider configurati.',
+        invalidBaseUrl:
+          'L’URL base non è valido: deve usare HTTPS su un indirizzo pubblico.',
+        notFound: 'Provider non trovato o già rimosso.',
+        credentialsUnavailable:
+          'Archiviazione delle chiavi non disponibile su questo server: la chiave di cifratura non è configurata.',
+        tooManyAttempts: 'Troppi tentativi di verifica per questo provider. Riprova tra poco.',
+        tooManyAttemptsWithSeconds:
+          'Troppi tentativi di verifica per questo provider. Riprova tra {seconds} secondi.',
+        forbidden: 'Non hai i permessi per eseguire questa operazione.',
+        generic: 'Impossibile completare l’operazione sul provider. Riprova.',
+      },
+      validation: {
+        labelRequired: 'Inserisci un’etichetta.',
+        labelMax: 'L’etichetta può avere al massimo 100 caratteri.',
+        baseUrlRequired: 'Inserisci l’URL base HTTPS per il provider personalizzato.',
+        apiKeyMax: 'La chiave API può avere al massimo 500 caratteri.',
+        apiKeyAsciiNoSpaces: 'La chiave API deve contenere solo caratteri ASCII senza spazi.',
+        modelIdRequired: 'Inserisci un ID modello o rimuovi la riga vuota.',
+        modelIdMax: 'L’ID modello può avere al massimo 200 caratteri.',
+        modelsMax: 'Puoi inserire al massimo 50 modelli personalizzati.',
+      },
     },
   },
   auth: {

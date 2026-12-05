@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SectionTabs, type SectionTabItem } from '@/components/ui/SectionTabs';
 import { InferenceProfilesPage } from '@/features/inference-profiles/components/InferenceProfilesPage';
+import { ModelProvidersSection } from '@/features/model-providers/components/ModelProvidersSection';
 import { useT } from '@/lib/i18n';
 import { useHfToken } from '../hooks/useHfToken';
 import { HfTokenCard } from './HfTokenCard';
@@ -59,7 +60,14 @@ export function SettingsPage() {
         activeTab={activeSection}
         onSelectTab={selectSection}
       >
-        {activeSection === 'account' ? <HfTokenSection /> : <InferenceProfilesPage />}
+        {activeSection === 'account' ? (
+          <div className="space-y-6">
+            <HfTokenSection />
+            <ModelProvidersSection />
+          </div>
+        ) : (
+          <InferenceProfilesPage />
+        )}
       </SectionTabs>
     </section>
   );
