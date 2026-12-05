@@ -123,7 +123,7 @@ describe('HarnessPage (P7.4 navigation)', () => {
     expect(provaTab).toHaveAttribute('aria-selected', 'false');
     expect(screen.getByTestId('harness-location')).toHaveTextContent('/harness?tab=verifica');
     expect(
-      await screen.findByRole('heading', { name: 'Verifica e generazione controllata' }),
+      await screen.findByRole('tab', { name: 'Verifica snippet' }),
     ).toBeInTheDocument();
 
     // Switch inner verification tab (?vtab=generate) without clashing with ?tab=verifica

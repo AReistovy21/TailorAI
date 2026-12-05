@@ -97,18 +97,14 @@ export function VerificationPage({ embedded = false }: VerificationPageProps) {
       </div>
 
       <div className="relative z-10 space-y-6">
-        <header>
-          {embedded ? (
-            <h2 className="text-balance text-xl font-semibold tracking-tight text-ink">
-              {copy.heading}
-            </h2>
-          ) : (
+        {embedded ? null : (
+          <header>
             <h1 className="text-balance text-2xl font-semibold tracking-tight text-ink">
               {copy.heading}
             </h1>
-          )}
-          <p className="mt-1 text-sm text-muted">{copy.subtitle}</p>
-        </header>
+            <p className="mt-1 text-sm text-muted">{copy.subtitle}</p>
+          </header>
+        )}
 
         <SandboxStatusBanner
           status={sandboxState.status}

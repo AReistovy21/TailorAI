@@ -296,7 +296,7 @@ describe('App routing & i18n (P1b.4 + P1c pass 2)', () => {
       </MemoryRouter>,
     );
     expect(
-      await screen.findByRole('heading', { name: 'Verifica e generazione controllata' }),
+      await screen.findByRole('tab', { name: 'Verifica snippet' }),
     ).toBeInTheDocument();
     expect(screen.getByTestId('app-location')).toHaveTextContent('/harness?tab=verifica');
     expect(screen.getByRole('tab', { name: 'Verifica' })).toHaveAttribute('aria-selected', 'true');
