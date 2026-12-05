@@ -13,7 +13,6 @@ type HarnessReason = Literal[
     "harness_version_mismatch",
     "sandbox_unavailable",
     "engine_not_running",
-    "platform_unsupported",
 ]
 type HarnessRunStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 type HarnessEventType = Literal[
@@ -33,7 +32,7 @@ class HarnessStatusRead(ApiModel):
 
     available: bool
     reasons: list[HarnessReason]
-    dsh_version: str | None
+    harness_version: str | None
     pinned_version: str
     sandbox_rootless: bool
 
@@ -71,7 +70,7 @@ class HarnessRunList(ApiModel):
 
 
 class HarnessEventRead(ApiModel):
-    """A normalized dsh event, long strings truncated."""
+    """A normalized harness event, long strings truncated."""
 
     index: int
     type: HarnessEventType

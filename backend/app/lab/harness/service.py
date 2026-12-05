@@ -118,7 +118,7 @@ def harness_status(
     return HarnessStatusRead(
         available=not reasons,
         reasons=reasons,
-        dsh_version=version,
+        harness_version=version,
         pinned_version=PINNED_PI_VERSION,
         sandbox_rootless=sandbox_status.rootless,
     )
