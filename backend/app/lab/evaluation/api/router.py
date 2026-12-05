@@ -9,7 +9,7 @@ from flask import Blueprint, Response, current_app, jsonify, request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.auth.guard import current_user, require_login
-from app.core.errors import ConflictError, DomainError, ServiceUnavailableError
+from app.core.errors import DomainError, ServiceUnavailableError
 from app.core.jobs import service as jobs_service
 from app.core.jobs.runner import JobContext, JobFailure, JobHandler, JobRunner
 from app.core.jobs.schemas import JobRead
@@ -56,6 +56,7 @@ def _handler(
                 data.benchmark,
                 data.limit,
                 ctx,
+                data.include_base,
             )
 
     def handler(ctx: JobContext) -> None:
@@ -76,16 +77,15 @@ async def start_evaluation() -> tuple[Response, int]:
     data = parse(EvaluationCreate, request.get_json(silent=True), "body")
     maker = _lab_maker()
     owner_id = current_user().user_id
+    data_dir: Path = current_app.extensions["lab_data_dir"]
     async with maker() as session:
-        artifact = await service.find_artifact(session, owner_id, data.artifact_id)
-    if not artifact.is_folder:
-        raise ConflictError(
-            "evaluation_unsupported", "Only folder artifacts can be evaluated."
+        await service.check_evaluation(
+            session, data_dir, owner_id, data.artifact_id, data.include_base
         )
     handler = _handler(
         maker,
         current_app.extensions["lab_evaluation_runner"],
-        current_app.extensions["lab_data_dir"],
+        data_dir,
         owner_id,
         data,
     )
@@ -113,5 +113,7 @@ async def compare_evaluations() -> Response:
             query.left_artifact_id,
             query.right_artifact_id,
             query.dataset,
+            query.left_variant,
+            query.right_variant,
         )
     return jsonify(body.model_dump(by_alias=True, mode="json"))
