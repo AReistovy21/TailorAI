@@ -103,6 +103,7 @@ async def start_quantization() -> tuple[Response, int]:
         method=data.method,
         format=data.format,
         calibration_dataset=data.calibration_dataset,
+        tensor_overrides=data.tensor_overrides or {},
     )
     plugin = plugins.for_recipe(recipe)
     data_dir = current_app.extensions["lab_data_dir"]

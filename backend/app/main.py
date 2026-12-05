@@ -59,6 +59,9 @@ from app.lab.quantization.layers.source import (
     HiddenStateSource,
     TransformersHiddenStateSource,
 )
+from app.lab.quantization.mixed.router import (
+    blueprint as lab_mixed_plans_blueprint,
+)
 from app.lab.quantization.registry import PluginRegistry
 from app.lab.quantization.router import blueprint as lab_quantization_blueprint
 from app.lab.quantization.wiring import build_quantizers
@@ -158,6 +161,7 @@ def create_app(
     app.register_blueprint(lab_evaluation_blueprint)
     app.register_blueprint(lab_calibration_blueprint)
     app.register_blueprint(lab_layer_analyses_blueprint)
+    app.register_blueprint(lab_mixed_plans_blueprint)
     app.register_blueprint(lab_training_blueprint)
     app.register_blueprint(lab_artifacts_blueprint)
     app.register_blueprint(lab_inference_profiles_blueprint)

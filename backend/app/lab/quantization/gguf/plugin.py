@@ -41,6 +41,17 @@ FORMATS: dict[str, float] = {
     "IQ4_XS": 4.25,
 }
 
+# Map bit widths to llama.cpp tensor types; adding a type = adding a row.
+BITS_TO_GGUF_TYPE: dict[int, str] = {
+    2: "q2_k",
+    3: "q3_k",
+    4: "q4_k",
+    5: "q5_k",
+    6: "q6_k",
+    8: "q8_0",
+    16: "f16",
+}
+
 
 @dataclass(frozen=True)
 class LlamaCppTools:
@@ -161,6 +172,14 @@ class GgufQuantizer:
                     if key is not None:
                         self._store(key, imatrix, job)
                     quantize += ["--imatrix", str(imatrix)]
+            for pattern, bits in recipe.tensor_overrides.items():
+                gguf_type = BITS_TO_GGUF_TYPE.get(bits)
+                if gguf_type is None:
+                    raise DomainError(
+                        "override_bits_unsupported",
+                        f"Unsupported override bit width: {bits}.",
+                    )
+                quantize += ["--tensor-type", f"{pattern}={gguf_type}"]
             self._run(
                 "llama-quantize",
                 [*quantize, str(f16), str(out), recipe.format],
