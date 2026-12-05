@@ -13,6 +13,7 @@ import { QuantizationPage } from '@/features/quantization/components/Quantizatio
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
 import { ModelDetailPage } from '@/features/setup/components/ModelDetailPage';
 import { SetupPage } from '@/features/setup/components/SetupPage';
+import { TrainingPage } from '@/features/training/components/TrainingPage';
 import { I18nProvider } from '@/lib/i18n';
 
 export function AppRoutes() {
@@ -30,6 +31,7 @@ export function AppRoutes() {
               <Route path="/setup/:org/:name" element={<ModelDetailPage />} />
               <Route path="/machines" element={<MachinesPage />} />
               <Route path="/quantization" element={<QuantizationPage />} />
+              <Route path="/training" element={<TrainingPage />} />
               <Route path="/layers" element={<Navigate to="/quantization?tab=layers" replace />} />
               <Route path="/evaluation" element={<EvaluationPage />} />
               <Route path="/inference-profiles" element={<InferenceProfilesPage />} />
