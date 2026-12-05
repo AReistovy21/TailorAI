@@ -1,4 +1,5 @@
 import {
+  Activity,
   BarChart3,
   Cpu,
   Layers,
@@ -9,12 +10,13 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LanguageSwitch, useLanguage } from '@/lib/i18n';
+import { LanguageSwitch, useLanguage, useT } from '@/lib/i18n';
 import { useAuth } from '../useAuth';
 
 export function AppShell() {
   const { user, logout } = useAuth();
-  const { t } = useLanguage();
+  const { language } = useLanguage();
+  const t = useT();
   const location = useLocation();
   const navigate = useNavigate();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -33,6 +35,7 @@ export function AppShell() {
     { to: '/setup', label: t.nav.models, icon: Layers },
     { to: '/machines', label: t.nav.machines, icon: Cpu },
     { to: '/quantization', label: t.nav.quantization, icon: SlidersHorizontal },
+    { to: '/training', label: language === 'it' ? 'Addestramento' : 'Training', icon: Activity },
     { to: '/evaluation', label: t.nav.evaluation, icon: BarChart3 },
     { to: '/harness', label: t.nav.harness, icon: Workflow },
     { to: '/settings', label: t.nav.settings, icon: Settings },
