@@ -327,10 +327,10 @@ function setupFetchMock(
   });
 }
 
-function renderQuantizationPage(withSwitch = false) {
+function renderQuantizationPage(withSwitch = false, initialEntries: string[] = ['/quantization']) {
   return render(
     <I18nProvider>
-      <MemoryRouter initialEntries={['/quantization']}>
+      <MemoryRouter initialEntries={initialEntries}>
         <Routes>
           <Route
             path="/quantization"
@@ -1215,5 +1215,62 @@ describe('QuantizationPage (P2.9)', () => {
     expect(within(artifactsRegion).getAllByText('Folder')).toHaveLength(1);
     expect(within(artifactsRegion).getByText('Manifest SHA-256')).toBeInTheDocument();
     expect(within(artifactsRegion).getByText('Artifact')).toBeInTheDocument();
+  });
+
+  it('switches between Quantizzazione and Analisi layer tabs via click, keyboard arrows, and URL query (?tab=layers), and returns via Vai a Quantizzazione (P5.5 follow-up)', async () => {
+    const user = userEvent.setup();
+    setupFetchMock(fetchMock, {
+      '/api/lab/calibration-sets?limit=20&offset=0': () => jsonResponse({ items: [], total: 0 }, 200),
+      '/api/lab/layer-analyses?limit=20&offset=0': () => jsonResponse({ items: [], total: 0 }, 200),
+      '/api/lab/artifacts?limit=100&offset=0': () => jsonResponse({ items: [], total: 0 }, 200),
+    });
+
+    const first = renderQuantizationPage(true);
+
+    const tablist = screen.getByRole('tablist');
+    const quantTab = within(tablist).getByRole('tab', { name: 'Quantizzazione' });
+    const layersTab = within(tablist).getByRole('tab', { name: 'Analisi layer' });
+
+    expect(quantTab).toHaveAttribute('aria-selected', 'true');
+    expect(layersTab).toHaveAttribute('aria-selected', 'false');
+    expect(await screen.findByRole('radio', { name: /Q4_K_M/i })).toBeChecked();
+
+    // ArrowRight moves focus and selects Analisi layer tab
+    quantTab.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(layersTab).toHaveFocus();
+    expect(layersTab).toHaveAttribute('aria-selected', 'true');
+    expect(quantTab).toHaveAttribute('aria-selected', 'false');
+    expect(await screen.findByRole('heading', { name: /1\. Set di calibrazione/i })).toBeInTheDocument();
+
+    // Empty artifacts in layer analysis offers "Vai a Quantizzazione" which switches back to default tab
+    const goBackLink = await screen.findByRole('link', { name: 'Vai a Quantizzazione' });
+    await user.click(goBackLink);
+    expect(quantTab).toHaveAttribute('aria-selected', 'true');
+    expect(layersTab).toHaveAttribute('aria-selected', 'false');
+    expect(await screen.findByRole('region', { name: /Artefatti/i })).toBeInTheDocument();
+
+    // ArrowLeft wraps back to Analisi layer tab and switches language to EN
+    quantTab.focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(layersTab).toHaveFocus();
+    expect(layersTab).toHaveAttribute('aria-selected', 'true');
+
+    await user.click(screen.getByRole('radio', { name: 'EN' }));
+    expect(within(tablist).getByRole('tab', { name: 'Quantization' })).toBeInTheDocument();
+    expect(within(tablist).getByRole('tab', { name: 'Layer analysis' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    first.unmount();
+    localStorage.clear();
+
+    // Direct navigation to /quantization?tab=layers selects Analisi layer tab immediately
+    renderQuantizationPage(false, ['/quantization?tab=layers']);
+    expect(screen.getByRole('tab', { name: 'Analisi layer' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(await screen.findByRole('heading', { name: /1\. Set di calibrazione/i })).toBeInTheDocument();
   });
 });

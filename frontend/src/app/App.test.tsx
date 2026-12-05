@@ -1,9 +1,14 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '@/app/App';
 import { clearCsrfToken } from '@/lib/http';
+
+function LocationDisplay() {
+  const location = useLocation();
+  return <div data-testid="app-location">{`${location.pathname}${location.search}`}</div>;
+}
 
 const USER_FIXTURE = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -223,5 +228,43 @@ describe('App routing & i18n (P1b.4 + P1c pass 2)', () => {
 
     await user.click(screen.getAllByRole('button', { name: 'Sign out' })[0]!);
     expect(await screen.findByRole('heading', { name: 'Sign In' })).toBeInTheDocument();
+  });
+
+  it('omits Analisi layer from sidebar nav and redirects /layers to /quantization?tab=layers (P5.5 follow-up)', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/auth/csrf') {
+        return jsonResponse({ csrfToken: 'startup-csrf' });
+      }
+      if (url === '/api/auth/me') {
+        return jsonResponse(USER_FIXTURE, 200);
+      }
+      if (url === '/api/auth/providers') {
+        return jsonResponse({ providers: [] });
+      }
+      if (url.startsWith('/api/lab/')) {
+        return jsonResponse({ items: [], total: 0 }, 200);
+      }
+      return jsonResponse({ detail: { code: 'not_found', message: 'Not found' } }, 404);
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/layers']}>
+        <LocationDisplay />
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+
+    const nav = await screen.findByRole('navigation', { name: /Navigazione principale/i });
+    expect(nav).not.toHaveTextContent(/Analisi layer/i);
+    expect(nav.querySelector('a[href="/layers"]')).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByTestId('app-location')).toHaveTextContent('/quantization?tab=layers');
+    });
+    expect(await screen.findByRole('tab', { name: 'Analisi layer' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(await screen.findByRole('heading', { name: /1\. Set di calibrazione/i })).toBeInTheDocument();
   });
 });

@@ -1,12 +1,12 @@
 import { BarChart3, Cpu, Layers, LogOut, MessageSquare, Settings, Sliders, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LanguageSwitch, useT } from '@/lib/i18n';
+import { LanguageSwitch, useLanguage } from '@/lib/i18n';
 import { useAuth } from '../useAuth';
 
 export function AppShell() {
   const { user, logout } = useAuth();
-  const t = useT();
+  const { t } = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
