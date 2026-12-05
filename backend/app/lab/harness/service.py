@@ -27,17 +27,17 @@ from app.lab.engines.adapters.openai_compatible.endpoint import (
 )
 from app.lab.engines.adapters.openai_compatible.engine import served_model
 from app.lab.engines.manager.domain import EngineSession
-from app.lab.harness import dsh
-from app.lab.harness.dsh import (
-    PINNED_DSH_VERSION,
-    HarnessRunner,
-    build_argv,
-    build_env,
-    build_patch,
-    drive,
-)
 from app.lab.harness.events import Event, EventParser, final_reason, log_line
 from app.lab.harness.models import HarnessRun
+from app.lab.harness.pi import (
+    EXTENSION_PATH,
+    PINNED_PI_VERSION,
+    build_argv,
+    build_env,
+    build_models_json,
+    shim_argv,
+)
+from app.lab.harness.process import HarnessRunner, drive
 from app.lab.harness.schemas import (
     HarnessEventList,
     HarnessEventRead,
@@ -60,11 +60,10 @@ FALLBACK_MODEL = "default"
 _ALWAYS_STORED = ("final", "error")
 _LIVE = (JobStatus.QUEUED, JobStatus.RUNNING)
 _REASON_MESSAGES: dict[HarnessReason, str] = {
-    "harness_not_installed": "The harness (dsh) is not installed.",
-    "harness_version_mismatch": f"The harness must be dsh {PINNED_DSH_VERSION}.",
+    "harness_not_installed": "The harness (pi) is not installed.",
+    "harness_version_mismatch": f"The harness must be pi {PINNED_PI_VERSION}.",
     "sandbox_unavailable": "The sandbox is not available: nothing runs without it.",
     "engine_not_running": "No engine is serving an OpenAI-compatible endpoint.",
-    "platform_unsupported": "The harness is not supported on Windows yet.",
 }
 # Job kinds that hold a user's one harness slot: a qualification (P8.5) runs its
 # harness runs inside its own job.
@@ -95,8 +94,8 @@ class RunPaths:
     root: Path
     work: Path
     home: Path
+    agent: Path
     events: Path
-    patch: Path
 
 
 def running_engine_url(manager: EngineSessions) -> str | None:
@@ -116,12 +115,9 @@ def harness_status(
     """The reasons a run cannot start, in a fixed order; none means available."""
     version = harness.version()
     reasons: list[HarnessReason] = []
-    # shortcut: until a real dsh run proves its commands reach the shim on Windows
-    if dsh.host_platform() == "win32":
-        reasons.append("platform_unsupported")
     if version is None:
         reasons.append("harness_not_installed")
-    elif version != PINNED_DSH_VERSION:
+    elif version != PINNED_PI_VERSION:
         reasons.append("harness_version_mismatch")
     sandbox_status = sandbox.status()
     if not sandbox_status.available:
@@ -131,8 +127,8 @@ def harness_status(
     return HarnessStatusRead(
         available=not reasons,
         reasons=reasons,
-        dsh_version=version,
-        pinned_version=PINNED_DSH_VERSION,
+        harness_version=version,
+        pinned_version=PINNED_PI_VERSION,
         sandbox_rootless=sandbox_status.rootless,
     )
 
@@ -183,9 +179,11 @@ def _make_run_paths(
     write_seed_files(work, seed_files)
     home = root / "home"
     home.mkdir()
+    agent = root / "agent"
+    agent.mkdir()
     events = root / "events.ndjson"
     events.touch(exist_ok=False)
-    return RunPaths(root, work, home, events, root / "patch.json")
+    return RunPaths(root, work, home, agent, events)
 
 
 def _now() -> datetime:
@@ -272,13 +270,16 @@ def _make_handler(
     def run(ctx: JobContext, sink: _EventSink) -> tuple[HarnessRunStatus, str | None]:
         # the id can be a host path (llama-server): it only goes to the server
         model = served_model(engine_url) or FALLBACK_MODEL
-        paths.patch.write_text(
-            json.dumps(build_patch(engine_url, model, data_dir, paths.work, image)),
-            encoding="utf-8",
+        (paths.agent / "models.json").write_text(
+            json.dumps(build_models_json(engine_url, model)), encoding="utf-8"
         )
-        env = build_env(paths.home, host_env)
+        sandbox = shim_argv(data_dir, paths.work, image)
+        env = build_env(paths.agent, paths.home, sandbox, host_env)
+        argv = build_argv(EXTENSION_PATH, model, data.task)
         try:
-            process = harness.start(build_argv(paths.patch, data.task), env, paths.work)
+            # cwd is the run folder: pi reads project resources from its cwd,
+            # and the model can write the work folder
+            process = harness.start(argv, env, paths.root)
         except OSError:
             return "failed", "harness_start_failed"
         result = drive(process, sink, data.max_minutes * MINUTE_S, ctx.is_cancelled)
@@ -296,7 +297,10 @@ def _make_handler(
             logger.warning("harness run failed: %s", type(exc).__name__)
             status, code = "failed", "harness_error"
         finally:
-            shutil.rmtree(paths.home, ignore_errors=True)  # throwaway DSH_HOME
+            shutil.rmtree(paths.home, ignore_errors=True)  # throwaway HOME
+            shutil.rmtree(
+                paths.agent, ignore_errors=True
+            )  # models.json holds the model id
         ctx.log(
             json.dumps(
                 {
@@ -343,7 +347,7 @@ async def start_run(
 ) -> HarnessRunRead:
     """Check every prerequisite, then create the run folders, the row and the job.
 
-    Nothing starts without the sandbox, the pinned dsh and a running engine.
+    Nothing starts without the sandbox, the pinned pi and a running engine.
     """
     return await _start(
         core_session,

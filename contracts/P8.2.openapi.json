@@ -1,14 +1,14 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "P8.2 harness (dsh) runs",
+    "title": "P8.2 harness (pi) runs",
     "version": "1.0.0"
   },
   "paths": {
     "/api/lab/harness": {
       "get": {
         "operationId": "getHarnessStatus",
-        "summary": "Whether a harness run can start on this machine: dsh installed with the pinned version, sandbox available (D3, `rootless` as in P8.1), an engine serving an OpenAI-compatible endpoint. On Windows the status says platform_unsupported until a real dsh run has been proven to send its commands through the container shim (the command tool there is pwsh, not bash).",
+        "summary": "Whether a harness run can start on this machine: pi installed with the pinned version, sandbox available (D3, `rootless` as in P8.1), an engine serving an OpenAI-compatible endpoint.",
         "responses": {
           "200": {
             "description": "Status",
@@ -29,7 +29,7 @@
     "/api/lab/harness/runs": {
       "post": {
         "operationId": "startHarnessRun",
-        "summary": "Start a coding task as a job. The harness (dsh, a controlled subprocess outside the container) talks to the engine's OpenAI-compatible endpoint; every command it runs goes through the D3 container (no network, read-only root, limits, timeout) with an empty per-run work folder mounted. Nothing starts without the sandbox (no weaker fallback).",
+        "summary": "Start a coding task as a job. The harness (pi, a controlled subprocess outside the container) talks to the engine's OpenAI-compatible endpoint; every command it runs goes through the D3 container (no network, read-only root, limits, timeout) with an empty per-run work folder mounted. Nothing starts without the sandbox (no weaker fallback).",
         "requestBody": {
           "required": true,
           "content": {
@@ -55,7 +55,7 @@
             "description": "No session"
           },
           "409": {
-            "description": "harness_not_installed | harness_version_mismatch | sandbox_unavailable | engine_not_running | harness_busy (one live run per user) | platform_unsupported"
+            "description": "harness_not_installed | harness_version_mismatch | sandbox_unavailable | engine_not_running | harness_busy (one live run per user)"
           },
           "422": {
             "description": "standard validation shape"
@@ -205,7 +205,7 @@
         "required": [
           "available",
           "reasons",
-          "dshVersion",
+          "harnessVersion",
           "pinnedVersion",
           "sandboxRootless"
         ],
@@ -221,12 +221,11 @@
                 "harness_not_installed",
                 "harness_version_mismatch",
                 "sandbox_unavailable",
-                "engine_not_running",
-                "platform_unsupported"
+                "engine_not_running"
               ]
             }
           },
-          "dshVersion": {
+          "harnessVersion": {
             "type": "string",
             "nullable": true
           },
@@ -295,7 +294,7 @@
           "finalReason": {
             "type": "string",
             "nullable": true,
-            "description": "dsh final.reason.kind; `completed` is the only success"
+            "description": "final.reason.kind; `completed` is the only success"
           },
           "errorCode": {
             "type": "string",
@@ -365,7 +364,7 @@
           "data": {
             "type": "object",
             "additionalProperties": true,
-            "description": "the dsh event with long outputs truncated"
+            "description": "the harness event with long outputs truncated"
           }
         }
       },

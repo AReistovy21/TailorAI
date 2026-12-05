@@ -1,8 +1,7 @@
-"""Normalization of the ndjson events `dsh headless --json` prints on stdout.
+"""Normalization of the contract event lines the pi translator (`pi_events.py`) emits.
 
-The event shape is the one of dsh 0.2.3-alpha.4 (the P8.2 spike report,
-kept outside the repository, section 2); dsh has no schema version field,
-so `tests/test_harness_events.py` is the tripwire for a changed shape.
+The 8 event types are the contract of P8.2; `tests/test_harness_events.py` is the
+tripwire for a changed shape.
 """
 
 import json
@@ -23,7 +22,7 @@ EVENT_TYPES: frozenset[str] = frozenset(
         "error",
     }
 )
-# dsh itself cuts strings at 8 KiB and lines at 32 KiB (`final` exempt).
+# Strings are cut at 8 KiB here; a line over 256 KiB is dropped by `read_lines`.
 MAX_STRING_CHARS: int = 8192
 MAX_LINE_BYTES: int = 262_144
 

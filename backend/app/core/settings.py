@@ -30,9 +30,10 @@ class Settings:
     lab_data_dir: Path = DEFAULT_LAB_DATA_DIR
     local_model_path: str = DEFAULT_LOCAL_MODEL_PATH
     sandbox_image: str = DEFAULT_SANDBOX_IMAGE
-    # Launcher of the pinned DeepSeek Harness (P8.2) as an argv string, e.g.
-    # `node /opt/dsh/apps/cli/lib/bin.js`; split with shlex, never run by a shell.
-    dsh_command: str | None = None
+    # Launcher of the pinned pi harness (P8.7) as an argv string, e.g.
+    # `node <pi>/dist/bundle/cli.js` (a .cmd launcher is refused on Windows);
+    # split with shlex, never run by a shell.
+    pi_command: str | None = None
     # Company HF token (gated models); repr=False keeps it out of logs.
     hf_token: str | None = field(default=None, repr=False)
     # Fernet key for users' HF tokens and cloud provider keys; without it they
@@ -71,7 +72,7 @@ class Settings:
             local_model_path=os.environ.get("LOCAL_MODEL_PATH")
             or DEFAULT_LOCAL_MODEL_PATH,
             sandbox_image=os.environ.get("SANDBOX_IMAGE") or DEFAULT_SANDBOX_IMAGE,
-            dsh_command=os.environ.get("DSH_COMMAND") or None,
+            pi_command=os.environ.get("PI_COMMAND") or None,
             llama_cpp_dir=Path(d) if (d := os.environ.get("LLAMA_CPP_DIR")) else None,
             llama_convert_python=os.environ.get("LLAMA_CONVERT_PYTHON") or None,
             hf_token=os.environ.get("HF_TOKEN") or None,
