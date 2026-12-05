@@ -756,6 +756,9 @@ export const en: TranslationDictionary = {
   quantization: {
     heading: 'Quantization',
     subtitle: 'Compress a downloaded model, follow the job, keep the artifacts.',
+    tabsAriaLabel: 'Quantization sections',
+    tabQuantization: 'Quantization',
+    tabLayers: 'Layer analysis',
     loadingSetup: 'Loading downloaded models and engines…',
     loadSetupError: 'Unable to load downloaded models or engines.',
     emptyFoldersTitle: 'No downloaded model yet',

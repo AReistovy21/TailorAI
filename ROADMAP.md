@@ -276,7 +276,7 @@ Done: a report per artifact, comparable across artifacts.
 | P5.1 | Calibration sets per profile (programmer, finance, HR), imatrix generation; rule: every set mixes about 70% domain data and 30% general text, to avoid a quantization that overfits the domain (the ratio is a setting, and P3 checks general quality) | P3.6 | done (PR 104: `quantization/calibration`, profiles programmer/finance/hr/general, `calibration_data`, migration 0007) |
 | P5.2 | **Layer contribution:** run the calibration set and measure, per layer, how much it changes the hidden state (input/output similarity). For MoE models, also expert routing frequency. In a dense transformer every layer runs on every token, so "unused" means low contribution, not skipped | P5.1 | done (PR 113: `quantization/layers`, per-block contribution with hooks on the decoder blocks and a streaming accumulator, memory check before queueing, migration 0009; not verified on a trained model, MoE only when router tensors map one per block) |
 | P5.2b | (AM) **Fused Triton kernel for layer metrics:** cosine similarity, L2 norm of the delta and per-channel kurtosis in one reduction on the GPU, without intermediate tensors; behind an adapter, tested against the PyTorch reference of P5.2 | P5.2 | todo |
-| P5.3 | Mixed precision per tensor: sensitive tensors (embeddings, `lm_head`, first and last blocks, `v_proj`, `o_proj`) stay high precision; low-contribution layers get stronger compression | P5.2, P2.2 | todo |
+| P5.3 | Mixed precision per tensor: sensitive tensors (embeddings, `lm_head`, first and last blocks, `v_proj`, `o_proj`) stay high precision; low-contribution layers get stronger compression | P5.2, P2.2 | done |
 | P5.3b | (AM) **Pre-transform by rotation** (QuaRot/SpinQuant idea): a Fast Walsh-Hadamard Transform applied to weight blocks before 4-bit or lower quantization, to spread outliers; written as a Triton kernel (`fwht_rotate.py`, one program per weight block, butterfly stages in registers) behind an adapter, with a plain PyTorch reference to test it against; it is a `pre_transforms` value of the recipe (P2.1) | P5.3, P2.1 | todo |
 | P5.4 | Layer removal or compression: experimental, behind an explicit option, always followed by a P3 evaluation | P5.3 | todo |
 | P5.4b | **QDA loop (closed-loop quantization agent):** given a hardware budget (VRAM and latency from P1/P9) and a quality threshold (KL divergence and Top-1 from P3), an agent changes the recipe step by step (bits per layer, `tensor_overrides`, `pre_transforms`) and keeps the best result on the domain. Each iteration is a P2 job plus a P3 evaluation; limits: maximum iterations and maximum time, set by the user; the agent only edits recipes, it runs no model-written code (D3 stays untouched). Which model acts as the agent or orchestrator is chosen by the user in the Suite section, through an adapter that offers any model installed on the chosen machine (local or remote) or an API; design it with care when the Suite is built (owner, 2026-12-04) | P5.3, P5.3b, P3.7 | todo |
@@ -292,7 +292,7 @@ Optional. Fine-tune on user data (domain adaptation) or recover quality after P5
 |------|------|-------|--------|
 | P6.1 | Hardware gate from D4 on the chosen machine; below the minimum, offer a remote machine | D4 | done (PR 112: `training/gate`, D4 table) |
 | P6.2 | Dataset import | P1.3 | done (PR 112: `training/datasets`, migration 0008) |
-| P6.3 | LoRA / QLoRA training as a job with live logs | P6.1, P6.2 | todo |
+| P6.3 | LoRA / QLoRA training as a job with live logs | P6.1, P6.2 | done |
 | P6.4 | Adapter merge and export in the format of the engine the user chose (`ExporterPlugin` from P2, GGUF is only one case) | P6.3, P2.2 | todo |
 | P6.4b | **Multi-LoRA at runtime:** export the adapter without merging (`convert_lora_to_gguf.py` for llama.cpp) and load several adapters on one `llama-server`, with a `scale` per request; the engine capability snapshot says whether the engine supports it. Used by P8 to run several specialised agents on one GPU | P6.3, P1.13 | todo |
 | P6.5 | Evaluation with P3 | P6.4, P3.7 | todo |
@@ -305,7 +305,7 @@ Done: a fine-tuned and exported model whose metrics are compared with the base i
 | Step | What | Needs | Status |
 |------|------|-------|--------|
 | P7.1 | Grammar / JSON Schema constrained decoding (GBNF in llama.cpp) | P1.13 | done (PR 105: `generation/constraints`, fields `grammar` and `jsonSchema`) |
-| P7.2 | Verification gates: syntax parser, linter, sandboxed execution (D3), retry with dynamic temperature | P7.1, D3 | todo |
+| P7.2 | Verification gates: syntax parser, linter, sandboxed execution (D3), retry with dynamic temperature | P7.1, D3 | done |
 | P7.3 | Entropy monitoring of generated tokens | P7.1 | todo |
 | P7.4 | **UI** (the parts that need it) | contracts done | todo |
 

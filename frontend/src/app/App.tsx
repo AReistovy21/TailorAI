@@ -29,6 +29,7 @@ export function AppRoutes() {
               <Route path="/setup/:org/:name" element={<ModelDetailPage />} />
               <Route path="/machines" element={<MachinesPage />} />
               <Route path="/quantization" element={<QuantizationPage />} />
+              <Route path="/layers" element={<Navigate to="/quantization?tab=layers" replace />} />
               <Route path="/evaluation" element={<EvaluationPage />} />
               <Route path="/harness" element={<HarnessPage />} />
               <Route
