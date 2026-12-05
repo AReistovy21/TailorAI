@@ -41,6 +41,7 @@ export interface TranslationDictionary {
     tabListLabel: string;
     accountTabLabel: string;
     inferenceProfilesTabLabel: string;
+    providersTabLabel: string;
     loadingStatus: string;
     loadErrorFallback: string;
     hfToken: {
@@ -84,14 +85,53 @@ export interface TranslationDictionary {
       emptyTitle: string;
       emptyDescription: string;
       addButton: string;
+      addButtonAria: string;
+      refreshAllAria: string;
+      neverChecked: string;
+      checkedJustNow: string;
+      checkedMinutesAgo: string;
+      checkedHoursAgo: string;
+      checkedDaysAgo: string;
+      listAriaLabel: string;
+      disabledStatus: string;
+      secretSavedStatusSuffix: string;
+      noSecretStatusSuffix: string;
       editButton: string;
       deleteButton: string;
       refreshButton: string;
       refreshingButton: string;
       secretSavedBadge: string;
+      replaceSecretButton: string;
+      saveSecretButton: string;
+      savingSecretButton: string;
       enabledLabel: string;
       enabledSwitchAria: string;
       modelsCountLabel: string;
+      sections: {
+        connection: string;
+        environment: string;
+      };
+      rows: {
+        displayNameTitle: string;
+        displayNameDescription: string;
+        driverTitle: string;
+        driverDescription: string;
+        baseUrlTitle: string;
+        baseUrlBuiltinDescription: string;
+        baseUrlCustomDescription: string;
+        baseUrlSaveButton: string;
+        baseUrlConfirmButton: string;
+        modelsTitle: string;
+        modelsDescription: string;
+        apiKeyTitle: string;
+        apiKeyDescription: string;
+        verificationTitle: string;
+        verificationNeverChecked: string;
+        verificationLastChecked: string;
+        removeTitle: string;
+        removeDescription: string;
+        removeButton: string;
+      };
       statuses: {
         unknown: string;
         not_found: string;
@@ -1190,6 +1230,7 @@ export const it: TranslationDictionary = {
     tabListLabel: 'Sezioni Impostazioni',
     accountTabLabel: 'Account e token',
     inferenceProfilesTabLabel: 'Profili di inferenza',
+    providersTabLabel: 'Provider',
     loadingStatus: 'Verifica dello stato del token…',
     loadErrorFallback: 'Impossibile leggere lo stato del token Hugging Face.',
     hfToken: {
@@ -1231,7 +1272,7 @@ export const it: TranslationDictionary = {
       validationNoSpaces: 'Il token non può contenere spazi.',
     },
     modelProviders: {
-      title: 'Chiavi dei modelli',
+      title: 'Provider',
       description:
         'Configura le chiavi API per provider esterni (OpenRouter, OpenAI, Anthropic, Gemini o endpoint HTTPS personalizzati).',
       loading: 'Caricamento provider dei modelli…',
@@ -1240,14 +1281,53 @@ export const it: TranslationDictionary = {
       emptyDescription:
         'Aggiungi un provider per salvare la chiave API e verificare la connessione con Aggiorna stato.',
       addButton: 'Aggiungi provider',
+      addButtonAria: 'Aggiungi provider',
+      refreshAllAria: 'Aggiorna stato di tutti i provider',
+      neverChecked: 'Mai verificato',
+      checkedJustNow: 'Verificato ora',
+      checkedMinutesAgo: 'Verificato {count} min fa',
+      checkedHoursAgo: 'Verificato {count} h fa',
+      checkedDaysAgo: 'Verificato {count} g fa',
+      listAriaLabel: 'Istanze dei provider',
+      disabledStatus: 'Disabilitato',
+      secretSavedStatusSuffix: 'chiave salvata',
+      noSecretStatusSuffix: 'nessuna chiave',
       editButton: 'Modifica',
       deleteButton: 'Elimina',
       refreshButton: 'Aggiorna stato',
-      refreshingButton: 'Aggiornamento…',
+      refreshingButton: 'Verifica…',
       secretSavedBadge: 'Segreto salvato',
+      replaceSecretButton: 'Sostituisci',
+      saveSecretButton: 'Salva chiave',
+      savingSecretButton: 'Salvataggio…',
       enabledLabel: 'Abilitato',
       enabledSwitchAria: 'Abilita o disabilita {label}',
       modelsCountLabel: '{count} modelli',
+      sections: {
+        connection: 'Connessione',
+        environment: 'Ambiente',
+      },
+      rows: {
+        displayNameTitle: 'Nome visualizzato',
+        displayNameDescription: 'Etichetta mostrata nell’elenco dei provider.',
+        driverTitle: 'Driver',
+        driverDescription: 'Tipo di provider API collegato a questa istanza.',
+        baseUrlTitle: 'URL base',
+        baseUrlBuiltinDescription: 'Indirizzo fisso per questo driver.',
+        baseUrlCustomDescription: 'Endpoint HTTPS pubblico per questa istanza.',
+        baseUrlSaveButton: 'Salva URL',
+        baseUrlConfirmButton: 'Salva comunque',
+        modelsTitle: 'Modelli personalizzati',
+        modelsDescription: 'Un ID modello per riga salvato su questa istanza.',
+        apiKeyTitle: 'Chiave API',
+        apiKeyDescription: 'Salvata cifrata sul server, non viene mai mostrata.',
+        verificationTitle: 'Verifica',
+        verificationNeverChecked: 'Mai verificato',
+        verificationLastChecked: 'Ultimo controllo: {when}',
+        removeTitle: 'Rimuovi provider',
+        removeDescription: 'Elimina definitivamente questa istanza e la chiave salvata.',
+        removeButton: 'Rimuovi provider',
+      },
       statuses: {
         unknown: 'Non verificato',
         not_found: 'Non trovato',

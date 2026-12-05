@@ -7,7 +7,7 @@ import { useT } from '@/lib/i18n';
 import { useHfToken } from '../hooks/useHfToken';
 import { HfTokenCard } from './HfTokenCard';
 
-type SettingsSection = 'account' | 'inference-profiles';
+type SettingsSection = 'account' | 'inference-profiles' | 'providers';
 
 function HfTokenSection() {
   const hfTokenState = useHfToken();
@@ -18,15 +18,25 @@ export function SettingsPage() {
   const t = useT();
   const [searchParams, setSearchParams] = useSearchParams();
 
+  const rawSection = searchParams.get('section');
   const activeSection: SettingsSection =
-    searchParams.get('section') === 'inference-profiles' ? 'inference-profiles' : 'account';
+    rawSection === 'inference-profiles'
+      ? 'inference-profiles'
+      : rawSection === 'providers'
+        ? 'providers'
+        : 'account';
 
   const tabs = useMemo<readonly SectionTabItem<SettingsSection>[]>(
     () => [
       { id: 'account', label: t.settings.accountTabLabel },
       { id: 'inference-profiles', label: t.settings.inferenceProfilesTabLabel },
+      { id: 'providers', label: t.settings.providersTabLabel },
     ],
-    [t.settings.accountTabLabel, t.settings.inferenceProfilesTabLabel],
+    [
+      t.settings.accountTabLabel,
+      t.settings.inferenceProfilesTabLabel,
+      t.settings.providersTabLabel,
+    ],
   );
 
   const selectSection = useCallback(
@@ -61,12 +71,11 @@ export function SettingsPage() {
         onSelectTab={selectSection}
       >
         {activeSection === 'account' ? (
-          <div className="space-y-6">
-            <HfTokenSection />
-            <ModelProvidersSection />
-          </div>
-        ) : (
+          <HfTokenSection />
+        ) : activeSection === 'inference-profiles' ? (
           <InferenceProfilesPage />
+        ) : (
+          <ModelProvidersSection />
         )}
       </SectionTabs>
     </section>

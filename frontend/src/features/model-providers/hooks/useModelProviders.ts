@@ -52,6 +52,7 @@ export function mapApiErrorToModelProviderError(error: unknown): ModelProviderAc
 
 export interface MutationResult {
   ok: boolean;
+  provider?: ModelProvider;
   error?: unknown;
 }
 
@@ -61,6 +62,8 @@ export interface UseModelProvidersResult {
   loadError: ModelProviderActionError | null;
   actionError: ModelProviderActionError | null;
   refreshingIds: Record<string, boolean>;
+  refreshErrors: Record<string, ModelProviderActionError | undefined>;
+  isRefreshingAll: boolean;
   togglingIds: Record<string, boolean>;
   isDeleting: boolean;
   clearActionError: () => void;
@@ -70,6 +73,7 @@ export interface UseModelProvidersResult {
   toggleEnabled: (provider: ModelProvider) => Promise<void>;
   removeProvider: (providerId: string) => Promise<MutationResult>;
   refreshProvider: (providerId: string) => Promise<void>;
+  refreshAllProviders: () => Promise<void>;
 }
 
 export function useModelProviders(): UseModelProvidersResult {
@@ -79,6 +83,10 @@ export function useModelProviders(): UseModelProvidersResult {
   const [loadError, setLoadError] = useState<ModelProviderActionError | null>(null);
   const [actionError, setActionError] = useState<ModelProviderActionError | null>(null);
   const [refreshingIds, setRefreshingIds] = useState<Record<string, boolean>>({});
+  const [refreshErrors, setRefreshErrors] = useState<
+    Record<string, ModelProviderActionError | undefined>
+  >({});
+  const [isRefreshingAll, setIsRefreshingAll] = useState(false);
   const [togglingIds, setTogglingIds] = useState<Record<string, boolean>>({});
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -123,7 +131,7 @@ export function useModelProviders(): UseModelProvidersResult {
       try {
         const created = await createModelProvider(payload);
         setProviders((prev) => [...prev, created]);
-        return { ok: true };
+        return { ok: true, provider: created };
       } catch (error) {
         if (handleUnauthorized(error)) {
           return { ok: false };
@@ -145,7 +153,7 @@ export function useModelProviders(): UseModelProvidersResult {
         setProviders((prev) =>
           prev.map((item) => (item.id === updated.id ? updated : item)),
         );
-        return { ok: true };
+        return { ok: true, provider: updated };
       } catch (error) {
         if (handleUnauthorized(error)) {
           return { ok: false };
@@ -212,24 +220,34 @@ export function useModelProviders(): UseModelProvidersResult {
     [handleUnauthorized],
   );
 
-  const refreshProvider = useCallback(
-    async (providerId: string): Promise<void> => {
-      setActionError(null);
+  const refreshSingle = useCallback(
+    async (providerId: string): Promise<'ok' | 'unauthorized' | 'error'> => {
       setRefreshingIds((prev) => ({ ...prev, [providerId]: true }));
+      setRefreshErrors((prev) => {
+        if (!prev[providerId]) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[providerId];
+        return next;
+      });
       try {
         const updated = await refreshModelProvider(providerId);
         setProviders((prev) =>
           prev.map((item) => (item.id === updated.id ? updated : item)),
         );
+        return 'ok';
       } catch (error) {
         if (handleUnauthorized(error)) {
-          return;
+          return 'unauthorized';
         }
         const mapped = mapApiErrorToModelProviderError(error);
+        setRefreshErrors((prev) => ({ ...prev, [providerId]: mapped }));
         setActionError(mapped);
         if (mapped.kind === 'model_provider_not_found') {
           setProviders((prev) => prev.filter((item) => item.id !== providerId));
         }
+        return 'error';
       } finally {
         setRefreshingIds((prev) => {
           const next = { ...prev };
@@ -241,12 +259,40 @@ export function useModelProviders(): UseModelProvidersResult {
     [handleUnauthorized],
   );
 
+  const refreshProvider = useCallback(
+    async (providerId: string): Promise<void> => {
+      setActionError(null);
+      await refreshSingle(providerId);
+    },
+    [refreshSingle],
+  );
+
+  const refreshAllProviders = useCallback(async (): Promise<void> => {
+    if (providers.length === 0) {
+      return;
+    }
+    setActionError(null);
+    setIsRefreshingAll(true);
+    try {
+      for (const provider of providers) {
+        const outcome = await refreshSingle(provider.id);
+        if (outcome === 'unauthorized') {
+          break;
+        }
+      }
+    } finally {
+      setIsRefreshingAll(false);
+    }
+  }, [providers, refreshSingle]);
+
   return {
     providers,
     loadStatus,
     loadError,
     actionError,
     refreshingIds,
+    refreshErrors,
+    isRefreshingAll,
     togglingIds,
     isDeleting,
     clearActionError,
@@ -256,5 +302,6 @@ export function useModelProviders(): UseModelProvidersResult {
     toggleEnabled,
     removeProvider,
     refreshProvider,
+    refreshAllProviders,
   };
 }
