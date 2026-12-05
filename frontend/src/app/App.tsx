@@ -32,6 +32,7 @@ export function AppRoutes() {
               <Route path="/machines" element={<MachinesPage />} />
               <Route path="/quantization" element={<QuantizationPage />} />
               <Route path="/training" element={<TrainingPage />} />
+              <Route path="/layers" element={<Navigate to="/quantization?tab=layers" replace />} />
               <Route path="/evaluation" element={<EvaluationPage />} />
               <Route path="/inference-profiles" element={<InferenceProfilesPage />} />
               <Route path="/first-answer" element={<FirstAnswerPage />} />
