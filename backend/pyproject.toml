@@ -35,6 +35,13 @@ gpu = [
 eval = [
     "lm-eval>=0.4.13",
 ]
+# LoRA / QLoRA training (P6.3); never required to start the app.
+train = [
+    "peft>=0.22.0",
+    "trl>=1.19.0",
+    "accelerate>=1.16.0",
+    "bitsandbytes>=0.50.2 ; sys_platform != 'darwin'",
+]
 
 [dependency-groups]
 dev = [

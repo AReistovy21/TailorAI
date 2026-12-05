@@ -9,7 +9,7 @@ from typing import IO
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import DomainError, UnprocessableError
+from app.core.errors import DomainError, NotFoundError, UnprocessableError
 from app.lab.training.models import TrainingDataset
 from app.lab.training.schemas import TrainingDatasetList, TrainingDatasetRead
 
@@ -155,3 +155,18 @@ async def list_datasets(
     return TrainingDatasetList(
         items=[TrainingDatasetRead.model_validate(r) for r in rows], total=total or 0
     )
+
+
+async def get_dataset(
+    session: AsyncSession, owner_id: uuid.UUID, dataset_id: uuid.UUID
+) -> TrainingDataset:
+    """One training dataset owned by `owner_id`, or 404."""
+    row = await session.scalar(
+        select(TrainingDataset).where(
+            TrainingDataset.id == dataset_id,
+            TrainingDataset.owner_id == owner_id,
+        )
+    )
+    if row is None:
+        raise NotFoundError("training_dataset_not_found", "Training dataset not found.")
+    return row
