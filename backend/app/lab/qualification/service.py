@@ -28,7 +28,7 @@ from app.lab.downloads.paths import UnsafePathError
 from app.lab.engines.adapters.openai_compatible.engine import served_model
 from app.lab.engines.manager.domain import EngineSession
 from app.lab.harness import service as harness_service
-from app.lab.harness.dsh import HarnessRunner
+from app.lab.harness.process import HarnessRunner
 from app.lab.harness.schemas import HarnessRunCreate, HarnessRunRead
 from app.lab.machines.target import resolve_machine_target
 from app.lab.qualification.gates import (
@@ -160,7 +160,7 @@ async def start_qualification(
     sessions = deps.engine_manager.list_sessions()  # one read: it can change
     engine_url = harness_service.running_engine_url(_Snapshot(sessions))
     status = harness_service.harness_status(deps.harness, deps.sandbox, engine_url)
-    if status.reasons or engine_url is None or status.dsh_version is None:
+    if status.reasons or engine_url is None or status.harness_version is None:
         reason = status.reasons[0]
         raise ConflictError(reason, f"The harness cannot run: {reason}.")
     model = _current_model(engine_url)[:255]
@@ -199,7 +199,7 @@ async def start_qualification(
                 status="queued",
                 model=model,
                 engine=sessions[-1].engine_id[:100],
-                dsh_version=status.dsh_version[:50],
+                harness_version=status.harness_version[:50],
             )
             tasks = [
                 QualificationTask(
@@ -236,7 +236,7 @@ def _read(row: Qualification, tasks: Sequence[QualificationTask]) -> Qualificati
         setup=SetupRead(
             model=row.model,
             engine=row.engine,
-            dsh_version=row.dsh_version,
+            harness_version=row.harness_version,
             suite_version=row.suite_version,
         ),
         tasks=[

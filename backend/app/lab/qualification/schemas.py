@@ -57,7 +57,7 @@ class TaskOutcomeRead(ApiModel):
 class SetupRead(ApiModel):
     model: str
     engine: str
-    dsh_version: str
+    harness_version: str
     suite_version: int
 
 

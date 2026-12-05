@@ -33,7 +33,7 @@ class Qualification(Timestamps, LabBase):
     score: Mapped[float | None] = mapped_column(Float)
     model: Mapped[str] = mapped_column(String(255))
     engine: Mapped[str] = mapped_column(String(100))
-    dsh_version: Mapped[str] = mapped_column(String(50))
+    harness_version: Mapped[str] = mapped_column(String(50))
     error_code: Mapped[str | None] = mapped_column(String(100))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

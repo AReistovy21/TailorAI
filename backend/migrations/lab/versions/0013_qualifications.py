@@ -45,7 +45,7 @@ def upgrade() -> None:
         sa.Column("score", sa.Float(), nullable=True),
         sa.Column("model", sa.String(255), nullable=False),
         sa.Column("engine", sa.String(100), nullable=False),
-        sa.Column("dsh_version", sa.String(50), nullable=False),
+        sa.Column("harness_version", sa.String(50), nullable=False),
         sa.Column("error_code", sa.String(100), nullable=True),
         sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
         *_timestamps(),

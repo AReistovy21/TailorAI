@@ -29,7 +29,7 @@
     "/api/lab/qualifications": {
       "post": {
         "operationId": "startQualification",
-        "summary": "Run every task of a suite through the harness (P8.2) on the current setup, one after the other, inside one job. After each task the gates run in the D3 sandbox on the work folder. The setup is the model the engine serves, the engine, the inference settings in use and the dsh version; they are recorded with the score. Same conditions as a harness run (409 reasons of GET /api/lab/harness) and one live qualification per user.",
+        "summary": "Run every task of a suite through the harness (P8.2) on the current setup, one after the other, inside one job. After each task the gates run in the D3 sandbox on the work folder. The setup is the model the engine serves, the engine, the inference settings in use and the harness version; they are recorded with the score. Same conditions as a harness run (409 reasons of GET /api/lab/harness) and one live qualification per user.",
         "requestBody": {
           "required": true,
           "content": {
@@ -58,7 +58,7 @@
             "description": "qualification_suite_not_found"
           },
           "409": {
-            "description": "harness_not_installed | harness_version_mismatch | sandbox_unavailable | engine_not_running | platform_unsupported | harness_busy | qualification_busy"
+            "description": "harness_not_installed | harness_version_mismatch | sandbox_unavailable | engine_not_running | harness_busy | qualification_busy"
           },
           "422": {
             "description": "standard validation shape"
@@ -291,7 +291,7 @@
         "required": [
           "model",
           "engine",
-          "dshVersion",
+          "harnessVersion",
           "suiteVersion"
         ],
         "properties": {
@@ -301,7 +301,7 @@
           "engine": {
             "type": "string"
           },
-          "dshVersion": {
+          "harnessVersion": {
             "type": "string"
           },
           "suiteVersion": {
