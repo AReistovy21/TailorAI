@@ -1,1 +1,0 @@
-{"id":"org/llama-8b","gated":"manual","tags":["license:llama3.1","text-generation"],"cardData":{"license":"llama3.1"},"siblings":[{"rfilename":"config.json","size":700},{"rfilename":"model-00001-of-00002.safetensors","size":9000000000},{"rfilename":"model-00002-of-00002.safetensors","size":7000000000},{"rfilename":"consolidated.00.pth","size":16000000000}]}
