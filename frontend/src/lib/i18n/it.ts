@@ -729,6 +729,9 @@ export interface TranslationDictionary {
   quantization: {
     heading: string;
     subtitle: string;
+    tabsAriaLabel: string;
+    tabQuantization: string;
+    tabLayers: string;
     loadingSetup: string;
     loadSetupError: string;
     emptyFoldersTitle: string;
@@ -1818,6 +1821,9 @@ export const it: TranslationDictionary = {
   quantization: {
     heading: 'Quantizzazione',
     subtitle: 'Comprimi un modello scaricato, segui il job e conserva gli artefatti.',
+    tabsAriaLabel: 'Sezioni di quantizzazione',
+    tabQuantization: 'Quantizzazione',
+    tabLayers: 'Analisi layer',
     loadingSetup: 'Caricamento modelli scaricati e motori…',
     loadSetupError: 'Impossibile caricare modelli scaricati o motori.',
     emptyFoldersTitle: 'Nessun modello scaricato al momento',
