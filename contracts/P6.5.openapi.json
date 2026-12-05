@@ -8,7 +8,7 @@
     "/api/lab/evaluations": {
       "post": {
         "operationId": "startEvaluation",
-        "summary": "Same route and 202 job answer as P3.8. New: `artifactId` may be an adapter artifact (format `adapter`, made by P6.3). The job loads the base model folder the training run used (transformers) plus the adapter (peft) and scores the pair; records get the adapter's SHA-256 and quantization `adapter`. With `includeBase: true` the same job also scores the base model alone and stores those records with the adapter's SHA-256 and quantization `base`. No merge, no export (P6.4 stays out of scope).",
+        "summary": "Same route and 202 job answer as P3.8. New: `artifactId` may be an adapter artifact (format `adapter`, made by P6.3). The job loads the base model folder the training run used (transformers) plus the adapter (peft) and scores the pair; records get the adapter's SHA-256 and quantization `adapter`. With `includeBase: true` the same job also scores the base model alone and stores those records with the adapter's SHA-256 and quantization `base`. No merge, no export (P6.4 stays out of scope). Job failure codes of an adapter run: adapter_invalid (no adapter_config.json, peft_type is not LORA, no adapter_model.safetensors, or .bin weights) and train_extra_missing (peft not installed).",
         "requestBody": {
           "required": true,
           "content": {
@@ -30,10 +30,10 @@
             "description": "artifact_not_found (also another user's)"
           },
           "409": {
-            "description": "base_model_not_downloaded: the base folder of the adapter's training run is not a finished download; or the standard P3.8 conflicts"
+            "description": "base_model_not_downloaded: the adapter has no training run of yours, or that run's base model is not your finished folder download. artifact_unsafe: the adapter folder, its files or the base model folder is a symlink or junction. artifact_outside_data_dir: the adapter path resolves outside the data directory. evaluation_unsupported: the adapter folder is missing. Plus the P3.8 conflicts."
           },
           "422": {
-            "description": "includeBase on an artifact that is not an adapter, or the standard validation shape"
+            "description": "include_base_unsupported: includeBase on an artifact that is not an adapter; or the standard validation shape."
           }
         }
       }
