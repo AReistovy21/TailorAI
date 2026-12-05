@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCsrfToken } from '@/lib/http';
 import { I18nProvider, LanguageSwitch } from '@/lib/i18n';
@@ -13,11 +13,17 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function renderSettingsPage() {
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="settings-location">{`${location.pathname}${location.search}`}</div>;
+}
+
+function renderSettingsPage(initialEntry = '/settings') {
   return render(
     <I18nProvider>
       <LanguageSwitch />
-      <MemoryRouter initialEntries={['/settings']}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <LocationProbe />
         <Routes>
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/login" element={<div>Login page</div>} />
@@ -272,5 +278,75 @@ describe('SettingsPage (P1c.8b)', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText('Too many attempts')).toBeInTheDocument();
+  });
+
+  it('switches between Account/Token and Inference profiles sections via tabs, arrow keys, and ?section=inference-profiles', async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/auth/csrf') return jsonResponse({ csrfToken: 'csrf-sec' });
+      if (url === '/api/auth/hf-token' && (!init?.method || init.method === 'GET')) {
+        return jsonResponse({ isSet: false }, 200);
+      }
+      if (url === '/api/lab/engines') return jsonResponse({ items: [], total: 0 });
+      if (url.startsWith('/api/lab/inference-profiles')) {
+        return jsonResponse({ items: [], total: 0 });
+      }
+      return jsonResponse({ detail: { code: 'not_found', message: 'Not found' } }, 404);
+    });
+
+    renderSettingsPage('/settings');
+
+    const accountTab = await screen.findByRole('tab', { name: 'Account e token' });
+    const profilesTab = screen.getByRole('tab', { name: 'Profili di inferenza' });
+    expect(accountTab).toHaveAttribute('aria-selected', 'true');
+    expect(profilesTab).toHaveAttribute('aria-selected', 'false');
+
+    await user.click(profilesTab);
+    expect(profilesTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('settings-location')).toHaveTextContent(
+      '/settings?section=inference-profiles',
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'Profili di inferenza' }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: 'EN' }));
+    const enProfilesTab = screen.getByRole('tab', { name: 'Inference profiles' });
+    expect(enProfilesTab).toHaveAttribute('aria-selected', 'true');
+    expect(
+      await screen.findByRole('heading', { name: 'Inference profiles' }),
+    ).toBeInTheDocument();
+
+    enProfilesTab.focus();
+    await user.keyboard('{ArrowLeft}');
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'Account & tokens' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+    });
+    expect(screen.getByTestId('settings-location')).toHaveTextContent('/settings');
+    expect(await screen.findByText('Not set')).toBeInTheDocument();
+  });
+
+  it('opens Inference profiles directly when navigated to /settings?section=inference-profiles', async () => {
+    fetchMock.mockImplementation(async (input) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/lab/engines') return jsonResponse({ items: [], total: 0 });
+      if (url.startsWith('/api/lab/inference-profiles')) {
+        return jsonResponse({ items: [], total: 0 });
+      }
+      return jsonResponse({ detail: { code: 'not_found', message: 'Not found' } }, 404);
+    });
+
+    renderSettingsPage('/settings?section=inference-profiles');
+
+    expect(
+      await screen.findByRole('tab', { name: 'Profili di inferenza' }),
+    ).toHaveAttribute('aria-selected', 'true');
+    expect(
+      await screen.findByRole('heading', { name: 'Profili di inferenza' }),
+    ).toBeInTheDocument();
   });
 });

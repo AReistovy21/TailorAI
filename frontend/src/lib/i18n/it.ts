@@ -27,8 +27,7 @@ export interface TranslationDictionary {
     machines: string;
     quantization: string;
     evaluation: string;
-    inferenceProfiles: string;
-    firstAnswer: string;
+    harness: string;
     settings: string;
     activeSession: string;
     signOut: string;
@@ -39,6 +38,9 @@ export interface TranslationDictionary {
   settings: {
     heading: string;
     subtitle: string;
+    tabListLabel: string;
+    accountTabLabel: string;
+    inferenceProfilesTabLabel: string;
     loadingStatus: string;
     loadErrorFallback: string;
     hfToken: {
@@ -582,6 +584,13 @@ export interface TranslationDictionary {
       closeAria: string;
     };
   };
+  harness: {
+    heading: string;
+    subtitle: string;
+    tabListLabel: string;
+    provaTabLabel: string;
+    verificaTabLabel: string;
+  };
   chat: {
     heading: string;
     subtitle: string;
@@ -1087,8 +1096,7 @@ export const it: TranslationDictionary = {
     machines: 'Macchine',
     quantization: 'Quantizzazione',
     evaluation: 'Valutazione',
-    inferenceProfiles: 'Profili di inferenza',
-    firstAnswer: 'Prima risposta',
+    harness: 'Harness',
     settings: 'Impostazioni',
     activeSession: 'Sessione attiva',
     signOut: 'Esci',
@@ -1099,6 +1107,9 @@ export const it: TranslationDictionary = {
   settings: {
     heading: 'Impostazioni',
     subtitle: "Gestisci le preferenze dell'account e i token per i servizi esterni.",
+    tabListLabel: 'Sezioni Impostazioni',
+    accountTabLabel: 'Account e token',
+    inferenceProfilesTabLabel: 'Profili di inferenza',
     loadingStatus: 'Verifica dello stato del token…',
     loadErrorFallback: 'Impossibile leggere lo stato del token Hugging Face.',
     hfToken: {
@@ -1665,6 +1676,13 @@ export const it: TranslationDictionary = {
       endSandboxText: 'Questo termina la Sandbox e non si può annullare.',
       closeAria: 'Chiudi finestra',
     },
+  },
+  harness: {
+    heading: 'Harness',
+    subtitle: 'Prova i modelli in streaming o esegui verifiche deterministiche in sandbox.',
+    tabListLabel: 'Sezioni Harness',
+    provaTabLabel: 'Prova',
+    verificaTabLabel: 'Verifica',
   },
   chat: {
     heading: 'Prima risposta',

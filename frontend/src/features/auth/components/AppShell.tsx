@@ -1,4 +1,13 @@
-import { Activity, BarChart3, Cpu, Layers, LogOut, MessageSquare, Settings, Sliders, SlidersHorizontal } from 'lucide-react';
+import {
+  Activity,
+  BarChart3,
+  Cpu,
+  Layers,
+  LogOut,
+  Settings,
+  SlidersHorizontal,
+  Workflow,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { LanguageSwitch, useLanguage, useT } from '@/lib/i18n';
@@ -28,8 +37,7 @@ export function AppShell() {
     { to: '/quantization', label: t.nav.quantization, icon: SlidersHorizontal },
     { to: '/training', label: language === 'it' ? 'Addestramento' : 'Training', icon: Activity },
     { to: '/evaluation', label: t.nav.evaluation, icon: BarChart3 },
-    { to: '/inference-profiles', label: t.nav.inferenceProfiles, icon: Sliders },
-    { to: '/first-answer', label: t.nav.firstAnswer, icon: MessageSquare },
+    { to: '/harness', label: t.nav.harness, icon: Workflow },
     { to: '/settings', label: t.nav.settings, icon: Settings },
   ];
 
