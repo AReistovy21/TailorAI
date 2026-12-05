@@ -1,1 +1,0 @@
-{"tokenizer_class":"PreTrainedTokenizerFast","model_max_length":131072,"bos_token":"<|begin_of_text|>","eos_token":"<|eot_id|>","chat_template":"{% if tools %}{{ tools }}{% endif %}{{ messages }}"}
