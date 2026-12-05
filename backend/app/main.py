@@ -49,6 +49,8 @@ from app.lab.machines.providers.builtin import build_registry as build_provider_
 from app.lab.machines.providers.router import blueprint as lab_providers_blueprint
 from app.lab.machines.router import blueprint as lab_machines_blueprint
 from app.lab.machines.target import resolve_machine_target
+from app.lab.model_providers.probe import HttpProbe
+from app.lab.model_providers.router import blueprint as lab_model_providers_blueprint
 from app.lab.quantization.calibration.router import (
     blueprint as lab_calibration_blueprint,
 )
@@ -127,6 +129,7 @@ def create_app(
     )
     app.extensions["hf_token_validator"] = hf_token_validator or _hub_accepts
     app.extensions["lab_providers"] = build_provider_registry()
+    app.extensions["model_provider_probe"] = HttpProbe()
     app.extensions["lab_data_dir"] = settings.lab_data_dir
     app.extensions["lab_active_downloads"] = ActiveDownloads(
         app.extensions["jobs_runner"].is_active
@@ -168,6 +171,7 @@ def create_app(
     app.register_blueprint(lab_training_blueprint)
     app.register_blueprint(lab_artifacts_blueprint)
     app.register_blueprint(lab_inference_profiles_blueprint)
+    app.register_blueprint(lab_model_providers_blueprint)
     app.register_blueprint(lab_sandbox_blueprint)
     app.register_blueprint(lab_verification_blueprint)
     return app
