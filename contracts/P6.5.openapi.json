@@ -1,0 +1,121 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "P6.5 evaluation of a trained adapter (delta of P3.8)",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/lab/evaluations": {
+      "post": {
+        "operationId": "startEvaluation",
+        "summary": "Same route and 202 job answer as P3.8. New: `artifactId` may be an adapter artifact (format `adapter`, made by P6.3). The job loads the base model folder the training run used (transformers) plus the adapter (peft) and scores the pair; records get the adapter's SHA-256 and quantization `adapter`. With `includeBase: true` the same job also scores the base model alone and stores those records with the adapter's SHA-256 and quantization `base`. No merge, no export (P6.4 stays out of scope).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluationCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Job started (shape of P3.8)"
+          },
+          "401": {
+            "description": "No session"
+          },
+          "404": {
+            "description": "artifact_not_found (also another user's)"
+          },
+          "409": {
+            "description": "base_model_not_downloaded: the base folder of the adapter's training run is not a finished download; or the standard P3.8 conflicts"
+          },
+          "422": {
+            "description": "includeBase on an artifact that is not an adapter, or the standard validation shape"
+          }
+        }
+      }
+    },
+    "/api/lab/evaluations/compare": {
+      "get": {
+        "operationId": "compareEvaluations",
+        "summary": "Same as P3.8. New optional variants: `base` of an adapter artifact means the stored scores of its base model alone (written by includeBase). Compare adapter vs base = leftArtifactId=rightArtifactId=<adapter>, leftVariant=artifact, rightVariant=base.",
+        "parameters": [
+          {
+            "name": "leftVariant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Variant"
+            }
+          },
+          {
+            "name": "rightVariant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Variant"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Comparison (shape of P3.8)"
+          },
+          "401": {
+            "description": "No session"
+          },
+          "404": {
+            "description": "artifact_not_found"
+          },
+          "409": {
+            "description": "as P3.8; also variant_unavailable: `base` asked for an artifact that is not an adapter or whose base was never scored"
+          },
+          "422": {
+            "description": "validation"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Variant": {
+        "type": "string",
+        "enum": [
+          "artifact",
+          "base"
+        ],
+        "default": "artifact"
+      },
+      "EvaluationCreate": {
+        "type": "object",
+        "required": [
+          "artifactId",
+          "benchmark"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "artifactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "benchmark": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "includeBase": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      }
+    }
+  }
+}
