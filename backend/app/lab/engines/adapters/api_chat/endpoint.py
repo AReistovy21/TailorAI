@@ -12,7 +12,7 @@ _NAT64 = ipaddress.ip_network("64:ff9b::/96")
 _LOCAL_NAMES = frozenset({"localhost", "localhost.localdomain"})
 
 
-def _not_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+def is_public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     if isinstance(ip, ipaddress.IPv6Address):
         # IPv4 hidden in an IPv6 address: judge the embedded IPv4 address.
         if ip.ipv4_mapped is not None:
@@ -21,7 +21,7 @@ def _not_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
             ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
     # Anything that is not a global unicast address: loopback, private, link-local,
     # unspecified, reserved, multicast.
-    return not ip.is_global or ip.is_multicast
+    return ip.is_global and not ip.is_multicast
 
 
 def _is_internal(host: str) -> bool:
@@ -33,7 +33,7 @@ def _is_internal(host: str) -> bool:
         return True
     if ":" in name:
         try:
-            return _not_public(ipaddress.ip_address(name))
+            return not is_public_ip(ipaddress.ip_address(name))
         except ValueError:
             return True
     last = name.rsplit(".", 1)[-1]
@@ -41,7 +41,7 @@ def _is_internal(host: str) -> bool:
         # An IPv4 literal, maybe in a short, hex or octal form the resolver accepts:
         # only plain dotted decimal that ipaddress parses is allowed.
         try:
-            return _not_public(ipaddress.ip_address(name))
+            return not is_public_ip(ipaddress.ip_address(name))
         except ValueError:
             return True
     return name in _LOCAL_NAMES or name.endswith(".localhost")
