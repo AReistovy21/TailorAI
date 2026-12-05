@@ -2,6 +2,7 @@
 
 import json
 import logging
+import threading
 import time
 import uuid
 from collections.abc import Callable
@@ -28,6 +29,12 @@ from app.lab.hardware.profile import record_measurement
 from app.lab.hardware.store import ProfileStore
 
 KIND = "generation"
+# Job kinds that hold the engine: one of them live per user (P7.2 verified runs).
+LIVE_GENERATION_KINDS: tuple[str, ...] = (KIND, "verified_generation")
+MAX_LIVE_GENERATIONS = 2
+# Held from the live-jobs check to the job's submit, so parallel requests cannot pass
+# the limits; per process (one app process), shared with the verification routes.
+LIVE_JOBS_LOCK = threading.Lock()
 # Reading the job status is a database call: ask every few tokens, not every token.
 CANCEL_CHECK_EVERY_TOKENS = 8
 MIN_PATH_PARTS = 3  # org/name/file
@@ -106,20 +113,25 @@ def check_model_kind(
 
 
 async def require_no_live_generation(
-    session: AsyncSession, runner: JobRunner, owner_id: uuid.UUID
+    session: AsyncSession,
+    runner: JobRunner,
+    owner_id: uuid.UUID,
+    kinds: tuple[str, ...] = LIVE_GENERATION_KINDS,
 ) -> None:
-    # shortcut: check then create is not atomic, two simultaneous requests can both
-    # pass; upgrade with a claim like ActiveDownloads if that matters.
+    """Refuse a new generation while `MAX_LIVE_GENERATIONS` jobs of `kinds` of the
+    owner are live."""
+    # Atomic only when the caller holds LIVE_JOBS_LOCK until the job is submitted.
     live = await session.scalars(
         select(Job.id).where(
             Job.owner_id == owner_id,
-            Job.kind == KIND,
+            Job.kind.in_(kinds),
             Job.status.in_((JobStatus.QUEUED, JobStatus.RUNNING)),
         )
     )
-    if any(runner.is_active(job_id) for job_id in live):
+    if sum(1 for job_id in live if runner.is_active(job_id)) >= MAX_LIVE_GENERATIONS:
         raise ConflictError(
-            "generation_running", "A generation of yours is still running."
+            "generation_running",
+            f"{MAX_LIVE_GENERATIONS} generations of yours are still running.",
         )
 
 

@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.jobs.models import Job, JobLog, JobStatus
 
 _LIVE = (JobStatus.QUEUED, JobStatus.RUNNING)
-_LINE_MAX = 2000
+_LINE_MAX = 16000
 _MESSAGE_MAX = 500
 
 type Sessions = async_sessionmaker[AsyncSession]

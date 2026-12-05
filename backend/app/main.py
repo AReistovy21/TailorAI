@@ -65,6 +65,7 @@ from app.lab.quantization.wiring import build_quantizers
 from app.lab.sandbox.router import blueprint as lab_sandbox_blueprint
 from app.lab.sandbox.service import ContainerSandbox
 from app.lab.training.router import blueprint as lab_training_blueprint
+from app.lab.verification.router import blueprint as lab_verification_blueprint
 
 
 def create_app(
@@ -161,6 +162,7 @@ def create_app(
     app.register_blueprint(lab_artifacts_blueprint)
     app.register_blueprint(lab_inference_profiles_blueprint)
     app.register_blueprint(lab_sandbox_blueprint)
+    app.register_blueprint(lab_verification_blueprint)
     return app
 
 
