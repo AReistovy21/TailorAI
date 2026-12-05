@@ -8,7 +8,7 @@
     "/api/lab/harness": {
       "get": {
         "operationId": "getHarnessStatus",
-        "summary": "Whether a harness run can start on this machine: dsh installed with the pinned version, sandbox available (D3, `rootless` as in P8.1), an engine serving an OpenAI-compatible endpoint.",
+        "summary": "Whether a harness run can start on this machine: dsh installed with the pinned version, sandbox available (D3, `rootless` as in P8.1), an engine serving an OpenAI-compatible endpoint. On Windows the status says platform_unsupported until a real dsh run has been proven to send its commands through the container shim (the command tool there is pwsh, not bash).",
         "responses": {
           "200": {
             "description": "Status",
@@ -55,7 +55,7 @@
             "description": "No session"
           },
           "409": {
-            "description": "harness_not_installed | harness_version_mismatch | sandbox_unavailable | engine_not_running | harness_busy (one live run per user)"
+            "description": "harness_not_installed | harness_version_mismatch | sandbox_unavailable | engine_not_running | harness_busy (one live run per user) | platform_unsupported"
           },
           "422": {
             "description": "standard validation shape"
@@ -99,6 +99,9 @@
           },
           "401": {
             "description": "No session"
+          },
+          "422": {
+            "description": "standard validation shape (bad limit or offset)"
           }
         }
       }
@@ -215,7 +218,8 @@
                 "harness_not_installed",
                 "harness_version_mismatch",
                 "sandbox_unavailable",
-                "engine_not_running"
+                "engine_not_running",
+                "platform_unsupported"
               ]
             }
           },
