@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { SectionTabs, type SectionTabItem } from '@/components/ui/SectionTabs';
 import type { UseJobStreamResult } from '@/features/jobs/hooks/useJobStream';
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -64,6 +65,11 @@ export function VerificationPage({ embedded = false }: VerificationPageProps) {
     generateJob.stream,
   );
 
+  const tabs: readonly SectionTabItem<VerificationTab>[] = [
+    { id: 'verify', label: copy.verifyTabLabel },
+    { id: 'generate', label: copy.generateTabLabel },
+  ];
+
   const handleSelectTab = (tab: VerificationTab) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -111,48 +117,15 @@ export function VerificationPage({ embedded = false }: VerificationPageProps) {
           onRetry={sandboxState.refresh}
         />
 
-        <div
-          role="tablist"
-          aria-label={copy.tabListLabel}
-          className="inline-flex rounded-full border border-white/10 bg-surface/80 p-1"
+        <SectionTabs
+          idPrefix="verification"
+          ariaLabel={copy.tabListLabel}
+          tabs={tabs}
+          activeTab={activeTab}
+          onSelectTab={handleSelectTab}
         >
-          <button
-            type="button"
-            role="tab"
-            id="tab-verify"
-            aria-selected={activeTab === 'verify'}
-            aria-controls="panel-verify"
-            onClick={() => handleSelectTab('verify')}
-            className={cn(
-              'rounded-full px-4 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-              activeTab === 'verify' ? 'bg-accent text-page' : 'text-muted hover:text-ink',
-            )}
-          >
-            {copy.verifyTabLabel}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="tab-generate"
-            aria-selected={activeTab === 'generate'}
-            aria-controls="panel-generate"
-            onClick={() => handleSelectTab('generate')}
-            className={cn(
-              'rounded-full px-4 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-              activeTab === 'generate' ? 'bg-accent text-page' : 'text-muted hover:text-ink',
-            )}
-          >
-            {copy.generateTabLabel}
-          </button>
-        </div>
-
         {activeTab === 'verify' ? (
-          <div
-            role="tabpanel"
-            id="panel-verify"
-            aria-labelledby="tab-verify"
-            className="grid gap-6 lg:grid-cols-12"
-          >
+          <div className="grid gap-6 pt-6 lg:grid-cols-12">
             <div className="lg:col-span-5">
               <VerificationForm
                 machines={setup.machines}
@@ -180,12 +153,7 @@ export function VerificationPage({ embedded = false }: VerificationPageProps) {
             </div>
           </div>
         ) : (
-          <div
-            role="tabpanel"
-            id="panel-generate"
-            aria-labelledby="tab-generate"
-            className="grid gap-6 lg:grid-cols-12"
-          >
+          <div className="grid gap-6 pt-6 lg:grid-cols-12">
             <div className="lg:col-span-5">
               <VerifiedGenerationForm
                 loadStatus={setup.loadStatus}
@@ -218,6 +186,7 @@ export function VerificationPage({ embedded = false }: VerificationPageProps) {
             </div>
           </div>
         )}
+        </SectionTabs>
       </div>
     </section>
   );

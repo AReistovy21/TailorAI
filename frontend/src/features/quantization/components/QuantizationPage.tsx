@@ -1,8 +1,9 @@
 import { AlertCircle, RefreshCw } from 'lucide-react';
-import { type KeyboardEvent, useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { GlassPanel } from '@/components/ui/GlassPanel';
 import { LayersPage } from '@/features/layers/components/LayersPage';
+import { SectionTabs, type SectionTabItem } from '@/components/ui/SectionTabs';
 import { useT } from '@/lib/i18n';
 import { useArtifacts } from '../hooks/useArtifacts';
 import { useQuantizationHistory } from '../hooks/useQuantizationHistory';
@@ -171,8 +172,6 @@ function QuantizationWorkspace() {
 export function QuantizationPage() {
   const t = useT();
   const [searchParams, setSearchParams] = useSearchParams();
-  const quantizationTabRef = useRef<HTMLButtonElement | null>(null);
-  const layersTabRef = useRef<HTMLButtonElement | null>(null);
 
   const activeTab: QuantizationTab =
     searchParams.get('tab') === 'layers' ? 'layers' : 'quantization';
@@ -190,26 +189,10 @@ export function QuantizationPage() {
     [searchParams, setSearchParams],
   );
 
-  const handleTabKeyDown = (current: QuantizationTab, event: KeyboardEvent<HTMLButtonElement>) => {
-    let nextTab: QuantizationTab | null = null;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-      nextTab = current === 'quantization' ? 'layers' : 'quantization';
-    } else if (event.key === 'Home') {
-      nextTab = 'quantization';
-    } else if (event.key === 'End') {
-      nextTab = 'layers';
-    }
-    if (!nextTab) {
-      return;
-    }
-    event.preventDefault();
-    selectTab(nextTab);
-    if (nextTab === 'quantization') {
-      quantizationTabRef.current?.focus();
-    } else {
-      layersTabRef.current?.focus();
-    }
-  };
+  const tabs: readonly SectionTabItem<QuantizationTab>[] = [
+    { id: 'quantization', label: t.quantization.tabQuantization },
+    { id: 'layers', label: t.quantization.tabLayers },
+  ];
 
   return (
     <section className="relative min-h-[calc(100vh-4rem)] overflow-hidden">
@@ -228,66 +211,19 @@ export function QuantizationPage() {
             </h1>
             <p className="mt-1 text-sm text-muted">{t.quantization.subtitle}</p>
           </div>
-
-          <div
-            role="tablist"
-            aria-label={t.quantization.tabsAriaLabel}
-            className="inline-flex items-center rounded-full border border-border bg-surface/80 p-1 backdrop-blur-sm"
-          >
-            <button
-              ref={quantizationTabRef}
-              id="quant-tab-quantization"
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'quantization'}
-              aria-controls="quant-panel-quantization"
-              tabIndex={activeTab === 'quantization' ? 0 : -1}
-              onClick={() => selectTab('quantization')}
-              onKeyDown={(event) => handleTabKeyDown('quantization', event)}
-              className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                activeTab === 'quantization'
-                  ? 'bg-raised text-ink'
-                  : 'text-muted hover:text-ink'
-              }`}
-            >
-              {t.quantization.tabQuantization}
-            </button>
-            <button
-              ref={layersTabRef}
-              id="quant-tab-layers"
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'layers'}
-              aria-controls="quant-panel-layers"
-              tabIndex={activeTab === 'layers' ? 0 : -1}
-              onClick={() => selectTab('layers')}
-              onKeyDown={(event) => handleTabKeyDown('layers', event)}
-              className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                activeTab === 'layers' ? 'bg-raised text-ink' : 'text-muted hover:text-ink'
-              }`}
-            >
-              {t.quantization.tabLayers}
-            </button>
-          </div>
         </header>
 
-        <div
-          id="quant-panel-quantization"
-          role="tabpanel"
-          aria-labelledby="quant-tab-quantization"
-          hidden={activeTab !== 'quantization'}
+        <SectionTabs
+          idPrefix="quant"
+          ariaLabel={t.quantization.tabsAriaLabel}
+          tabs={tabs}
+          activeTab={activeTab}
+          onSelectTab={selectTab}
         >
-          {activeTab === 'quantization' ? <QuantizationWorkspace /> : null}
-        </div>
-
-        <div
-          id="quant-panel-layers"
-          role="tabpanel"
-          aria-labelledby="quant-tab-layers"
-          hidden={activeTab !== 'layers'}
-        >
-          {activeTab === 'layers' ? <LayersPage embedded /> : null}
-        </div>
+          <div className="pt-6">
+            {activeTab === 'quantization' ? <QuantizationWorkspace /> : <LayersPage embedded />}
+          </div>
+        </SectionTabs>
       </div>
     </section>
   );
