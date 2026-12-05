@@ -190,6 +190,9 @@
           },
           "404": {
             "description": "harness_run_not_found"
+          },
+          "422": {
+            "description": "standard validation shape (bad limit or offset)"
           }
         }
       }
