@@ -43,7 +43,9 @@ class HarnessRunCreate(ApiModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    task: str = Field(min_length=1, max_length=8000)
+    task: str = Field(
+        min_length=1, max_length=8000, pattern=r"^[^@]"
+    )  # pi reads `@path` as a file
     max_minutes: int = Field(default=20, ge=1, le=60)
 
 

@@ -11,7 +11,7 @@ from app.core.errors import NotFoundError, ServiceUnavailableError
 from app.core.schemas import parse, parse_query
 from app.db.core import get_core_session
 from app.lab.harness import service
-from app.lab.harness.dsh import HarnessRunner
+from app.lab.harness.process import HarnessRunner
 from app.lab.harness.schemas import HarnessPageQuery, HarnessRunCreate
 
 blueprint = Blueprint("lab_harness", __name__, url_prefix="/api/lab/harness")

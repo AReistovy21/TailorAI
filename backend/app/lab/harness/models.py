@@ -11,7 +11,7 @@ from app.db.lab import LabBase
 
 
 class HarnessRun(Timestamps, LabBase):
-    """One dsh task run as a job; its events live in a file under the data dir."""
+    """One pi task run as a job; its events live in a file under the data dir."""
 
     __tablename__ = "harness_runs"
 
