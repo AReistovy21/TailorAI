@@ -59,6 +59,9 @@ from app.lab.quantization.layers.source import (
     HiddenStateSource,
     TransformersHiddenStateSource,
 )
+from app.lab.quantization.mixed.router import (
+    blueprint as lab_mixed_plans_blueprint,
+)
 from app.lab.quantization.registry import PluginRegistry
 from app.lab.quantization.router import blueprint as lab_quantization_blueprint
 from app.lab.quantization.wiring import build_quantizers
@@ -66,6 +69,7 @@ from app.lab.sandbox.router import blueprint as lab_sandbox_blueprint
 from app.lab.sandbox.service import ContainerSandbox
 from app.lab.training.router import blueprint as lab_training_blueprint
 from app.lab.training.trainer import PeftTrainer, Trainer
+from app.lab.verification.router import blueprint as lab_verification_blueprint
 
 
 def create_app(
@@ -160,10 +164,12 @@ def create_app(
     app.register_blueprint(lab_evaluation_blueprint)
     app.register_blueprint(lab_calibration_blueprint)
     app.register_blueprint(lab_layer_analyses_blueprint)
+    app.register_blueprint(lab_mixed_plans_blueprint)
     app.register_blueprint(lab_training_blueprint)
     app.register_blueprint(lab_artifacts_blueprint)
     app.register_blueprint(lab_inference_profiles_blueprint)
     app.register_blueprint(lab_sandbox_blueprint)
+    app.register_blueprint(lab_verification_blueprint)
     return app
 
 
