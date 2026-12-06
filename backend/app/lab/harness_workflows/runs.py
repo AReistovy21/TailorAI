@@ -23,6 +23,7 @@ from app.core.jobs.runner import JobContext, JobFailure, JobHandler, JobRunner
 from app.lab.harness_projects import folders
 from app.lab.harness_projects.service import get_project
 from app.lab.harness_workflows.agent_runner import AgentScope
+from app.lab.harness_workflows.model_binding import project_model
 from app.lab.harness_workflows.models import LIVE_STATUSES, HarnessWorkflowRun
 from app.lab.harness_workflows.plugin_access import RunPlugins, StoredPlugins
 from app.lab.harness_workflows.runners import RunnerDeps, build_runners
@@ -277,6 +278,7 @@ async def start_run(
         str(ref["pluginId"]) for ref in project.plugins if ref.get("enabled") is True
     )
     context_size = await _context_size(lab_session, owner_id, project_id)
+    model = await project_model(core_session, lab_session, data_dir, owner_id, project)
     plugins = RunPlugins(
         deps.registry,
         StoredPlugins(lab_maker, deps.cipher, owner_id, enabled),
@@ -300,6 +302,7 @@ async def start_run(
         run_dir=path.parent / str(run_id),
         context_size=context_size,
         cancelled=lambda: live.is_cancelled(),
+        model=model,
     )
     engine = WorkflowEngine(build_runners(deps.harness, scope, plugins), sink, _now)
     sink.engine = engine
