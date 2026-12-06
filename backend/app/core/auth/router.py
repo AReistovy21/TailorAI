@@ -300,5 +300,7 @@ async def approve_user() -> Response:
     data = parse(ApproveUserRequest, request.get_json(silent=True), "body")
     async with get_core_session() as session:
         await _require_admin(session)
-        await service.approve_user(session, data.email)
+        await service.approve_user(
+            session, data.email, current_app.extensions["admin_emails"]
+        )
     return Response(status=204)

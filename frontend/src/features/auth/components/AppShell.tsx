@@ -1,5 +1,6 @@
 import {
   Activity,
+  UserCheck,
   BarChart3,
   Cpu,
   Layers,
@@ -39,6 +40,7 @@ export function AppShell() {
     { to: '/evaluation', label: t.nav.evaluation, icon: BarChart3 },
     { to: '/harness', label: t.nav.harness, icon: Workflow },
     { to: '/settings', label: t.nav.settings, icon: Settings },
+    ...(user?.isAdmin ? [{ to: '/approvals', label: t.nav.approvals, icon: UserCheck }] : []),
   ];
 
   const isNavActive = (to: string) =>

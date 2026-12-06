@@ -20,7 +20,21 @@ export interface TranslationDictionary {
     itLabel: string;
     enLabel: string;
   };
+  approvals: {
+    heading: string;
+    subtitle: string;
+    listLabel: string;
+    empty: string;
+    loading: string;
+    askedAgo: string;
+    approve: string;
+    approving: string;
+    notAllowed: string;
+    loadError: string;
+    actionError: string;
+  };
   nav: {
+    approvals: string;
     workspaceLabel: string;
     mainNavLabel: string;
     models: string;
@@ -1472,7 +1486,21 @@ export const it: TranslationDictionary = {
     itLabel: 'IT',
     enLabel: 'EN',
   },
+  approvals: {
+    heading: 'Approvazioni',
+    subtitle: 'Account in attesa della tua approvazione.',
+    listLabel: 'Account in attesa',
+    empty: 'Nessuno è in attesa',
+    loading: 'Caricamento…',
+    askedAgo: 'Richiesto',
+    approve: 'Approva',
+    approving: 'Approvazione…',
+    notAllowed: 'Solo i proprietari possono vedere questa pagina.',
+    loadError: 'Impossibile caricare gli account in attesa.',
+    actionError: 'Impossibile approvare questo account.',
+  },
   nav: {
+    approvals: 'Approvazioni',
     workspaceLabel: 'Laboratorio locale',
     mainNavLabel: 'Navigazione principale',
     models: 'Modelli',

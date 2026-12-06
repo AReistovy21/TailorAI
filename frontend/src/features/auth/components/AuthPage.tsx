@@ -480,13 +480,6 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
         </button>
 
         {providers.length > 0 ? (
-          <>
-            <div className="relative flex items-center py-1">
-              <div className="flex-grow border-t border-border" />
-              <span className="mx-3 shrink-0 text-[12px] text-muted">{t.common.orSeparator}</span>
-              <div className="flex-grow border-t border-border" />
-            </div>
-
             <div className="space-y-2.5">
               {providers.includes('github') ? (
                 <button
@@ -509,7 +502,6 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
                 </button>
               ) : null}
             </div>
-          </>
         ) : null}
 
         <p className="pt-1 text-center text-[12.5px] text-muted">

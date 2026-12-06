@@ -18,10 +18,13 @@ async def main(argv: list[str]) -> None:
     async with maker() as session:
         if argv:
             try:
-                user = await approve_user(session, argv[0])
+                admins = Settings.from_env().admin_emails
+                user = await approve_user(session, argv[0], admins)
             except NotFoundError as error:
                 sys.exit(str(error))
             print(f"approved {user.email}")
+            if user.email.lower() in admins:
+                print("owner account: set the password with Forgot password")
             return
         for user in await list_pending(session):
             print(user.email, user.created_at.isoformat())
