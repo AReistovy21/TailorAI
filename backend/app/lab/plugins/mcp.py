@@ -34,7 +34,8 @@ DEFAULT_ENV_ALLOWLIST: tuple[str, ...] = (
     "LANG",
 )
 MAX_LINE_BYTES: int = 1_048_576
-MAX_INBOX: int = 1000
+# a server can flood notifications: only the newest few are kept
+MAX_INBOX: int = 16
 PROTOCOL_VERSION: str = "2025-06-18"
 KILL_GRACE_S: float = 2.0
 
@@ -261,7 +262,7 @@ class McpPlugin:
             return _Failure("invalid line from MCP server: over the size limit")
         try:
             message = json.loads(raw)
-        except ValueError:
+        except (ValueError, RecursionError):  # deep nesting must not kill the reader
             return _Failure("invalid JSON from MCP server")
         if not isinstance(message, dict):
             return _Failure("invalid JSON-RPC message from MCP server")

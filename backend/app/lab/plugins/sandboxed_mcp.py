@@ -9,7 +9,12 @@ import threading
 from collections.abc import Callable, Mapping, Sequence
 
 from app.lab.plugins.manifest import PluginManifest
-from app.lab.plugins.mcp import DEFAULT_ENV_ALLOWLIST, McpPlugin
+from app.lab.plugins.mcp import (
+    DEFAULT_ENV_ALLOWLIST,
+    MAX_LINE_BYTES,
+    McpError,
+    McpPlugin,
+)
 
 NODE_COMMANDS: frozenset[str] = frozenset(
     {"node", "nodejs", "npx", "npm", "pnpm", "pnpx", "yarn", "bun", "bunx", "deno"}
@@ -33,7 +38,8 @@ def unsupported_command(command: Sequence[str]) -> str | None:
 class SandboxedMcpPlugin(McpPlugin):
     """An `McpPlugin` whose argv starts a container: every stop kills the container
     too (killing the runtime CLI alone may leave it running), and it is stopped
-    when `lifetime_s` is over."""
+    when `lifetime_s` is over. The first stop also calls `release` (the launch
+    slot); a released plugin never starts again."""
 
     def __init__(
         self,
@@ -42,9 +48,11 @@ class SandboxedMcpPlugin(McpPlugin):
         *,
         kill_container: Callable[[], None],
         lifetime_s: float,
+        release: Callable[[], None] = lambda: None,
         secrets: Mapping[str, str] | None = None,
         env_allowlist: Sequence[str] = DEFAULT_ENV_ALLOWLIST,
         call_timeout_s: float = 30.0,
+        max_line_bytes: int = MAX_LINE_BYTES,
     ) -> None:
         super().__init__(
             manifest,
@@ -52,16 +60,22 @@ class SandboxedMcpPlugin(McpPlugin):
             secrets=secrets,
             env_allowlist=env_allowlist,
             call_timeout_s=call_timeout_s,
+            max_line_bytes=max_line_bytes,
         )
         self._kill_container = kill_container
+        self._release = release
         self._lifetime_s = lifetime_s
         self._spawned = False
+        self._released = False
+        self._stop_lock = threading.Lock()  # the timer may stop concurrently
         self._timer: threading.Timer | None = None
 
     def start(self) -> None:
         """Start the container and the lifetime timer."""
         if self.health():
             return
+        if self._released:
+            raise McpError("the plugin was stopped; launch it again")
         self._spawned = True
         self._timer = threading.Timer(self._lifetime_s, self.stop)
         self._timer.daemon = True
@@ -69,11 +83,17 @@ class SandboxedMcpPlugin(McpPlugin):
         super().start()
 
     def stop(self) -> None:
-        """Stop the runtime CLI, then kill and remove the container (once)."""
+        """Stop the runtime CLI, kill and remove the container, free the slot."""
         super().stop()
-        timer, self._timer = self._timer, None
+        with self._stop_lock:
+            timer, self._timer = self._timer, None
+            kill, self._spawned = self._spawned, False
+            release, self._released = not self._released, True
         if timer is not None:
             timer.cancel()
-        if self._spawned:
-            self._spawned = False
-            self._kill_container()
+        try:
+            if kill:
+                self._kill_container()
+        finally:
+            if release:
+                self._release()

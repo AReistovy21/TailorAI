@@ -6,6 +6,7 @@ process; every text that leaves through here is redacted with them.
 
 import asyncio
 import logging
+import threading
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -35,8 +36,13 @@ from app.lab.plugins.sandboxed_mcp import SandboxedMcpPlugin, unsupported_comman
 from app.lab.sandbox.service import SandboxLimits, StdioContainer
 from app.lab.workflows.engine import NodeFailure
 
-# The container's lifetime: one workflow run that uses the plugin.
-MCP_LIFETIME_S = 3600.0
+# The container's lifetime; a later call after it starts a new one.
+MCP_LIFETIME_S = 900.0
+MCP_LIMITS = SandboxLimits(timeout_s=MCP_LIFETIME_S, cpus=0.5, memory_mb=256, pids=32)
+MCP_MAX_LINE_BYTES = 65_536
+# MCP containers running at once on this app process, all users together.
+# shortcut: one global count, not per owner; upgrade if users starve each other.
+MCP_SLOTS = threading.BoundedSemaphore(2)
 # What the container runtime CLI (not the container) needs from the host env.
 RUNTIME_CLI_ENV: tuple[str, ...] = (
     *DEFAULT_ENV_ALLOWLIST,
@@ -54,7 +60,8 @@ RUNTIME_CLI_ENV: tuple[str, ...] = (
     "CONTAINER_HOST",
 )
 # A secret is in the CLI's env too: these names would steer the runtime itself.
-# shortcut: a fixed list of known runtime/Go variables; upgrade if a runtime adds more.
+# shortcut: a fixed list of known runtime/Go variables; upgrade if a runtime adds
+# more. "GO" also refuses names like GOOGLE_API_KEY (reviewer's choice).
 _CLI_RESERVED_PREFIXES: tuple[str, ...] = (
     "DOCKER",
     "PODMAN",
@@ -62,14 +69,14 @@ _CLI_RESERVED_PREFIXES: tuple[str, ...] = (
     "BUILDKIT",
     "XDG_",
     "REGISTRIES_",
+    "REGISTRY",
+    "OTEL_",
+    "GO",
+    "STORAGE_",
 )
 _CLI_RESERVED_NAMES: frozenset[str] = frozenset(
     {
-        "GODEBUG",
-        "GOGC",
-        "GOMAXPROCS",
-        "GOMEMLIMIT",
-        "GOTRACEBACK",
+        "TMPDIR",
         "SSL_CERT_FILE",
         "SSL_CERT_DIR",
         "HTTP_PROXY",
@@ -149,8 +156,11 @@ class SandboxMcpLauncher:
     """Starts a user MCP server only inside the D3 container (D16): network off,
     read-only root, `work/` mounted read-only, secrets passed by name only."""
 
-    def __init__(self, sandbox: StdioSandbox) -> None:
+    def __init__(
+        self, sandbox: StdioSandbox, slots: threading.BoundedSemaphore = MCP_SLOTS
+    ) -> None:
         self._sandbox = sandbox
+        self._slots = slots
 
     def launch(
         self, stored: StoredPlugin, secrets: Mapping[str, str], workdir: Path
@@ -162,10 +172,25 @@ class SandboxMcpLauncher:
             raise McpLaunchRefusedError(
                 "A secret name of this plugin is reserved for the container runtime."
             )
-        limits = SandboxLimits(timeout_s=MCP_LIFETIME_S)
+        # a work/ linked out of its project must not be mounted
+        if not workdir.resolve().is_relative_to(workdir.parent.resolve()):
+            raise McpLaunchRefusedError("The project's work folder is not valid.")
+        if not self._slots.acquire(blocking=False):
+            raise McpLaunchRefusedError(
+                "Too many plugin servers are running, try again shortly."
+            )
+        try:
+            return self._build(stored, secrets, workdir)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def _build(
+        self, stored: StoredPlugin, secrets: Mapping[str, str], workdir: Path
+    ) -> Plugin:
         try:
             container = self._sandbox.stdio_container(
-                stored.command, workdir, limits, sorted(secrets)
+                stored.command, workdir, MCP_LIMITS, sorted(secrets)
             )
         except ServiceUnavailableError as error:
             raise McpLaunchRefusedError(error.message, error.code) from None
@@ -178,8 +203,10 @@ class SandboxMcpLauncher:
             container.argv,
             kill_container=lambda: self._sandbox.kill(container),
             lifetime_s=MCP_LIFETIME_S,
+            release=self._slots.release,
             secrets=secrets,
             env_allowlist=RUNTIME_CLI_ENV,
+            max_line_bytes=MCP_MAX_LINE_BYTES,
         )
 
 
@@ -309,11 +336,14 @@ class RunPlugins:
     def close(self) -> None:
         """Stop every plugin this run started."""
         for plugin in self._run.list():
-            try:
-                plugin.stop()
-            except Exception as exc:  # noqa: BLE001  # stopping the others matters more
-                logger.warning("plugin stop failed: %s", type(exc).__name__)
-            self._run.unregister(plugin.manifest.id)
+            self._discard(plugin)
+
+    def _discard(self, plugin: Plugin) -> None:
+        try:
+            plugin.stop()
+        except Exception as exc:  # noqa: BLE001  # stopping the others matters more
+            logger.warning("plugin stop failed: %s", type(exc).__name__)
+        self._run.unregister(plugin.manifest.id)
 
     def _require_enabled(self, plugin_id: str) -> None:
         if plugin_id not in self._enabled:
@@ -323,10 +353,13 @@ class RunPlugins:
         self._require_enabled(plugin_id)
         for registry in (self._shared, self._run):
             try:
-                registry.get(plugin_id)
-                return registry
+                found = registry.get(plugin_id)
             except UnknownPluginError:
-                pass
+                continue
+            if registry is self._shared or found.health():
+                return registry
+            # lifetime over or crashed: the next call starts a fresh one
+            self._discard(found)
         stored = self._source.find(plugin_id)
         if stored is None:
             raise NodeFailure("plugin_not_available", "The plugin is not available.")

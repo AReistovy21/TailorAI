@@ -540,6 +540,25 @@ class ContainerSandbox:
             argv, workdir, limits, interactive=True, env_names=env_names
         )
 
+    def remove_all(self) -> None:
+        """Remove every labelled sandbox container (at app start: anything left
+        is an orphan of a crashed process); never raises."""
+        runtimes: tuple[ContainerRuntime, ...] = ("docker", "podman")
+        for runtime in runtimes:
+            if self._which(runtime) is None:
+                continue
+            listing = [runtime, "ps", "-a", "--filter", f"label={SANDBOX_LABEL}", "-q"]
+            try:
+                out = self._runner(listing, CLEANUP_TIMEOUT_S, PROBE_MAX_BYTES)
+                ids = out.stdout.split()
+                if out.exit_code != 0 or out.timed_out or not ids:
+                    continue
+                self._runner(
+                    [runtime, "rm", "-f", *ids], CLEANUP_TIMEOUT_S, PROBE_MAX_BYTES
+                )
+            except OSError as exc:
+                logger.warning("sandbox cleanup failed: %s", type(exc).__name__)
+
     def kill(self, container: StdioContainer) -> None:
         """Kill and remove a container returned by `stdio_container`."""
         self._force_stop(container.runtime, container.name)
