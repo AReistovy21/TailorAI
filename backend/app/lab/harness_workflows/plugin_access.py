@@ -18,6 +18,7 @@ from app.lab.harness_plugins import service as plugins_service
 from app.lab.plugins.broker import (
     ApprovalPolicy,
     CredentialBroker,
+    Decision,
     MissingSecretError,
     SecretStore,
     redact,
@@ -92,6 +93,9 @@ class NativeLauncher:
         return HttpApiPlugin(preset, secrets, self._transport)
 
 
+_MODES: dict[str, Decision] = {"allow": "allow", "ask": "ask", "deny": "deny"}
+
+
 class RunPlugins:
     """Plugin access of one run: shared plugins, then lazily started MCP plugins."""
 
@@ -129,8 +133,9 @@ class RunPlugins:
 
     def decide(self, manifest: PluginManifest, tool: str) -> str:
         """The approval decision for one tool of the plugin."""
-        mode = self._modes.get(manifest.id, {}).get(tool)
-        return self._policy.decide(manifest, tool, mode)  # type: ignore[arg-type]
+        stored = self._modes.get(manifest.id, {}).get(tool)
+        # a value written outside the API is ignored, never trusted
+        return self._policy.decide(manifest, tool, _MODES.get(stored or ""))
 
     def resolve_secrets(self, manifest: PluginManifest) -> dict[str, str]:
         """The plugin's secrets (once per run); `secret_missing` names the unset."""
@@ -178,7 +183,7 @@ class RunPlugins:
         try:
             manifest = self.manifest(plugin_id)
             if self.decide(manifest, name) != "allow":
-                message = "hooks may call read-only tools only"
+                message = "hooks may call tools set to allow only"
                 return ToolResult(ok=False, content=message, error="approval_required")
             self.resolve_secrets(manifest)
             return self.call(plugin_id, name, args)

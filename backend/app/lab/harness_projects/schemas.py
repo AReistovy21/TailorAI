@@ -67,12 +67,20 @@ class ProjectSource(_Strict):
         return self
 
 
+def _unique_plugins(plugins: list[PluginRef] | None) -> list[PluginRef] | None:
+    if plugins is not None and len({p.plugin_id for p in plugins}) != len(plugins):
+        raise ValueError("a plugin can appear only once")
+    return plugins
+
+
 class ProjectCreate(_Strict):
     name: Name
     inference_profile_id: UUID | None = None
     model_download_id: UUID | None = None
     source: ProjectSource | None = None
     plugins: list[PluginRef] = Field(default_factory=list, max_length=50)
+
+    _unique = field_validator("plugins")(_unique_plugins)
 
 
 class ProjectUpdate(_Strict):
@@ -83,6 +91,8 @@ class ProjectUpdate(_Strict):
     model_download_id: UUID | None = None
     source: ProjectSource | None = None
     plugins: list[PluginRef] | None = Field(default=None, max_length=50)
+
+    _unique = field_validator("plugins")(_unique_plugins)
 
     @model_validator(mode="after")
     def _not_null(self) -> Self:
