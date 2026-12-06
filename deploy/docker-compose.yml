@@ -1,0 +1,26 @@
+# Redis (sessions) and Caddy (TLS, static client, /api proxy) on the server.
+# The backend itself is a systemd service on the host (deploy/tailorai-backend.service)
+# because it starts the D3 sandbox containers with the host's Docker; mounting the
+# Docker socket into a container would give that container root on the host.
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis-data:/data
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    network_mode: host  # reaches the backend on 127.0.0.1:5000
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /var/www/tailorai:/srv/www:ro
+      - caddy-data:/data
+
+volumes:
+  redis-data:
+  caddy-data:

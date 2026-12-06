@@ -1,0 +1,21 @@
+[Unit]
+Description=TailorAI backend
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+User=tailorai
+Group=tailorai
+SupplementaryGroups=docker
+WorkingDirectory=/opt/tailorai/backend
+EnvironmentFile=/etc/tailorai/backend.env
+# Threads, not processes: job streams (SSE) and runs live in this process.
+ExecStart=/opt/tailorai/backend/.venv/bin/gunicorn --bind 127.0.0.1:5000 --workers 1 --threads 32 --worker-class gthread --timeout 300 --graceful-timeout 30 "app.main:create_app()"
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

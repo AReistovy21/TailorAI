@@ -7,6 +7,7 @@ import os
 from flask import Flask
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.core.auth.csrf import verify_csrf
 from app.core.auth.oauth_providers import OAuthProvider, build_oauth_providers
@@ -112,6 +113,10 @@ def create_app(
     """Build the TailorAI Flask application."""
     settings = settings or Settings.from_env()
     app = Flask(__name__)
+    if settings.trusted_proxy_hops:
+        hops = settings.trusted_proxy_hops
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops, x_proto=hops, x_host=hops)  # type: ignore[method-assign]  # documented werkzeug pattern
+    app.extensions["signup_allowed_emails"] = settings.signup_allowed_emails
     app.extensions["core_sessionmaker"] = build_core_sessionmaker(
         settings.core_database_url
     )

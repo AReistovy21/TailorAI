@@ -42,6 +42,11 @@ class Settings:
     # llama.cpp tools folder and the Python that runs its converter (GGUF).
     llama_cpp_dir: Path | None = None
     llama_convert_python: str | None = None
+    # Public deployment: only these emails (lowercase) may sign up; None = open.
+    signup_allowed_emails: frozenset[str] | None = None
+    # Reverse proxies in front of the app whose X-Forwarded-* headers are trusted
+    # (0 = none); needed so cookies are `Secure` behind TLS termination.
+    trusted_proxy_hops: int = 0
     # Email for sign-up codes; without smtp_host the code goes to the log (development).
     smtp_host: str | None = None
     smtp_port: int = 587
@@ -75,6 +80,8 @@ class Settings:
             pi_command=os.environ.get("PI_COMMAND") or None,
             llama_cpp_dir=Path(d) if (d := os.environ.get("LLAMA_CPP_DIR")) else None,
             llama_convert_python=os.environ.get("LLAMA_CONVERT_PYTHON") or None,
+            signup_allowed_emails=_emails_from_env(),
+            trusted_proxy_hops=_proxy_hops_from_env(),
             hf_token=os.environ.get("HF_TOKEN") or None,
             hf_token_key=os.environ.get("HF_TOKEN_KEY") or None,
             smtp_host=os.environ.get("SMTP_HOST") or None,
@@ -87,6 +94,20 @@ class Settings:
             github_client_id=os.environ.get("GITHUB_CLIENT_ID") or None,
             github_client_secret=os.environ.get("GITHUB_CLIENT_SECRET") or None,
         )
+
+
+def _emails_from_env() -> frozenset[str] | None:
+    raw = os.environ.get("SIGNUP_ALLOWED_EMAILS")
+    if not raw:
+        return None
+    return frozenset(e.strip().lower() for e in raw.split(",") if e.strip())
+
+
+def _proxy_hops_from_env() -> int:
+    raw = os.environ.get("TRUSTED_PROXY_HOPS") or "0"
+    if not raw.isdigit():
+        raise RuntimeError("TRUSTED_PROXY_HOPS must be a non-negative integer")
+    return int(raw)
 
 
 def lab_data_dir_from_env() -> Path:
