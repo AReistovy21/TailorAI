@@ -710,6 +710,10 @@ export interface TranslationDictionary {
     run: {
       title: string;
       empty: string;
+      runStarted: string;
+      nodeStarted: string;
+      nodeCompleted: string;
+      runFinished: string;
       approvalTitle: string;
       humanText: string;
       toolText: string;
@@ -1947,6 +1951,10 @@ export const it: TranslationDictionary = {
     run: {
       title: 'Esecuzione',
       empty: 'Avvia il workflow per vedere qui gli eventi.',
+      runStarted: 'Run avviata',
+      nodeStarted: 'Nodo avviato',
+      nodeCompleted: 'Nodo completato',
+      runFinished: 'Run terminata',
       approvalTitle: 'Serve la tua approvazione',
       humanText: 'Il nodo attende la tua risposta',
       toolText: 'Il plugin vuole eseguire',

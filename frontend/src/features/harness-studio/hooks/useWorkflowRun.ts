@@ -31,13 +31,13 @@ export function useWorkflowRun(projectId: string, workflow: Workflow | null, sav
     setView((v) => applyRun(v, run));
   }, []);
 
-  // Pick up a run that is still live (page reload).
+  // Pick up the live run, or else the last one, after a page reload: the stream replays its events.
   useEffect(() => {
     if (!workflowId) return undefined;
     let cancelled = false;
     listRuns(projectId, workflowId)
       .then((runs) => {
-        const current = runs.find((r) => LIVE.has(r.status));
+        const current = runs.find((r) => LIVE.has(r.status)) ?? runs[0];
         if (!cancelled && current) adopt(current);
       })
       .catch(() => {
@@ -49,16 +49,19 @@ export function useWorkflowRun(projectId: string, workflow: Workflow | null, sav
   }, [projectId, workflowId, adopt, t.studio.workspace.runError]);
 
   useEffect(() => {
-    if (!runId || !live) return undefined;
+    if (!runId) return undefined;
+    // Opened even for a finished run: the server replays its stored events, then ends the stream.
     const source = new EventSource(runStreamUrl(projectId, runId));
     for (const type of EVENT_TYPES) {
       source.addEventListener(type, (message) => {
         const event = parseEvent((message as MessageEvent).data);
-        if (event) setView((v) => applyEvent(v, event));
+        if (!event) return;
+        setView((v) => applyEvent(v, event));
+        if (type === 'run.finished') source.close(); // else EventSource reconnects and replays forever
       });
     }
     return () => source.close();
-  }, [projectId, runId, live]);
+  }, [projectId, runId]);
 
   const act = useCallback(
     async (action: () => Promise<Run>, message: string, before?: () => void) => {

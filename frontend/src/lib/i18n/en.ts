@@ -732,6 +732,10 @@ export const en: TranslationDictionary = {
     run: {
       title: 'Run',
       empty: 'Run the workflow to see its events here.',
+      runStarted: 'Run started',
+      nodeStarted: 'Node started',
+      nodeCompleted: 'Node completed',
+      runFinished: 'Run finished',
       approvalTitle: 'Your approval is needed',
       humanText: 'The node is waiting for your answer',
       toolText: 'The plugin wants to run',

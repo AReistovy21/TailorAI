@@ -8,6 +8,7 @@ export interface NodeView {
 
 export interface LogEntry {
   seq: number;
+  type: string;
   nodeId?: string;
   text: string;
 }
@@ -46,34 +47,40 @@ function endNode(view: RunView, nodeId: string, status: NodeStatus): RunView {
   return view.tool?.nodeId === nodeId ? { ...next, tool: null } : next;
 }
 
+function logged(view: RunView, event: RunEvent, text: string): RunView {
+  return { ...view, log: [...view.log, { seq: event.seq, type: event.type, nodeId: event.nodeId, text }] };
+}
+
 export function applyEvent(view: RunView, event: RunEvent): RunView {
   if (event.seq <= view.lastSeq) return view; // the stream replays stored events on reconnect
   const base = { ...view, lastSeq: event.seq };
   const id = event.nodeId;
   switch (event.type) {
     case 'run.started':
-      return { ...base, status: 'running' };
+      return { ...logged(base, event, ''), status: 'running' };
     case 'node.started':
-      return id ? withNode(base, id, { status: 'running' }) : base;
+      return id ? logged(withNode(base, id, { status: 'running' }), event, '') : base;
     case 'node.step':
       return id ? withNode(base, id, { status: 'running', iter: event.iter, max: event.max }) : base;
     case 'node.log':
-      return { ...base, log: [...base.log, { seq: event.seq, nodeId: id, text: event.message ?? '' }] };
+      return logged(base, event, event.message ?? '');
     case 'node.completed':
-      return id ? endNode(base, id, 'succeeded') : base;
+      return id ? logged(endNode(base, id, 'succeeded'), event, '') : base;
     case 'node.error':
       return id
-        ? { ...endNode(base, id, 'failed'), log: [...base.log, { seq: event.seq, nodeId: id, text: event.message ?? event.code ?? '' }] }
+        ? logged(endNode(base, id, 'failed'), event, event.message ?? event.code ?? '')
         : base;
     case 'approval.required':
       return id
         ? {
-            ...withNode(base, id, { status: 'waiting_input' }),
+            ...logged(withNode(base, id, { status: 'waiting_input' }), event, ''),
             tool: { nodeId: id, plugin: event.plugin ?? '', tool: event.tool ?? '', args: event.args },
           }
         : base;
-    case 'run.finished':
-      return { ...base, status: FINISHED[event.status ?? ''] ?? 'failed', tool: null };
+    case 'run.finished': {
+      const status = FINISHED[event.status ?? ''] ?? 'failed';
+      return { ...logged(base, event, status), status, tool: null };
+    }
     default:
       return base;
   }

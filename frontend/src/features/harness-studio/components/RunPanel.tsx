@@ -1,5 +1,7 @@
 import { useT } from '@/lib/i18n';
-import type { PendingApproval, RunView } from '../runEvents';
+import type { TranslationDictionary } from '@/lib/i18n/it';
+import type { LogEntry, PendingApproval, RunView } from '../runEvents';
+import type { RunStatus } from '../schemas';
 
 export interface RunPanelProps {
   view: RunView;
@@ -7,6 +9,24 @@ export interface RunPanelProps {
   busy: boolean;
   error: string | null;
   onAnswer: (nodeId: string, approved: boolean) => void;
+}
+
+function entryText(entry: LogEntry, t: TranslationDictionary): string {
+  const r = t.studio.run;
+  switch (entry.type) {
+    case 'run.started':
+      return r.runStarted;
+    case 'node.started':
+      return r.nodeStarted;
+    case 'node.completed':
+      return r.nodeCompleted;
+    case 'approval.required':
+      return r.approvalTitle;
+    case 'run.finished':
+      return `${r.runFinished}: ${t.studio.workspace.runStatus[entry.text as RunStatus] ?? entry.text}`;
+    default:
+      return entry.text;
+  }
 }
 
 export function RunPanel({ view, approval, busy, error, onAnswer }: RunPanelProps) {
@@ -19,7 +39,7 @@ export function RunPanel({ view, approval, busy, error, onAnswer }: RunPanelProp
         {view.log.map((entry) => (
           <li key={entry.seq} className="quant-glass-inset break-words px-3 py-2 text-ink">
             {entry.nodeId ? <span className="mr-1.5 font-mono text-muted">{entry.nodeId}</span> : null}
-            {entry.text}
+            {entryText(entry, t)}
           </li>
         ))}
       </ul>

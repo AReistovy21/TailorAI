@@ -30,7 +30,7 @@ export function WorkflowCanvas({ nodes, edges, onNodesChange, onEdgesChange, onC
         onConnect={onConnect}
         deleteKeyCode={DELETE_KEYS}
         defaultEdgeOptions={{ style: EDGE_STYLE }}
-        className="dark"
+        className="dark !bg-transparent"
         fitView
         fitViewOptions={{ padding: 0.3, maxZoom: 1 }}
       >

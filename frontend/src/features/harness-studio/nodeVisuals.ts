@@ -30,6 +30,8 @@ export function providerVisual(pluginId: string): NodeVisual {
   return hit ? hit[1] : { initials: pluginId.slice(0, 2).toUpperCase() || 'PL', tone: BY_TYPE.plugin.tone };
 }
 
+export const typeVisual = (type: NodeType): NodeVisual => BY_TYPE[type];
+
 export function nodeVisual(node: WorkflowNode): NodeVisual {
   const pluginId = node.config.pluginId;
   return typeof pluginId === 'string' && pluginId ? providerVisual(pluginId) : BY_TYPE[node.type];
