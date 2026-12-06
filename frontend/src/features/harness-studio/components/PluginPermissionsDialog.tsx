@@ -17,6 +17,7 @@ import {
   type Tools,
 } from '../permissions';
 import type { Plugin, Project } from '../schemas';
+import { ConfirmDialog } from './ConfirmDialog';
 
 const FOCUSABLE = 'button:not([disabled])';
 const BUTTON =
@@ -50,16 +51,21 @@ export function PluginPermissionsDialog({ project, plugin, onClose, onSaved }: P
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dirty = nodes.some((n) => modes[n.id] !== saved[n.id]);
+  const [confirming, setConfirming] = useState(false);
   const requestClose = () => {
-    if (!dirty || window.confirm(p.discardConfirm)) onClose();
+    if (dirty) setConfirming(true);
+    else onClose();
   };
   const closeRef = useRef(requestClose);
   closeRef.current = requestClose;
+  const confirmingRef = useRef(false);
+  confirmingRef.current = confirming;
 
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialogRef.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
     const onKey = (event: KeyboardEvent) => {
+      if (confirmingRef.current) return; // the confirm dialog owns Esc and Tab
       if (event.key === 'Escape') {
         event.preventDefault();
         closeRef.current();
@@ -126,6 +132,7 @@ export function PluginPermissionsDialog({ project, plugin, onClose, onSaved }: P
   );
 
   return (
+    <>
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       role="presentation"
@@ -216,5 +223,16 @@ export function PluginPermissionsDialog({ project, plugin, onClose, onSaved }: P
         </div>
       </div>
     </div>
+    {confirming ? (
+      <ConfirmDialog
+        title={t.studio.confirm.title}
+        message={p.discardConfirm}
+        confirmLabel={t.studio.confirm.discard}
+        cancelLabel={t.studio.confirm.keepEditing}
+        onConfirm={onClose}
+        onCancel={() => setConfirming(false)}
+      />
+    ) : null}
+    </>
   );
 }

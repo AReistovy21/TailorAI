@@ -1,5 +1,5 @@
 import { addEdge, type Connection, type Edge, type EdgeChangeset, type NodeChangeset } from '@xyflow/react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '@/lib/http';
 import { useT } from '@/lib/i18n';
@@ -25,21 +25,36 @@ export function useWorkflowEditor(projectId: string) {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // One create per project even if the effect runs twice (StrictMode).
+  const initialCreate = useRef<{ projectId: string; promise: Promise<Workflow> } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setStatus('loading');
     Promise.all([getProject(projectId), listPlugins(), listWorkflows(projectId)])
-      .then(([loadedProject, loadedPlugins, workflows]) => {
+      .then(async ([loadedProject, loadedPlugins, workflows]) => {
+        let first = workflows[0] ?? null;
+        let createFailed = false;
+        if (!first) {
+          if (initialCreate.current?.projectId !== projectId) {
+            initialCreate.current = { projectId, promise: createWorkflow(projectId, WORKFLOW_NAME, defaultGraph()) };
+          }
+          try {
+            first = await initialCreate.current.promise;
+          } catch {
+            initialCreate.current = null;
+            createFailed = true;
+          }
+        }
         if (cancelled) return;
-        const first = workflows[0] ?? null;
         const flow = toFlow(first ? first.graph : defaultGraph());
         setProject(loadedProject);
         setPlugins(loadedPlugins);
         setWorkflow(first);
         setNodes(flow.nodes);
         setEdges(flow.edges);
-        setDirty(first === null);
+        setDirty(createFailed);
+        setSaveError(createFailed ? t.studio.workspace.saveError : null);
         setStatus('ready');
       })
       .catch((error: unknown) => {
@@ -53,7 +68,7 @@ export function useWorkflowEditor(projectId: string) {
     return () => {
       cancelled = true;
     };
-  }, [projectId, navigate]);
+  }, [projectId, navigate, t.studio.workspace.saveError]);
 
   const onNodesChange = useCallback((changes: NodeChangeset<StudioFlowNode>) => {
     setNodes((current) => changes.applyTo(current));

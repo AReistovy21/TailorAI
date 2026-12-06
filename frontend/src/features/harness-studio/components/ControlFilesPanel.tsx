@@ -6,6 +6,7 @@ import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { deleteControlFile, getControl, getControlFile, putControlFile } from '../api';
 import { MAX_CONTROL_BYTES } from '../schemas';
+import { ConfirmDialog } from './ConfirmDialog';
 
 const BUTTON =
   'inline-flex h-9 items-center rounded-control px-4 text-xs font-semibold hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50';
@@ -59,13 +60,17 @@ export function ControlFilesPanel({ projectId }: { projectId: string }) {
   const [creating, setCreating] = useState(false);
   const [newPath, setNewPath] = useState('');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [pendingOpen, setPendingOpen] = useState<string | null>(null);
   const retryRef = useRef<() => void>(() => undefined);
   const latestRef = useRef<string | null>(null);
   const dirty = path !== null && text !== original;
 
   const open = useCallback(
-    async (target: string) => {
-      if (dirty && target !== path && !window.confirm(c.discardConfirm)) return;
+    async (target: string, discard = false) => {
+      if (dirty && target !== path && !discard) {
+        setPendingOpen(target);
+        return;
+      }
       latestRef.current = target;
       setPath(target);
       setBanner(null);
@@ -83,7 +88,7 @@ export function ControlFilesPanel({ projectId }: { projectId: string }) {
         setOpening(false);
       }
     },
-    [projectId, c.openError, c.discardConfirm, dirty, path],
+    [projectId, c.openError, dirty, path],
   );
 
   // Warn before the tab is closed with an unsaved text.
@@ -161,6 +166,21 @@ export function ControlFilesPanel({ projectId }: { projectId: string }) {
   const showEmpty = scan.status === 'ready' && files.length === 0 && !creating && path === null;
 
   return (
+    <>
+    {pendingOpen !== null ? (
+      <ConfirmDialog
+        title={t.studio.confirm.title}
+        message={c.discardConfirm}
+        confirmLabel={t.studio.confirm.discard}
+        cancelLabel={t.studio.confirm.keepEditing}
+        onConfirm={() => {
+          const target = pendingOpen;
+          setPendingOpen(null);
+          void open(target, true);
+        }}
+        onCancel={() => setPendingOpen(null)}
+      />
+    ) : null}
     <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)_240px]">
       <GlassPanel className="rounded-[28px]">
         <h2 className="text-[10px] font-semibold uppercase tracking-wider text-accent">{c.listHeading}</h2>
@@ -307,5 +327,6 @@ export function ControlFilesPanel({ projectId }: { projectId: string }) {
         ) : null}
       </GlassPanel>
     </div>
+    </>
   );
 }
