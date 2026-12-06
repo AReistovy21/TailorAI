@@ -860,6 +860,82 @@ export interface TranslationDictionary {
       deleteConfirm: string;
       deleteCancel: string;
       deleteError: string;
+      addPlugin: {
+        button: string;
+        title: string;
+        description: string;
+        close: string;
+        tabPresets: string;
+        tabCustom: string;
+        loading: string;
+        loadError: string;
+        groupCodeHost: string;
+        groupCloud: string;
+        groupData: string;
+        groupTools: string;
+        hostsLabel: string;
+        toolsLabel: string;
+        toolWrites: string;
+        toolDestructive: string;
+        install: string;
+        installed: string;
+        installedShort: string;
+        installShort: string;
+        formTitle: string;
+        idLabel: string;
+        idHint: string;
+        idInvalid: string;
+        nameLabel: string;
+        nameRequired: string;
+        versionLabel: string;
+        versionRequired: string;
+        commandLabel: string;
+        commandHelp: string;
+        commandArgument: string;
+        removeArgument: string;
+        addArgument: string;
+        commandInvalid: string;
+        capabilitiesLabel: string;
+        secretsLabel: string;
+        secretsHelp: string;
+        secretsNote: string;
+        newSecret: string;
+        addSecret: string;
+        secretInvalid: string;
+        hostsHeading: string;
+        hostsHelp: string;
+        newHost: string;
+        addHost: string;
+        hostInvalid: string;
+        remove: string;
+        permissionsLabel: string;
+        permissionsHelp: string;
+        writesData: string;
+        destructiveActions: string;
+        toolsHeading: string;
+        toolsHelp: string;
+        toolId: string;
+        toolTitle: string;
+        toolCategory: string;
+        toolWritesLabel: string;
+        toolDestructiveLabel: string;
+        removeTool: string;
+        addTool: string;
+        toolInvalid: string;
+        toolExceeds: string;
+        sandboxTitle: string;
+        sandboxBody: string;
+        cancel: string;
+        submit: string;
+        submitting: string;
+        genericError: string;
+        errors: {
+          plugin_exists: string;
+          manifest_invalid: string;
+          command_invalid: string;
+          preset_not_found: string;
+        };
+      };
     };
   };
   chat: {
@@ -2233,6 +2309,82 @@ export const it: TranslationDictionary = {
       deleteConfirm: 'Conferma eliminazione',
       deleteCancel: 'Annulla',
       deleteError: 'Impossibile eliminare il progetto.',
+      addPlugin: {
+        button: '+ Aggiungi plugin',
+        title: 'Aggiungi un plugin',
+        description: 'Installa un preset pronto o registra un tuo server MCP.',
+        close: 'Chiudi',
+        tabPresets: 'Preset',
+        tabCustom: 'Server MCP personalizzato',
+        loading: 'Caricamento dei preset…',
+        loadError: 'Impossibile caricare i preset.',
+        groupCodeHost: 'Code host',
+        groupCloud: 'Cloud',
+        groupData: 'Dati',
+        groupTools: 'Strumenti',
+        hostsLabel: 'Host',
+        toolsLabel: 'Strumenti',
+        toolWrites: 'scrive',
+        toolDestructive: 'distruttivo',
+        install: 'Installa {name}',
+        installed: 'Installato {name}',
+        installedShort: 'Installato',
+        installShort: 'Installa',
+        formTitle: 'Aggiungi un plugin MCP',
+        idLabel: 'ID',
+        idHint: 'a-z, 0-9, punto, trattino',
+        idInvalid: 'Usa a-z, 0-9, punto, trattino o underscore, a partire da una lettera o cifra (massimo 100 caratteri).',
+        nameLabel: 'Nome',
+        nameRequired: 'Il nome è obbligatorio (massimo 200 caratteri).',
+        versionLabel: 'Versione',
+        versionRequired: 'La versione è obbligatoria (massimo 50 caratteri).',
+        commandLabel: 'Comando',
+        commandHelp: 'un argomento per riga, mai una stringa di shell',
+        commandArgument: 'Argomento del comando {n}',
+        removeArgument: 'Rimuovi argomento {n}',
+        addArgument: '+ Aggiungi argomento',
+        commandInvalid: 'Indica da 1 a 20 argomenti, ciascuno da 1 a 500 caratteri.',
+        capabilitiesLabel: 'Capacità',
+        secretsLabel: 'Segreti richiesti',
+        secretsHelp: 'nomi, MAIUSCOLO_CON_UNDERSCORE',
+        secretsNote: 'I valori si impostano dopo nella scheda del plugin e restano in sola scrittura. PATH, HOME, LD_* e PYTHON* sono riservati.',
+        newSecret: 'Nuovo nome di segreto',
+        addSecret: '+ aggiungi nome',
+        secretInvalid: 'Usa nomi MAIUSCOLO_CON_UNDERSCORE; PATH, HOME, LANG, TEMP, TMP, SYSTEMROOT, LD_*, DYLD_* e PYTHON* sono riservati.',
+        hostsHeading: 'Host di rete',
+        hostsHelp: 'nomi esatti, nessun carattere jolly',
+        newHost: 'Nuovo host',
+        addHost: '+ aggiungi host',
+        hostInvalid: 'Usa un nome host esatto in minuscolo, senza schema, porta o carattere jolly.',
+        remove: 'Rimuovi {value}',
+        permissionsLabel: 'Permessi',
+        permissionsHelp: 'limite massimo per i suoi strumenti',
+        writesData: 'Scrive dati',
+        destructiveActions: 'Azioni distruttive',
+        toolsHeading: 'Strumenti',
+        toolsHelp: 'ognuno diventa un nodo nella palette',
+        toolId: 'ID strumento {n}',
+        toolTitle: 'Titolo strumento {n}',
+        toolCategory: 'Categoria strumento {n}',
+        toolWritesLabel: 'Lo strumento {n} scrive',
+        toolDestructiveLabel: 'Lo strumento {n} è distruttivo',
+        removeTool: 'Rimuovi strumento {n}',
+        addTool: '+ Aggiungi strumento',
+        toolInvalid: 'Ogni strumento richiede un id (a-z, 0-9, punto, trattino), un titolo e una categoria; gli id devono essere unici.',
+        toolExceeds: 'Uno strumento può scrivere o essere distruttivo solo se lo è il plugin.',
+        sandboxTitle: 'Parte solo nella sandbox.',
+        sandboxBody: 'Finché il launcher della sandbox non esiste, i nodi strumento di questo plugin falliscono con plugin_not_available. Niente gira su questa macchina.',
+        cancel: 'Annulla',
+        submit: 'Aggiungi plugin',
+        submitting: 'Aggiunta…',
+        genericError: 'Impossibile aggiungere il plugin.',
+        errors: {
+          plugin_exists: 'Id plugin già usato. Scegli un altro id o rimuovi prima il plugin esistente.',
+          manifest_invalid: 'Il manifest non è valido. Controlla ogni campo.',
+          command_invalid: 'Il comando non è valido. Usa un argomento per riga.',
+          preset_not_found: 'Questo preset non esiste più. Ricarica l\'elenco.',
+        },
+      },
     },
   },
   chat: {

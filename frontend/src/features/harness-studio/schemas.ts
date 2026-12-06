@@ -47,6 +47,35 @@ export const pluginSchema = z.object({
 export const pluginListSchema = z.object({ items: z.array(pluginSchema), total: z.number().int() });
 export type Plugin = z.infer<typeof pluginSchema>;
 
+export const PRESET_GROUPS = ['code_host', 'cloud', 'data', 'tools'] as const;
+export const presetSchema = z.object({
+  presetId: z.string(),
+  group: z.enum(PRESET_GROUPS),
+  name: z.string(),
+  description: z.string(),
+  capabilities: z.array(z.string()),
+  requiredSecrets: z.array(z.string()),
+  networkHosts: z.array(z.string()),
+  tools: z.array(z.object({ id: z.string(), title: z.string(), writes: z.boolean(), destructive: z.boolean() })),
+  installed: z.boolean(),
+});
+export const presetListSchema = z.object({ items: z.array(presetSchema), total: z.number().int() });
+export type Preset = z.infer<typeof presetSchema>;
+
+export interface McpPluginCreate {
+  manifest: {
+    id: string;
+    name: string;
+    version: string;
+    kind: 'mcp';
+    capabilities: string[];
+    requiredSecrets: string[];
+    permissions: { networkHosts: string[]; writes: boolean; destructive: boolean };
+    nodes: { id: string; title: string; category: string; writes: boolean; destructive: boolean }[];
+  };
+  command: string[];
+}
+
 export const NODE_TYPES = ['trigger', 'agent', 'tool', 'plugin', 'router', 'merge', 'loop', 'human'] as const;
 export type NodeType = (typeof NODE_TYPES)[number];
 

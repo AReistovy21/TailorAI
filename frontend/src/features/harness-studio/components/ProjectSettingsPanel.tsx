@@ -10,6 +10,7 @@ import { useLabQuery } from '@/features/machines/hooks/useLabQuery';
 import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { deleteProject, deleteSecret, getHooks, getProject, listPlugins, updateProject, writeSecret } from '../api';
+import { AddPluginDialog } from './AddPluginDialog';
 import type { HooksDoc, Plugin, Project } from '../schemas';
 
 const BUTTON =
@@ -83,6 +84,8 @@ function SettingsForm({ initial, onProjectChanged, onDeleted }: { initial: Loade
   const [secretError, setSecretError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ pluginId: string; name: string } | null>(null);
   const [secretValue, setSecretValue] = useState('');
+  const [addingPlugin, setAddingPlugin] = useState(false);
+  const closeAddPlugin = useCallback(() => setAddingPlugin(false), []);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -255,9 +258,20 @@ function SettingsForm({ initial, onProjectChanged, onDeleted }: { initial: Loade
       </GlassPanel>
 
       <GlassPanel className="rounded-[28px]">
-        <h2 className={LABEL}>
-          {s.pluginsHeading} <span className="font-normal normal-case text-muted">{s.pluginsHelp}</span>
-        </h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className={LABEL}>
+            {s.pluginsHeading} <span className="font-normal normal-case text-muted">{s.pluginsHelp}</span>
+          </h2>
+          <button type="button" onClick={() => setAddingPlugin(true)} className={SECONDARY}>
+            {s.addPlugin.button}
+          </button>
+        </div>
+        {addingPlugin ? (
+          <AddPluginDialog
+            onClose={closeAddPlugin}
+            onAdded={(plugin) => setPlugins((all) => (all.some((p) => p.pluginId === plugin.pluginId) ? all : [...all, plugin]))}
+          />
+        ) : null}
         {plugins.length === 0 ? <p className="mt-3 text-xs text-muted">{s.pluginsEmpty}</p> : null}
         <ul className="mt-3 space-y-3">
           {plugins.map((plugin) => (
