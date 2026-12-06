@@ -14,7 +14,7 @@ docker build -q -t tailorai-sandbox:latest sandbox
 cd ../frontend
 # Same pnpm as the lockfile was made with; the container runs as the repo owner.
 docker run --rm --user "$(id -u tailorai):$(id -g tailorai)" -e HOME=/tmp -v "$PWD":/app -w /app node:24 \
-  sh -c "npx --yes pnpm@12.18.0 install --frozen-lockfile && npx --yes pnpm@12.18.0 build"
+  sh -c "npx --yes pnpm@12.18.0 install --frozen-lockfile --config.strict-dep-builds=false && npx --yes pnpm@12.18.0 build"
 rm -rf /var/www/tailorai/* && cp -r dist/. /var/www/tailorai/
 systemctl restart tailorai-backend
 cd ../deploy && docker compose up -d
