@@ -457,6 +457,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "control_write_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
           }
         },
         "parameters": [

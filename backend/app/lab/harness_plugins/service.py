@@ -375,6 +375,10 @@ async def put_hooks(
         control.write_hooks(folder, data)
     except control.ControlPathError as error:
         raise UnprocessableError("hooks_invalid", str(error)) from error
+    except OSError as error:
+        raise ConflictError(
+            "control_write_failed", "hooks.json could not be written."
+        ) from error
     return out
 
 
