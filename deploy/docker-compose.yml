@@ -16,6 +16,8 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     network_mode: host  # reaches the backend on 127.0.0.1:5000
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}  # from deploy/.env, never committed
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - /var/www/tailorai:/srv/www:ro
