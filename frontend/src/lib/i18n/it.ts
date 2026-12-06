@@ -1000,6 +1000,7 @@ export interface TranslationDictionary {
           plugin_exists: string;
           manifest_invalid: string;
           command_invalid: string;
+          command_unsupported: string;
           preset_not_found: string;
         };
       };
@@ -2507,7 +2508,7 @@ export const it: TranslationDictionary = {
         toolInvalid: 'Ogni strumento richiede un id (a-z, 0-9, punto, trattino), un titolo e una categoria; gli id devono essere unici.',
         toolExceeds: 'Uno strumento può scrivere o essere distruttivo solo se lo è il plugin.',
         sandboxTitle: 'Parte solo nella sandbox.',
-        sandboxBody: 'Finché il launcher della sandbox non esiste, i nodi strumento di questo plugin falliscono con plugin_not_available. Niente gira su questa macchina.',
+        sandboxBody: 'Il server gira in una sandbox con solo Python e senza rete. Usa un comando come python -m tuo_modulo oppure uno script della cartella di lavoro del progetto. I server Node (npx, node) non sono disponibili.',
         cancel: 'Annulla',
         submit: 'Aggiungi plugin',
         submitting: 'Aggiunta…',
@@ -2516,6 +2517,7 @@ export const it: TranslationDictionary = {
           plugin_exists: 'Id plugin già usato. Scegli un altro id o rimuovi prima il plugin esistente.',
           manifest_invalid: 'Il manifest non è valido. Controlla ogni campo.',
           command_invalid: 'Il comando non è valido. Usa un argomento per riga.',
+          command_unsupported: 'I server Node (npx, node, npm...) non sono disponibili: la sandbox ha solo Python e nessuna rete. Usa python -m tuo_modulo oppure uno script della cartella di lavoro del progetto.',
           preset_not_found: 'Questo preset non esiste più. Ricarica l\'elenco.',
         },
       },
