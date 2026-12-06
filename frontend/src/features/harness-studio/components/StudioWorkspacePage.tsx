@@ -10,6 +10,7 @@ import { useWorkflowEditor } from '../hooks/useWorkflowEditor';
 import { useWorkflowRun } from '../hooks/useWorkflowRun';
 import { pendingApproval } from '../runEvents';
 import { ControlFilesPanel } from './ControlFilesPanel';
+import { LivePanel } from './LivePanel';
 import { NodeInspector } from './NodeInspector';
 import { NodePalette } from './NodePalette';
 import { ProjectSettingsPanel } from './ProjectSettingsPanel';
@@ -17,7 +18,7 @@ import { RunPanel } from './RunPanel';
 import { WorkFilesPanel } from './WorkFilesPanel';
 import { WorkflowCanvas } from './WorkflowCanvas';
 
-type Tab = 'canvas' | 'files' | 'settings';
+type Tab = 'canvas' | 'live' | 'files' | 'settings';
 
 const RUN_TONE: Record<RunStatus, StatusPillTone> = {
   queued: 'neutral',
@@ -46,10 +47,11 @@ export function StudioWorkspacePage() {
   const tabs = useMemo<readonly SectionTabItem<Tab>[]>(
     () => [
       { id: 'canvas', label: t.studio.workspace.tabCanvas },
+      { id: 'live', label: t.studio.workspace.tabLive },
       { id: 'files', label: t.studio.workspace.tabFiles },
       { id: 'settings', label: t.studio.workspace.tabSettings },
     ],
-    [t.studio.workspace.tabCanvas, t.studio.workspace.tabFiles, t.studio.workspace.tabSettings],
+    [t.studio.workspace.tabCanvas, t.studio.workspace.tabLive, t.studio.workspace.tabFiles, t.studio.workspace.tabSettings],
   );
   const displayNodes = useMemo(
     () => editor.nodes.map((n) => ({ ...n, data: { ...n.data, ...run.view.nodes[n.id] } })),
@@ -133,6 +135,8 @@ export function StudioWorkspacePage() {
                 <RunPanel view={run.view} approval={approval} busy={run.busy} error={run.error} onAnswer={(id, ok) => void run.answer(id, ok)} />
               )}
             </div>
+          ) : tab === 'live' ? (
+            <LivePanel projectId={projectId} runId={run.runId} view={run.view} live={run.live} />
           ) : tab === 'files' ? (
             <div className="space-y-4">
               <ControlFilesPanel projectId={projectId} />

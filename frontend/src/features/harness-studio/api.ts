@@ -24,6 +24,8 @@ import {
   type RemoteEngine,
   remoteEngineSchema,
   type RemoteEngineSave,
+  runChangesSchema,
+  type RunChanges,
   runListSchema,
   runSchema,
   type Run,
@@ -107,6 +109,14 @@ export function cancelRun(projectId: string, runId: string): Promise<Run> {
 
 export function listWorkFiles(projectId: string): Promise<FileList> {
   return apiRequest(`${BASE}/projects/${projectId}/files?area=work`, fileListSchema, GET);
+}
+
+export function getWorkFile(projectId: string, path: string): Promise<FileContent> {
+  return apiRequest(`${BASE}/projects/${projectId}/files/content?area=work&${new URLSearchParams({ path }).toString()}`, fileContentSchema, GET);
+}
+
+export function getRunChanges(projectId: string, runId: string): Promise<RunChanges> {
+  return apiRequest(`${BASE}/projects/${projectId}/workflow-runs/${runId}/changes`, runChangesSchema, GET);
 }
 
 export function runStreamUrl(projectId: string, runId: string): string {

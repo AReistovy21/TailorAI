@@ -23,6 +23,7 @@ from app.core.jobs.runner import JobContext, JobFailure, JobHandler, JobRunner
 from app.lab.harness_projects import folders
 from app.lab.harness_projects.service import get_project
 from app.lab.harness_remote_engine.service import load_engine
+from app.lab.harness_workflows import changes
 from app.lab.harness_workflows.agent_runner import AgentScope
 from app.lab.harness_workflows.model_binding import project_model
 from app.lab.harness_workflows.models import LIVE_STATUSES, HarnessWorkflowRun
@@ -257,6 +258,26 @@ def _events_path(data_dir: Path, project_id: uuid.UUID, run_id: uuid.UUID) -> Pa
     return folders.project_dir(data_dir, project_id) / RUNS_FOLDER / f"{run_id}.jsonl"
 
 
+def _snapshot_path(events: Path) -> Path:
+    return events.with_suffix(".snapshot.json")
+
+
+async def run_changes(
+    session: AsyncSession,
+    data_dir: Path,
+    owner_id: uuid.UUID,
+    project_id: uuid.UUID,
+    run_id: uuid.UUID,
+) -> list[changes.Change]:
+    """Files of `work/` that differ from their content at run start."""
+    row = await _get_row(session, owner_id, project_id, run_id)
+    events = events_file(data_dir, project_id, row.events_path)
+    if events is None:
+        return []
+    work = folders.area_dir(data_dir, project_id, "work")
+    return await asyncio.to_thread(changes.compute, work, _snapshot_path(events))
+
+
 async def start_run(
     core_session: AsyncSession,
     lab_session: AsyncSession,
@@ -305,6 +326,11 @@ async def start_run(
     path = _events_path(data_dir, project_id, run_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.touch(exist_ok=False)
+    await asyncio.to_thread(
+        changes.take_snapshot,
+        folders.area_dir(data_dir, project_id, "work"),
+        _snapshot_path(path),
+    )
     sink = _Sink(path, lab_maker, run_id, plugins.redact_value)
     scope = AgentScope(
         data_dir=data_dir,

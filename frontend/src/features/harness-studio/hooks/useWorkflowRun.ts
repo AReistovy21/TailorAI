@@ -100,5 +100,5 @@ export function useWorkflowRun(projectId: string, workflow: Workflow | null, sav
     [runId, act, projectId, t.studio.run.resumeError],
   );
 
-  return { view, live, busy, error, start, stop, answer };
+  return { runId, view, live, busy, error, start, stop, answer };
 }
