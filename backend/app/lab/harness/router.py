@@ -7,7 +7,7 @@ from flask import Blueprint, Response, current_app, jsonify, request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.auth.guard import current_user, require_login
-from app.core.errors import NotFoundError, ServiceUnavailableError
+from app.core.errors import ConflictError, NotFoundError, ServiceUnavailableError
 from app.core.schemas import parse, parse_query
 from app.db.core import get_core_session
 from app.lab.harness import service
@@ -53,7 +53,10 @@ def _run_id(value: str) -> uuid.UUID:
 @require_login
 async def get_harness_status() -> Response:
     async with get_core_session() as core_session:
-        engine = await _engine(core_session)
+        try:
+            engine = await _engine(core_session)
+        except ConflictError:  # the saved engine cannot be read: none usable
+            engine = None
     status = service.harness_status(
         _harness(), current_app.extensions["lab_sandbox"], engine
     )

@@ -43,6 +43,7 @@ async def save_remote_engine() -> Response:
         body = await service.save(
             session,
             _cipher(),
+            current_app.extensions["session_store"],
             current_app.extensions["lab_remote_engine_models"],
             current_user().user_id,
             data,

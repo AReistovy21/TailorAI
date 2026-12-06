@@ -10,7 +10,7 @@ import json
 import shutil
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from pydantic import JsonValue, ValidationError
@@ -22,6 +22,7 @@ from app.lab.harness.pi import (
     build_env,
     build_models_json,
     shim_argv,
+    write_models_json,
 )
 from app.lab.harness.process import HarnessRunner, drive
 from app.lab.harness.service import (
@@ -87,7 +88,8 @@ class AgentScope:
     context_size: int | None
     cancelled: Callable[[], bool]
     model: ProjectModel | None = None  # None: the project names no model
-    remote: Engine | None = None  # the user's remote engine, used instead of local
+    # the user's remote engine, used instead of local; holds the key, so no repr
+    remote: Engine | None = field(default=None, repr=False)
 
 
 @dataclass
@@ -280,7 +282,7 @@ class AgentRunner:
             models = build_models_json(engine.base_url, model, engine.api_key)
             if self._scope.context_size is not None:
                 _set_context_window(models, self._scope.context_size)
-            (agent_dir / "models.json").write_text(json.dumps(models), encoding="utf-8")
+            write_models_json(agent_dir / "models.json", models)
             sandbox = shim_argv(data_dir, work, self._settings.image)
             env = build_env(agent_dir, home, sandbox, self._settings.host_env)
             argv = build_argv(EXTENSION_PATH, model, task)

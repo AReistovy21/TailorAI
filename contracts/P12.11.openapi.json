@@ -3,7 +3,7 @@
   "info": {
     "title": "P12.11 - remote engine (RunPod) of the Harness",
     "version": "1.0.0",
-    "description": "One OpenAI-compatible engine per user, running on the user's RunPod pod and reached through RunPod's HTTP proxy. The server builds the base URL as https://<podId>-<port>.proxy.runpod.net/v1; it never accepts a URL from the client. The API key is stored encrypted and is never returned. When an engine is saved, harness runs and agent nodes use it instead of the local engine, and GET /api/lab/harness (P8.2) no longer reports engine_not_running. All routes need the session cookie; PUT and DELETE need X-CSRF-Token."
+    "description": "One OpenAI-compatible engine per user, running on the user's RunPod pod and reached through RunPod's HTTP proxy. The server builds the base URL as https://<podId>-<port>.proxy.runpod.net/v1; it never accepts a URL from the client. The API key is stored encrypted and is never returned. When an engine is saved, harness runs and agent nodes use it instead of the local engine, and GET /api/lab/harness (P8.2) no longer reports engine_not_running. When an engine is saved but cannot be read (the server key for secrets is missing or changed), POST /api/lab/harness/runs (P8.2) and POST /api/lab/harness/projects/{projectId}/workflows/{workflowId}/runs (P12.3) answer 409 with detail.code remote_engine_unavailable and never fall back to the local engine; GET /api/lab/harness then reports engine_not_running. All routes need the session cookie; PUT and DELETE need X-CSRF-Token."
   },
   "paths": {
     "/api/lab/harness/remote-engine": {
@@ -19,7 +19,7 @@
       },
       "put": {
         "summary": "Test and save the remote engine",
-        "description": "Calls GET <baseUrl>/models (10 s timeout, redirects not followed, Bearer key when given), checks that `model` is listed, then saves. Nothing is saved when the check fails.",
+        "description": "Calls GET <baseUrl>/models (10 s total deadline, body at most 64 KiB, redirects not followed, Bearer key when given), checks that `model` is listed, then saves. Nothing is saved when the check fails.",
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RemoteEngineSave" } } }
@@ -35,6 +35,7 @@
             "description": "Invalid body (Pydantic shape), or detail.code remote_engine_key_rejected (the engine answered 401/403) or remote_engine_model_not_found (the model is not in /models)",
             "content": { "application/json": { "schema": { "oneOf": [ { "$ref": "#/components/schemas/Error" }, { "$ref": "#/components/schemas/ValidationError" } ] } } }
           },
+          "429": { "description": "detail.code too_many_attempts: more than 10 saves in 15 minutes; Retry-After header", "$ref": "#/components/responses/Error" },
           "503": { "description": "detail.code remote_engine_unreachable (no answer, redirect, error status or not an OpenAI /models list) or credentials_unavailable (no server key for secrets)", "$ref": "#/components/responses/Error" }
         }
       },

@@ -46,7 +46,7 @@ from app.lab.hardware.lookup import load_bandwidth_table
 from app.lab.hardware.probe import SystemProbe
 from app.lab.hardware.router import blueprint as lab_hardware_blueprint
 from app.lab.hardware.store import ProfileStore
-from app.lab.harness.pi import PiRunner
+from app.lab.harness.pi import PiRunner, remove_leftover_agent_dirs
 from app.lab.harness.router import blueprint as lab_harness_blueprint
 from app.lab.harness_plugins.router import blueprint as lab_harness_plugins_blueprint
 from app.lab.harness_projects.router import (
@@ -170,6 +170,7 @@ def create_app(
     app.extensions["model_provider_probe"] = HttpProbe()
     app.extensions["lab_remote_engine_models"] = list_models
     app.extensions["lab_data_dir"] = settings.lab_data_dir
+    remove_leftover_agent_dirs(settings.lab_data_dir)
     app.extensions["lab_active_downloads"] = ActiveDownloads(
         app.extensions["jobs_runner"].is_active
     )

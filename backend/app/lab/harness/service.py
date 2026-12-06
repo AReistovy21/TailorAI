@@ -36,6 +36,7 @@ from app.lab.harness.pi import (
     build_env,
     build_models_json,
     shim_argv,
+    write_models_json,
 )
 from app.lab.harness.process import HarnessRunner, drive
 from app.lab.harness.schemas import (
@@ -93,7 +94,8 @@ class Engine:
 
     base_url: str
     model: str | None = None  # None: asked from the engine
-    api_key: str | None = None  # None: the local engine checks no key
+    # None: the local engine checks no key; never in a repr or a log
+    api_key: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -285,7 +287,7 @@ def _make_handler(
         # the id can be a host path (llama-server): it only goes to the server
         model = engine.model or served_model(engine.base_url) or FALLBACK_MODEL
         models = build_models_json(engine.base_url, model, engine.api_key)
-        (paths.agent / "models.json").write_text(json.dumps(models), encoding="utf-8")
+        write_models_json(paths.agent / "models.json", models)
         sandbox = shim_argv(data_dir, paths.work, image)
         env = build_env(paths.agent, paths.home, sandbox, host_env)
         argv = build_argv(EXTENSION_PATH, model, data.task)

@@ -8,6 +8,8 @@ project resources (skills, context files, extensions, MCP, sessions).
 
 import json
 import logging
+import os
+import shutil
 import sys
 import time
 from collections.abc import Mapping, Sequence
@@ -119,6 +121,25 @@ def build_models_json(
             }
         }
     }
+
+
+def write_models_json(path: Path, models: dict[str, object]) -> None:
+    """A new file only the server user can read: it can hold a remote engine's key."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(models, f)
+
+
+# Agent folders of runs (harness runs, Studio agent nodes) under the data dir.
+_AGENT_GLOBS = ("harness/*/agent", "harness-projects/*/runs/*/*/agent")
+
+
+def remove_leftover_agent_dirs(data_dir: Path) -> None:
+    """At start no run is live: delete agent folders (models.json, keys) of a crash."""
+    for pattern in _AGENT_GLOBS:
+        for folder in data_dir.glob(pattern):
+            if folder.is_dir() and not folder.is_symlink():
+                shutil.rmtree(folder, ignore_errors=True)
 
 
 class PiRunner:

@@ -62,6 +62,11 @@ async def get(
     return None if row is None else _read(cipher, row.ciphertext)
 
 
+async def exists(session: AsyncSession, user_id: uuid.UUID, provider_id: str) -> bool:
+    """A row is saved, readable or not."""
+    return await session.get(ProviderCredentials, (user_id, provider_id)) is not None
+
+
 async def connected_ids(
     session: AsyncSession, cipher: TokenCipher | None, user_id: uuid.UUID
 ) -> set[str]:
