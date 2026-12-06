@@ -1,5 +1,6 @@
 """API shape of harness projects."""
 
+import re
 from datetime import datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
@@ -25,9 +26,34 @@ class PluginRef(_Strict):
     enabled: bool
 
 
+_GIT_NAME = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+_REMOTE_URL = re.compile(r"^(https://|ssh://|[\w.-]+@[\w.-]+:)\S+$")
+
+
+class ProjectSource(_Strict):
+    kind: Literal["local", "github", "bitbucket", "other"]
+    repository: str | None = Field(default=None, max_length=300)
+    branch: str | None = Field(default=None, max_length=100)
+
+    @model_validator(mode="after")
+    def _coherent(self) -> Self:
+        if self.kind == "local":
+            if self.repository is not None or self.branch is not None:
+                raise ValueError("A local source has no repository or branch.")
+            return self
+        if self.repository is None:
+            raise ValueError("repository is required.")
+        pattern = _REMOTE_URL if self.kind == "other" else _GIT_NAME
+        if not pattern.match(self.repository):
+            raise ValueError("repository has an invalid format.")
+        return self
+
+
 class ProjectCreate(_Strict):
     name: Name
     inference_profile_id: UUID | None = None
+    model_download_id: UUID | None = None
+    source: ProjectSource | None = None
     plugins: list[PluginRef] = Field(default_factory=list, max_length=50)
 
 
@@ -36,6 +62,8 @@ class ProjectUpdate(_Strict):
 
     name: Name | None = None
     inference_profile_id: UUID | None = None
+    model_download_id: UUID | None = None
+    source: ProjectSource | None = None
     plugins: list[PluginRef] | None = Field(default=None, max_length=50)
 
     @model_validator(mode="after")
@@ -52,6 +80,8 @@ class ProjectRead(ApiModel):
     id: UUID
     name: str
     inference_profile_id: UUID | None
+    model_download_id: UUID | None
+    source: ProjectSource | None
     plugins: list[PluginRef]
     status: Literal["idle", "running"] = "idle"
     created_at: datetime

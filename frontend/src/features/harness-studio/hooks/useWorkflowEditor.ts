@@ -1,0 +1,108 @@
+import { addEdge, type Connection, type Edge, type EdgeChangeset, type NodeChangeset } from '@xyflow/react';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ApiError } from '@/lib/http';
+import { useT } from '@/lib/i18n';
+import { createWorkflow, getProject, listPlugins, listWorkflows, updateWorkflow } from '../api';
+import { addNode, defaultGraph, fromFlow, type PluginNodeOptions, type StudioFlowNode, toFlow } from '../graph';
+import type { NodeType, Plugin, Project, Workflow } from '../schemas';
+
+export type EditorStatus = 'loading' | 'ready' | 'error' | 'not_found';
+
+const WORKFLOW_NAME = 'Workflow';
+// Selection and measuring are not edits.
+const NON_EDIT = new Set(['select', 'dimensions']);
+
+export function useWorkflowEditor(projectId: string) {
+  const navigate = useNavigate();
+  const t = useT();
+  const [status, setStatus] = useState<EditorStatus>('loading');
+  const [project, setProject] = useState<Project | null>(null);
+  const [plugins, setPlugins] = useState<Plugin[]>([]);
+  const [workflow, setWorkflow] = useState<Workflow | null>(null);
+  const [nodes, setNodes] = useState<StudioFlowNode[]>([]);
+  const [edges, setEdges] = useState<Edge[]>([]);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setStatus('loading');
+    Promise.all([getProject(projectId), listPlugins(), listWorkflows(projectId)])
+      .then(([loadedProject, loadedPlugins, workflows]) => {
+        if (cancelled) return;
+        const first = workflows[0] ?? null;
+        const flow = toFlow(first ? first.graph : defaultGraph());
+        setProject(loadedProject);
+        setPlugins(loadedPlugins);
+        setWorkflow(first);
+        setNodes(flow.nodes);
+        setEdges(flow.edges);
+        setDirty(first === null);
+        setStatus('ready');
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        if (error instanceof ApiError && error.status === 401) {
+          navigate('/login', { replace: true });
+          return;
+        }
+        setStatus(error instanceof ApiError && error.status === 404 ? 'not_found' : 'error');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, navigate]);
+
+  const onNodesChange = useCallback((changes: NodeChangeset<StudioFlowNode>) => {
+    setNodes((current) => changes.applyTo(current));
+    if (changes.toArray().some((c) => !NON_EDIT.has(c.type))) setDirty(true);
+  }, []);
+
+  const onEdgesChange = useCallback((changes: EdgeChangeset) => {
+    setEdges((current) => changes.applyTo(current));
+    if (changes.toArray().some((c) => !NON_EDIT.has(c.type))) setDirty(true);
+  }, []);
+
+  const onConnect = useCallback((connection: Connection) => {
+    setEdges((current) => addEdge(connection, current));
+    setDirty(true);
+  }, []);
+
+  const add = useCallback(
+    (type: NodeType, plugin?: PluginNodeOptions) => {
+      setNodes((current) => toFlow(addNode(fromFlow(current, []), type, plugin)).nodes);
+      setDirty(true);
+    },
+    [],
+  );
+
+  const removeSelected = useCallback(() => {
+    const gone = new Set(nodes.filter((n) => n.selected).map((n) => n.id));
+    setNodes((current) => current.filter((n) => !gone.has(n.id)));
+    setEdges((current) => current.filter((e) => !(e.selected || gone.has(e.source) || gone.has(e.target))));
+    setDirty(true);
+  }, [nodes]);
+
+  const save = useCallback(async (): Promise<Workflow | null> => {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const graph = fromFlow(nodes, edges);
+      const saved = workflow
+        ? await updateWorkflow(projectId, workflow, graph)
+        : await createWorkflow(projectId, WORKFLOW_NAME, graph);
+      setWorkflow(saved);
+      setDirty(false);
+      return saved;
+    } catch {
+      setSaveError(t.studio.workspace.saveError);
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  }, [nodes, edges, workflow, projectId, t.studio.workspace.saveError]);
+
+  return { status, project, plugins, workflow, nodes, edges, dirty, saving, saveError, onNodesChange, onEdgesChange, onConnect, add, removeSelected, save };
+}

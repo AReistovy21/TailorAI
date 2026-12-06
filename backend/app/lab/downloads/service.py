@@ -499,3 +499,11 @@ def finished_folder_size(
         ):
             return record.size_bytes
     return None
+
+
+async def download_exists(
+    session: AsyncSession, store: DownloadStore, owner_id: uuid.UUID, job_id: uuid.UUID
+) -> bool:
+    """True when `job_id` is a download job of the owner with a record."""
+    job = await jobs_service.get_job(session, owner_id, job_id)
+    return job is not None and job.kind == KIND and store.read(job_id) is not None

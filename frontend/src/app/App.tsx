@@ -7,6 +7,8 @@ import { RequireAuth } from '@/features/auth/components/RequireAuth';
 import { VerifyEmailPage } from '@/features/auth/components/VerifyEmailPage';
 import { EvaluationPage } from '@/features/evaluation/components/EvaluationPage';
 import { HarnessPage } from '@/features/harness/HarnessPage';
+import { StudioHubPage } from '@/features/harness-studio/components/StudioHubPage';
+import { StudioWorkspacePage } from '@/features/harness-studio/components/StudioWorkspacePage';
 import { MachinesPage } from '@/features/machines/components/MachinesPage';
 import { QuantizationPage } from '@/features/quantization/components/QuantizationPage';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
@@ -34,6 +36,8 @@ export function AppRoutes() {
               <Route path="/layers" element={<Navigate to="/quantization?tab=layers" replace />} />
               <Route path="/evaluation" element={<EvaluationPage />} />
               <Route path="/harness" element={<HarnessPage />} />
+              <Route path="/harness/studio" element={<StudioHubPage />} />
+              <Route path="/harness/studio/:projectId" element={<StudioWorkspacePage />} />
               <Route
                 path="/first-answer"
                 element={<Navigate to="/harness?tab=prova" replace />}
