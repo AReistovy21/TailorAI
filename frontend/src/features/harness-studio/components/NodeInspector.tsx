@@ -85,7 +85,7 @@ export function NodeInspector({ node, view, edges, onBack, onOpenFiles }: NodeIn
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
-      <SectionTabs idPrefix="inspector" ariaLabel={i.tabsLabel} tabs={tabs} activeTab={tab} onSelectTab={setTab}>
+      <SectionTabs idPrefix="inspector" ariaLabel={i.tabsLabel} tabs={tabs} activeTab={tab} onSelectTab={setTab} tabClassName="whitespace-nowrap px-2.5 py-2 text-xs">
         <div className="min-h-0 space-y-4 overflow-y-auto pt-3">
           {tab === 'state' ? (
             <>

@@ -12,6 +12,7 @@ export interface SectionTabsProps<T extends string> {
   tabs: readonly SectionTabItem<T>[];
   activeTab: T;
   onSelectTab: (tab: T) => void;
+  tabClassName?: string;
   children: ReactNode;
 }
 
@@ -21,6 +22,7 @@ export function SectionTabs<T extends string>({
   tabs,
   activeTab,
   onSelectTab,
+  tabClassName,
   children,
 }: SectionTabsProps<T>) {
   const tabRefs = useRef<Partial<Record<T, HTMLButtonElement | null>>>({});
@@ -79,6 +81,7 @@ export function SectionTabs<T extends string>({
               onKeyDown={(event) => handleKeyDown(event, index)}
               className={cn(
                 'relative -mb-px rounded-t-control border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+                tabClassName,
                 isSelected
                   ? 'border-accent text-ink'
                   : 'border-transparent text-muted hover:text-ink',
