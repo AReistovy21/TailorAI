@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route } from 'react-router-dom';
 import { ApprovalsPage } from '@/features/approvals/ApprovalsPage';
 import { AuthProvider } from '@/features/auth/AuthContext';
 import { AppShell } from '@/features/auth/components/AppShell';
@@ -16,13 +16,14 @@ import { SettingsPage } from '@/features/settings/components/SettingsPage';
 import { ModelDetailPage } from '@/features/setup/components/ModelDetailPage';
 import { SetupPage } from '@/features/setup/components/SetupPage';
 import { TrainingPage } from '@/features/training/components/TrainingPage';
+import { TransitionRoutes } from '@/features/page-transition/PageTransition';
 import { I18nProvider } from '@/lib/i18n';
 
 export function AppRoutes() {
   return (
     <I18nProvider>
       <AuthProvider>
-        <Routes>
+        <TransitionRoutes>
           <Route path="/login" element={<AuthPage initialMode="login" />} />
           <Route path="/signup" element={<AuthPage initialMode="signup" />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -56,7 +57,7 @@ export function AppRoutes() {
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/setup" replace />} />
-        </Routes>
+        </TransitionRoutes>
       </AuthProvider>
     </I18nProvider>
   );

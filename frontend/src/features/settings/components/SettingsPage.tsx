@@ -2,15 +2,34 @@ import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SectionTabs, type SectionTabItem } from '@/components/ui/SectionTabs';
 import { InferenceProfilesPage } from '@/features/inference-profiles/components/InferenceProfilesPage';
+import { usePageTransitionPref } from '@/features/page-transition/pagePref';
 import { useT } from '@/lib/i18n';
 import { useHfToken } from '../hooks/useHfToken';
 import { HfTokenCard } from './HfTokenCard';
 
 type SettingsSection = 'account' | 'inference-profiles';
 
-function HfTokenSection() {
+function AccountSection() {
+  const t = useT();
   const hfTokenState = useHfToken();
-  return <HfTokenCard state={hfTokenState} />;
+  const [animated, setAnimated] = usePageTransitionPref();
+  return (
+    <div className="space-y-6">
+      <HfTokenCard state={hfTokenState} />
+      <label className="flex items-start gap-3 rounded-xl border border-border p-4">
+        <input
+          type="checkbox"
+          checked={animated}
+          onChange={(e) => setAnimated(e.target.checked)}
+          className="mt-1"
+        />
+        <span>
+          <span className="block text-sm font-medium text-ink">{t.settings.pageTransition.label}</span>
+          <span className="block text-[13px] text-muted">{t.settings.pageTransition.description}</span>
+        </span>
+      </label>
+    </div>
+  );
 }
 
 export function SettingsPage() {
@@ -59,7 +78,7 @@ export function SettingsPage() {
         activeTab={activeSection}
         onSelectTab={selectSection}
       >
-        {activeSection === 'account' ? <HfTokenSection /> : <InferenceProfilesPage />}
+        {activeSection === 'account' ? <AccountSection /> : <InferenceProfilesPage />}
       </SectionTabs>
     </section>
   );
