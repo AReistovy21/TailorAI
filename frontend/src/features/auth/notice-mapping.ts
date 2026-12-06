@@ -114,6 +114,18 @@ export function mapAuthErrorToNotice(
         description: n.oauthFailedDesc,
       };
     }
+    case 'pending_approval':
+      return {
+        variant: 'warn',
+        title: n.pendingApprovalTitle,
+        description: n.pendingApprovalDesc,
+      };
+    case 'signup_closed':
+      return {
+        variant: 'error',
+        title: n.signupClosedTitle,
+        description: n.signupClosedDesc,
+      };
     case 'mail_unavailable':
       return {
         variant: 'error',
