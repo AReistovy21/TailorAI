@@ -20,7 +20,10 @@ def upgrade() -> None:
     op.add_column(
         "users", sa.Column("approved_at", sa.DateTime(timezone=True), nullable=True)
     )
-    op.execute("UPDATE users SET approved_at = created_at")
+    # Unverified rows stay unapproved: nobody has proved they own the email.
+    op.execute(
+        "UPDATE users SET approved_at = created_at WHERE email_verified_at IS NOT NULL"
+    )
 
 
 def downgrade() -> None:

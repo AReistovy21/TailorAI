@@ -123,8 +123,9 @@ async def list_pending(session: AsyncSession) -> list[User]:
 async def approve_user(session: AsyncSession, email: str) -> User:
     """Let the account with this email in (owner action, from the server)."""
     user = await get_user_by_email(session, email)
-    if user is None:
-        raise NotFoundError("user_not_found", "No account has this email.")
+    if user is None or user.email_verified_at is None:
+        # Approving an unverified row could hand it to whoever pre-registered it.
+        raise NotFoundError("user_not_found", "No verified account has this email.")
     user.approved_at = datetime.now(UTC)
     await session.commit()
     return user

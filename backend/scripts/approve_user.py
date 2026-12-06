@@ -8,6 +8,7 @@ import asyncio
 import sys
 
 from app.core.auth.service import approve_user, list_pending
+from app.core.errors import NotFoundError
 from app.core.settings import Settings
 from app.db.core import build_core_sessionmaker
 
@@ -16,7 +17,10 @@ async def main(argv: list[str]) -> None:
     maker = build_core_sessionmaker(Settings.from_env().core_database_url)
     async with maker() as session:
         if argv:
-            user = await approve_user(session, argv[0])
+            try:
+                user = await approve_user(session, argv[0])
+            except NotFoundError as error:
+                sys.exit(str(error))
             print(f"approved {user.email}")
             return
         for user in await list_pending(session):
