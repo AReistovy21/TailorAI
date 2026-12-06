@@ -342,6 +342,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "control_path_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -383,6 +393,16 @@
           },
           "404": {
             "description": "project_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "hooks_invalid (the stored hooks.json is not valid)",
             "content": {
               "application/json": {
                 "schema": {
