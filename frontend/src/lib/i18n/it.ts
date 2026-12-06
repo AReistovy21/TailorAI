@@ -593,6 +593,7 @@ export interface TranslationDictionary {
   };
   studio: {
     linkLabel: string;
+    confirm: { title: string; keepEditing: string; discard: string };
     hub: {
       heading: string;
       subtitle: string;
@@ -2062,6 +2063,7 @@ export const it: TranslationDictionary = {
   },
   studio: {
     linkLabel: 'Harness Studio',
+    confirm: { title: 'Modifiche non salvate', keepEditing: 'Continua a modificare', discard: 'Scarta' },
     hub: {
       heading: 'Harness Studio',
       subtitle: 'Progetti con sandbox, inferenza e plugin propri.',

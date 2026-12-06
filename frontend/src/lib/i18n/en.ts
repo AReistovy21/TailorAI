@@ -609,6 +609,7 @@ export const en: TranslationDictionary = {
   },
   studio: {
     linkLabel: 'Harness Studio',
+    confirm: { title: 'Unsaved changes', keepEditing: 'Keep editing', discard: 'Discard' },
     hub: {
       heading: 'Harness Studio',
       subtitle: 'Projects, each with its own sandbox, inference setup and plugins.',
