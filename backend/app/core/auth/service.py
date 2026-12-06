@@ -72,9 +72,17 @@ async def get_user_by_email(session: AsyncSession, email: str) -> User | None:
 
 
 async def signup(
-    session: AsyncSession, store: LoginStore, mailer: Mailer, data: SignupRequest
+    session: AsyncSession,
+    store: LoginStore,
+    mailer: Mailer,
+    data: SignupRequest,
+    allowed: frozenset[str] | None = None,
 ) -> User:
-    """Create the account unverified and email its code; no session yet."""
+    """Create the account unverified and email its code; no session yet.
+
+    `allowed` is the invite list of a public deployment (None: open sign-up)."""
+    if allowed is not None and data.email.lower() not in allowed:
+        raise PermissionDeniedError("signup_closed", "Sign-up is by invitation only.")
     user = await get_user_by_email(session, data.email)
     if user is not None and user.email_verified_at is not None:
         raise ConflictError(*_EMAIL_TAKEN)

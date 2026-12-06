@@ -16,6 +16,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Production server (deploy/): gunicorn runs the app; never needed in development.
+prod = ["gunicorn>=23"]
 # Native llama.cpp runtime for local Gemma-2-2B-IT inference (Lab); tests mock it.
 llm = ["llama-cpp-python>=0.3"]
 transformers = [

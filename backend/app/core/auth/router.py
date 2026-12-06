@@ -80,7 +80,13 @@ async def get_csrf_token() -> Response:
 async def signup() -> tuple[Response, int]:
     data = parse(SignupRequest, request.get_json(silent=True), "body")
     async with get_core_session() as session:
-        user = await service.signup(session, _store(), _mailer(), data)
+        user = await service.signup(
+            session,
+            _store(),
+            _mailer(),
+            data,
+            current_app.extensions["signup_allowed_emails"],
+        )
     pending = SignupPendingRead(email=user.email)
     response = jsonify(pending.model_dump(mode="json", by_alias=True))
     response.headers["Cache-Control"] = "no-store"
@@ -185,6 +191,7 @@ async def oauth_callback(provider: str) -> Response:
                 state=request.args.get("state"),
                 cookie_state=request.cookies.get(OAUTH_STATE_COOKIE),
                 provider_error=request.args.get("error"),
+                allowed=current_app.extensions["signup_allowed_emails"],
             )
     except oauth_service.OAuthFlowError as error:
         query = urlencode({"error": error.code, "provider": provider})

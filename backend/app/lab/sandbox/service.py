@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import os
 import re
 import secrets
 import shutil
@@ -38,7 +39,21 @@ type Clock = Callable[[], float]
 logger = logging.getLogger(__name__)
 
 CONTAINER_WORKDIR: str = "/work"
-NON_ROOT_USER: str = "65534:65534"
+
+
+def _container_user() -> str:
+    """The uid the sandbox runs as, never root.
+
+    On Linux the mounted work folder belongs to the app user, so the container
+    needs that uid to write in it; on Windows and macOS Docker maps the files and
+    `nobody` is enough.
+    """
+    if sys.platform == "win32" or os.getuid() == 0:
+        return "65534:65534"
+    return f"{os.getuid()}:{os.getgid()}"
+
+
+NON_ROOT_USER: str = _container_user()
 PROBE_TIMEOUT_S: float = 5.0
 CLEANUP_TIMEOUT_S: float = 5.0
 PROBE_MAX_BYTES: int = 4096
