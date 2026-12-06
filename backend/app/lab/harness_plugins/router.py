@@ -16,6 +16,7 @@ from app.lab.harness_plugins.schemas import (
     ControlFileWrite,
     ControlPathQuery,
     McpPluginCreate,
+    PresetInstall,
     SecretWrite,
 )
 
@@ -63,6 +64,24 @@ async def register_mcp() -> tuple[Response, int]:
     async with _maker()() as session:
         plugin = await service.register_mcp(
             session, current_user().user_id, data.manifest, data.command
+        )
+    return _json(plugin, 201)
+
+
+@blueprint.get("/plugins/presets")
+@require_login
+async def list_presets() -> tuple[Response, int]:
+    async with _maker()() as session:
+        return _json(await service.list_presets(session, current_user().user_id))
+
+
+@blueprint.post("/plugins/preset")
+@require_login
+async def install_preset() -> tuple[Response, int]:
+    data = parse(PresetInstall, request.get_json(silent=True), "body")
+    async with _maker()() as session:
+        plugin = await service.install_preset(
+            session, current_user().user_id, data.preset_id
         )
     return _json(plugin, 201)
 

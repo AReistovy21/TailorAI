@@ -1,0 +1,153 @@
+{
+  "presetId": "bitbucket",
+  "group": "code_host",
+  "name": "Bitbucket",
+  "description": "Repositories, issues and pull requests on Bitbucket Cloud.",
+  "version": "1.0.0",
+  "capabilities": [
+    "git_host",
+    "tool"
+  ],
+  "requiredSecrets": [
+    "BITBUCKET_TOKEN"
+  ],
+  "permissions": {
+    "networkHosts": [
+      "api.bitbucket.org"
+    ],
+    "writes": true,
+    "destructive": false
+  },
+  "auth": {
+    "header": "Authorization",
+    "prefix": "Bearer ",
+    "secret": "BITBUCKET_TOKEN"
+  },
+  "tools": [
+    {
+      "id": "list_repos",
+      "title": "List repositories",
+      "description": "Repositories of a workspace.",
+      "writes": false,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "pagelen": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "workspace"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "GET",
+        "host": "api.bitbucket.org",
+        "path": "/2.0/repositories/{workspace}",
+        "query": {
+          "pagelen": "pagelen"
+        },
+        "headers": {
+          "Accept": "application/json"
+        }
+      }
+    },
+    {
+      "id": "list_issues",
+      "title": "List issues",
+      "description": "Issues of one repository.",
+      "writes": false,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "pagelen": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "workspace",
+          "repo"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "GET",
+        "host": "api.bitbucket.org",
+        "path": "/2.0/repositories/{workspace}/{repo}/issues",
+        "query": {
+          "pagelen": "pagelen"
+        },
+        "headers": {
+          "Accept": "application/json"
+        }
+      }
+    },
+    {
+      "id": "create_pull_request",
+      "title": "Create pull request",
+      "description": "Open a pull request.",
+      "writes": true,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "destination": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "workspace",
+          "repo",
+          "title",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "POST",
+        "host": "api.bitbucket.org",
+        "path": "/2.0/repositories/{workspace}/{repo}/pullrequests",
+        "body": {
+          "title": "title",
+          "source.branch.name": "source",
+          "destination.branch.name": "destination"
+        },
+        "headers": {
+          "Accept": "application/json"
+        }
+      }
+    }
+  ]
+}

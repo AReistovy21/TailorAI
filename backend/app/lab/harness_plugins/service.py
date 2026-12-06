@@ -29,6 +29,9 @@ from app.lab.harness_plugins.schemas import (
     HooksState,
     PluginList,
     PluginRead,
+    PresetList,
+    PresetRead,
+    PresetTool,
 )
 from app.lab.harness_projects import folders
 from app.lab.harness_projects import service as projects
@@ -40,6 +43,7 @@ from app.lab.plugins.manifest import (
     parse_manifest,
 )
 from app.lab.plugins.markdown_files import Scope, hash_files, scan_control
+from app.lab.plugins.presets import get_preset, load_presets
 
 # Plugins that ship with the app; none yet.
 BUILTIN: tuple[PluginManifest, ...] = ()
@@ -147,6 +151,60 @@ async def register_mcp(
             plugin_id=manifest.id,
             manifest=manifest.model_dump(by_alias=True, mode="json"),
             command=command,
+        )
+    )
+    try:
+        await session.commit()
+    except IntegrityError as error:
+        await session.rollback()
+        raise ConflictError(
+            "plugin_exists", "A plugin with this id already exists."
+        ) from error
+    return _read(manifest, [], "user")
+
+
+async def list_presets(session: AsyncSession, owner_id: UUID) -> PresetList:
+    ids = set(
+        await session.scalars(
+            select(HarnessPlugin.plugin_id).where(HarnessPlugin.owner_id == owner_id)
+        )
+    )
+    items = [
+        PresetRead(
+            preset_id=p.preset_id,
+            group=p.group,
+            name=p.name,
+            description=p.description,
+            capabilities=list(p.capabilities),
+            required_secrets=list(p.required_secrets),
+            network_hosts=list(p.permissions.network_hosts),
+            tools=[
+                PresetTool(
+                    id=t.id, title=t.title, writes=t.writes, destructive=t.destructive
+                )
+                for t in p.tools
+            ],
+            installed=p.preset_id in ids,
+        )
+        for p in load_presets()
+    ]
+    return PresetList(items=items, total=len(items))
+
+
+async def install_preset(
+    session: AsyncSession, owner_id: UUID, preset_id: str
+) -> PluginRead:
+    """Store the preset's manifest as a native plugin; nothing is called."""
+    preset = get_preset(preset_id)
+    if preset is None:
+        raise NotFoundError("preset_not_found", "Preset not found.")
+    manifest = preset.manifest()
+    session.add(
+        HarnessPlugin(
+            owner_id=owner_id,
+            plugin_id=manifest.id,
+            manifest=manifest.model_dump(by_alias=True, mode="json"),
+            command=[],
         )
     )
     try:

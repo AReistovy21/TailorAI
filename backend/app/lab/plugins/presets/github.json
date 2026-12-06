@@ -1,0 +1,165 @@
+{
+  "presetId": "github",
+  "group": "code_host",
+  "name": "GitHub",
+  "description": "Repositories, issues and pull requests on GitHub.",
+  "version": "1.0.0",
+  "capabilities": [
+    "git_host",
+    "tool"
+  ],
+  "requiredSecrets": [
+    "GITHUB_TOKEN"
+  ],
+  "permissions": {
+    "networkHosts": [
+      "api.github.com"
+    ],
+    "writes": true,
+    "destructive": false
+  },
+  "auth": {
+    "header": "Authorization",
+    "prefix": "Bearer ",
+    "secret": "GITHUB_TOKEN"
+  },
+  "tools": [
+    {
+      "id": "list_repos",
+      "title": "List repositories",
+      "description": "Repositories the token can see.",
+      "writes": false,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "per_page": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "GET",
+        "host": "api.github.com",
+        "path": "/user/repos",
+        "query": {
+          "per_page": "per_page",
+          "page": "page"
+        },
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      }
+    },
+    {
+      "id": "list_issues",
+      "title": "List issues",
+      "description": "Issues of one repository.",
+      "writes": false,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "state": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "per_page": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owner",
+          "repo"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "GET",
+        "host": "api.github.com",
+        "path": "/repos/{owner}/{repo}/issues",
+        "query": {
+          "state": "state",
+          "per_page": "per_page"
+        },
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      }
+    },
+    {
+      "id": "create_pull_request",
+      "title": "Create pull request",
+      "description": "Open a pull request.",
+      "writes": true,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "head": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "base": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 10000
+          }
+        },
+        "required": [
+          "owner",
+          "repo",
+          "title",
+          "head",
+          "base"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "POST",
+        "host": "api.github.com",
+        "path": "/repos/{owner}/{repo}/pulls",
+        "body": {
+          "title": "title",
+          "head": "head",
+          "base": "base",
+          "body": "body"
+        },
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      }
+    }
+  ]
+}

@@ -21,6 +21,10 @@ class McpPluginCreate(_Strict):
     command: object
 
 
+class PresetInstall(_Strict):
+    preset_id: str = Field(max_length=100)
+
+
 class SecretWrite(_Strict):
     value: str = Field(min_length=1, max_length=8192)
 
@@ -44,6 +48,30 @@ class PluginRead(ApiModel):
 
 class PluginList(ApiModel):
     items: list[PluginRead]
+    total: int
+
+
+class PresetTool(ApiModel):
+    id: str
+    title: str
+    writes: bool
+    destructive: bool
+
+
+class PresetRead(ApiModel):
+    preset_id: str
+    group: Literal["code_host", "cloud", "data", "tools"]
+    name: str
+    description: str
+    capabilities: list[str]
+    required_secrets: list[SecretName]
+    network_hosts: list[str]
+    tools: list[PresetTool]
+    installed: bool
+
+
+class PresetList(ApiModel):
+    items: list[PresetRead]
     total: int
 
 
