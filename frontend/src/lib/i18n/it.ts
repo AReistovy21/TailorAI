@@ -665,6 +665,7 @@ export interface TranslationDictionary {
       tabsLabel: string;
       tabCanvas: string;
       tabFiles: string;
+      tabSettings: string;
       paletteTitle: string;
       searchLabel: string;
       searchPlaceholder: string;
@@ -766,6 +767,99 @@ export interface TranslationDictionary {
       error: string;
       empty: string;
       truncated: string;
+    };
+    control: {
+      heading: string;
+      listHeading: string;
+      loading: string;
+      loadError: string;
+      emptyTitle: string;
+      emptyBody: string;
+      createAgents: string;
+      newFile: string;
+      newFileLabel: string;
+      newFileHelp: string;
+      create: string;
+      cancel: string;
+      limitNote: string;
+      selectFile: string;
+      opening: string;
+      openError: string;
+      editorLabel: string;
+      hint: string;
+      unsaved: string;
+      saved: string;
+      save: string;
+      saving: string;
+      revert: string;
+      delete: string;
+      deleteConfirmText: string;
+      deleteConfirm: string;
+      sizeLabel: string;
+      sizeOf: string;
+      hashLabel: string;
+      invalidFile: string;
+      tooLargeTitle: string;
+      tooLarge: string;
+      notMdTitle: string;
+      discardConfirm: string;
+      existsTitle: string;
+      exists: string;
+      notMd: string;
+      saveErrorTitle: string;
+      saveError: string;
+      networkTitle: string;
+      network: string;
+      retry: string;
+    };
+    settings: {
+      heading: string;
+      loading: string;
+      loadError: string;
+      nameLabel: string;
+      nameRequired: string;
+      locationLabel: string;
+      locationLocal: string;
+      locationHelp: string;
+      inferenceHeading: string;
+      profileLabel: string;
+      profileNone: string;
+      modelLabel: string;
+      modelNone: string;
+      save: string;
+      saving: string;
+      discard: string;
+      unsaved: string;
+      saved: string;
+      saveError: string;
+      pluginsHeading: string;
+      pluginsHelp: string;
+      pluginsEmpty: string;
+      toggleLabel: string;
+      secretsHeading: string;
+      secretIsSet: string;
+      secretIsMissing: string;
+      secretSet: string;
+      secretReplace: string;
+      secretRemove: string;
+      secretValueLabel: string;
+      secretSave: string;
+      secretCancel: string;
+      secretsNote: string;
+      secretErrorTitle: string;
+      secretError: string;
+      hooksHeading: string;
+      hooksHelp: string;
+      hooksEmpty: string;
+      hooksError: string;
+      dangerHeading: string;
+      deleteTitle: string;
+      deleteBody: string;
+      deleteButton: string;
+      deleteConfirmText: string;
+      deleteConfirm: string;
+      deleteCancel: string;
+      deleteError: string;
     };
   };
   chat: {
@@ -1938,6 +2032,7 @@ export const it: TranslationDictionary = {
       tabsLabel: 'Sezioni del progetto',
       tabCanvas: 'Canvas',
       tabFiles: 'File',
+      tabSettings: 'Impostazioni',
       paletteTitle: 'Aggiungi nodo',
       searchLabel: 'Cerca nodi e plugin',
       searchPlaceholder: 'Cerca nodi e plugin',
@@ -2045,6 +2140,99 @@ export const it: TranslationDictionary = {
       error: 'Impossibile caricare i file.',
       empty: 'work/ è vuota.',
       truncated: 'Elenco troncato: ci sono altri file.',
+    },
+    control: {
+      heading: 'File di istruzioni',
+      listHeading: 'File del progetto',
+      loading: 'Caricamento dei file…',
+      loadError: 'Impossibile caricare i file.',
+      emptyTitle: 'Ancora nessun file .md',
+      emptyBody: 'Gli agenti seguono le regole che scrivi qui. Inizia da AGENTS.md: chi è l\'agente e quando ha finito.',
+      createAgents: 'Crea AGENTS.md',
+      newFile: '+ Nuovo file .md',
+      newFileLabel: 'Percorso del file',
+      newFileHelp: 'Percorsi ammessi: AGENTS.md, skills/<nome>/SKILL.md, prompts/<nome>.md, nodes/<id>.md.',
+      create: 'Crea',
+      cancel: 'Annulla',
+      limitNote: 'Solo file .md. Massimo 64 KB ciascuno.',
+      selectFile: 'Scegli un file dall\'elenco.',
+      opening: 'Apertura del file…',
+      openError: 'Impossibile aprire il file.',
+      editorLabel: 'Contenuto del file',
+      hint: 'L\'agente legge questo file all\'inizio di ogni run. Le modifiche valgono dal run successivo, non per quelli in corso.',
+      unsaved: 'modifiche non salvate',
+      saved: 'salvato',
+      save: 'Salva',
+      saving: 'Salvataggio…',
+      revert: 'Annulla modifiche',
+      delete: 'Elimina file',
+      deleteConfirmText: 'Eliminare {name}? Non si può annullare.',
+      deleteConfirm: 'Conferma eliminazione',
+      sizeLabel: 'Dimensione',
+      sizeOf: '{kb} KB su 64 KB',
+      hashLabel: 'SHA-256',
+      invalidFile: 'Il server segnala che il file non è valido.',
+      tooLargeTitle: 'File troppo grande',
+      tooLarge: '{name} pesa {kb} KB. Il limite è 64 KB: dividilo in file più piccoli.',
+      notMdTitle: 'Non è un file .md',
+      discardConfirm: 'Hai modifiche non salvate. Vuoi scartarle?',
+      existsTitle: 'Il file esiste già',
+      exists: '{name} esiste già. Aprilo dalla lista per modificarlo.',
+      notMd: 'Sono ammessi solo file .md. Rinomina il file perché finisca con .md.',
+      saveErrorTitle: 'Salvataggio non riuscito',
+      saveError: 'Il file {name} non è stato salvato. Controlla il percorso e il contenuto, poi riprova.',
+      networkTitle: 'Server non raggiungibile',
+      network: 'Il testo resta nell\'editor. Riprova quando la connessione torna.',
+      retry: 'Riprova',
+    },
+    settings: {
+      heading: 'Impostazioni del progetto',
+      loading: 'Caricamento delle impostazioni…',
+      loadError: 'Impossibile caricare le impostazioni.',
+      nameLabel: 'Nome',
+      nameRequired: 'Il nome è obbligatorio (massimo 100 caratteri).',
+      locationLabel: 'Posizione',
+      locationLocal: 'Cartella locale',
+      locationHelp: 'Non si può cambiare dopo la creazione.',
+      inferenceHeading: 'Inferenza',
+      profileLabel: 'Profilo di inferenza',
+      profileNone: 'Nessun profilo',
+      modelLabel: 'Modello',
+      modelNone: 'Nessun modello',
+      save: 'Salva modifiche',
+      saving: 'Salvataggio…',
+      discard: 'Annulla',
+      unsaved: 'modifiche non salvate',
+      saved: 'Impostazioni salvate.',
+      saveError: 'Impossibile salvare le impostazioni.',
+      pluginsHeading: 'Plugin',
+      pluginsHelp: 'Sono elencati solo i plugin offerti dal server.',
+      pluginsEmpty: 'Nessun plugin disponibile.',
+      toggleLabel: 'Abilita {name}',
+      secretsHeading: 'Segreti',
+      secretIsSet: 'impostato',
+      secretIsMissing: 'non impostato',
+      secretSet: 'Imposta {name}',
+      secretReplace: 'Sostituisci {name}',
+      secretRemove: 'Rimuovi {name}',
+      secretValueLabel: 'Valore di {name}',
+      secretSave: 'Salva segreto',
+      secretCancel: 'Annulla',
+      secretsNote: 'I segreti sono in sola scrittura: dopo il salvataggio il valore non viene mai mostrato, nemmeno a te. L\'agente lo riceve solo come variabile d\'ambiente durante il run.',
+      secretErrorTitle: 'Segreto non salvato',
+      secretError: '{name} non è stato salvato o rimosso. Riprova.',
+      hooksHeading: 'Hook',
+      hooksHelp: 'Sola lettura: definiti in control/hooks.json.',
+      hooksEmpty: 'Nessun hook definito.',
+      hooksError: 'Impossibile leggere gli hook.',
+      dangerHeading: 'Zona pericolosa',
+      deleteTitle: 'Elimina questo progetto',
+      deleteBody: 'Rimuove la sua cartella, i workflow e i segreti. I modelli scaricati restano.',
+      deleteButton: 'Elimina…',
+      deleteConfirmText: 'Eliminare «{name}»? Non si può annullare.',
+      deleteConfirm: 'Conferma eliminazione',
+      deleteCancel: 'Annulla',
+      deleteError: 'Impossibile eliminare il progetto.',
     },
   },
   chat: {

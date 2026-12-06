@@ -41,6 +41,8 @@ export const pluginSchema = z.object({
   kind: z.enum(['mcp', 'native']),
   capabilities: z.array(z.string()),
   nodes: z.array(pluginNodeSchema),
+  requiredSecrets: z.array(z.string()),
+  secretsSet: z.array(z.string()),
 });
 export const pluginListSchema = z.object({ items: z.array(pluginSchema), total: z.number().int() });
 export type Plugin = z.infer<typeof pluginSchema>;
@@ -103,6 +105,36 @@ export const fileListSchema = z.object({
   truncated: z.boolean(),
 });
 export type FileList = z.infer<typeof fileListSchema>;
+
+export const MAX_CONTROL_BYTES = 64 * 1024;
+export const controlFileSchema = z.object({
+  path: z.string(),
+  kind: z.enum(['agents', 'skill', 'prompt', 'node']),
+  size: z.number().int(),
+  sha256: z.string(),
+  valid: z.boolean(),
+  error: z.string().nullable().optional(),
+});
+export type ControlFile = z.infer<typeof controlFileSchema>;
+export const controlScanSchema = z.object({
+  files: z.array(controlFileSchema),
+  hooks: z.object({ valid: z.boolean(), count: z.number().int(), error: z.string().nullable().optional() }),
+  hash: z.string(),
+});
+export type ControlScan = z.infer<typeof controlScanSchema>;
+export const fileContentSchema = z.object({
+  area: z.enum(['work', 'control']),
+  path: z.string(),
+  size: z.number().int(),
+  content: z.string(),
+  truncated: z.boolean(),
+});
+export type FileContent = z.infer<typeof fileContentSchema>;
+export const hooksDocSchema = z.object({
+  hooks: z.array(z.object({ event: z.string(), type: z.string() }).passthrough()),
+});
+export type HooksDoc = z.infer<typeof hooksDocSchema>;
+export type ProjectUpdate = Partial<Pick<Project, 'name' | 'inferenceProfileId' | 'modelDownloadId' | 'plugins'>>;
 
 // One engine event of a run (SSE `data`); only the fields the UI reads.
 export const runEventSchema = z
