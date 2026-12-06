@@ -215,6 +215,21 @@ def _recipe_hash(base_model: str, dataset_id: UUID, data: TrainingCreate) -> str
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+async def adapter_base_model(
+    session: AsyncSession, owner_id: UUID, artifact_id: UUID
+) -> str | None:
+    """Base model of the owner's latest run that made this adapter; None if none."""
+    return await session.scalar(
+        select(TrainingRun.base_model)
+        .where(
+            TrainingRun.owner_id == owner_id,
+            TrainingRun.adapter_artifact_id == artifact_id,
+        )
+        .order_by(TrainingRun.created_at.desc())
+        .limit(1)
+    )
+
+
 async def require_no_live_training(
     core_session: AsyncSession, runner: JobRunner, owner_id: UUID
 ) -> None:

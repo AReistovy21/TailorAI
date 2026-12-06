@@ -60,10 +60,15 @@ class TransformersLogitsSource:
 
     `device=None` picks the GPU when there is one; `dtype=None` is the default of the
     device (`policy.default_dtype`). The model is loaded straight on the device.
+    `adapter` is a LoRA folder put on top of the model with peft, never merged.
     """
 
     def __init__(
-        self, folder: Path, device: str | None = None, dtype: str | None = None
+        self,
+        folder: Path,
+        device: str | None = None,
+        dtype: str | None = None,
+        adapter: Path | None = None,
     ) -> None:
         device = device or pick_device(torch.cuda.is_available())
         self.dtype = dtype or default_dtype(device)
@@ -98,6 +103,8 @@ class TransformersLogitsSource:
             )
         if not isinstance(loaded, torch.nn.Module):
             raise DomainError("source_invalid", "The folder is not a PyTorch model.")
+        if adapter is not None:
+            loaded = _with_adapter(loaded, adapter)
         loaded = loaded.to(self._device)
         windows = (getattr(loaded.config, name, None) for name in _WINDOW_ATTRS)
         self._max_length = next(
@@ -147,6 +154,35 @@ def _read_config(folder: Path) -> dict[str, Any]:
     if not isinstance(config, dict):
         raise DomainError("source_invalid", "config.json is not a JSON object.")
     return config
+
+
+def _with_adapter(model: torch.nn.Module, adapter: Path) -> torch.nn.Module:
+    """The LoRA of `adapter` on top of `model`: safetensors only, read from disk."""
+    try:  # peft is the optional train extra
+        from peft import LoraConfig, PeftModel
+    except ImportError:
+        raise DomainError(
+            "train_extra_missing", "The optional train extra (peft) is not installed."
+        ) from None
+    files = (adapter / "adapter_config.json", adapter / "adapter_model.safetensors")
+    if any(f.is_symlink() or f.is_junction() for f in files):
+        raise DomainError("artifact_unsafe", "A file of the adapter is a link.")
+    try:
+        config = json.loads(files[0].read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        config = None
+    # no .bin weights: peft would unpickle them
+    if (
+        not isinstance(config, dict)
+        or config.get("peft_type") != "LORA"
+        or not files[1].is_file()
+    ):
+        raise DomainError(
+            "adapter_invalid", "The adapter is not a LoRA adapter in safetensors."
+        )
+    # an existing folder: peft reads it and never asks the Hub
+    lora = LoraConfig.from_pretrained(str(adapter))
+    return PeftModel.from_pretrained(model, str(adapter), config=lora)
 
 
 def _load_gptq(folder: Path, device: torch.device, dtype: torch.dtype) -> object:
