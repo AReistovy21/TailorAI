@@ -1,3 +1,4 @@
+import { GlassBackdrop } from '@/components/ui/GlassBackdrop';
 import { useLanguage } from '@/lib/i18n';
 import { formatCount } from '../format';
 import { useCatalogBrowser } from '../hooks/useCatalogBrowser';
@@ -9,7 +10,9 @@ export function SetupPage() {
   const { language, t } = useLanguage();
 
   return (
-    <section className="space-y-6">
+    <section className="relative min-h-[calc(100vh-4rem)] overflow-hidden">
+      <GlassBackdrop />
+      <div className="relative z-10 space-y-6">
       <header className="space-y-1">
         <h1 className="text-balance text-2xl font-semibold tracking-tight text-ink">
           {t.setup.heading}
@@ -52,6 +55,7 @@ export function SetupPage() {
           onRetry={catalog.reloadModels}
         />
       ) : null}
+    </div>
     </section>
   );
 }

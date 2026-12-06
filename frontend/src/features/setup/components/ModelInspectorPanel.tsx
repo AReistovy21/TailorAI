@@ -147,7 +147,7 @@ export function ModelInspectorPanel({
   return (
     <section
       aria-label="Requisiti e download"
-      className="space-y-6 rounded-2xl border border-borderSubtle bg-surface p-6"
+      className="space-y-6 quant-glass-panel p-6"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">

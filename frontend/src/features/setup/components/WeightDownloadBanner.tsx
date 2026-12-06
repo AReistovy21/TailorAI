@@ -135,7 +135,7 @@ export function WeightDownloadBanner({
     return (
       <div
         aria-live="polite"
-        className="space-y-3 rounded-panel border border-border bg-surface px-5 py-4"
+        className="space-y-3 quant-glass-panel px-5 py-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 flex-1 items-center gap-3.5">
@@ -206,7 +206,7 @@ export function WeightDownloadBanner({
     return (
       <div
         aria-live="polite"
-        className="space-y-3 rounded-panel border border-border bg-surface px-5 py-4"
+        className="space-y-3 quant-glass-panel px-5 py-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3.5">
@@ -260,7 +260,7 @@ export function WeightDownloadBanner({
   }
 
   return (
-    <div className="space-y-3 rounded-panel border border-border bg-surface px-5 py-4">
+    <div className="space-y-3 quant-glass-panel px-5 py-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3.5">
           <div

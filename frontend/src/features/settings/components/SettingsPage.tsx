@@ -1,3 +1,4 @@
+import { GlassBackdrop } from '@/components/ui/GlassBackdrop';
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SectionTabs, type SectionTabItem } from '@/components/ui/SectionTabs';
@@ -16,7 +17,7 @@ function AccountSection() {
   return (
     <div className="space-y-6">
       <HfTokenCard state={hfTokenState} />
-      <label className="flex items-start gap-3 rounded-xl border border-border p-4">
+      <label className="quant-glass-panel flex items-start gap-3 p-4">
         <input
           type="checkbox"
           checked={animated}
@@ -63,7 +64,9 @@ export function SettingsPage() {
   );
 
   return (
-    <section className="space-y-6">
+    <section className="relative min-h-[calc(100vh-4rem)] overflow-hidden">
+      <GlassBackdrop />
+      <div className="relative z-10 space-y-6">
       <header className="space-y-1.5">
         <h1 className="text-balance text-2xl font-semibold tracking-tight text-ink">
           {t.settings.heading}
@@ -80,6 +83,7 @@ export function SettingsPage() {
       >
         {activeSection === 'account' ? <AccountSection /> : <InferenceProfilesPage />}
       </SectionTabs>
+    </div>
     </section>
   );
 }

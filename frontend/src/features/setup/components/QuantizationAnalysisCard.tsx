@@ -18,7 +18,7 @@ export function QuantizationAnalysisCard({
   return (
     <section
       aria-labelledby="quant-analysis-heading"
-      className="space-y-5 rounded-panel border border-border bg-surface p-5"
+      className="space-y-5 quant-glass-panel p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>

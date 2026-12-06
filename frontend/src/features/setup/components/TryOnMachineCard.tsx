@@ -136,7 +136,7 @@ export function TryOnMachineCard({
   return (
     <section
       aria-labelledby="try-on-machine-heading"
-      className="space-y-4 rounded-panel border border-border bg-surface p-5"
+      className="space-y-4 quant-glass-panel p-5"
     >
       <div>
         <h2 id="try-on-machine-heading" className="text-[15px] font-semibold text-ink">

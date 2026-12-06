@@ -92,7 +92,7 @@ export function HfTokenCard({ state }: HfTokenCardProps) {
   return (
     <section
       aria-labelledby="hf-token-heading"
-      className="max-w-2xl rounded-panel border border-border bg-surface p-6"
+      className="max-w-2xl quant-glass-panel p-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h2 id="hf-token-heading" className="text-[16px] font-semibold text-ink">
