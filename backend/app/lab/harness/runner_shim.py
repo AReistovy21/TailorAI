@@ -1,10 +1,10 @@
-"""Runner shim dsh calls for every bash command: runs it in the D3 container.
+"""Runner shim the pi sandbox extension calls for every bash command: runs it in D3.
 
-dsh (sandbox `runnerCommand`) runs
-`[python, -I, -c, <code>, <data dir>, <work dir>, <image>, <bwrap args>, --, cmd...]`.
-The first three values are written by the backend into the run's `patch.json`
-(outside the work folder); the environment is never read, and the bwrap
-arguments are ignored: the only folder mounted is the checked
+The extension runs
+`[python, -I, -c, <code>, <data dir>, <work dir>, <image>, --, cmd...]`.
+The first three values are written by the backend into the run's environment
+(`TAILOR_SANDBOX_ARGV`, outside the work folder); the environment is never read,
+and any extra arguments before `--` are ignored: the only folder mounted is the checked
 `<data dir>/harness/<run uuid>/work`, at `/work`. The command runs in
 `ContainerSandbox` (no network, read-only root, no capabilities, limits,
 timeout). `-I` keeps PYTHONPATH, the user site and the working folder off
@@ -25,8 +25,7 @@ from app.lab.sandbox.service import ContainerSandbox, SandboxLimits
 from app.lab.verification.gates import CancellableSandbox
 
 COMMAND_TIMEOUT_S: float = 120.0
-# dsh reads output starting with this prefix as a runner failure
-# (`runnerFailureSignatures` in the generated patch).
+# Output starting with this prefix marks a runner failure (not the command's own).
 FAILURE_PREFIX: str = "runner: "
 EXIT_REFUSED: int = 125
 EXIT_TIMED_OUT: int = 124
