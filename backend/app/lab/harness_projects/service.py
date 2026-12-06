@@ -1,5 +1,6 @@
 """Harness projects of one user and their folders."""
 
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -33,6 +34,14 @@ async def _check_profile(
         ) from error
 
 
+DownloadCheck = Callable[[UUID], Awaitable[bool]]
+
+
+async def _check_download(check: DownloadCheck, download_id: UUID | None) -> None:
+    if download_id is not None and not await check(download_id):
+        raise NotFoundError("model_download_not_found", "Model download not found.")
+
+
 async def _commit(session: AsyncSession) -> None:
     try:
         await session.commit()
@@ -44,13 +53,20 @@ async def _commit(session: AsyncSession) -> None:
 
 
 async def create_project(
-    session: AsyncSession, data_dir: Path, owner_id: UUID, data: ProjectCreate
+    session: AsyncSession,
+    data_dir: Path,
+    owner_id: UUID,
+    data: ProjectCreate,
+    download_exists: DownloadCheck,
 ) -> HarnessProject:
     await _check_profile(session, owner_id, data.inference_profile_id)
+    await _check_download(download_exists, data.model_download_id)
     project = HarnessProject(
         owner_id=owner_id,
         name=data.name,
         inference_profile_id=data.inference_profile_id,
+        model_download_id=data.model_download_id,
+        source=data.source.model_dump(mode="json") if data.source else None,
         plugins=[p.model_dump(by_alias=True) for p in data.plugins],
     )
     session.add(project)
@@ -108,12 +124,16 @@ async def update_project(
     owner_id: UUID,
     project_id: UUID,
     changes: dict[str, Any],
+    download_exists: DownloadCheck,
 ) -> HarnessProject:
     project = await get_project(session, owner_id, project_id)
     await _check_profile(session, owner_id, changes.get("inference_profile_id"))
+    await _check_download(download_exists, changes.get("model_download_id"))
     for field, value in changes.items():
         if field == "plugins":
             value = [p.model_dump(by_alias=True) for p in value]
+        elif field == "source" and value is not None:
+            value = value.model_dump(mode="json")
         setattr(project, field, value)
     await _commit(session)
     await session.refresh(project)

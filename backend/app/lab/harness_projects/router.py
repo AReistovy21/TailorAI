@@ -1,6 +1,7 @@
 """HTTP routes of harness projects (`contracts/P12.1.openapi.json`)."""
 
 from pathlib import Path
+from uuid import UUID
 
 from flask import Blueprint, Response, current_app, jsonify, request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -8,6 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.auth.guard import current_user, require_login
 from app.core.errors import ServiceUnavailableError
 from app.core.schemas import PageQuery, parse, parse_query, parse_uuid
+from app.db.core import get_core_session
+from app.lab.downloads import service as downloads
+from app.lab.downloads.store import DownloadStore
 from app.lab.harness_projects import service
 from app.lab.harness_projects.models import HarnessProject
 from app.lab.harness_projects.schemas import (
@@ -44,6 +48,16 @@ def _data_dir() -> Path:
     return data_dir
 
 
+def _download_check(owner_id: UUID) -> service.DownloadCheck:
+    store = DownloadStore(_data_dir())
+
+    async def exists(download_id: UUID) -> bool:
+        async with get_core_session() as core:
+            return await downloads.download_exists(core, store, owner_id, download_id)
+
+    return exists
+
+
 def _json(project: HarnessProject) -> Response:
     body = ProjectRead.model_validate(project)
     return jsonify(body.model_dump(by_alias=True, mode="json"))
@@ -55,7 +69,11 @@ async def create_project() -> tuple[Response, int]:
     data = parse(ProjectCreate, request.get_json(silent=True), "body")
     async with _maker()() as session:
         project = await service.create_project(
-            session, _data_dir(), current_user().user_id, data
+            session,
+            _data_dir(),
+            current_user().user_id,
+            data,
+            _download_check(current_user().user_id),
         )
         return _json(project), 201
 
@@ -92,6 +110,7 @@ async def update_project(projectId: str) -> Response:  # noqa: N803  # matches t
             current_user().user_id,
             parse_uuid(projectId, "projectId"),
             {field: getattr(data, field) for field in data.model_fields_set},
+            _download_check(current_user().user_id),
         )
         return _json(project)
 
