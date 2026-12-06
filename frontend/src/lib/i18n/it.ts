@@ -591,6 +591,119 @@ export interface TranslationDictionary {
     provaTabLabel: string;
     verificaTabLabel: string;
   };
+  studio: {
+    linkLabel: string;
+    hub: {
+      heading: string;
+      subtitle: string;
+      newProject: string;
+      searchLabel: string;
+      searchPlaceholder: string;
+      filtersLabel: string;
+      filterAll: string;
+      filterRunning: string;
+      loading: string;
+      loadError: string;
+      empty: string;
+      noMatch: string;
+      createCard: string;
+      statusRunning: string;
+      statusIdle: string;
+      noProfile: string;
+      noPlugins: string;
+      updatedPrefix: string;
+    };
+    wizard: {
+      title: string;
+      description: string;
+      nameLabel: string;
+      nameHelp: string;
+      nameRequired: string;
+      profileHeading: string;
+      profileLabel: string;
+      profileNone: string;
+      profileHelp: string;
+      profilesError: string;
+      pluginsHeading: string;
+      pluginsHelp: string;
+      pluginsEmpty: string;
+      pluginsError: string;
+      pluginsNote: string;
+      cancel: string;
+      create: string;
+      creating: string;
+      createError: string;
+      close: string;
+    };
+    workspace: {
+      back: string;
+      loading: string;
+      loadError: string;
+      notFound: string;
+      tabsLabel: string;
+      tabCanvas: string;
+      tabFiles: string;
+      paletteTitle: string;
+      searchLabel: string;
+      searchPlaceholder: string;
+      coreHeading: string;
+      pluginsHeading: string;
+      pluginsEmpty: string;
+      noMatch: string;
+      addPrefix: string;
+      canvasLabel: string;
+      save: string;
+      saving: string;
+      saved: string;
+      unsaved: string;
+      saveError: string;
+      removeSelected: string;
+      run: string;
+      starting: string;
+      stop: string;
+      runError: string;
+      iterationPrefix: string;
+      runStatus: {
+        queued: string;
+        running: string;
+        waiting_input: string;
+        succeeded: string;
+        failed: string;
+        cancelled: string;
+      };
+      nodeStatus: {
+        pending: string;
+        running: string;
+        waiting_input: string;
+        succeeded: string;
+        failed: string;
+        skipped: string;
+        cancelled: string;
+      };
+      nodes: Record<
+        'trigger' | 'agent' | 'tool' | 'plugin' | 'router' | 'merge' | 'loop' | 'human',
+        { title: string; subtitle: string }
+      >;
+    };
+    run: {
+      title: string;
+      empty: string;
+      approvalTitle: string;
+      humanText: string;
+      toolText: string;
+      approve: string;
+      reject: string;
+      resumeError: string;
+    };
+    files: {
+      heading: string;
+      description: string;
+      loading: string;
+      error: string;
+      empty: string;
+      truncated: string;
+    };
+  };
   chat: {
     heading: string;
     subtitle: string;
@@ -1683,6 +1796,125 @@ export const it: TranslationDictionary = {
     tabListLabel: 'Sezioni Harness',
     provaTabLabel: 'Prova',
     verificaTabLabel: 'Verifica',
+  },
+  studio: {
+    linkLabel: 'Harness Studio',
+    hub: {
+      heading: 'Harness Studio',
+      subtitle: 'Progetti con sandbox, inferenza e plugin propri.',
+      newProject: 'Nuovo progetto',
+      searchLabel: 'Cerca progetti',
+      searchPlaceholder: 'Cerca progetti',
+      filtersLabel: 'Filtri progetti',
+      filterAll: 'Tutti',
+      filterRunning: 'In esecuzione',
+      loading: 'Caricamento dei progetti…',
+      loadError: 'Impossibile caricare i progetti.',
+      empty: 'Nessun progetto ancora.',
+      noMatch: 'Nessun progetto corrisponde.',
+      createCard: 'Crea un progetto',
+      statusRunning: 'In esecuzione',
+      statusIdle: 'Inattivo',
+      noProfile: 'Nessun profilo di inferenza',
+      noPlugins: 'Nessun plugin',
+      updatedPrefix: 'Aggiornato',
+    },
+    wizard: {
+      title: 'Crea un progetto',
+      description: 'Un progetto è una sandbox isolata con inferenza e plugin propri.',
+      nameLabel: 'Nome',
+      nameHelp: 'La sandbox viene creata in automatico: l\'agente scrive solo in work/. Regole, hook e file .md stanno in control/, dove l\'agente non può scrivere.',
+      nameRequired: 'Il nome è obbligatorio.',
+      profileHeading: 'Inferenza',
+      profileLabel: 'Profilo di inferenza',
+      profileNone: 'Nessun profilo',
+      profileHelp: 'Motore e modello vengono dal profilo scelto. I profili si gestiscono nelle Impostazioni.',
+      profilesError: 'Impossibile caricare i profili.',
+      pluginsHeading: 'Plugin',
+      pluginsHelp: 'Facoltativi, modificabili in ogni momento.',
+      pluginsEmpty: 'Nessun plugin disponibile.',
+      pluginsError: 'Impossibile caricare i plugin.',
+      pluginsNote: 'I plugin che scrivono o cancellano chiedono prima la tua approvazione. Le chiavi restano sull\'host: il modello non le vede mai.',
+      cancel: 'Annulla',
+      create: 'Crea progetto',
+      creating: 'Creazione…',
+      createError: 'Impossibile creare il progetto.',
+      close: 'Chiudi',
+    },
+    workspace: {
+      back: 'Tutti i progetti',
+      loading: 'Caricamento del progetto…',
+      loadError: 'Impossibile caricare il progetto.',
+      notFound: 'Progetto non trovato.',
+      tabsLabel: 'Sezioni del progetto',
+      tabCanvas: 'Canvas',
+      tabFiles: 'File',
+      paletteTitle: 'Aggiungi nodo',
+      searchLabel: 'Cerca nodi e plugin',
+      searchPlaceholder: 'Cerca nodi e plugin',
+      coreHeading: 'Base',
+      pluginsHeading: 'Plugin',
+      pluginsEmpty: 'Nessun nodo da plugin.',
+      noMatch: 'Nessun risultato.',
+      addPrefix: 'Aggiungi',
+      canvasLabel: 'Canvas del workflow',
+      save: 'Salva',
+      saving: 'Salvataggio…',
+      saved: 'Salvato',
+      unsaved: 'Modifiche non salvate',
+      saveError: 'Impossibile salvare il workflow.',
+      removeSelected: 'Elimina selezione',
+      run: 'Avvia',
+      starting: 'Avvio…',
+      stop: 'Ferma',
+      runError: 'Impossibile gestire l\'esecuzione.',
+      iterationPrefix: 'iterazione',
+      runStatus: {
+        queued: 'In coda',
+        running: 'In esecuzione',
+        waiting_input: 'In attesa di te',
+        succeeded: 'Completata',
+        failed: 'Fallita',
+        cancelled: 'Annullata',
+      },
+      nodeStatus: {
+        pending: 'in attesa',
+        running: 'in corso',
+        waiting_input: 'attende la tua risposta',
+        succeeded: 'completato',
+        failed: 'fallito',
+        skipped: 'saltato',
+        cancelled: 'annullato',
+      },
+      nodes: {
+        trigger: { title: 'Avvio', subtitle: 'Chat o pianificazione' },
+        agent: { title: 'Agente', subtitle: 'Modello nel sandbox' },
+        tool: { title: 'Strumento', subtitle: 'Strumento di un plugin' },
+        plugin: { title: 'Plugin', subtitle: 'Azione di un plugin' },
+        router: { title: 'Router', subtitle: 'Espressione, rami true/false' },
+        merge: { title: 'Unione', subtitle: 'Unisce i rami' },
+        loop: { title: 'Ciclo', subtitle: 'Rami body e exit' },
+        human: { title: 'Approvazione umana', subtitle: 'Attende la tua risposta' },
+      },
+    },
+    run: {
+      title: 'Esecuzione',
+      empty: 'Avvia il workflow per vedere qui gli eventi.',
+      approvalTitle: 'Serve la tua approvazione',
+      humanText: 'Il nodo attende la tua risposta',
+      toolText: 'Il plugin vuole eseguire',
+      approve: 'Approva',
+      reject: 'Rifiuta',
+      resumeError: 'Impossibile inviare la risposta.',
+    },
+    files: {
+      heading: 'File in work/',
+      description: 'Sola lettura: è la cartella dove scrive l\'agente.',
+      loading: 'Caricamento dei file…',
+      error: 'Impossibile caricare i file.',
+      empty: 'work/ è vuota.',
+      truncated: 'Elenco troncato: ci sono altri file.',
+    },
   },
   chat: {
     heading: 'Prima risposta',

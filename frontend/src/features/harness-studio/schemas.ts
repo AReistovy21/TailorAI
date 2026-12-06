@@ -1,0 +1,111 @@
+import { z } from 'zod';
+
+export const pluginRefSchema = z.object({ pluginId: z.string(), enabled: z.boolean() });
+
+export const projectSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  inferenceProfileId: z.string().uuid().nullable(),
+  plugins: z.array(pluginRefSchema),
+  status: z.enum(['idle', 'running']),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export const projectListSchema = z.object({ items: z.array(projectSchema), total: z.number().int() });
+export type Project = z.infer<typeof projectSchema>;
+
+export const projectCreateSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  inferenceProfileId: z.string().uuid().nullable().optional(),
+  plugins: z.array(pluginRefSchema).max(50),
+});
+export type ProjectCreate = z.infer<typeof projectCreateSchema>;
+
+export const pluginNodeSchema = z.object({ id: z.string(), title: z.string(), category: z.string() }).passthrough();
+export const pluginSchema = z.object({
+  pluginId: z.string(),
+  name: z.string(),
+  kind: z.enum(['mcp', 'native']),
+  capabilities: z.array(z.string()),
+  nodes: z.array(pluginNodeSchema),
+});
+export const pluginListSchema = z.object({ items: z.array(pluginSchema), total: z.number().int() });
+export type Plugin = z.infer<typeof pluginSchema>;
+
+export const NODE_TYPES = ['trigger', 'agent', 'tool', 'plugin', 'router', 'merge', 'loop', 'human'] as const;
+export type NodeType = (typeof NODE_TYPES)[number];
+
+export const workflowNodeSchema = z.object({
+  id: z.string(),
+  type: z.enum(NODE_TYPES),
+  title: z.string(),
+  config: z.record(z.unknown()),
+  files: z.array(z.object({ area: z.literal('control'), path: z.string() })),
+  onError: z.enum(['fail', 'continue']),
+});
+export const workflowGraphSchema = z.object({
+  nodes: z.array(workflowNodeSchema),
+  edges: z.array(z.object({ source: z.string(), target: z.string(), label: z.string().nullable().optional() })),
+});
+export type WorkflowNode = z.infer<typeof workflowNodeSchema>;
+export type WorkflowGraph = z.infer<typeof workflowGraphSchema>;
+
+export const workflowSchema = z.object({
+  id: z.string().uuid(),
+  projectId: z.string().uuid(),
+  name: z.string(),
+  graph: workflowGraphSchema,
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export const workflowListSchema = z.object({ items: z.array(workflowSchema), total: z.number().int() });
+export type Workflow = z.infer<typeof workflowSchema>;
+
+export const RUN_STATUSES = ['queued', 'running', 'waiting_input', 'succeeded', 'failed', 'cancelled'] as const;
+export type RunStatus = (typeof RUN_STATUSES)[number];
+export const NODE_STATUSES = ['pending', 'running', 'waiting_input', 'succeeded', 'failed', 'skipped', 'cancelled'] as const;
+export type NodeStatus = (typeof NODE_STATUSES)[number];
+
+export const nodeStateSchema = z.object({
+  nodeId: z.string(),
+  status: z.enum(NODE_STATUSES),
+  iter: z.number().int().nullable().optional(),
+});
+export const runSchema = z.object({
+  id: z.string().uuid(),
+  workflowId: z.string().uuid(),
+  projectId: z.string().uuid(),
+  status: z.enum(RUN_STATUSES),
+  error: z.string().nullable().optional(),
+  nodeStates: z.array(nodeStateSchema),
+  startedAt: z.string(),
+  finishedAt: z.string().nullable().optional(),
+});
+export const runListSchema = z.object({ items: z.array(runSchema), total: z.number().int() });
+export type Run = z.infer<typeof runSchema>;
+
+export const fileListSchema = z.object({
+  area: z.enum(['work', 'control']),
+  items: z.array(z.object({ path: z.string(), isDir: z.boolean(), size: z.number().int() })),
+  truncated: z.boolean(),
+});
+export type FileList = z.infer<typeof fileListSchema>;
+
+// One engine event of a run (SSE `data`); only the fields the UI reads.
+export const runEventSchema = z
+  .object({
+    seq: z.number().int(),
+    type: z.string(),
+    at: z.string(),
+    nodeId: z.string().optional(),
+    message: z.string().optional(),
+    code: z.string().optional(),
+    iter: z.number().int().optional(),
+    max: z.number().int().optional(),
+    status: z.string().optional(),
+    plugin: z.string().optional(),
+    tool: z.string().optional(),
+    args: z.unknown().optional(),
+  })
+  .passthrough();
+export type RunEvent = z.infer<typeof runEventSchema>;
