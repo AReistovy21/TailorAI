@@ -11,6 +11,7 @@ export interface LogEntry {
   type: string;
   nodeId?: string;
   text: string;
+  output?: unknown;
 }
 
 export interface ToolApproval {
@@ -52,6 +53,12 @@ function logged(view: RunView, event: RunEvent, text: string): RunView {
   return { ...view, log: [...view.log, { seq: event.seq, type: event.type, nodeId: event.nodeId, text }] };
 }
 
+function withOutput(view: RunView, output: unknown): RunView {
+  const log = view.log.slice();
+  log[log.length - 1] = { ...log[log.length - 1], output };
+  return { ...view, log };
+}
+
 export function applyEvent(view: RunView, event: RunEvent): RunView {
   if (event.seq <= view.lastSeq) return view; // the stream replays stored events on reconnect
   const base = { ...view, lastSeq: event.seq, events: [...view.events, event] };
@@ -66,7 +73,8 @@ export function applyEvent(view: RunView, event: RunEvent): RunView {
     case 'node.log':
       return logged(base, event, event.message ?? '');
     case 'node.completed':
-      return id ? logged(endNode(base, id, 'succeeded'), event, '') : base;
+      if (!id) return base;
+      return withOutput(logged(endNode(base, id, 'succeeded'), event, ''), event.output);
     case 'node.error':
       return id
         ? logged(endNode(base, id, 'failed'), event, event.message ?? event.code ?? '')

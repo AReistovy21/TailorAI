@@ -758,6 +758,8 @@ export const en: TranslationDictionary = {
       runStarted: 'Run started',
       nodeStarted: 'Node started',
       nodeCompleted: 'Node completed',
+      output: 'Output',
+      copy: 'Copy',
       runFinished: 'Run finished',
       approvalTitle: 'Your approval is needed',
       humanText: 'The node is waiting for your answer',
