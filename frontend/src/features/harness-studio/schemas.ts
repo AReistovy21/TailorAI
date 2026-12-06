@@ -184,3 +184,19 @@ export const runEventSchema = z
   })
   .passthrough();
 export type RunEvent = z.infer<typeof runEventSchema>;
+
+export const remoteEngineSchema = z.object({
+  configured: z.boolean(),
+  podId: z.string().nullable(),
+  port: z.number().int().nullable(),
+  model: z.string().nullable(),
+  baseUrl: z.string().nullable(),
+  hasApiKey: z.boolean(),
+});
+export type RemoteEngine = z.infer<typeof remoteEngineSchema>;
+export interface RemoteEngineSave {
+  podId: string;
+  port: number;
+  model: string;
+  apiKey?: string;
+}

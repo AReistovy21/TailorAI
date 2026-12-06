@@ -613,6 +613,24 @@ export interface TranslationDictionary {
   };
   studio: {
     linkLabel: string;
+    remoteEngine: {
+      title: string;
+      subtitle: string;
+      podId: string;
+      port: string;
+      model: string;
+      apiKey: string;
+      apiKeySaved: string;
+      save: string;
+      saving: string;
+      remove: string;
+      notConfigured: string;
+      connected: string;
+      loadError: string;
+      keyRejected: string;
+      modelNotFound: string;
+      unreachable: string;
+    };
     confirm: { title: string; keepEditing: string; discard: string };
     hub: {
       heading: string;
@@ -2103,6 +2121,24 @@ export const it: TranslationDictionary = {
   },
   studio: {
     linkLabel: 'Harness Studio',
+    remoteEngine: {
+      title: 'Motore remoto (RunPod)',
+      subtitle: "Un server compatibile OpenAI (vLLM, llama.cpp) sul tuo pod, raggiunto tramite il proxy di RunPod. Quando è salvato, l'Harness lo usa al posto del motore locale.",
+      podId: 'Id del pod',
+      port: 'Porta',
+      model: 'Modello',
+      apiKey: 'Chiave API (facoltativa)',
+      apiKeySaved: 'Una chiave è salvata: riscrivila per tenerla, o lascia vuoto per salvare senza chiave.',
+      save: 'Prova e salva',
+      saving: 'Prova in corso…',
+      remove: 'Rimuovi',
+      notConfigured: "Non configurato: l'Harness usa il motore locale.",
+      connected: 'In uso',
+      loadError: 'Impossibile caricare il motore remoto.',
+      keyRejected: 'Il motore non ha accettato la chiave API.',
+      modelNotFound: 'Il motore non serve quel modello.',
+      unreachable: 'Il motore non ha risposto su quel pod e quella porta.',
+    },
     confirm: { title: 'Modifiche non salvate', keepEditing: 'Continua a modificare', discard: 'Scarta' },
     hub: {
       heading: 'Harness Studio',
