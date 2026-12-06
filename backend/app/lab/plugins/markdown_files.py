@@ -191,6 +191,8 @@ def _rel(root: Path, path: Path) -> str:
 
 def scan_control(root: Path) -> ControlScan:
     """Read and validate the managed `.md` files of a control folder."""
+    if _is_link(root):
+        return ControlScan([], [ValidationIssue(".", "symlinks are not allowed")])
     if not root.is_dir():
         return ControlScan([], [])
     root = root.resolve()

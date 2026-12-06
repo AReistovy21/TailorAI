@@ -28,6 +28,7 @@ EVENTS: frozenset[str] = frozenset(get_args(HookEvent.__value__))
 FAIL_CLOSED_EVENTS: frozenset[str] = frozenset({"before_tool_call"})
 MAX_HOOKS: int = 50
 MAX_INJECT_BYTES: int = 8192
+MAX_TOTAL_INJECT_BYTES: int = 65_536
 MAX_HOOKS_FILE_BYTES: int = 65_536
 DEFAULT_TIMEOUT_S: float = 10.0
 MAX_TIMEOUT_S: float = 60.0
@@ -89,7 +90,13 @@ def parse_hooks(raw: str | bytes) -> list[Hook]:
 
 
 def load_hooks(control_dir: Path) -> list[Hook]:
-    """Hooks of `control_dir/hooks.json`; none when the file is absent."""
+    """Hooks of `control_dir/hooks.json`; none when the file is absent.
+
+    Plugin-hook results are untrusted text: callers pass them through `redact`
+    (done by the runner layer, P12.3c).
+    """
+    if control_dir.is_symlink() or control_dir.is_junction():
+        raise ValueError("the control folder must not be a symlink")
     path = control_dir / "hooks.json"
     if path.is_symlink():
         raise ValueError("hooks.json must not be a symlink")
@@ -140,6 +147,18 @@ def _cut(text: str) -> str:
     return text.encode()[:MAX_INJECT_BYTES].decode(errors="ignore")
 
 
+def _capped(inject: list[str]) -> list[str]:
+    """Drop what goes over `MAX_TOTAL_INJECT_BYTES` in total."""
+    kept: list[str] = []
+    total = 0
+    for text in inject:
+        total += len(text.encode())
+        if total > MAX_TOTAL_INJECT_BYTES:
+            break
+        kept.append(text)
+    return kept
+
+
 class HookDispatcher:
     """Runs the hooks of an event in file order."""
 
@@ -170,14 +189,14 @@ class HookDispatcher:
             else:
                 outcome = self._run_command(hook, event, payload)
                 if isinstance(outcome, HookDecision):
-                    return HookDecision(True, outcome.reason, inject)
+                    return HookDecision(True, outcome.reason, _capped(inject))
                 if outcome is None:
                     continue
                 failure = outcome
             if event in FAIL_CLOSED_EVENTS:
-                return HookDecision(True, f"hook {index} {failure}", inject)
+                return HookDecision(True, f"hook {index} {failure}", _capped(inject))
             logger.warning("hook %d on %s ignored: %s", index, event, failure)
-        return HookDecision(False, None, inject)
+        return HookDecision(False, None, _capped(inject))
 
     def _run_command(
         self, hook: CommandHook, event: str, payload: Mapping[str, object]

@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
 
-from app.lab.plugins.manifest import PluginManifest
+from app.lab.plugins.manifest import PluginManifest, is_reserved_env_name
 from app.lab.plugins.protocols import ToolResult, ToolSpec
 
 DEFAULT_ENV_ALLOWLIST: tuple[str, ...] = (
@@ -34,6 +34,7 @@ DEFAULT_ENV_ALLOWLIST: tuple[str, ...] = (
     "LANG",
 )
 MAX_LINE_BYTES: int = 1_048_576
+MAX_INBOX: int = 1000
 PROTOCOL_VERSION: str = "2025-06-18"
 KILL_GRACE_S: float = 2.0
 
@@ -113,6 +114,9 @@ class McpPlugin:
         source = os.environ if base_env is None else base_env
         allowed = {name.upper() for name in env_allowlist}
         self._env = {k: v for k, v in source.items() if k.upper() in allowed}
+        for name in secrets or {}:
+            if is_reserved_env_name(name, env_allowlist):
+                raise ValueError(f"secret name {name} is reserved")
         self._env.update(secrets or {})
         self._cwd = cwd
         self._timeout_s = call_timeout_s
@@ -230,12 +234,21 @@ class McpPlugin:
             return ToolResult(ok=False, content=text, error="tool_error")
         return ToolResult(ok=True, content=text)
 
+    def _push(self, item: _Item) -> None:
+        """Queue an incoming message; the oldest are dropped beyond `MAX_INBOX`."""
+        self._inbox.put(item)
+        while self._inbox.qsize() > MAX_INBOX:
+            try:
+                self._inbox.get_nowait()
+            except queue.Empty:
+                break
+
     def _read(self, proc: "subprocess.Popen[bytes]") -> None:
         assert proc.stdout is not None  # piped in start
         try:
             for raw in _read_lines(proc.stdout, self._max_line_bytes):
                 message = self._parse(raw)
-                self._inbox.put(message)
+                self._push(message)
                 if isinstance(message, _Failure):
                     return
         except (OSError, ValueError):
