@@ -112,6 +112,7 @@ export function StudioHubPage() {
 
       {creating ? (
         <CreateProjectDialog
+          projects={all}
           plugins={plugins.data ?? []}
           pluginsError={plugins.errorMessage}
           profiles={profiles.data ?? []}

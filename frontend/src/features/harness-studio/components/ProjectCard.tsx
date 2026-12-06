@@ -34,7 +34,14 @@ export function ProjectCard({ project, profileName, pluginNames }: ProjectCardPr
           {running ? t.studio.hub.statusRunning : t.studio.hub.statusIdle}
         </span>
       </span>
-      <span className="truncate text-xs text-muted">{profileName ?? t.studio.hub.noProfile}</span>
+      <span className="flex items-center gap-2 text-xs text-muted">
+        <span className="truncate">{profileName ?? t.studio.hub.noProfile}</span>
+        {project.source ? (
+          <span data-testid="source-chip" className="quant-glass-inset shrink-0 rounded-full px-2.5 py-0.5 text-[11px] text-ink">
+            {t.studio.wizard.sourceKinds[project.source.kind]}
+          </span>
+        ) : null}
+      </span>
       <span className="flex min-h-7 flex-wrap items-center gap-1.5">
         {enabled.length === 0 ? (
           <span className="text-xs text-faint">{t.studio.hub.noPlugins}</span>

@@ -2,11 +2,22 @@ import { z } from 'zod';
 
 export const pluginRefSchema = z.object({ pluginId: z.string(), enabled: z.boolean() });
 
+export const SOURCE_KINDS = ['local', 'github', 'bitbucket', 'other'] as const;
+export type SourceKind = (typeof SOURCE_KINDS)[number];
+export const projectSourceSchema = z.object({
+  kind: z.enum(SOURCE_KINDS),
+  repository: z.string().max(300).nullable().optional(),
+  branch: z.string().max(100).nullable().optional(),
+});
+export type ProjectSource = z.infer<typeof projectSourceSchema>;
+
 export const projectSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
   inferenceProfileId: z.string().uuid().nullable(),
   plugins: z.array(pluginRefSchema),
+  modelDownloadId: z.string().uuid().nullable(),
+  source: projectSourceSchema.nullable(),
   status: z.enum(['idle', 'running']),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -17,6 +28,8 @@ export type Project = z.infer<typeof projectSchema>;
 export const projectCreateSchema = z.object({
   name: z.string().trim().min(1).max(100),
   inferenceProfileId: z.string().uuid().nullable().optional(),
+  modelDownloadId: z.string().uuid().nullable().optional(),
+  source: projectSourceSchema.nullable().optional(),
   plugins: z.array(pluginRefSchema).max(50),
 });
 export type ProjectCreate = z.infer<typeof projectCreateSchema>;

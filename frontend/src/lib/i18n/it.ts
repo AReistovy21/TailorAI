@@ -616,19 +616,40 @@ export interface TranslationDictionary {
     wizard: {
       title: string;
       description: string;
+      searchLabel: string;
+      searchPlaceholder: string;
+      savedHeading: string;
+      savedEmpty: string;
+      savedNoMatch: string;
+      newSetup: string;
       nameLabel: string;
       nameHelp: string;
       nameRequired: string;
-      profileHeading: string;
-      profileLabel: string;
-      profileNone: string;
-      profileHelp: string;
-      profilesError: string;
+      engineLabel: string;
+      enginePlaceholder: string;
+      engineRequired: string;
+      enginesError: string;
+      noEngines: string;
+      modelLabel: string;
+      modelPlaceholder: string;
+      modelHint: string;
+      modelsError: string;
+      noModels: string;
+      noOptions: string;
+      checking: string;
+      locationLabel: string;
+      sourceKinds: { local: string; github: string; bitbucket: string; other: string };
+      localHelp: string;
+      repositoryLabel: string;
+      repositoryRequired: string;
+      urlLabel: string;
+      urlRequired: string;
+      branchLabel: string;
       pluginsHeading: string;
       pluginsHelp: string;
       pluginsEmpty: string;
       pluginsError: string;
-      pluginsNote: string;
+      profilesError: string;
       cancel: string;
       create: string;
       creating: string;
@@ -1141,6 +1162,9 @@ export interface TranslationDictionary {
       hash_unavailable: string;
       hash_mismatch: string;
       disk_full: string;
+      model_download_not_found: string;
+      inference_profile_not_found: string;
+      project_name_taken: string;
       job_not_found: string;
       job_already_finished: string;
       job_cancelled: string;
@@ -1821,20 +1845,41 @@ export const it: TranslationDictionary = {
     },
     wizard: {
       title: 'Crea un progetto',
-      description: 'Un progetto è una sandbox isolata con inferenza e plugin propri.',
+      description: 'Parti da una configurazione già creata, oppure costruiscine una nuova.',
+      searchLabel: 'Cerca configurazioni salvate',
+      searchPlaceholder: 'Cerca configurazioni salvate, motori o modelli…',
+      savedHeading: 'Configurazioni salvate',
+      savedEmpty: 'Nessuna configurazione salvata ancora.',
+      savedNoMatch: 'Nessuna configurazione corrisponde.',
+      newSetup: 'oppure nuova configurazione',
       nameLabel: 'Nome',
       nameHelp: 'La sandbox viene creata in automatico: l\'agente scrive solo in work/. Regole, hook e file .md stanno in control/, dove l\'agente non può scrivere.',
       nameRequired: 'Il nome è obbligatorio.',
-      profileHeading: 'Inferenza',
-      profileLabel: 'Profilo di inferenza',
-      profileNone: 'Nessun profilo',
-      profileHelp: 'Motore e modello vengono dal profilo scelto. I profili si gestiscono nelle Impostazioni.',
-      profilesError: 'Impossibile caricare i profili.',
-      pluginsHeading: 'Plugin',
-      pluginsHelp: 'Facoltativi, modificabili in ogni momento.',
+      engineLabel: 'Motore di inferenza',
+      enginePlaceholder: 'Scegli un motore installato…',
+      engineRequired: 'Scegli un motore di inferenza.',
+      enginesError: 'Impossibile caricare i motori.',
+      noEngines: 'Nessun motore installato.',
+      modelLabel: 'Modello',
+      modelPlaceholder: 'Cerca tra i modelli scaricati…',
+      modelHint: 'Solo i modelli scaricati compatibili con questo motore. Gli altri sono nascosti.',
+      modelsError: 'Impossibile caricare i modelli scaricati.',
+      noModels: 'Nessun modello compatibile scaricato.',
+      noOptions: 'Nessun risultato.',
+      checking: 'Controllo della compatibilità…',
+      locationLabel: 'Dove vive il progetto',
+      sourceKinds: { local: 'Cartella locale', github: 'GitHub', bitbucket: 'Bitbucket', other: 'Altro (GitLab, URL…)' },
+      localHelp: 'Cartella nei dati dell\'app, creata per te (work/ per l\'agente, control/ per le regole).',
+      repositoryLabel: 'Repository',
+      repositoryRequired: 'Indica il repository come proprietario/nome.',
+      urlLabel: 'URL del repository',
+      urlRequired: 'Indica un URL https o ssh.',
+      branchLabel: 'Branch (facoltativo)',
+      pluginsHeading: 'Plugin MCP',
+      pluginsHelp: 'collega servizi, facoltativo',
       pluginsEmpty: 'Nessun plugin disponibile.',
       pluginsError: 'Impossibile caricare i plugin.',
-      pluginsNote: 'I plugin che scrivono o cancellano chiedono prima la tua approvazione. Le chiavi restano sull\'host: il modello non le vede mai.',
+      profilesError: 'Impossibile caricare i profili.',
       cancel: 'Annulla',
       create: 'Crea progetto',
       creating: 'Creazione…',
@@ -2381,6 +2426,9 @@ export const it: TranslationDictionary = {
         'Impossibile verificare l’integrità: Hugging Face Hub non fornisce un hash SHA-256 per questo file.',
       hash_mismatch: 'Verifica SHA-256 fallita: il file scaricato è stato eliminato.',
       disk_full: 'Spazio su disco insufficiente per completare il download.',
+      model_download_not_found: 'Il modello scaricato non esiste più.',
+      inference_profile_not_found: 'Il profilo di inferenza non esiste più.',
+      project_name_taken: 'Esiste già un progetto con questo nome.',
       job_not_found: 'Il job non esiste più o non è accessibile.',
       job_already_finished: 'Il job è già terminato e non può essere annullato.',
       job_cancelled: 'Il job è stato annullato.',
