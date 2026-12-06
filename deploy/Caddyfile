@@ -3,6 +3,10 @@
 # (for example `app.example.com`) and Caddy gets a TLS certificate by itself.
 :80 {
 	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+	}
 	handle /api/* {
 		reverse_proxy 127.0.0.1:5000 {
 			flush_interval -1

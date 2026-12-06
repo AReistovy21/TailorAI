@@ -191,6 +191,7 @@ async def oauth_callback(provider: str) -> Response:
                 state=request.args.get("state"),
                 cookie_state=request.cookies.get(OAUTH_STATE_COOKIE),
                 provider_error=request.args.get("error"),
+                allowed=current_app.extensions["signup_allowed_emails"],
             )
     except oauth_service.OAuthFlowError as error:
         query = urlencode({"error": error.code, "provider": provider})
