@@ -1,0 +1,398 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "P8.5 qualification of a setup",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/lab/qualifications/suites": {
+      "get": {
+        "operationId": "listQualificationSuites",
+        "summary": "The built-in task suites. A task is a small coding job with a seeded work folder; its score comes only from deterministic gates (syntax, lint, tests), never from a model judging.",
+        "responses": {
+          "200": {
+            "description": "Suites",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualificationSuiteList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session"
+          }
+        }
+      }
+    },
+    "/api/lab/qualifications": {
+      "post": {
+        "operationId": "startQualification",
+        "summary": "Run every task of a suite through the harness (P8.2) on the current setup, one after the other, inside one job. After each task the gates run in the D3 sandbox on the work folder. The setup is the model the engine serves, the engine, the inference settings in use and the harness version; they are recorded with the score. Same conditions as a harness run (409 reasons of GET /api/lab/harness) and one live qualification per user.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QualificationCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualificationRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session"
+          },
+          "404": {
+            "description": "qualification_suite_not_found"
+          },
+          "409": {
+            "description": "harness_not_installed | harness_version_mismatch | sandbox_unavailable | engine_not_running | harness_busy | qualification_busy"
+          },
+          "422": {
+            "description": "standard validation shape"
+          }
+        }
+      },
+      "get": {
+        "operationId": "listQualifications",
+        "summary": "The user's qualifications, newest first, to compare setups by score",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "List",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualificationList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session"
+          },
+          "422": {
+            "description": "standard validation shape"
+          }
+        }
+      }
+    },
+    "/api/lab/qualifications/{qualificationId}": {
+      "get": {
+        "operationId": "getQualification",
+        "parameters": [
+          {
+            "name": "qualificationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Qualification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualificationRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session"
+          },
+          "404": {
+            "description": "qualification_not_found (also another user's)"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "QualificationTask": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "QualificationSuite": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "title",
+          "tasks"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QualificationTask"
+            }
+          }
+        }
+      },
+      "QualificationSuiteList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QualificationSuite"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "QualificationCreate": {
+        "type": "object",
+        "required": [
+          "suiteId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "suiteId": {
+            "type": "string"
+          },
+          "maxMinutesPerTask": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 10
+          }
+        }
+      },
+      "GateOutcome": {
+        "type": "object",
+        "required": [
+          "name",
+          "passed"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "syntax",
+              "lint",
+              "tests"
+            ]
+          },
+          "passed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TaskOutcome": {
+        "type": "object",
+        "required": [
+          "taskId",
+          "status",
+          "score",
+          "gates",
+          "harnessRunId"
+        ],
+        "properties": {
+          "taskId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "scored",
+              "harness_failed",
+              "cancelled"
+            ]
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "nullable": true,
+            "description": "passed gates / gates; 0 when the harness did not finish with `completed`; null while not scored"
+          },
+          "gates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GateOutcome"
+            }
+          },
+          "harnessRunId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        }
+      },
+      "Setup": {
+        "type": "object",
+        "required": [
+          "model",
+          "engine",
+          "harnessVersion",
+          "suiteVersion"
+        ],
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "engine": {
+            "type": "string"
+          },
+          "harnessVersion": {
+            "type": "string"
+          },
+          "suiteVersion": {
+            "type": "integer"
+          }
+        }
+      },
+      "QualificationRead": {
+        "type": "object",
+        "required": [
+          "id",
+          "jobId",
+          "suiteId",
+          "status",
+          "score",
+          "setup",
+          "tasks",
+          "createdAt",
+          "finishedAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "suiteId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "nullable": true,
+            "description": "mean of the task scores; null until every task is scored"
+          },
+          "setup": {
+            "$ref": "#/components/schemas/Setup"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskOutcome"
+            }
+          },
+          "errorCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "QualificationList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QualificationRead"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  }
+}

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import re
 import shutil
 import threading
 import uuid
@@ -19,6 +20,7 @@ from app.core.errors import ConflictError, NotFoundError
 from app.core.jobs import service as jobs_service
 from app.core.jobs.models import Job, JobStatus
 from app.core.jobs.runner import JobContext, JobFailure, JobHandler, JobRunner
+from app.lab.downloads.paths import UnsafePathError
 from app.lab.engines.adapters.openai_compatible.endpoint import (
     EndpointNotLocalError,
     validate_local_base_url,
@@ -63,9 +65,16 @@ _REASON_MESSAGES: dict[HarnessReason, str] = {
     "sandbox_unavailable": "The sandbox is not available: nothing runs without it.",
     "engine_not_running": "No engine is serving an OpenAI-compatible endpoint.",
 }
+# Job kinds that hold a user's one harness slot: a qualification (P8.5) runs its
+# harness runs inside its own job.
+SLOT_KINDS = (KIND, "qualification")
+# Seed files of a run started by the backend (never by the public POST).
+MAX_SEED_FILES = 16
+MAX_SEED_BYTES = 64 * 1024
+_SEED_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$")
 # shortcut: per process only (one app process), like training; upgrade to a
 # database advisory lock if the app runs with several processes.
-_START_LOCK = threading.Lock()
+START_LOCK = threading.Lock()
 
 logger = logging.getLogger(__name__)
 
@@ -125,24 +134,49 @@ def harness_status(
 
 
 async def require_no_live_run(
-    core_session: AsyncSession, jobs: JobRunner, owner_id: uuid.UUID
+    core_session: AsyncSession,
+    jobs: JobRunner,
+    owner_id: uuid.UUID,
+    kinds: Sequence[str] = SLOT_KINDS,
 ) -> None:
-    """One live harness run per user."""
+    """One live harness run (or qualification) per user."""
     live = await core_session.scalars(
         select(Job.id).where(
-            Job.owner_id == owner_id, Job.kind == KIND, Job.status.in_(_LIVE)
+            Job.owner_id == owner_id, Job.kind.in_(kinds), Job.status.in_(_LIVE)
         )
     )
     if any(jobs.is_active(job_id) for job_id in live):
         raise ConflictError("harness_busy", "A harness run of yours is still running.")
 
 
-def _make_run_paths(data_dir: Path, run_id: uuid.UUID) -> RunPaths:
-    """Create the empty, confined folders of a new run."""
+def _check_seed_files(seed_files: Mapping[str, bytes]) -> None:
+    """Plain file names only (no folder, drive or `..`), bounded in count and size."""
+    if len(seed_files) > MAX_SEED_FILES:
+        raise UnsafePathError("too many seed files")
+    for name, data in seed_files.items():
+        if not _SEED_NAME.fullmatch(name):
+            raise UnsafePathError("unsafe seed file name")
+        if len(data) > MAX_SEED_BYTES:
+            raise UnsafePathError("seed file too large")
+
+
+def write_seed_files(work: Path, seed_files: Mapping[str, bytes]) -> None:
+    """Write checked seeds into `work`; create-only, so never through a link."""
+    _check_seed_files(seed_files)
+    for name, data in seed_files.items():
+        with (work / name).open("xb") as f:
+            f.write(data)
+
+
+def _make_run_paths(
+    data_dir: Path, run_id: uuid.UUID, seed_files: Mapping[str, bytes]
+) -> RunPaths:
+    """Create the confined folders of a new run, the work folder holding the seeds."""
     work = validate_workdir(data_dir, data_dir / HARNESS_FOLDER / str(run_id) / "work")
     root = work.parent
     root.mkdir(parents=True, exist_ok=False)  # a fresh folder, never reused
     work.mkdir()
+    write_seed_files(work, seed_files)
     home = root / "home"
     home.mkdir()
     agent = root / "agent"
@@ -315,15 +349,85 @@ async def start_run(
 
     Nothing starts without the sandbox, the pinned pi and a running engine.
     """
+    return await _start(
+        core_session,
+        lab_maker,
+        jobs,
+        harness,
+        sandbox,
+        engine_url,
+        data_dir,
+        image,
+        host_env,
+        owner_id,
+        data,
+        {},
+        SLOT_KINDS,
+    )
+
+
+async def start_seeded_run(
+    core_session: AsyncSession,
+    lab_maker: async_sessionmaker[AsyncSession],
+    jobs: JobRunner,
+    harness: HarnessRunner,
+    sandbox: SandboxStatusSource,
+    engine_url: str | None,
+    data_dir: Path,
+    image: str,
+    host_env: Mapping[str, str],
+    owner_id: uuid.UUID,
+    data: HarnessRunCreate,
+    seed_files: Mapping[str, bytes],
+) -> HarnessRunRead:
+    """As `start_run`, with `seed_files` written into the work folder before dsh.
+
+    For a qualification (P8.5): its live job already holds the user's slot, so only
+    another live harness run blocks this one. Unsafe seeds raise `UnsafePathError`
+    before anything is created.
+    """
+    _check_seed_files(seed_files)
+    return await _start(
+        core_session,
+        lab_maker,
+        jobs,
+        harness,
+        sandbox,
+        engine_url,
+        data_dir,
+        image,
+        host_env,
+        owner_id,
+        data,
+        seed_files,
+        (KIND,),
+    )
+
+
+async def _start(
+    core_session: AsyncSession,
+    lab_maker: async_sessionmaker[AsyncSession],
+    jobs: JobRunner,
+    harness: HarnessRunner,
+    sandbox: SandboxStatusSource,
+    engine_url: str | None,
+    data_dir: Path,
+    image: str,
+    host_env: Mapping[str, str],
+    owner_id: uuid.UUID,
+    data: HarnessRunCreate,
+    seed_files: Mapping[str, bytes],
+    slot_kinds: Sequence[str],
+) -> HarnessRunRead:
     status = harness_status(harness, sandbox, engine_url)
     if status.reasons or engine_url is None:
         reason = status.reasons[0]
         raise ConflictError(reason, _REASON_MESSAGES[reason])
     target = resolve_machine_target(None)
     run_id = uuid.uuid4()
-    with _START_LOCK:
-        await require_no_live_run(core_session, jobs, owner_id)
-        paths = _make_run_paths(data_dir, run_id)
+    with START_LOCK:
+        await require_no_live_run(core_session, jobs, owner_id, slot_kinds)
+        paths = _make_run_paths(data_dir, run_id, seed_files)
         handler = _make_handler(
             lab_maker,
             harness,

@@ -53,6 +53,7 @@ from app.lab.machines.router import blueprint as lab_machines_blueprint
 from app.lab.machines.target import resolve_machine_target
 from app.lab.model_providers.probe import HttpProbe
 from app.lab.model_providers.router import blueprint as lab_model_providers_blueprint
+from app.lab.qualification.router import blueprint as lab_qualification_blueprint
 from app.lab.quantization.calibration.router import (
     blueprint as lab_calibration_blueprint,
 )
@@ -180,6 +181,7 @@ def create_app(
     app.register_blueprint(lab_sandbox_blueprint)
     app.register_blueprint(lab_verification_blueprint)
     app.register_blueprint(lab_harness_blueprint)
+    app.register_blueprint(lab_qualification_blueprint)
     return app
 
 
