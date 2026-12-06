@@ -1,6 +1,11 @@
 """Flask application factory."""
 
+import asyncio
+import logging
+
 from flask import Flask
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.auth.csrf import verify_csrf
 from app.core.auth.oauth_providers import OAuthProvider, build_oauth_providers
@@ -44,6 +49,10 @@ from app.lab.harness.router import blueprint as lab_harness_blueprint
 from app.lab.harness_projects.router import (
     blueprint as lab_harness_projects_blueprint,
 )
+from app.lab.harness_workflows.router import (
+    blueprint as lab_harness_workflows_blueprint,
+)
+from app.lab.harness_workflows.runs import RunRegistry, recover_interrupted
 from app.lab.hf_connector.client import UrllibHubClient
 from app.lab.hf_connector.errors import HubError
 from app.lab.inference_profiles.router import (
@@ -101,7 +110,10 @@ def create_app(
         app.extensions["lab_sessionmaker"] = build_lab_sessionmaker(
             settings.lab_database_url
         )
+    app.extensions["lab_workflow_runs"] = RunRegistry()
     app.extensions["jobs_runner"] = JobRunner(app.extensions["core_sessionmaker"])
+    if settings.lab_database_url:
+        _fail_interrupted_runs(app.extensions["lab_sessionmaker"])
     app.extensions["lab_job_handlers"] = {}  # downloads build their handler per request
     app.extensions["jobs_machine_resolver"] = resolve_machine_target
     app.extensions["session_store"] = session_store or RedisSessionStore.from_url(
@@ -185,8 +197,17 @@ def create_app(
     app.register_blueprint(lab_verification_blueprint)
     app.register_blueprint(lab_harness_blueprint)
     app.register_blueprint(lab_harness_projects_blueprint)
+    app.register_blueprint(lab_harness_workflows_blueprint)
     app.register_blueprint(lab_qualification_blueprint)
     return app
+
+
+def _fail_interrupted_runs(maker: async_sessionmaker[AsyncSession]) -> None:
+    """Workflow runs that were live when the last process stopped can never finish."""
+    try:
+        asyncio.run(recover_interrupted(maker))
+    except SQLAlchemyError:  # the Lab database is not migrated yet
+        logging.getLogger(__name__).warning("workflow runs not checked at start")
 
 
 def _hub_accepts(token: str) -> bool:
