@@ -4,7 +4,9 @@
 """
 
 import codecs
+import os
 import shutil
+import stat
 from pathlib import Path
 from uuid import UUID
 
@@ -34,12 +36,28 @@ def create_folders(data_dir: Path, project_id: UUID) -> None:
 
 
 def remove_folders(data_dir: Path, project_id: UUID) -> None:
+    """Remove both folders; a missing one is fine, any other failure raises OSError."""
+    base = project_dir(data_dir, project_id)
+    if not base.exists() and not _is_link(base):
+        return
     # rmtree removes a symlink itself and never follows it.
-    shutil.rmtree(project_dir(data_dir, project_id), ignore_errors=True)
+    shutil.rmtree(base)
 
 
 def _is_link(path: Path) -> bool:
     return path.is_symlink() or path.is_junction()
+
+
+def _stays_inside(root: Path, path: Path) -> bool:
+    """No link from `root` down to `path`, and the real path is inside `root`."""
+    if _is_link(root):
+        return False
+    current = root
+    for part in path.relative_to(root).parts:
+        current = current / part
+        if _is_link(current):
+            return False
+    return path.resolve().is_relative_to(root.resolve())
 
 
 def list_files(root: Path) -> tuple[list[tuple[str, bool, int]], bool]:
@@ -51,18 +69,16 @@ def list_files(root: Path) -> tuple[list[tuple[str, bool, int]], bool]:
     while pending:
         folder = pending.pop()
         for entry in sorted(folder.iterdir()):
-            if _is_link(entry):
+            try:
+                if not _stays_inside(root, entry):
+                    continue
+                is_dir = entry.is_dir()
+                size = 0 if is_dir else entry.stat().st_size
+            except OSError:
                 continue
-            is_dir = entry.is_dir()
             if len(items) == MAX_ENTRIES:
                 return items, True
-            items.append(
-                (
-                    entry.relative_to(root).as_posix(),
-                    is_dir,
-                    0 if is_dir else entry.stat().st_size,
-                )
-            )
+            items.append((entry.relative_to(root).as_posix(), is_dir, size))
             if is_dir:
                 pending.append(entry)
     return items, False
@@ -77,23 +93,36 @@ def safe_file(root: Path, relative: str) -> Path:
     parts = relative.split("/")
     if any(part in ("", ".", "..") for part in parts):
         raise UnsafePathError("unsafe path")
-    current = root
-    if _is_link(current):
-        raise UnsafePathError("unsafe path")
-    for part in parts:
-        current = current / part
-        if _is_link(current):
-            raise UnsafePathError("unsafe path")
-    if not current.is_file() or not current.resolve().is_relative_to(root.resolve()):
+    current = root.joinpath(*parts)
+    if not _stays_inside(root, current) or not current.is_file():
         raise UnsafePathError("unsafe path")
     return current
 
 
-def read_text(path: Path) -> tuple[str, int, bool]:
-    """`(text, size, truncated)`; NotTextError for binary content."""
-    size = path.stat().st_size
-    with path.open("rb") as handle:
+def read_text(root: Path, path: Path) -> tuple[str, int, bool]:
+    """`(text, size, truncated)`; NotTextError for binary content.
+
+    Opens first, then checks the open handle, so a swap after safe_file is caught.
+    """
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(path, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise UnsafePathError("unsafe path")
+        proc = Path(f"/proc/self/fd/{fd}")
+        # shortcut: off Linux the handle path is not read, only re-checked by path;
+        # upgrade with GetFinalPathNameByHandle.
+        real = Path(os.readlink(proc)) if proc.exists() else path.resolve()
+        if not _stays_inside(root, path) or not real.is_relative_to(root.resolve()):
+            raise UnsafePathError("unsafe path")
+        handle = os.fdopen(fd, "rb")
+    except BaseException:
+        os.close(fd)
+        raise
+    with handle:
         raw = handle.read(MAX_CONTENT_BYTES)
+    size = info.st_size
     if b"\0" in raw:
         raise NotTextError
     try:

@@ -124,7 +124,12 @@ async def delete_project(
     session: AsyncSession, data_dir: Path, owner_id: UUID, project_id: UUID
 ) -> None:
     project = await get_project(session, owner_id, project_id)
-    folders.remove_folders(data_dir, project.id)
+    try:
+        folders.remove_folders(data_dir, project.id)
+    except OSError as error:
+        raise ConflictError(
+            "project_delete_failed", "The project folders could not be removed."
+        ) from error
     await session.delete(project)
     await session.commit()
 
@@ -148,7 +153,7 @@ async def read_file(
     root = folders.area_dir(data_dir, project.id, area)
     try:
         path = folders.safe_file(root, relative)
-        return folders.read_text(path)
+        return folders.read_text(root, path)
     except (UnsafePathError, OSError) as error:
         raise NotFoundError("file_not_found", "File not found.") from error
     except folders.NotTextError as error:
