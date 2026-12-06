@@ -28,3 +28,6 @@ class HarnessProject(Timestamps, LabBase):
     # Checked in the service against inference_profiles (same database, no FK).
     inference_profile_id: Mapped[uuid.UUID | None]
     plugins: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    # A download of the same owner, checked in the service (Core jobs, no FK).
+    model_download_id: Mapped[uuid.UUID | None]
+    source: Mapped[dict[str, Any] | None] = mapped_column(JSON)
