@@ -22,7 +22,9 @@ from app.lab.plugins.broker import (
     SecretStore,
     redact,
 )
+from app.lab.plugins.http_api import HttpApiPlugin, Transport, urllib_transport
 from app.lab.plugins.manifest import PluginManifest
+from app.lab.plugins.presets import get_preset
 from app.lab.plugins.protocols import Plugin, ToolResult
 from app.lab.plugins.registry import PluginRegistry, UnknownPluginError
 from app.lab.workflows.engine import NodeFailure
@@ -71,6 +73,23 @@ class SandboxOnlyLauncher:
     # server inside the D3 sandbox (P12.7+).
     def launch(self, stored: StoredPlugin, secrets: Mapping[str, str]) -> Plugin:
         raise McpLaunchRefusedError(SANDBOX_LAUNCHER_MESSAGE)
+
+
+class NativeLauncher:
+    """Builds the HTTP API plugin of a stored preset; MCP servers stay refused."""
+
+    def __init__(self, transport: Transport = urllib_transport) -> None:
+        self._transport = transport
+
+    def launch(self, stored: StoredPlugin, secrets: Mapping[str, str]) -> Plugin:
+        if stored.manifest.kind != "native":
+            return SandboxOnlyLauncher().launch(stored, secrets)
+        # the spec comes from the catalog by id: the stored row (hosts, paths,
+        # nodes) is user data and is never used to build a call
+        preset = get_preset(stored.manifest.id)
+        if preset is None:
+            raise McpLaunchRefusedError("The plugin is not in the catalog.")
+        return HttpApiPlugin(preset, secrets, self._transport)
 
 
 class RunPlugins:
@@ -249,7 +268,13 @@ class StoredPlugins:
                 )
 
         found = asyncio.run(load())
-        return None if found is None else StoredPlugin(*found)
+        if found is None:
+            return None
+        if found[0].kind == "native":
+            # approval, secrets and redaction follow the catalog, like the call itself
+            preset = get_preset(plugin_id)
+            return None if preset is None else StoredPlugin(preset.manifest(), found[1])
+        return StoredPlugin(*found)
 
     def secrets(self, plugin_id: str) -> SecretStore:
         if plugin_id not in self._enabled:
