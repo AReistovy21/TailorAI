@@ -274,12 +274,18 @@ def _entry_of(control_dir: Path, path: str, error: str | None) -> ControlFile:
     )
 
 
+# never the OSError text: it holds a host path
+_UNREADABLE = "hooks.json cannot be read."
+
+
 def _hooks_state(control_dir: Path) -> HooksState:
     try:
         return HooksState(valid=True, count=len(load_hooks(control_dir)))
     except ValidationError as error:
         return HooksState(valid=False, count=0, error=_summary(error))
-    except (ValueError, OSError) as error:
+    except OSError:
+        return HooksState(valid=False, count=0, error=_UNREADABLE)
+    except ValueError as error:
         return HooksState(valid=False, count=0, error=str(error))
 
 
@@ -340,7 +346,9 @@ async def get_hooks(
         hooks = load_hooks(folder)
     except ValidationError as error:
         raise UnprocessableError("hooks_invalid", _summary(error)) from error
-    except (ValueError, OSError) as error:
+    except OSError as error:
+        raise UnprocessableError("hooks_invalid", _UNREADABLE) from error
+    except ValueError as error:
         raise UnprocessableError("hooks_invalid", str(error)) from error
     return [h.model_dump(mode="json") for h in hooks]
 

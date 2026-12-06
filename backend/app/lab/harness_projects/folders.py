@@ -48,7 +48,7 @@ def _is_link(path: Path) -> bool:
     return path.is_symlink() or path.is_junction()
 
 
-def _stays_inside(root: Path, path: Path) -> bool:
+def stays_inside(root: Path, path: Path) -> bool:
     """No link from `root` down to `path`, and the real path is inside `root`."""
     if _is_link(root):
         return False
@@ -70,7 +70,7 @@ def list_files(root: Path) -> tuple[list[tuple[str, bool, int]], bool]:
         folder = pending.pop()
         for entry in sorted(folder.iterdir()):
             try:
-                if not _stays_inside(root, entry):
+                if not stays_inside(root, entry):
                     continue
                 is_dir = entry.is_dir()
                 size = 0 if is_dir else entry.stat().st_size
@@ -94,7 +94,7 @@ def safe_file(root: Path, relative: str) -> Path:
     if any(part in ("", ".", "..") for part in parts):
         raise UnsafePathError("unsafe path")
     current = root.joinpath(*parts)
-    if not _stays_inside(root, current) or not current.is_file():
+    if not stays_inside(root, current) or not current.is_file():
         raise UnsafePathError("unsafe path")
     return current
 
@@ -114,7 +114,7 @@ def read_text(root: Path, path: Path) -> tuple[str, int, bool]:
         # shortcut: off Linux the handle path is not read, only re-checked by path;
         # upgrade with GetFinalPathNameByHandle.
         real = Path(os.readlink(proc)) if proc.exists() else path.resolve()
-        if not _stays_inside(root, path) or not real.is_relative_to(root.resolve()):
+        if not stays_inside(root, path) or not real.is_relative_to(root.resolve()):
             raise UnsafePathError("unsafe path")
         handle = os.fdopen(fd, "rb")
     except BaseException:

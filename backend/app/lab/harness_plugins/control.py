@@ -9,7 +9,7 @@ import re
 import tempfile
 from pathlib import Path
 
-from app.lab.harness_projects.folders import MAX_PATH_LENGTH, _stays_inside
+from app.lab.harness_projects.folders import MAX_PATH_LENGTH, stays_inside
 from app.lab.plugins.markdown_files import FileKind, scan_control
 
 _NAME = r"[a-z0-9-]{1,64}"
@@ -44,7 +44,7 @@ def _target(control: Path, path: str) -> Path:
     if kind_of(path) is None:
         raise ControlPathError("path is not a managed control file")
     target = control.joinpath(*path.split("/"))
-    if not _stays_inside(control, target) or (target.exists() and not target.is_file()):
+    if not stays_inside(control, target) or (target.exists() and not target.is_file()):
         raise ControlPathError("path goes through a link")
     return target
 
@@ -93,6 +93,6 @@ def delete_file(control: Path, path: str) -> bool:
 def write_hooks(control: Path, data: bytes) -> None:
     """Atomically write `hooks.json` (already validated by the caller)."""
     target = control / "hooks.json"
-    if not _stays_inside(control, target) or (target.exists() and not target.is_file()):
+    if not stays_inside(control, target) or (target.exists() and not target.is_file()):
         raise ControlPathError("hooks.json goes through a link")
     _replace(target, data)
