@@ -39,10 +39,11 @@ class NodeResult:
 
 @dataclass(frozen=True)
 class NodeContext:
-    """Read-only run data for a runner (`input`, `nodes`, `loops`) and a log sink."""
+    """Read-only run data (`input`, `nodes`, `loops`), a log sink, a resume answer."""
 
     data: Mapping[str, object]
     log: Callable[[str], None]
+    resume: JsonValue = None  # the user's answer when a waiting node runs again
 
 
 class NodeRunner(Protocol):
@@ -89,10 +90,21 @@ class RunState(_Model):
     error: RunError | None = None
 
 
-class _NodeFailed(Exception):
+class NodeFailure(Exception):
+    """A runner failure with its error code (`tool_denied`, `engine_not_running`)."""
+
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
         self.code = code
+
+
+class NodeWaiting(Exception):  # noqa: N818  # a pause, not an error
+    """A runner pauses its node for the user; `event` and `fields` are emitted."""
+
+    def __init__(self, event: str, fields: Mapping[str, object]) -> None:
+        super().__init__(event)
+        self.event = event
+        self.fields = dict(fields)
 
 
 class WorkflowEngine:
@@ -145,7 +157,11 @@ class WorkflowEngine:
         if node_state.status != "waiting_input":
             raise WorkflowError(f"node {node_id} is not waiting for input")
         self._state.status = "running"
-        self._succeed(self._node(node_id), NodeResult(output=data))
+        node = self._node(node_id)
+        if node.type == "human":
+            self._succeed(node, NodeResult(output=data))
+        else:
+            self._call(node, data)
         self._advance()
         return self._state
 
@@ -200,7 +216,7 @@ class WorkflowEngine:
             if any(self._state.edges[i] == "taken" for i in incoming) or (
                 not incoming and node.type == "trigger"
             ):
-                self._execute(node, incoming)
+                self._execute(node)
             else:
                 self._skip(node)
             return True
@@ -236,7 +252,7 @@ class WorkflowEngine:
         self._state.executions += 1
         return True
 
-    def _execute(self, node: Node, incoming: list[int]) -> None:
+    def _execute(self, node: Node) -> None:
         if not self._count_execution(node):
             return
         self._state.nodes[node.id].status = "running"
@@ -248,42 +264,58 @@ class WorkflowEngine:
             self._state.nodes[node.id].status = "waiting_input"
             self._state.status = "waiting_input"
             return
+        self._call(node, None)
+
+    def _call(self, node: Node, resume: JsonValue) -> None:
         inputs = {
             self._wf().edges[i].source: self._state.outputs.get(
                 self._wf().edges[i].source
             )
-            for i in incoming
+            for i in self._incoming(node)
             if self._state.edges[i] == "taken"
         }
         try:
-            result = self._run_node(node, inputs)
-        except _NodeFailed as exc:
+            result = self._run_node(node, inputs, resume)
+        except NodeWaiting as wait:
+            self._state.nodes[node.id].status = "waiting_input"
+            self._state.status = "waiting_input"
+            self._event(wait.event, nodeId=node.id, **wait.fields)
+            return
+        except NodeFailure as exc:
+            if self._cancel_requested:  # the runner stopped because of the cancel
+                self._finish("cancelled")
+                return
             self._node_error(node, exc.code, str(exc))
             return
         self._succeed(node, result)
 
-    def _run_node(self, node: Node, inputs: dict[str, JsonValue]) -> NodeResult:
+    def _run_node(
+        self, node: Node, inputs: dict[str, JsonValue], resume: JsonValue
+    ) -> NodeResult:
         if node.type == "trigger":
             return NodeResult(output=self._state.trigger_input)
         if node.type == "merge":
             return NodeResult(output=dict(inputs))
         runner = self._runners.get(node.type)
         if runner is None:
-            raise _NodeFailed("no_runner", f"no runner for node type '{node.type}'")
+            raise NodeFailure("no_runner", f"no runner for node type '{node.type}'")
         ctx = NodeContext(
             data=self._context(),
             log=lambda message: self._event(
                 "node.log", nodeId=node.id, message=message
             ),
+            resume=resume,
         )
         try:
             result = runner.run(node, inputs, ctx)
+        except (NodeFailure, NodeWaiting):
+            raise
         except Exception as exc:  # a runner failure becomes a node error, never a crash
-            raise _NodeFailed("node_failed", str(exc) or type(exc).__name__) from exc
+            raise NodeFailure("node_failed", str(exc) or type(exc).__name__) from exc
         if node.type == "router" and not any(
             e.label == result.label for e in self._wf().outgoing(node.id)
         ):
-            raise _NodeFailed(
+            raise NodeFailure(
                 "node_failed", f"router chose '{result.label}', no edge has it"
             )
         return result
@@ -301,7 +333,7 @@ class WorkflowEngine:
 
     def _node_error(self, node: Node, code: str, message: str) -> None:
         self._state.nodes[node.id].status = "error"
-        self._event("node.error", nodeId=node.id, message=message)
+        self._event("node.error", nodeId=node.id, code=code, message=message)
         if node.on_error == "continue" and node.type != "loop":
             self._state.outputs[node.id] = None
             self._set_outgoing(node, lambda _e: True)

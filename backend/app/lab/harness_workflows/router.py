@@ -137,6 +137,7 @@ async def start_run(projectId: str, workflowId: str) -> tuple[Response, int]:  #
             maker,
             current_app.extensions["jobs_runner"],
             _registry(),
+            current_app.extensions["lab_workflow_runner_deps"],
             _data_dir(),
             current_user().user_id,
             parse_uuid(projectId, "projectId"),

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import os
 
 from flask import Flask
 from sqlalchemy.exc import SQLAlchemyError
@@ -50,9 +51,15 @@ from app.lab.harness_plugins.router import blueprint as lab_harness_plugins_blue
 from app.lab.harness_projects.router import (
     blueprint as lab_harness_projects_blueprint,
 )
+from app.lab.harness_workflows.agent_runner import (
+    HarnessSettings,
+    NoSandboxCommandRunner,
+)
+from app.lab.harness_workflows.plugin_access import SandboxOnlyLauncher
 from app.lab.harness_workflows.router import (
     blueprint as lab_harness_workflows_blueprint,
 )
+from app.lab.harness_workflows.runners import RunnerDeps
 from app.lab.harness_workflows.runs import RunRegistry, recover_interrupted
 from app.lab.hf_connector.client import UrllibHubClient
 from app.lab.hf_connector.errors import HubError
@@ -66,6 +73,7 @@ from app.lab.machines.router import blueprint as lab_machines_blueprint
 from app.lab.machines.target import resolve_machine_target
 from app.lab.model_providers.probe import HttpProbe
 from app.lab.model_providers.router import blueprint as lab_model_providers_blueprint
+from app.lab.plugins.registry import PluginRegistry as HarnessPluginRegistry
 from app.lab.qualification.router import blueprint as lab_qualification_blueprint
 from app.lab.quantization.calibration.router import (
     blueprint as lab_calibration_blueprint,
@@ -162,6 +170,19 @@ def create_app(
     # Pinned pi launcher (P8.7); its bash commands run in the sandbox image.
     app.extensions["lab_harness"] = PiRunner(settings.pi_command)
     app.extensions["lab_harness_image"] = settings.sandbox_image
+    app.extensions["lab_workflow_runner_deps"] = RunnerDeps(
+        harness=HarnessSettings(
+            harness=app.extensions["lab_harness"],
+            sandbox=app.extensions["lab_sandbox"],
+            engines=app.extensions["lab_engine_manager"],
+            image=settings.sandbox_image,
+            host_env=os.environ,
+            hook_runner=NoSandboxCommandRunner(),
+        ),
+        registry=HarnessPluginRegistry(),
+        launcher=SandboxOnlyLauncher(),
+        cipher=app.extensions["hf_token_cipher"],
+    )
     app.extensions["lab_layer_source"] = (
         layer_source if layer_source is not None else TransformersHiddenStateSource()
     )

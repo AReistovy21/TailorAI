@@ -183,6 +183,34 @@ async def delete_plugin(session: AsyncSession, owner_id: UUID, plugin_id: str) -
     await session.commit()
 
 
+async def stored_plugin(
+    session: AsyncSession, owner_id: UUID, plugin_id: str
+) -> tuple[PluginManifest, list[str]] | None:
+    """Manifest and command of the owner's plugin, for a workflow run (P12.3c)."""
+    row = await session.scalar(
+        select(HarnessPlugin).where(
+            HarnessPlugin.owner_id == owner_id, HarnessPlugin.plugin_id == plugin_id
+        )
+    )
+    return None if row is None else (_manifest_of(row), list(row.command))
+
+
+async def plugin_secrets(
+    session: AsyncSession, cipher: TokenCipher | None, owner_id: UUID, plugin_id: str
+) -> dict[str, str]:
+    """Decrypted secrets of the owner's plugin; none without a cipher."""
+    if cipher is None:
+        return {}
+    rows = await session.execute(
+        select(HarnessPluginSecret.name, HarnessPluginSecret.ciphertext).where(
+            HarnessPluginSecret.owner_id == owner_id,
+            HarnessPluginSecret.plugin_id == plugin_id,
+        )
+    )
+    values = {name: cipher.decrypt(ciphertext) for name, ciphertext in rows}
+    return {name: value for name, value in values.items() if value}
+
+
 def require_cipher(cipher: TokenCipher | None) -> TokenCipher:
     if cipher is None:
         raise ServiceUnavailableError(

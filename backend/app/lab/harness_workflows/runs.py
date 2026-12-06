@@ -22,8 +22,10 @@ from app.core.jobs import service as jobs_service
 from app.core.jobs.runner import JobContext, JobFailure, JobHandler, JobRunner
 from app.lab.harness_projects import folders
 from app.lab.harness_projects.service import get_project
+from app.lab.harness_workflows.agent_runner import AgentScope
 from app.lab.harness_workflows.models import LIVE_STATUSES, HarnessWorkflowRun
-from app.lab.harness_workflows.runners import build_runners
+from app.lab.harness_workflows.plugin_access import RunPlugins, StoredPlugins
+from app.lab.harness_workflows.runners import RunnerDeps, build_runners
 from app.lab.harness_workflows.schemas import (
     WorkflowResume,
     WorkflowRunCreate,
@@ -31,6 +33,7 @@ from app.lab.harness_workflows.schemas import (
     WorkflowRunRead,
 )
 from app.lab.harness_workflows.service import get_workflow, require_no_live_run
+from app.lab.inference_profiles.service import get_profile
 from app.lab.machines.target import resolve_machine_target
 from app.lab.workflows.engine import (
     RunState,
@@ -68,6 +71,8 @@ type Command = tuple[str, str, dict[str, Any]]  # ("resume", node id, data) | wa
 @dataclass
 class _Live:
     engine: WorkflowEngine
+    plugins: RunPlugins | None = None  # stopped when the run ends
+    cancelled: threading.Event = field(default_factory=threading.Event)
     commands: queue.Queue[Command] = field(default_factory=queue.Queue)
 
 
@@ -222,6 +227,8 @@ def _make_handler(
             if error is not None:
                 raise JobFailure(error.code, "The workflow run failed.")
         finally:
+            if live.plugins is not None:
+                live.plugins.close()
             registry.remove(run_id)
 
     return handler
@@ -237,6 +244,7 @@ async def start_run(
     lab_maker: async_sessionmaker[AsyncSession],
     jobs: JobRunner,
     registry: RunRegistry,
+    deps: RunnerDeps,
     data_dir: Path,
     owner_id: uuid.UUID,
     project_id: uuid.UUID,
@@ -247,14 +255,26 @@ async def start_run(
     row = await get_workflow(lab_session, owner_id, project_id, workflow_id)
     await require_no_live_run(lab_session, row.id)
     workflow = Workflow.model_validate(row.graph)
+    context_size = await _context_size(lab_session, owner_id, project_id)
     run_id = uuid.uuid4()
     path = _events_path(data_dir, project_id, run_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.touch(exist_ok=False)
     sink = _Sink(path, lab_maker, run_id)
-    engine = WorkflowEngine(build_runners(), sink, _now)
+    plugins = RunPlugins(
+        deps.registry, StoredPlugins(lab_maker, deps.cipher, owner_id), deps.launcher
+    )
+    cancelled = threading.Event()
+    scope = AgentScope(
+        data_dir=data_dir,
+        project_id=project_id,
+        run_dir=path.parent / str(run_id),
+        context_size=context_size,
+        cancelled=cancelled.is_set,
+    )
+    engine = WorkflowEngine(build_runners(deps.harness, scope, plugins), sink, _now)
     sink.engine = engine
-    live = _Live(engine)
+    live = _Live(engine, plugins, cancelled)
     handler = _make_handler(
         lab_maker, registry, run_id, live, sink, workflow, data.input
     )
@@ -296,6 +316,20 @@ async def start_run(
     registry.add(run_id, live)
     jobs.submit(bound, job.id, job.machine_id)
     return WorkflowRunRead.model_validate(run)
+
+
+async def _context_size(
+    session: AsyncSession, owner_id: uuid.UUID, project_id: uuid.UUID
+) -> int | None:
+    """The context size of the project's inference profile, if it sets one."""
+    project = await get_project(session, owner_id, project_id)
+    if project.inference_profile_id is None:
+        return None
+    try:
+        profile = await get_profile(session, owner_id, project.inference_profile_id)
+    except NotFoundError:  # the profile was deleted: pi keeps its default
+        return None
+    return profile.context_size
 
 
 async def _drop_job(
@@ -424,6 +458,8 @@ async def cancel_run(
             live.commands.put(("wake", "", {}))
         else:
             live.engine.cancel()
+        # after engine.cancel: the node the kill ends is then seen as cancelled
+        live.cancelled.set()  # a running agent node kills its process tree
     await session.refresh(row)
     return WorkflowRunRead.model_validate(row)
 
