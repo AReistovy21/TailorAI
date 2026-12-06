@@ -44,6 +44,7 @@ from app.lab.plugins.manifest import (
 )
 from app.lab.plugins.markdown_files import Scope, hash_files, scan_control
 from app.lab.plugins.presets import get_preset, load_presets
+from app.lab.plugins.sandboxed_mcp import unsupported_command
 
 # Plugins that ship with the app; none yet.
 BUILTIN: tuple[PluginManifest, ...] = ()
@@ -122,11 +123,17 @@ def _check_command(command: object) -> list[str]:
             and "\0" not in p
             for p in command
         )
+        # the first part becomes the container's entrypoint: never a runtime flag
+        or command[0][0] in "[-"
     ):
         raise UnprocessableError(
             "command_invalid",
-            "The command must be a list of 1 to 20 non-empty strings.",
+            "The command must be a list of 1 to 20 non-empty strings, the first "
+            "not starting with '-' or '['.",
         )
+    reason = unsupported_command(command)
+    if reason is not None:
+        raise UnprocessableError("command_unsupported", reason)
     return list(command)
 
 

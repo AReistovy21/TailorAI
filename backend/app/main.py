@@ -60,7 +60,10 @@ from app.lab.harness_workflows.agent_runner import (
     HarnessSettings,
     NoSandboxCommandRunner,
 )
-from app.lab.harness_workflows.plugin_access import NativeLauncher
+from app.lab.harness_workflows.plugin_access import (
+    NativeLauncher,
+    SandboxMcpLauncher,
+)
 from app.lab.harness_workflows.router import (
     blueprint as lab_harness_workflows_blueprint,
 )
@@ -180,6 +183,8 @@ def create_app(
     app.extensions["lab_sandbox"] = ContainerSandbox(
         data_dir=settings.lab_data_dir, image=settings.sandbox_image
     )
+    if settings.sandbox_cleanup_on_start:
+        app.extensions["lab_sandbox"].remove_all()
     # Pinned pi launcher (P8.7); its bash commands run in the sandbox image.
     app.extensions["lab_harness"] = PiRunner(settings.pi_command)
     app.extensions["lab_harness_image"] = settings.sandbox_image
@@ -193,7 +198,7 @@ def create_app(
             hook_runner=NoSandboxCommandRunner(),
         ),
         registry=HarnessPluginRegistry(),
-        launcher=NativeLauncher(),
+        launcher=NativeLauncher(SandboxMcpLauncher(app.extensions["lab_sandbox"])),
         cipher=app.extensions["hf_token_cipher"],
     )
     app.extensions["lab_layer_source"] = (

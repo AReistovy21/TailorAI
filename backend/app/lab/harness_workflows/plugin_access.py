@@ -6,13 +6,16 @@ process; every text that leaves through here is redacted with them.
 
 import asyncio
 import logging
+import threading
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.errors import ServiceUnavailableError
 from app.core.hf_token.crypto import TokenCipher
 from app.lab.harness_plugins import service as plugins_service
 from app.lab.plugins.broker import (
@@ -25,12 +28,70 @@ from app.lab.plugins.broker import (
 )
 from app.lab.plugins.http_api import HttpApiPlugin, Transport, urllib_transport
 from app.lab.plugins.manifest import PluginManifest
+from app.lab.plugins.mcp import DEFAULT_ENV_ALLOWLIST
 from app.lab.plugins.presets import get_preset
 from app.lab.plugins.protocols import Plugin, ToolResult
 from app.lab.plugins.registry import PluginRegistry, UnknownPluginError
+from app.lab.plugins.sandboxed_mcp import SandboxedMcpPlugin, unsupported_command
+from app.lab.sandbox.service import SandboxLimits, StdioContainer
 from app.lab.workflows.engine import NodeFailure
 
-SANDBOX_LAUNCHER_MESSAGE = "MCP servers need the sandbox launcher, not built yet."
+# The container's lifetime; a later call after it starts a new one.
+MCP_LIFETIME_S = 900.0
+MCP_LIMITS = SandboxLimits(timeout_s=MCP_LIFETIME_S, cpus=0.5, memory_mb=256, pids=32)
+MCP_MAX_LINE_BYTES = 65_536
+# MCP containers running at once on this app process, all users together.
+# shortcut: one global count, not per owner; upgrade if users starve each other.
+MCP_SLOTS = threading.BoundedSemaphore(2)
+# What the container runtime CLI (not the container) needs from the host env.
+RUNTIME_CLI_ENV: tuple[str, ...] = (
+    *DEFAULT_ENV_ALLOWLIST,
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "PROGRAMDATA",
+    "SYSTEMDRIVE",
+    "XDG_RUNTIME_DIR",
+    "DOCKER_HOST",
+    "DOCKER_CONTEXT",
+    "DOCKER_CONFIG",
+    "DOCKER_CERT_PATH",
+    "DOCKER_TLS_VERIFY",
+    "CONTAINER_HOST",
+)
+# A secret is in the CLI's env too: these names would steer the runtime itself.
+# shortcut: a fixed list of known runtime/Go variables; upgrade if a runtime adds
+# more. Go variables are refused by exact name, so GOOGLE_API_KEY stays usable.
+_CLI_RESERVED_PREFIXES: tuple[str, ...] = (
+    "DOCKER",
+    "PODMAN",
+    "CONTAINER",
+    "BUILDKIT",
+    "XDG_",
+    "REGISTRIES_",
+    "REGISTRY",
+    "OTEL_",
+    "STORAGE_",
+)
+_CLI_RESERVED_NAMES: frozenset[str] = frozenset(
+    {
+        "TMPDIR",
+        "GODEBUG",
+        "GOGC",
+        "GOMAXPROCS",
+        "GOMEMLIMIT",
+        "GOTRACEBACK",
+        "GOCOVERDIR",
+        "GOFLAGS",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "NO_PROXY",
+        "ALL_PROXY",
+        *RUNTIME_CLI_ENV,
+    }
+)
 
 logger = logging.getLogger(__name__)
 
@@ -56,35 +117,119 @@ class PluginSource(Protocol):
 
 
 class McpLauncher(Protocol):
-    """Builds the process of a stored MCP plugin (not started yet)."""
+    """Builds the process of a stored plugin (not started yet)."""
 
-    def launch(self, stored: StoredPlugin, secrets: Mapping[str, str]) -> Plugin:
-        """A plugin for `stored` whose process gets `secrets`; raises when refused."""
+    def launch(
+        self, stored: StoredPlugin, secrets: Mapping[str, str], workdir: Path
+    ) -> Plugin:
+        """A plugin for `stored` whose process gets `secrets` and may see only
+        `workdir` (the project's `work/`); raises when refused."""
         ...
 
 
 class McpLaunchRefusedError(RuntimeError):
-    """The launcher does not start this plugin."""
+    """The launcher does not start this plugin; `code` is the node's error code."""
+
+    def __init__(self, message: str, code: str = "plugin_not_available") -> None:
+        super().__init__(message)
+        self.code = code
 
 
-class SandboxOnlyLauncher:
-    """Production launcher: a stored argv is user input, never run on the host."""
+class StdioSandbox(Protocol):
+    """The part of the D3 sandbox that runs a long-lived stdio server."""
 
-    # shortcut: refuses every MCP server; upgrade with a launcher that starts the
-    # server inside the D3 sandbox (P12.7+).
-    def launch(self, stored: StoredPlugin, secrets: Mapping[str, str]) -> Plugin:
-        raise McpLaunchRefusedError(SANDBOX_LAUNCHER_MESSAGE)
+    def stdio_container(
+        self,
+        argv: Sequence[str],
+        workdir: Path,
+        limits: SandboxLimits,
+        env_names: Sequence[str],
+    ) -> StdioContainer:
+        """The container command, not started."""
+        ...
+
+    def kill(self, container: StdioContainer) -> None:
+        """Kill and remove the container."""
+        ...
+
+
+def _steers_runtime_cli(name: str) -> bool:
+    upper = name.upper()
+    return upper in _CLI_RESERVED_NAMES or upper.startswith(_CLI_RESERVED_PREFIXES)
+
+
+class SandboxMcpLauncher:
+    """Starts a user MCP server only inside the D3 container (D16): network off,
+    read-only root, `work/` mounted read-only, secrets passed by name only."""
+
+    def __init__(
+        self, sandbox: StdioSandbox, slots: threading.BoundedSemaphore = MCP_SLOTS
+    ) -> None:
+        self._sandbox = sandbox
+        self._slots = slots
+
+    def launch(
+        self, stored: StoredPlugin, secrets: Mapping[str, str], workdir: Path
+    ) -> Plugin:
+        reason = unsupported_command(stored.command)
+        if reason is not None:
+            raise McpLaunchRefusedError(reason, "command_unsupported")
+        if any(_steers_runtime_cli(name) for name in secrets):
+            raise McpLaunchRefusedError(
+                "A secret name of this plugin is reserved for the container runtime."
+            )
+        # a work/ linked out of its project must not be mounted
+        if not workdir.resolve().is_relative_to(workdir.parent.resolve()):
+            raise McpLaunchRefusedError("The project's work folder is not valid.")
+        if not self._slots.acquire(blocking=False):
+            raise McpLaunchRefusedError(
+                "Too many plugin servers are running, try again shortly."
+            )
+        try:
+            return self._build(stored, secrets, workdir)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def _build(
+        self, stored: StoredPlugin, secrets: Mapping[str, str], workdir: Path
+    ) -> Plugin:
+        try:
+            container = self._sandbox.stdio_container(
+                stored.command, workdir, MCP_LIMITS, sorted(secrets)
+            )
+        except ServiceUnavailableError as error:
+            raise McpLaunchRefusedError(error.message, error.code) from None
+        except ValueError:  # UnsafePathError included; the text may hold a path
+            raise McpLaunchRefusedError(
+                "The plugin command or work folder is not valid."
+            ) from None
+        return SandboxedMcpPlugin(
+            stored.manifest,
+            container.argv,
+            kill_container=lambda: self._sandbox.kill(container),
+            lifetime_s=MCP_LIFETIME_S,
+            release=self._slots.release,
+            secrets=secrets,
+            env_allowlist=RUNTIME_CLI_ENV,
+            max_line_bytes=MCP_MAX_LINE_BYTES,
+        )
 
 
 class NativeLauncher:
-    """Builds the HTTP API plugin of a stored preset; MCP servers stay refused."""
+    """Builds the HTTP API plugin of a stored preset; MCP servers go to `mcp`."""
 
-    def __init__(self, transport: Transport = urllib_transport) -> None:
+    def __init__(
+        self, mcp: McpLauncher, transport: Transport = urllib_transport
+    ) -> None:
+        self._mcp = mcp
         self._transport = transport
 
-    def launch(self, stored: StoredPlugin, secrets: Mapping[str, str]) -> Plugin:
+    def launch(
+        self, stored: StoredPlugin, secrets: Mapping[str, str], workdir: Path
+    ) -> Plugin:
         if stored.manifest.kind != "native":
-            return SandboxOnlyLauncher().launch(stored, secrets)
+            return self._mcp.launch(stored, secrets, workdir)
         # the spec comes from the catalog by id: the stored row (hosts, paths,
         # nodes) is user data and is never used to build a call
         preset = get_preset(stored.manifest.id)
@@ -107,9 +252,11 @@ class RunPlugins:
         run_registry: PluginRegistry | None = None,
         *,
         enabled: frozenset[str],
+        workdir: Path,
         tool_modes: Mapping[str, Mapping[str, str]] | None = None,
     ) -> None:
         self._enabled = enabled
+        self._workdir = workdir
         self._modes = tool_modes or {}
         self._shared = shared
         self._source = source
@@ -195,11 +342,14 @@ class RunPlugins:
     def close(self) -> None:
         """Stop every plugin this run started."""
         for plugin in self._run.list():
-            try:
-                plugin.stop()
-            except Exception as exc:  # noqa: BLE001  # stopping the others matters more
-                logger.warning("plugin stop failed: %s", type(exc).__name__)
-            self._run.unregister(plugin.manifest.id)
+            self._discard(plugin)
+
+    def _discard(self, plugin: Plugin) -> None:
+        try:
+            plugin.stop()
+        except Exception as exc:  # noqa: BLE001  # stopping the others matters more
+            logger.warning("plugin stop failed: %s", type(exc).__name__)
+        self._run.unregister(plugin.manifest.id)
 
     def _require_enabled(self, plugin_id: str) -> None:
         if plugin_id not in self._enabled:
@@ -209,18 +359,21 @@ class RunPlugins:
         self._require_enabled(plugin_id)
         for registry in (self._shared, self._run):
             try:
-                registry.get(plugin_id)
-                return registry
+                found = registry.get(plugin_id)
             except UnknownPluginError:
-                pass
+                continue
+            if registry is self._shared or found.health():
+                return registry
+            # lifetime over or crashed: the next call starts a fresh one
+            self._discard(found)
         stored = self._source.find(plugin_id)
         if stored is None:
             raise NodeFailure("plugin_not_available", "The plugin is not available.")
         secrets = self.resolve_secrets(stored.manifest)
         try:
-            plugin = self._launcher.launch(stored, secrets)
+            plugin = self._launcher.launch(stored, secrets, self._workdir)
         except McpLaunchRefusedError as error:
-            raise NodeFailure("plugin_not_available", str(error)) from None
+            raise NodeFailure(error.code, str(error)) from None
         try:
             plugin.start()
         except Exception as exc:  # noqa: BLE001  # the text may hold a secret

@@ -30,6 +30,9 @@ class Settings:
     lab_data_dir: Path = DEFAULT_LAB_DATA_DIR
     local_model_path: str = DEFAULT_LOCAL_MODEL_PATH
     sandbox_image: str = DEFAULT_SANDBOX_IMAGE
+    # Remove orphan sandbox containers at start; off for tests, which share the
+    # host's runtime with a running dev server.
+    sandbox_cleanup_on_start: bool = False
     # Launcher of the pinned pi harness (P8.7) as an argv string, e.g.
     # `node <pi>/dist/bundle/cli.js` (a .cmd launcher is refused on Windows);
     # split with shlex, never run by a shell.
@@ -81,6 +84,7 @@ class Settings:
             local_model_path=os.environ.get("LOCAL_MODEL_PATH")
             or DEFAULT_LOCAL_MODEL_PATH,
             sandbox_image=os.environ.get("SANDBOX_IMAGE") or DEFAULT_SANDBOX_IMAGE,
+            sandbox_cleanup_on_start=True,
             pi_command=os.environ.get("PI_COMMAND") or None,
             llama_cpp_dir=Path(d) if (d := os.environ.get("LLAMA_CPP_DIR")) else None,
             llama_convert_python=os.environ.get("LLAMA_CONVERT_PYTHON") or None,

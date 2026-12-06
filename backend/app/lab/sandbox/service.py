@@ -75,6 +75,7 @@ _CONTAINER_NAME_RE: re.Pattern[str] = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$"
 _RUN_ID_RE: re.Pattern[str] = re.compile(r"^[0-9a-f]{16}$")
 _IMAGE_ID_RE: re.Pattern[str] = re.compile(r"^(sha256:)?[0-9a-f]{64}$")
 _SANDBOX_NAME_RE: re.Pattern[str] = re.compile(r"^tailor-sbx-(\d+)-[0-9a-f]{16}$")
+_ENV_NAME_RE: re.Pattern[str] = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _FORBIDDEN_PART_CHARS: tuple[str, ...] = (":",)
 # `--mount` is parsed as CSV: a comma or quote anywhere in the source path
 # (data dir included) would add mount options.
@@ -138,6 +139,15 @@ class SandboxStatus:
 
 
 @dataclass(frozen=True)
+class StdioContainer:
+    """A prepared container that talks over stdin/stdout; `argv` is not run yet."""
+
+    argv: list[str]
+    runtime: ContainerRuntime
+    name: str
+
+
+@dataclass(frozen=True)
 class ProcessOutput:
     """Raw output of a bounded subprocess invocation."""
 
@@ -190,8 +200,15 @@ def build_run_args(
     workdir: Path,
     data_dir: Path,
     limits: SandboxLimits,
+    *,
+    interactive: bool = False,
+    env_names: Sequence[str] = (),
 ) -> list[str]:
-    """Build the Docker/Podman argument list enforcing every decision-D3 guard."""
+    """Build the Docker/Podman argument list enforcing every decision-D3 guard.
+
+    `interactive` keeps stdin open (`-i`); `env_names` are passed as `--env NAME`,
+    so the runtime copies each value from its own environment: never in argv.
+    """
     if runtime is None:
         raise ServiceUnavailableError(
             "sandbox_unavailable",
@@ -209,6 +226,8 @@ def build_run_args(
     # parsed as JSON by Podman, `-` would read as a flag.
     if not argv[0] or argv[0][0] in "[-":
         raise ValueError("sandbox command executable is invalid")
+    if not all(_ENV_NAME_RE.fullmatch(name) for name in env_names):
+        raise ValueError("sandbox env names are invalid")
 
     resolved_workdir = validate_workdir(data_dir, workdir)
     mount = f"type=bind,source={resolved_workdir},target={CONTAINER_WORKDIR}"
@@ -219,6 +238,7 @@ def build_run_args(
     return [
         runtime,
         "run",
+        *(["-i"] if interactive else []),
         "--rm",
         "--name",
         container_name,
@@ -264,6 +284,7 @@ def build_run_args(
         mount,
         "--workdir",
         CONTAINER_WORKDIR,
+        *(arg for name in env_names for arg in ("--env", name)),
         "--entrypoint",
         argv[0],
         image,
@@ -454,19 +475,16 @@ class ContainerSandbox:
             reason=None,
         )
 
-    def run(
+    def _prepare(
         self,
         argv: Sequence[str],
         workdir: Path,
-        limits: SandboxLimits | None = None,
-        should_cancel: Callable[[], bool] | None = None,
-    ) -> SandboxResult:
-        """Execute `argv` inside an isolated ephemeral container; no fallback.
-
-        `should_cancel` is polled every `CANCEL_POLL_S` while the code runs; when
-        it turns true the container is killed and the result has `cancelled=True`.
-        """
-        active_limits = limits if limits is not None else SandboxLimits()
+        limits: SandboxLimits,
+        *,
+        interactive: bool = False,
+        env_names: Sequence[str] = (),
+    ) -> StdioContainer:
+        """Check workdir, runtime and image, then build the container command."""
         resolved_workdir = validate_workdir(self._data_dir, workdir)
         if not resolved_workdir.is_dir():
             raise UnsafePathError(
@@ -489,7 +507,7 @@ class ContainerSandbox:
         self._sweep_dead_containers(runtime)
 
         run_id = secrets.token_hex(8)
-        deadline = math.ceil(self._clock() + active_limits.timeout_s)
+        deadline = math.ceil(self._clock() + limits.timeout_s)
         container_name = f"tailor-sbx-{deadline}-{run_id}"
         cmd = build_run_args(
             runtime=runtime,
@@ -499,8 +517,67 @@ class ContainerSandbox:
             argv=argv,
             workdir=resolved_workdir,
             data_dir=self._data_dir,
-            limits=active_limits,
+            limits=limits,
+            interactive=interactive,
+            env_names=env_names,
         )
+        return StdioContainer(argv=cmd, runtime=runtime, name=container_name)
+
+    def stdio_container(
+        self,
+        argv: Sequence[str],
+        workdir: Path,
+        limits: SandboxLimits,
+        env_names: Sequence[str],
+    ) -> StdioContainer:
+        """The command of a container that keeps stdin open, for a long-lived
+        stdio server; the caller spawns it and must call `kill` when done.
+
+        `limits.timeout_s` is the container's lifetime: the dead-container sweep
+        removes it after that, and the caller must stop it by then.
+        """
+        return self._prepare(
+            argv, workdir, limits, interactive=True, env_names=env_names
+        )
+
+    def remove_all(self) -> None:
+        """Remove every labelled sandbox container (at app start: anything left
+        is an orphan of a crashed process); never raises."""
+        runtimes: tuple[ContainerRuntime, ...] = ("docker", "podman")
+        for runtime in runtimes:
+            if self._which(runtime) is None:
+                continue
+            listing = [runtime, "ps", "-a", "--filter", f"label={SANDBOX_LABEL}", "-q"]
+            try:
+                out = self._runner(listing, CLEANUP_TIMEOUT_S, PROBE_MAX_BYTES)
+                ids = out.stdout.split()
+                if out.exit_code != 0 or out.timed_out or not ids:
+                    continue
+                self._runner(
+                    [runtime, "rm", "-f", *ids], CLEANUP_TIMEOUT_S, PROBE_MAX_BYTES
+                )
+            except OSError as exc:
+                logger.warning("sandbox cleanup failed: %s", type(exc).__name__)
+
+    def kill(self, container: StdioContainer) -> None:
+        """Kill and remove a container returned by `stdio_container`."""
+        self._force_stop(container.runtime, container.name)
+
+    def run(
+        self,
+        argv: Sequence[str],
+        workdir: Path,
+        limits: SandboxLimits | None = None,
+        should_cancel: Callable[[], bool] | None = None,
+    ) -> SandboxResult:
+        """Execute `argv` inside an isolated ephemeral container; no fallback.
+
+        `should_cancel` is polled every `CANCEL_POLL_S` while the code runs; when
+        it turns true the container is killed and the result has `cancelled=True`.
+        """
+        active_limits = limits if limits is not None else SandboxLimits()
+        prepared = self._prepare(argv, workdir, active_limits)
+        runtime, container_name, cmd = prepared.runtime, prepared.name, prepared.argv
         finished, cancelled = threading.Event(), threading.Event()
         watcher = None
         if should_cancel is not None:
