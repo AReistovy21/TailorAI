@@ -55,6 +55,7 @@ export interface TranslationDictionary {
     tabListLabel: string;
     accountTabLabel: string;
     inferenceProfilesTabLabel: string;
+    pageTransition: { label: string; description: string };
     loadingStatus: string;
     loadErrorFallback: string;
     hfToken: {
@@ -1558,6 +1559,10 @@ export const it: TranslationDictionary = {
     tabListLabel: 'Sezioni Impostazioni',
     accountTabLabel: 'Account e token',
     inferenceProfilesTabLabel: 'Profili di inferenza',
+    pageTransition: {
+      label: 'Animazione al cambio pagina',
+      description: 'Mostra il logo disegnato a schermo intero quando cambi pagina. Si disattiva da sola se il sistema chiede meno movimento.',
+    },
     loadingStatus: 'Verifica dello stato del token…',
     loadErrorFallback: 'Impossibile leggere lo stato del token Hugging Face.',
     hfToken: {

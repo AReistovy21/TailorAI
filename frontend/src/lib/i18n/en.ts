@@ -57,6 +57,10 @@ export const en: TranslationDictionary = {
     tabListLabel: 'Settings sections',
     accountTabLabel: 'Account & tokens',
     inferenceProfilesTabLabel: 'Inference profiles',
+    pageTransition: {
+      label: 'Page transition animation',
+      description: 'Shows the logo drawn full screen when you change page. Turned off automatically if your system asks for reduced motion.',
+    },
     loadingStatus: 'Checking token status…',
     loadErrorFallback: 'Unable to read Hugging Face token status.',
     hfToken: {
