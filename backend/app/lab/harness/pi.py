@@ -99,14 +99,16 @@ def build_env(
     return env
 
 
-def build_models_json(base_url: str, model: str) -> dict[str, object]:
+def build_models_json(
+    base_url: str, model: str, api_key: str | None = None
+) -> dict[str, object]:
     """pi's `models.json`: one OpenAI-compatible provider, the engine's model."""
     return {
         "providers": {
             PROVIDER: {
                 "baseUrl": base_url,
                 "api": "openai-completions",
-                "apiKey": DUMMY_API_KEY,
+                "apiKey": api_key or DUMMY_API_KEY,
                 "models": [
                     {
                         "id": model,

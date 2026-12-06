@@ -13,6 +13,7 @@ from app.db.core import get_core_session
 from app.lab.harness import service
 from app.lab.harness.process import HarnessRunner
 from app.lab.harness.schemas import HarnessPageQuery, HarnessRunCreate
+from app.lab.harness_remote_engine.service import load_engine
 
 blueprint = Blueprint("lab_harness", __name__, url_prefix="/api/lab/harness")
 
@@ -33,8 +34,12 @@ def _harness() -> HarnessRunner:
     return harness
 
 
-def _engine_url() -> str | None:
-    return service.running_engine_url(current_app.extensions["lab_engine_manager"])
+async def _engine(core_session: AsyncSession) -> service.Engine | None:
+    """The user's saved remote engine first, else the local engine session."""
+    remote = await load_engine(
+        core_session, current_app.extensions["hf_token_cipher"], current_user().user_id
+    )
+    return remote or service.local_engine(current_app.extensions["lab_engine_manager"])
 
 
 def _run_id(value: str) -> uuid.UUID:
@@ -47,8 +52,10 @@ def _run_id(value: str) -> uuid.UUID:
 @blueprint.get("")
 @require_login
 async def get_harness_status() -> Response:
+    async with get_core_session() as core_session:
+        engine = await _engine(core_session)
     status = service.harness_status(
-        _harness(), current_app.extensions["lab_sandbox"], _engine_url()
+        _harness(), current_app.extensions["lab_sandbox"], engine
     )
     return jsonify(status.model_dump(by_alias=True))
 
@@ -65,7 +72,7 @@ async def start_harness_run() -> tuple[Response, int]:
             current_app.extensions["jobs_runner"],
             _harness(),
             current_app.extensions["lab_sandbox"],
-            _engine_url(),
+            await _engine(core_session),
             current_app.extensions["lab_data_dir"],
             current_app.extensions["lab_harness_image"],
             os.environ,

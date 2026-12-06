@@ -88,6 +88,15 @@ class EngineSessions(Protocol):
 
 
 @dataclass(frozen=True)
+class Engine:
+    """The OpenAI-compatible endpoint pi talks to: local session or remote engine."""
+
+    base_url: str
+    model: str | None = None  # None: asked from the engine
+    api_key: str | None = None  # None: the local engine checks no key
+
+
+@dataclass(frozen=True)
 class RunPaths:
     """Folders and files of one run, all under `<data dir>/harness/<run id>`."""
 
@@ -96,6 +105,11 @@ class RunPaths:
     home: Path
     agent: Path
     events: Path
+
+
+def local_engine(manager: EngineSessions) -> Engine | None:
+    url = running_engine_url(manager)
+    return None if url is None else Engine(url)
 
 
 def running_engine_url(manager: EngineSessions) -> str | None:
@@ -110,7 +124,7 @@ def running_engine_url(manager: EngineSessions) -> str | None:
 
 
 def harness_status(
-    harness: HarnessRunner, sandbox: SandboxStatusSource, engine_url: str | None
+    harness: HarnessRunner, sandbox: SandboxStatusSource, engine: Engine | None
 ) -> HarnessStatusRead:
     """The reasons a run cannot start, in a fixed order; none means available."""
     version = harness.version()
@@ -122,7 +136,7 @@ def harness_status(
     sandbox_status = sandbox.status()
     if not sandbox_status.available:
         reasons.append("sandbox_unavailable")
-    if engine_url is None:
+    if engine is None:
         reasons.append("engine_not_running")
     return HarnessStatusRead(
         available=not reasons,
@@ -263,16 +277,15 @@ def _make_handler(
     paths: RunPaths,
     data_dir: Path,
     image: str,
-    engine_url: str,
+    engine: Engine,
     host_env: Mapping[str, str],
     data: HarnessRunCreate,
 ) -> JobHandler:
     def run(ctx: JobContext, sink: _EventSink) -> tuple[HarnessRunStatus, str | None]:
         # the id can be a host path (llama-server): it only goes to the server
-        model = served_model(engine_url) or FALLBACK_MODEL
-        (paths.agent / "models.json").write_text(
-            json.dumps(build_models_json(engine_url, model)), encoding="utf-8"
-        )
+        model = engine.model or served_model(engine.base_url) or FALLBACK_MODEL
+        models = build_models_json(engine.base_url, model, engine.api_key)
+        (paths.agent / "models.json").write_text(json.dumps(models), encoding="utf-8")
         sandbox = shim_argv(data_dir, paths.work, image)
         env = build_env(paths.agent, paths.home, sandbox, host_env)
         argv = build_argv(EXTENSION_PATH, model, data.task)
@@ -298,9 +311,8 @@ def _make_handler(
             status, code = "failed", "harness_error"
         finally:
             shutil.rmtree(paths.home, ignore_errors=True)  # throwaway HOME
-            shutil.rmtree(
-                paths.agent, ignore_errors=True
-            )  # models.json holds the model id
+            # models.json holds the model id and the remote engine's key
+            shutil.rmtree(paths.agent, ignore_errors=True)
         ctx.log(
             json.dumps(
                 {
@@ -338,7 +350,7 @@ async def start_run(
     jobs: JobRunner,
     harness: HarnessRunner,
     sandbox: SandboxStatusSource,
-    engine_url: str | None,
+    engine: Engine | None,
     data_dir: Path,
     image: str,
     host_env: Mapping[str, str],
@@ -355,7 +367,7 @@ async def start_run(
         jobs,
         harness,
         sandbox,
-        engine_url,
+        engine,
         data_dir,
         image,
         host_env,
@@ -372,7 +384,7 @@ async def start_seeded_run(
     jobs: JobRunner,
     harness: HarnessRunner,
     sandbox: SandboxStatusSource,
-    engine_url: str | None,
+    engine: Engine | None,
     data_dir: Path,
     image: str,
     host_env: Mapping[str, str],
@@ -393,7 +405,7 @@ async def start_seeded_run(
         jobs,
         harness,
         sandbox,
-        engine_url,
+        engine,
         data_dir,
         image,
         host_env,
@@ -410,7 +422,7 @@ async def _start(
     jobs: JobRunner,
     harness: HarnessRunner,
     sandbox: SandboxStatusSource,
-    engine_url: str | None,
+    engine: Engine | None,
     data_dir: Path,
     image: str,
     host_env: Mapping[str, str],
@@ -419,8 +431,8 @@ async def _start(
     seed_files: Mapping[str, bytes],
     slot_kinds: Sequence[str],
 ) -> HarnessRunRead:
-    status = harness_status(harness, sandbox, engine_url)
-    if status.reasons or engine_url is None:
+    status = harness_status(harness, sandbox, engine)
+    if status.reasons or engine is None:
         reason = status.reasons[0]
         raise ConflictError(reason, _REASON_MESSAGES[reason])
     target = resolve_machine_target(None)
@@ -435,7 +447,7 @@ async def _start(
             paths,
             data_dir,
             image,
-            engine_url,
+            engine,
             host_env,
             data,
         )
