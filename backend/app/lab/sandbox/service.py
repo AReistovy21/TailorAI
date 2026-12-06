@@ -203,11 +203,14 @@ def build_run_args(
     *,
     interactive: bool = False,
     env_names: Sequence[str] = (),
+    network: bool = False,
 ) -> list[str]:
     """Build the Docker/Podman argument list enforcing every decision-D3 guard.
 
     `interactive` keeps stdin open (`-i`); `env_names` are passed as `--env NAME`,
     so the runtime copies each value from its own environment: never in argv.
+    `network` (owner decision, user MCP servers only) gives the container full
+    internet access; every other run keeps `--network none`.
     """
     if runtime is None:
         raise ServiceUnavailableError(
@@ -249,7 +252,9 @@ def build_run_args(
         "--pull",
         "never",
         "--network",
-        "none",
+        "bridge" if network else "none",
+        # npx and pip need a writable home; the root is read-only
+        *(["--env", "HOME=/tmp"] if network else []),
         # the daemon's json-file log is uncapped; our own capture is the only copy
         "--log-driver",
         "none",
@@ -483,6 +488,7 @@ class ContainerSandbox:
         *,
         interactive: bool = False,
         env_names: Sequence[str] = (),
+        network: bool = False,
     ) -> StdioContainer:
         """Check workdir, runtime and image, then build the container command."""
         resolved_workdir = validate_workdir(self._data_dir, workdir)
@@ -520,6 +526,7 @@ class ContainerSandbox:
             limits=limits,
             interactive=interactive,
             env_names=env_names,
+            network=network,
         )
         return StdioContainer(argv=cmd, runtime=runtime, name=container_name)
 
@@ -529,6 +536,7 @@ class ContainerSandbox:
         workdir: Path,
         limits: SandboxLimits,
         env_names: Sequence[str],
+        network: bool = False,
     ) -> StdioContainer:
         """The command of a container that keeps stdin open, for a long-lived
         stdio server; the caller spawns it and must call `kill` when done.
@@ -537,7 +545,12 @@ class ContainerSandbox:
         removes it after that, and the caller must stop it by then.
         """
         return self._prepare(
-            argv, workdir, limits, interactive=True, env_names=env_names
+            argv,
+            workdir,
+            limits,
+            interactive=True,
+            env_names=env_names,
+            network=network,
         )
 
     def remove_all(self) -> None:

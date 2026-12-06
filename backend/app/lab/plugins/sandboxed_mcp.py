@@ -1,10 +1,9 @@
 """A user MCP server run inside the D3 sandbox container (decision D16).
 
-The container image has Python only and no network at run time, so Node-based
-servers (npx, node) cannot start there: they are refused with a clear reason.
+The container has full network access (owner decision 2026-12-07) and the image
+has Python and Node, so `npx` and `python -m` servers both start.
 """
 
-import re
 import threading
 from collections.abc import Callable, Mapping, Sequence
 
@@ -15,24 +14,6 @@ from app.lab.plugins.mcp import (
     McpError,
     McpPlugin,
 )
-
-NODE_COMMANDS: frozenset[str] = frozenset(
-    {"node", "nodejs", "npx", "npm", "pnpm", "pnpx", "yarn", "bun", "bunx", "deno"}
-)
-NODE_UNSUPPORTED_MESSAGE: str = (
-    "Node-based MCP servers (npx, node) are not available in this version: the "
-    "sandbox has Python only and no network access. Use a Python server "
-    "(python -m <module>) or a script in the project's work folder."
-)
-_SUFFIX_RE = re.compile(r"\.(exe|cmd|bat|ps1)$")
-
-
-def unsupported_command(command: Sequence[str]) -> str | None:
-    """Why the sandbox cannot run `command`, or None."""
-    name = re.split(r"[\\/]", command[0])[-1].lower() if command else ""
-    return (
-        NODE_UNSUPPORTED_MESSAGE if _SUFFIX_RE.sub("", name) in NODE_COMMANDS else None
-    )
 
 
 class SandboxedMcpPlugin(McpPlugin):

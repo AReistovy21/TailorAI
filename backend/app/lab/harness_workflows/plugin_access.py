@@ -34,7 +34,7 @@ from app.lab.plugins.presets import get_preset
 from app.lab.plugins.protocols import Plugin, ToolResult
 from app.lab.plugins.registry import PluginRegistry, UnknownPluginError
 from app.lab.plugins.remote_mcp import RemoteMcpConnector, RemoteMcpPlugin, RemoteSpec
-from app.lab.plugins.sandboxed_mcp import SandboxedMcpPlugin, unsupported_command
+from app.lab.plugins.sandboxed_mcp import SandboxedMcpPlugin
 from app.lab.sandbox.service import SandboxLimits, StdioContainer
 from app.lab.workflows.engine import NodeFailure
 
@@ -149,6 +149,7 @@ class StdioSandbox(Protocol):
         workdir: Path,
         limits: SandboxLimits,
         env_names: Sequence[str],
+        network: bool,
     ) -> StdioContainer:
         """The container command, not started."""
         ...
@@ -164,8 +165,9 @@ def _steers_runtime_cli(name: str) -> bool:
 
 
 class SandboxMcpLauncher:
-    """Starts a user MCP server only inside the D3 container (D16): network off,
-    read-only root, `work/` mounted read-only, secrets passed by name only."""
+    """Starts a user MCP server only inside the D3 container (D16): full network
+    access (owner decision 2026-12-07), read-only root, `work/` mounted read-only,
+    secrets passed by name only."""
 
     def __init__(
         self, sandbox: StdioSandbox, slots: threading.BoundedSemaphore = MCP_SLOTS
@@ -176,9 +178,6 @@ class SandboxMcpLauncher:
     def launch(
         self, stored: StoredPlugin, secrets: Mapping[str, str], workdir: Path
     ) -> Plugin:
-        reason = unsupported_command(stored.command)
-        if reason is not None:
-            raise McpLaunchRefusedError(reason, "command_unsupported")
         if any(_steers_runtime_cli(name) for name in secrets):
             raise McpLaunchRefusedError(
                 "A secret name of this plugin is reserved for the container runtime."
@@ -201,7 +200,7 @@ class SandboxMcpLauncher:
     ) -> Plugin:
         try:
             container = self._sandbox.stdio_container(
-                stored.command, workdir, MCP_LIMITS, sorted(secrets)
+                stored.command, workdir, MCP_LIMITS, sorted(secrets), network=True
             )
         except ServiceUnavailableError as error:
             raise McpLaunchRefusedError(error.message, error.code) from None
