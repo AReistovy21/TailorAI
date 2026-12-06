@@ -16,7 +16,7 @@
       "api.bitbucket.org"
     ],
     "writes": true,
-    "destructive": false
+    "destructive": true
   },
   "auth": {
     "header": "Authorization",
@@ -144,6 +144,169 @@
           "source.branch.name": "source",
           "destination.branch.name": "destination"
         },
+        "headers": {
+          "Accept": "application/json"
+        }
+      }
+    },
+    {
+      "id": "get_pull_request",
+      "title": "Get pull request",
+      "description": "One pull request.",
+      "writes": false,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "workspace",
+          "repo",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "GET",
+        "host": "api.bitbucket.org",
+        "path": "/2.0/repositories/{workspace}/{repo}/pullrequests/{id}",
+        "headers": {
+          "Accept": "application/json"
+        }
+      }
+    },
+    {
+      "id": "list_pull_requests",
+      "title": "List pull requests",
+      "description": "Pull requests of one repository.",
+      "writes": false,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "state": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "pagelen": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "workspace",
+          "repo"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "GET",
+        "host": "api.bitbucket.org",
+        "path": "/2.0/repositories/{workspace}/{repo}/pullrequests",
+        "query": {
+          "state": "state",
+          "pagelen": "pagelen"
+        },
+        "headers": {
+          "Accept": "application/json"
+        }
+      }
+    },
+    {
+      "id": "comment_pull_request",
+      "title": "Comment on pull request",
+      "description": "Add a comment.",
+      "writes": true,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "id": {
+            "type": "integer"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 10000
+          }
+        },
+        "required": [
+          "workspace",
+          "repo",
+          "id",
+          "content"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "POST",
+        "host": "api.bitbucket.org",
+        "path": "/2.0/repositories/{workspace}/{repo}/pullrequests/{id}/comments",
+        "body": {
+          "content.raw": "content"
+        },
+        "headers": {
+          "Accept": "application/json"
+        }
+      }
+    },
+    {
+      "id": "merge_pull_request",
+      "title": "Merge pull request",
+      "description": "Merge a pull request.",
+      "writes": true,
+      "destructive": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "workspace",
+          "repo",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "POST",
+        "host": "api.bitbucket.org",
+        "path": "/2.0/repositories/{workspace}/{repo}/pullrequests/{id}/merge",
         "headers": {
           "Accept": "application/json"
         }

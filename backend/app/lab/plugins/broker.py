@@ -48,15 +48,17 @@ class CredentialBroker:
 class ApprovalPolicy:
     """Whether a tool call runs, waits for the user, or is refused."""
 
-    def decide(self, manifest: PluginManifest, tool: str) -> Decision:
-        """Undeclared tools deny; writing or destructive ones ask; read-only allow."""
+    def decide(
+        self, manifest: PluginManifest, tool: str, override: Decision | None = None
+    ) -> Decision:
+        """Undeclared tools deny, whatever the override; else the user's override
+        wins; else writing or destructive tools ask and read-only ones allow."""
         node = next((n for n in manifest.nodes if n.id == tool), None)
         if node is None:
             return "deny"
-        perms = manifest.permissions
-        if node.writes or node.destructive or perms.writes or perms.destructive:
-            return "ask"
-        return "allow"
+        if override is not None:
+            return override
+        return "ask" if node.writes or node.destructive else "allow"
 
 
 def _encodings(secret: str) -> set[str]:

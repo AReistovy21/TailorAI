@@ -116,18 +116,24 @@ def _check_args(tool: PresetTool, args: Mapping[str, object]) -> str | None:
     return None
 
 
-def _path(call: HttpCall, args: Mapping[str, object]) -> str | None:
-    path = call.path
-    for name in call.path_args:
+def _segment_ok(value: str) -> bool:
+    return bool(value) and not value.startswith(".") and "\\" not in value
+
+
+def _path(tool: PresetTool, args: Mapping[str, object]) -> str | None:
+    path = tool.call.path
+    for name in tool.call.path_args:
         value = str(args[name])
-        if not value or value.startswith(".") or "/" in value or "\\" in value:
+        slashed = name in tool.path_args  # only a catalog tool may carry `/`
+        parts = value.split("/") if slashed else [value]
+        if not all(_segment_ok(p) for p in parts) or (not slashed and "/" in value):
             return None
-        path = path.replace("{" + name + "}", quote(value, safe=""))
+        path = path.replace("{" + name + "}", quote(value, safe="/" if slashed else ""))
     return path
 
 
 def _body(call: HttpCall, args: Mapping[str, object]) -> dict[str, object]:
-    body: dict[str, object] = {}
+    body: dict[str, object] = dict(call.fixed_body)
     for dotted, arg in call.body.items():
         if arg not in args:
             continue
@@ -190,7 +196,7 @@ class HttpApiPlugin:
         self, tool: PresetTool, args: Mapping[str, object], secret: str
     ) -> HttpRequest | None:
         call = tool.call
-        if (path := _path(call, args)) is None:
+        if (path := _path(tool, args)) is None:
             return None
         query = {q: args[a] for q, a in call.query.items() if a in args}
         url = f"https://{call.host}{path}" + (f"?{urlencode(query)}" if query else "")
@@ -200,7 +206,7 @@ class HttpApiPlugin:
         auth = self._preset.auth
         headers = {**call.headers, auth.header: auth.prefix + secret}
         body = None
-        if call.body:
+        if call.body or call.fixed_body:
             body = json.dumps(_body(call, args)).encode()
             headers["Content-Type"] = "application/json"
         return HttpRequest(

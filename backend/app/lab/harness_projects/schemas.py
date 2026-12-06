@@ -5,7 +5,13 @@ from datetime import datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.core.schemas import ApiModel
 
@@ -19,11 +25,23 @@ class _Strict(ApiModel):
     model_config = ApiModel.model_config | ConfigDict(extra="forbid")
 
 
+_TOOL_KEY = re.compile(r"^[a-z0-9_]{1,64}$")
+
+
 class PluginRef(_Strict):
     plugin_id: str = Field(
         min_length=1, max_length=100, pattern=r"^[a-z0-9][a-z0-9._-]*$"
     )
     enabled: bool
+    # the user's choice per tool; an absent tool keeps the default of the tool
+    tools: dict[str, Literal["allow", "ask", "deny"]] = Field(default_factory=dict)
+
+    @field_validator("tools")
+    @classmethod
+    def _tool_keys(cls, value: dict[str, str]) -> dict[str, str]:
+        if len(value) > 100 or not all(_TOOL_KEY.fullmatch(k) for k in value):
+            raise ValueError("at most 100 tools, named a-z, 0-9 and _")
+        return value
 
 
 _GIT_NAME = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")

@@ -103,8 +103,10 @@ class RunPlugins:
         run_registry: PluginRegistry | None = None,
         *,
         enabled: frozenset[str],
+        tool_modes: Mapping[str, Mapping[str, str]] | None = None,
     ) -> None:
         self._enabled = enabled
+        self._modes = tool_modes or {}
         self._shared = shared
         self._source = source
         self._launcher = launcher
@@ -127,7 +129,8 @@ class RunPlugins:
 
     def decide(self, manifest: PluginManifest, tool: str) -> str:
         """The approval decision for one tool of the plugin."""
-        return self._policy.decide(manifest, tool)
+        mode = self._modes.get(manifest.id, {}).get(tool)
+        return self._policy.decide(manifest, tool, mode)  # type: ignore[arg-type]
 
     def resolve_secrets(self, manifest: PluginManifest) -> dict[str, str]:
         """The plugin's secrets (once per run); `secret_missing` names the unset."""

@@ -277,6 +277,11 @@ async def start_run(
     enabled = frozenset(
         str(ref["pluginId"]) for ref in project.plugins if ref.get("enabled") is True
     )
+    tool_modes = {
+        str(ref["pluginId"]): dict(ref.get("tools") or {})
+        for ref in project.plugins
+        if ref.get("enabled") is True
+    }
     context_size = await _context_size(lab_session, owner_id, project_id)
     model = await project_model(core_session, lab_session, data_dir, owner_id, project)
     plugins = RunPlugins(
@@ -284,6 +289,7 @@ async def start_run(
         StoredPlugins(lab_maker, deps.cipher, owner_id, enabled),
         deps.launcher,
         enabled=enabled,
+        tool_modes=tool_modes,
     )
     plugin_ids = {
         str(n.config.get("pluginId"))
