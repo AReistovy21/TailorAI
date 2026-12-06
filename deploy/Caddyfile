@@ -1,7 +1,8 @@
 # One origin for the client and the API: cookies stay same-site and the live
-# streams (SSE) are not cut by a second proxy. Replace `:80` with the domain
-# (for example `app.example.com`) and Caddy gets a TLS certificate by itself.
-:80 {
+# streams (SSE) are not cut by a second proxy. SITE_ADDRESS (deploy/.env) is the
+# domain, for example `app.example.com`: Caddy then gets a TLS certificate by itself.
+# Unset, it serves plain HTTP on port 80.
+{$SITE_ADDRESS::80} {
 	encode zstd gzip
 	header {
 		X-Content-Type-Options nosniff
