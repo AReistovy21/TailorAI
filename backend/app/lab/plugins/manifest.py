@@ -1,6 +1,7 @@
 """The plugin manifest: what a plugin is, offers, needs and may do."""
 
 import re
+from collections.abc import Iterable
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -16,6 +17,23 @@ _HOST_RE = re.compile(
 type Capability = Literal[
     "object_store", "git_host", "queue", "compute", "secrets", "tool"
 ]
+# Names a secret must not take: they would change how the server process loads code.
+RESERVED_ENV_NAMES: frozenset[str] = frozenset(
+    {"PATH", "SYSTEMROOT", "TEMP", "TMP", "HOME", "LANG"}
+)
+_RESERVED_ENV_PREFIXES: tuple[str, ...] = ("LD_", "DYLD_", "PYTHON")
+
+
+def is_reserved_env_name(name: str, extra: Iterable[str] = ()) -> bool:
+    """Whether a secret of this name may not be put in a plugin's environment."""
+    upper = name.upper()
+    return (
+        upper in RESERVED_ENV_NAMES
+        or upper in {e.upper() for e in extra}
+        or upper.startswith(_RESERVED_ENV_PREFIXES)
+    )
+
+
 type PluginId = Annotated[str, Field(pattern=ID_PATTERN, max_length=100)]
 type SecretName = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]*$", max_length=100)]
 
@@ -69,6 +87,14 @@ class PluginManifest(_Model):
     settings_schema: dict[str, object] = Field(default_factory=dict)
     required_secrets: list[SecretName] = Field(default_factory=list)
     permissions: Permissions = Field(default_factory=Permissions)
+
+    @field_validator("required_secrets")
+    @classmethod
+    def _no_reserved_secret_names(cls, names: list[str]) -> list[str]:
+        for name in names:
+            if is_reserved_env_name(name):
+                raise ValueError(f"secret name {name} is reserved")
+        return names
 
     @model_validator(mode="after")
     def _nodes_within_permissions(self) -> Self:

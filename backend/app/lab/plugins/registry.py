@@ -2,6 +2,9 @@
 
 Every call goes through a timeout and a per-plugin circuit breaker; a crashing or
 hanging plugin never raises into the caller, it gives a failed `ToolResult`.
+
+Callers must pass `ToolResult.content` through `redact` (done by the runner layer,
+P12.3c).
 """
 
 import builtins
