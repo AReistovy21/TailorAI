@@ -54,6 +54,7 @@ class HttpCall(_Model):
     # query parameter -> argument; body key (dotted for nesting) -> argument
     query: dict[str, str] = Field(default_factory=dict)
     body: dict[str, str] = Field(default_factory=dict)
+    fixed_body: dict[str, str] = Field(default_factory=dict)  # constants, not args
     headers: dict[str, str] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -80,6 +81,8 @@ class PresetTool(_Model):
     destructive: bool = False
     input_schema: dict[str, object]
     call: HttpCall
+    # path arguments that may hold `/` (a file path); only the catalog sets this
+    path_args: list[str] = Field(default_factory=list)
 
 
 class Auth(_Model):
@@ -116,6 +119,8 @@ class Preset(_Model):
                 raise ValueError(f"{tool.id}: host must be a public DNS name")
             if not set(call.path_args) <= set(tool.input_schema.get("required", [])):  # type: ignore[call-overload]
                 raise ValueError(f"{tool.id}: path arguments must be required")
+            if not set(tool.path_args) <= set(call.path_args):
+                raise ValueError(f"{tool.id}: pathArgs must be path arguments")
             if {h.lower() for h in call.headers} & {self.auth.header.lower()}:
                 raise ValueError(f"{tool.id}: fixed headers cannot set the auth")
             named = {*call.path_args, *call.query.values(), *call.body.values()}

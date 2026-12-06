@@ -16,7 +16,7 @@
       "api.github.com"
     ],
     "writes": true,
-    "destructive": false
+    "destructive": true
   },
   "auth": {
     "header": "Authorization",
@@ -154,6 +154,358 @@
           "head": "head",
           "base": "base",
           "body": "body"
+        },
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      }
+    },
+    {
+      "id": "get_pull_request",
+      "title": "Get pull request",
+      "description": "One pull request.",
+      "writes": false,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "number": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owner",
+          "repo",
+          "number"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "GET",
+        "host": "api.github.com",
+        "path": "/repos/{owner}/{repo}/pulls/{number}",
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      }
+    },
+    {
+      "id": "list_pull_requests",
+      "title": "List pull requests",
+      "description": "Pull requests of one repository.",
+      "writes": false,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "state": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "per_page": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owner",
+          "repo"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "GET",
+        "host": "api.github.com",
+        "path": "/repos/{owner}/{repo}/pulls",
+        "query": {
+          "state": "state",
+          "per_page": "per_page"
+        },
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      }
+    },
+    {
+      "id": "get_file",
+      "title": "Get file",
+      "description": "A file or folder of a repository.",
+      "writes": false,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "ref": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "owner",
+          "repo",
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "GET",
+        "host": "api.github.com",
+        "path": "/repos/{owner}/{repo}/contents/{path}",
+        "query": {
+          "ref": "ref"
+        },
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      },
+      "pathArgs": [
+        "path"
+      ]
+    },
+    {
+      "id": "create_issue",
+      "title": "Create issue",
+      "description": "Open an issue.",
+      "writes": true,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 10000
+          }
+        },
+        "required": [
+          "owner",
+          "repo",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "POST",
+        "host": "api.github.com",
+        "path": "/repos/{owner}/{repo}/issues",
+        "body": {
+          "title": "title",
+          "body": "body"
+        },
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      }
+    },
+    {
+      "id": "comment_issue",
+      "title": "Comment on issue",
+      "description": "Comment on an issue or pull request.",
+      "writes": true,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "number": {
+            "type": "integer"
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 10000
+          }
+        },
+        "required": [
+          "owner",
+          "repo",
+          "number",
+          "body"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "POST",
+        "host": "api.github.com",
+        "path": "/repos/{owner}/{repo}/issues/{number}/comments",
+        "body": {
+          "body": "body"
+        },
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      }
+    },
+    {
+      "id": "close_issue",
+      "title": "Close issue",
+      "description": "Close an issue.",
+      "writes": true,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "number": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owner",
+          "repo",
+          "number"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "PATCH",
+        "host": "api.github.com",
+        "path": "/repos/{owner}/{repo}/issues/{number}",
+        "fixedBody": {
+          "state": "closed"
+        },
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      }
+    },
+    {
+      "id": "close_pull_request",
+      "title": "Close pull request",
+      "description": "Close a pull request without merging.",
+      "writes": true,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "number": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owner",
+          "repo",
+          "number"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "PATCH",
+        "host": "api.github.com",
+        "path": "/repos/{owner}/{repo}/pulls/{number}",
+        "fixedBody": {
+          "state": "closed"
+        },
+        "headers": {
+          "Accept": "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28"
+        }
+      }
+    },
+    {
+      "id": "merge_pull_request",
+      "title": "Merge pull request",
+      "description": "Merge a pull request.",
+      "writes": true,
+      "destructive": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "repo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "number": {
+            "type": "integer"
+          },
+          "commit_title": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "owner",
+          "repo",
+          "number"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "PUT",
+        "host": "api.github.com",
+        "path": "/repos/{owner}/{repo}/pulls/{number}/merge",
+        "body": {
+          "commit_title": "commit_title"
         },
         "headers": {
           "Accept": "application/vnd.github+json",

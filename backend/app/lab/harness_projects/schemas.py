@@ -5,7 +5,13 @@ from datetime import datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.core.schemas import ApiModel
 
@@ -19,11 +25,23 @@ class _Strict(ApiModel):
     model_config = ApiModel.model_config | ConfigDict(extra="forbid")
 
 
+_TOOL_KEY = re.compile(r"^[a-z0-9_]{1,64}$")
+
+
 class PluginRef(_Strict):
     plugin_id: str = Field(
         min_length=1, max_length=100, pattern=r"^[a-z0-9][a-z0-9._-]*$"
     )
     enabled: bool
+    # the user's choice per tool; an absent tool keeps the default of the tool
+    tools: dict[str, Literal["allow", "ask", "deny"]] = Field(default_factory=dict)
+
+    @field_validator("tools")
+    @classmethod
+    def _tool_keys(cls, value: dict[str, str]) -> dict[str, str]:
+        if len(value) > 100 or not all(_TOOL_KEY.fullmatch(k) for k in value):
+            raise ValueError("at most 100 tools, named a-z, 0-9 and _")
+        return value
 
 
 _GIT_NAME = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
@@ -49,12 +67,20 @@ class ProjectSource(_Strict):
         return self
 
 
+def _unique_plugins(plugins: list[PluginRef] | None) -> list[PluginRef] | None:
+    if plugins is not None and len({p.plugin_id for p in plugins}) != len(plugins):
+        raise ValueError("a plugin can appear only once")
+    return plugins
+
+
 class ProjectCreate(_Strict):
     name: Name
     inference_profile_id: UUID | None = None
     model_download_id: UUID | None = None
     source: ProjectSource | None = None
     plugins: list[PluginRef] = Field(default_factory=list, max_length=50)
+
+    _unique = field_validator("plugins")(_unique_plugins)
 
 
 class ProjectUpdate(_Strict):
@@ -65,6 +91,8 @@ class ProjectUpdate(_Strict):
     model_download_id: UUID | None = None
     source: ProjectSource | None = None
     plugins: list[PluginRef] | None = Field(default=None, max_length=50)
+
+    _unique = field_validator("plugins")(_unique_plugins)
 
     @model_validator(mode="after")
     def _not_null(self) -> Self:
