@@ -48,7 +48,7 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-screen flex-col bg-page text-ink md:flex-row">
-      <aside className="flex w-full shrink-0 flex-col border-b border-border bg-sidebar md:w-60 md:border-b-0 md:border-r">
+      <aside className="relative z-10 flex w-full shrink-0 flex-col border-b border-border bg-sidebar md:w-60 md:border-b-0 md:border-r">
         <div className="flex items-center justify-between gap-3 px-4 py-4 md:flex-col md:items-stretch md:gap-4">
           <img src="/logo-lockup.svg" alt={t.common.appName} className="h-8 w-auto" />
 

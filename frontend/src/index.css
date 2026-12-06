@@ -260,6 +260,10 @@ body {
   overflow: hidden;
 }
 
+.quant-glass-blobs--page {
+  position: fixed;
+}
+
 .quant-glass-blob {
   position: absolute;
   border-radius: 9999px;
