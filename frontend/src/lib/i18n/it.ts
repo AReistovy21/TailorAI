@@ -175,6 +175,10 @@ export interface TranslationDictionary {
       oauthFailedGithubTitle: string;
       oauthFailedGenericTitle: string;
       oauthFailedDesc: string;
+      pendingApprovalTitle: string;
+      pendingApprovalDesc: string;
+      signupClosedTitle: string;
+      signupClosedDesc: string;
       mailUnavailableTitle: string;
       mailUnavailableDesc: string;
       csrfInvalidTitle: string;
@@ -1630,6 +1634,10 @@ export const it: TranslationDictionary = {
       oauthFailedGithubTitle: 'Accesso con GitHub non completato',
       oauthFailedGenericTitle: 'Accesso non completato',
       oauthFailedDesc: 'La richiesta è stata annullata o è scaduta. Riprova o usa un altro metodo.',
+      pendingApprovalTitle: 'In attesa di approvazione',
+      pendingApprovalDesc: "Il proprietario deve approvare il tuo account prima che tu possa accedere. Potrai accedere appena sarà fatto.",
+      signupClosedTitle: 'Registrazione chiusa',
+      signupClosedDesc: 'Questo server accetta solo persone invitate.',
       mailUnavailableTitle: "Impossibile inviare l'email di verifica",
       mailUnavailableDesc: 'Il servizio email è temporaneamente non disponibile. Riprova tra poco.',
       csrfInvalidTitle: 'Verifica della sessione fallita',

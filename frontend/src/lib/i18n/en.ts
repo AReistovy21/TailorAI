@@ -181,6 +181,11 @@ export const en: TranslationDictionary = {
       oauthFailedGithubTitle: 'Sign-in with GitHub did not complete',
       oauthFailedGenericTitle: 'Sign-in did not complete',
       oauthFailedDesc: 'The request was cancelled or expired. Try again or use another method.',
+      pendingApprovalTitle: 'Waiting for approval',
+      pendingApprovalDesc:
+        'The owner has to approve your account before you can sign in. You will be able to log in once that is done.',
+      signupClosedTitle: 'Sign-up is closed',
+      signupClosedDesc: 'This server only accepts people who were invited.',
       mailUnavailableTitle: 'Could not send verification email',
       mailUnavailableDesc: 'The mail service is temporarily unavailable. Try again in a moment.',
       csrfInvalidTitle: 'Session check failed',
