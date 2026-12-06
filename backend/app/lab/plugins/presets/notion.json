@@ -1,0 +1,193 @@
+{
+  "presetId": "notion",
+  "group": "data",
+  "name": "Notion",
+  "description": "Read pages, databases and users of a Notion workspace.",
+  "version": "1.0.0",
+  "capabilities": [
+    "tool"
+  ],
+  "requiredSecrets": [
+    "NOTION_TOKEN"
+  ],
+  "permissions": {
+    "networkHosts": [
+      "api.notion.com"
+    ],
+    "writes": false,
+    "destructive": false
+  },
+  "auth": {
+    "header": "Authorization",
+    "prefix": "Bearer ",
+    "secret": "NOTION_TOKEN"
+  },
+  "tools": [
+    {
+      "id": "search",
+      "title": "Search",
+      "description": "Pages and databases shared with the integration.",
+      "writes": false,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "start_cursor": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "POST",
+        "host": "api.notion.com",
+        "path": "/v1/search",
+        "body": {
+          "query": "query",
+          "page_size": "page_size",
+          "start_cursor": "start_cursor"
+        },
+        "headers": {
+          "Notion-Version": "2022-06-28"
+        }
+      }
+    },
+    {
+      "id": "get_page",
+      "title": "Get page",
+      "description": "Properties of one page.",
+      "writes": false,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "page_id": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "page_id"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "GET",
+        "host": "api.notion.com",
+        "path": "/v1/pages/{page_id}",
+        "headers": {
+          "Notion-Version": "2022-06-28"
+        }
+      }
+    },
+    {
+      "id": "get_database",
+      "title": "Get database",
+      "description": "Schema of one database.",
+      "writes": false,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "database_id": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "database_id"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "GET",
+        "host": "api.notion.com",
+        "path": "/v1/databases/{database_id}",
+        "headers": {
+          "Notion-Version": "2022-06-28"
+        }
+      }
+    },
+    {
+      "id": "query_database",
+      "title": "Query database",
+      "description": "Rows of one database (no filter).",
+      "writes": false,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "database_id": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "start_cursor": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "database_id"
+        ],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "POST",
+        "host": "api.notion.com",
+        "path": "/v1/databases/{database_id}/query",
+        "body": {
+          "page_size": "page_size",
+          "start_cursor": "start_cursor"
+        },
+        "headers": {
+          "Notion-Version": "2022-06-28"
+        }
+      }
+    },
+    {
+      "id": "list_users",
+      "title": "List users",
+      "description": "Users of the workspace.",
+      "writes": false,
+      "destructive": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "page_size": {
+            "type": "integer"
+          },
+          "start_cursor": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "call": {
+        "method": "GET",
+        "host": "api.notion.com",
+        "path": "/v1/users",
+        "query": {
+          "page_size": "page_size",
+          "start_cursor": "start_cursor"
+        },
+        "headers": {
+          "Notion-Version": "2022-06-28"
+        }
+      }
+    }
+  ]
+}
