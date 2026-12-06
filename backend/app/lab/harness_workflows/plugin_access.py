@@ -61,7 +61,7 @@ RUNTIME_CLI_ENV: tuple[str, ...] = (
 )
 # A secret is in the CLI's env too: these names would steer the runtime itself.
 # shortcut: a fixed list of known runtime/Go variables; upgrade if a runtime adds
-# more. "GO" also refuses names like GOOGLE_API_KEY (reviewer's choice).
+# more. Go variables are refused by exact name, so GOOGLE_API_KEY stays usable.
 _CLI_RESERVED_PREFIXES: tuple[str, ...] = (
     "DOCKER",
     "PODMAN",
@@ -71,12 +71,18 @@ _CLI_RESERVED_PREFIXES: tuple[str, ...] = (
     "REGISTRIES_",
     "REGISTRY",
     "OTEL_",
-    "GO",
     "STORAGE_",
 )
 _CLI_RESERVED_NAMES: frozenset[str] = frozenset(
     {
         "TMPDIR",
+        "GODEBUG",
+        "GOGC",
+        "GOMAXPROCS",
+        "GOMEMLIMIT",
+        "GOTRACEBACK",
+        "GOCOVERDIR",
+        "GOFLAGS",
         "SSL_CERT_FILE",
         "SSL_CERT_DIR",
         "HTTP_PROXY",
