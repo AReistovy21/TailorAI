@@ -7,7 +7,7 @@ process; every text that leaves through here is redacted with them.
 import asyncio
 import logging
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -116,6 +116,15 @@ class RunPlugins:
                 raise NodeFailure("secret_missing", str(error)) from None
         return self._secrets[manifest.id]
 
+    def preload(self, plugin_ids: Iterable[str]) -> None:
+        """Resolve the secrets of the run's plugins up front, so every event is
+        redacted; a missing plugin or secret fails its node later, not the run."""
+        for plugin_id in plugin_ids:
+            try:
+                self.resolve_secrets(self.manifest(plugin_id))
+            except NodeFailure:
+                logger.info("plugin secrets not preloaded")
+
     def redact(self, text: str) -> str:
         """`text` without any secret this run resolved."""
         return redact(text, (v for s in self._secrets.values() for v in s.values()))
@@ -180,7 +189,10 @@ class RunPlugins:
             plugin.start()
         except Exception as exc:  # noqa: BLE001  # the text may hold a secret
             logger.warning("plugin start failed: %s", type(exc).__name__)
-            plugin.stop()
+            try:
+                plugin.stop()
+            except Exception:  # noqa: BLE001  # the text may hold a secret
+                logger.warning("plugin stop failed after a failed start")
             raise NodeFailure(
                 "plugin_not_available", "The plugin could not start."
             ) from None
@@ -208,8 +220,15 @@ class StoredPlugins:
         self._maker = maker
         self._cipher = cipher
         self._owner_id = owner_id
+        # read once per run: an edit between ask and approve must not change what runs
+        self._found: dict[str, StoredPlugin | None] = {}
 
     def find(self, plugin_id: str) -> StoredPlugin | None:
+        if plugin_id not in self._found:
+            self._found[plugin_id] = self._load(plugin_id)
+        return self._found[plugin_id]
+
+    def _load(self, plugin_id: str) -> StoredPlugin | None:
         async def load() -> tuple[PluginManifest, list[str]] | None:
             async with self._maker() as session:
                 return await plugins_service.stored_plugin(

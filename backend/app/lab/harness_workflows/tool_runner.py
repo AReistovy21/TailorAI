@@ -28,6 +28,14 @@ class ToolRunner:
     def run(
         self, node: Node, inputs: Mapping[str, JsonValue], ctx: NodeContext
     ) -> NodeResult:
+        try:
+            return self._run(node, ctx)
+        except (NodeFailure, NodeWaiting):
+            raise
+        except Exception as exc:  # the text may hold a secret
+            raise NodeFailure("tool_failed", self._plugins.redact(str(exc))) from None
+
+    def _run(self, node: Node, ctx: NodeContext) -> NodeResult:
         plugin_id = _text_config(node, "pluginId")
         tool = _text_config(node, "tool")
         try:

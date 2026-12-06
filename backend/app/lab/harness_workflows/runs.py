@@ -7,11 +7,11 @@ import queue
 import threading
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
@@ -74,6 +74,17 @@ class _Live:
     plugins: RunPlugins | None = None  # stopped when the run ends
     cancelled: threading.Event = field(default_factory=threading.Event)
     commands: queue.Queue[Command] = field(default_factory=queue.Queue)
+    ctx: JobContext | None = None  # set by the job thread
+
+    def is_cancelled(self) -> bool:
+        """Cancelled by the run API or by the generic jobs API."""
+        if self.cancelled.is_set():
+            return True
+        if self.ctx is None or not self.ctx.is_cancelled():
+            return False
+        self.engine.cancel()  # first: the node the kill ends is then seen as cancelled
+        self.cancelled.set()
+        return True
 
 
 class RunRegistry:
@@ -141,16 +152,21 @@ class _Sink:
     """Appends each engine event to the run's file, then stores the new state."""
 
     def __init__(
-        self, path: Path, maker: async_sessionmaker[AsyncSession], run_id: uuid.UUID
+        self,
+        path: Path,
+        maker: async_sessionmaker[AsyncSession],
+        run_id: uuid.UUID,
+        redact: Callable[[object], object],
     ) -> None:
         self.path = path
+        self._redact = redact
         self._maker = maker
         self._run_id = run_id
         self.engine: WorkflowEngine | None = None
 
     def __call__(self, event: dict[str, object]) -> None:
         with self.path.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(event) + "\n")
+            f.write(json.dumps(self._redact(event)) + "\n")
         self.sync()
 
     def sync(self) -> None:
@@ -203,6 +219,7 @@ def _make_handler(
     data: dict[str, Any],
 ) -> JobHandler:
     def handler(ctx: JobContext) -> None:
+        live.ctx = ctx
         try:
             if ctx.is_cancelled():  # cancelled between the POST and this thread
                 asyncio.run(
@@ -256,25 +273,30 @@ async def start_run(
     await require_no_live_run(lab_session, row.id)
     workflow = Workflow.model_validate(row.graph)
     context_size = await _context_size(lab_session, owner_id, project_id)
+    plugins = RunPlugins(
+        deps.registry, StoredPlugins(lab_maker, deps.cipher, owner_id), deps.launcher
+    )
+    plugin_ids = {
+        str(n.config.get("pluginId"))
+        for n in workflow.nodes
+        if n.type in ("tool", "plugin") and isinstance(n.config.get("pluginId"), str)
+    }
+    await asyncio.to_thread(plugins.preload, plugin_ids)  # sync source: own loop
     run_id = uuid.uuid4()
     path = _events_path(data_dir, project_id, run_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.touch(exist_ok=False)
-    sink = _Sink(path, lab_maker, run_id)
-    plugins = RunPlugins(
-        deps.registry, StoredPlugins(lab_maker, deps.cipher, owner_id), deps.launcher
-    )
-    cancelled = threading.Event()
+    sink = _Sink(path, lab_maker, run_id, plugins.redact_value)
     scope = AgentScope(
         data_dir=data_dir,
         project_id=project_id,
         run_dir=path.parent / str(run_id),
         context_size=context_size,
-        cancelled=cancelled.is_set,
+        cancelled=lambda: live.is_cancelled(),
     )
     engine = WorkflowEngine(build_runners(deps.harness, scope, plugins), sink, _now)
     sink.engine = engine
-    live = _Live(engine, plugins, cancelled)
+    live = _Live(engine, plugins)
     handler = _make_handler(
         lab_maker, registry, run_id, live, sink, workflow, data.input
     )
@@ -298,7 +320,7 @@ async def start_run(
         workflow_id=workflow_id,
         job_id=job.id,
         status="queued",
-        input=data.input,
+        input=cast("dict[str, Any]", plugins.redact_value(data.input)),
         node_states=[],
         events_path=path.relative_to(data_dir).as_posix(),
     )

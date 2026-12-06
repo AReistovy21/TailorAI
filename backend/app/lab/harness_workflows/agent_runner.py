@@ -43,7 +43,7 @@ from app.lab.plugins.hooks import (
 )
 from app.lab.plugins.markdown_files import Scope, scan_control
 from app.lab.sandbox.service import validate_workdir
-from app.lab.workflows.engine import NodeContext, NodeFailure, NodeResult
+from app.lab.workflows.engine import NodeContext, NodeFailure, NodeResult, NodeWaiting
 from app.lab.workflows.schema import Node
 
 MAX_LOG_CHARS = 2000
@@ -91,7 +91,7 @@ class _Collector:
     """Each pi contract line: counted, kept when final, logged redacted."""
 
     log: Callable[[str], None]
-    redact: Callable[[str], str]
+    redact: Callable[[object], object]
     tool_calls: int = 0
     final: str = ""
     reason: str | None = None
@@ -113,8 +113,9 @@ class _Collector:
             self.reason = kind if isinstance(kind, str) else None
             text = event.get("text")
             self.final = text if isinstance(text, str) else ""
-        # redact before cutting: a cut could split a secret past recognition
-        self.log(self.redact(json.dumps(event))[:MAX_LOG_CHARS])
+        # redact the object first: dumps escapes some secrets past recognition,
+        # and a cut could split one
+        self.log(json.dumps(self.redact(event))[:MAX_LOG_CHARS])
 
 
 def _files(work: Path) -> dict[str, tuple[int, int]]:
@@ -160,6 +161,14 @@ class AgentRunner:
     def run(
         self, node: Node, inputs: Mapping[str, JsonValue], ctx: NodeContext
     ) -> NodeResult:
+        try:
+            return self._run(node, ctx)
+        except (NodeFailure, NodeWaiting):
+            raise
+        except Exception as exc:  # the text may hold a secret
+            raise NodeFailure("agent_failed", self._plugins.redact(str(exc))) from None
+
+    def _run(self, node: Node, ctx: NodeContext) -> NodeResult:
         task = self._task(node, ctx)
         role = node.config.get("role")
         if role is not None and not isinstance(role, str):
@@ -248,7 +257,7 @@ class AgentRunner:
         home, agent_dir = folder / "home", folder / "agent"
         home.mkdir(parents=True)
         agent_dir.mkdir()
-        collector = _Collector(ctx.log, self._plugins.redact)
+        collector = _Collector(ctx.log, self._plugins.redact_value)
         before = _files(work)
         try:
             if instructions:
@@ -280,9 +289,8 @@ class AgentRunner:
         if result.timed_out:
             raise NodeFailure("agent_timeout", f"The agent ran past {minutes} minutes.")
         if collector.reason != "completed":
-            raise NodeFailure(
-                "agent_failed", f"The agent did not complete ({collector.reason})."
-            )
+            reason = self._plugins.redact(str(collector.reason))
+            raise NodeFailure("agent_failed", f"The agent did not complete ({reason}).")
         return {
             "final": self._plugins.redact(collector.final)[:MAX_FINAL_CHARS],
             "reason": collector.reason,
