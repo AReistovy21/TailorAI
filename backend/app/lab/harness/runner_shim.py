@@ -5,7 +5,8 @@ The extension runs
 The first three values are written by the backend into the run's environment
 (`TAILOR_SANDBOX_ARGV`, outside the work folder); the environment is never read,
 and any extra arguments before `--` are ignored: the only folder mounted is the checked
-`<data dir>/harness/<run uuid>/work`, at `/work`. The command runs in
+`<data dir>/harness/<run uuid>/work` (or a project's `harness-projects/<uuid>/work`,
+P12.3c), at `/work`. The command runs in
 `ContainerSandbox` (no network, read-only root, no capabilities, limits,
 timeout). `-I` keeps PYTHONPATH, the user site and the working folder off
 `sys.path`.
@@ -49,7 +50,10 @@ def _is_link(path: Path) -> bool:
 
 
 def run_workdir(data_dir: Path, workdir: Path) -> Path | None:
-    """`workdir` resolved if it is exactly `<data dir>/harness/<uuid>/work`."""
+    """`workdir` resolved if it is `<data dir>/<area>/<uuid>/work`.
+
+    `<area>` is `harness` (a harness run) or `harness-projects` (a project, D13).
+    """
     if not data_dir.is_absolute() or not workdir.is_absolute() or ".." in workdir.parts:
         return None
     if _is_link(workdir) or _is_link(workdir.parent):
@@ -60,7 +64,7 @@ def run_workdir(data_dir: Path, workdir: Path) -> Path | None:
         return None
     is_run = (
         len(parts) == 3
-        and parts[0] == "harness"
+        and parts[0] in ("harness", "harness-projects")
         and _RUN_ID.fullmatch(parts[1]) is not None
         and parts[2] == "work"
     )

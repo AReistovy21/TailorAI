@@ -1,0 +1,877 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "P12.2 harness plugins and control files",
+    "version": "1.0.0",
+    "description": "Plugin catalog, secrets (write-only) and the managed control/ files of a project. Plugins are not started by these endpoints."
+  },
+  "paths": {
+    "/api/lab/harness/plugins": {
+      "get": {
+        "operationId": "listHarnessPlugins",
+        "summary": "Plugins of the user (installed MCP servers and built-in ones).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/harness/plugins/mcp": {
+      "post": {
+        "operationId": "registerMcpPlugin",
+        "summary": "Register an MCP server as a plugin. The manifest is validated; nothing is started.",
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginRead"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "plugin_exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "manifest_invalid | command_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpPluginCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/harness/plugins/{pluginId}": {
+      "delete": {
+        "operationId": "deleteHarnessPlugin",
+        "summary": "Remove a user plugin and its secrets. Built-in plugins cannot be removed.",
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "plugin_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "plugin_in_use | plugin_builtin",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/lab/harness/plugins/{pluginId}/secrets/{name}": {
+      "put": {
+        "operationId": "putHarnessPluginSecret",
+        "summary": "Store one secret, encrypted at rest. Write-only: no endpoint returns the value.",
+        "responses": {
+          "204": {
+            "description": "Stored"
+          },
+          "404": {
+            "description": "plugin_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "secret_not_declared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "credentials_unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretWrite"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteHarnessPluginSecret",
+        "summary": "Remove one secret.",
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "plugin_not_found | secret_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "pluginId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/lab/harness/projects/{projectId}/control": {
+      "get": {
+        "operationId": "scanHarnessControl",
+        "summary": "Scan control/: managed .md files, hooks and one hash of everything the agent would be given.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlScan"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/lab/harness/projects/{projectId}/control/files/content": {
+      "put": {
+        "operationId": "writeHarnessControlFile",
+        "summary": "Create or replace one managed .md file (AGENTS.md, skills/<name>/SKILL.md, prompts/<name>.md, nodes/<nodeId>.md). Only these paths are accepted.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlFile"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "control_path_invalid | control_file_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ControlFileWrite"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteHarnessControlFile",
+        "summary": "Delete one managed .md file.",
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "project_not_found | file_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "control_path_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
+          }
+        ]
+      }
+    },
+    "/api/lab/harness/projects/{projectId}/control/hooks": {
+      "get": {
+        "operationId": "getHarnessHooks",
+        "summary": "control/hooks.json (empty list if missing).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HooksDoc"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "hooks_invalid (the stored hooks.json is not valid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "putHarnessHooks",
+        "summary": "Validate and replace control/hooks.json.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HooksDoc"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "hooks_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "control_write_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HooksDoc"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/harness/projects/{projectId}/control/compose": {
+      "get": {
+        "operationId": "composeHarnessInstructions",
+        "summary": "Preview the text the agent will see for a node and role, with the files used and their hash.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComposedInstructions"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "project_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "control_file_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "nodeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "PluginRead": {
+        "type": "object",
+        "required": [
+          "pluginId",
+          "name",
+          "version",
+          "kind",
+          "capabilities",
+          "nodes",
+          "permissions",
+          "requiredSecrets",
+          "secretsSet",
+          "source"
+        ],
+        "properties": {
+          "pluginId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "mcp",
+              "native"
+            ]
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "object_store",
+                "git_host",
+                "queue",
+                "compute",
+                "secrets",
+                "tool"
+              ]
+            }
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "permissions": {
+            "type": "object"
+          },
+          "requiredSecrets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "secretsSet": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names that have a stored value; never the values."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "builtin",
+              "user"
+            ]
+          }
+        }
+      },
+      "PluginList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PluginRead"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "McpPluginCreate": {
+        "type": "object",
+        "required": [
+          "manifest",
+          "command"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "manifest": {
+            "type": "object",
+            "description": "A PluginManifest (see backend/app/lab/plugins/manifest.py), kind must be mcp."
+          },
+          "command": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "description": "Argument list, never a shell string."
+          }
+        }
+      },
+      "SecretWrite": {
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        }
+      },
+      "ControlFileWrite": {
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "type": "string",
+            "maxLength": 65536
+          }
+        }
+      },
+      "ControlFile": {
+        "type": "object",
+        "required": [
+          "path",
+          "kind",
+          "size",
+          "sha256",
+          "valid"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "agents",
+              "skill",
+              "prompt",
+              "node"
+            ]
+          },
+          "size": {
+            "type": "integer"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "valid": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "ControlScan": {
+        "type": "object",
+        "required": [
+          "files",
+          "hooks",
+          "hash"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlFile"
+            }
+          },
+          "hooks": {
+            "type": "object",
+            "required": [
+              "valid",
+              "count"
+            ],
+            "properties": {
+              "valid": {
+                "type": "boolean"
+              },
+              "count": {
+                "type": "integer"
+              },
+              "error": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          },
+          "hash": {
+            "type": "string",
+            "description": "SHA-256 over sorted (path, sha256) pairs; the value a run stores."
+          }
+        }
+      },
+      "HooksDoc": {
+        "type": "object",
+        "required": [
+          "hooks"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "hooks": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "required": [
+                "event",
+                "type"
+              ],
+              "properties": {
+                "event": {
+                  "type": "string",
+                  "enum": [
+                    "project.open",
+                    "run.before_start",
+                    "before_tool_call",
+                    "after_tool_result",
+                    "before_settle",
+                    "node.completed",
+                    "run.finished"
+                  ]
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "command",
+                    "prompt",
+                    "plugin"
+                  ]
+                }
+              },
+              "additionalProperties": true
+            }
+          }
+        }
+      },
+      "ComposedInstructions": {
+        "type": "object",
+        "required": [
+          "text",
+          "files",
+          "hash"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hash": {
+            "type": "string"
+          }
+        }
+      },
+      "DomainError": {
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
