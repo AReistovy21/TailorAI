@@ -44,6 +44,8 @@ class Settings:
     llama_convert_python: str | None = None
     # Public deployment: only these emails (lowercase) may sign up; None = open.
     signup_allowed_emails: frozenset[str] | None = None
+    # Public deployment: every new account waits for the owner to approve it.
+    signup_requires_approval: bool = False
     # Reverse proxies in front of the app whose X-Forwarded-* headers are trusted
     # (0 = none); needed so cookies are `Secure` behind TLS termination.
     trusted_proxy_hops: int = 0
@@ -81,6 +83,10 @@ class Settings:
             llama_cpp_dir=Path(d) if (d := os.environ.get("LLAMA_CPP_DIR")) else None,
             llama_convert_python=os.environ.get("LLAMA_CONVERT_PYTHON") or None,
             signup_allowed_emails=_emails_from_env(),
+            signup_requires_approval=os.environ.get("SIGNUP_REQUIRES_APPROVAL", "")
+            .strip()
+            .lower()
+            in ("1", "true", "yes"),
             trusted_proxy_hops=_proxy_hops_from_env(),
             hf_token=os.environ.get("HF_TOKEN") or None,
             hf_token_key=os.environ.get("HF_TOKEN_KEY") or None,

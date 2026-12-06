@@ -19,3 +19,7 @@ One origin, no cross-site cookies: Caddy serves the built client and proxies `/a
 - Sign-up is closed to the emails in `SIGNUP_ALLOWED_EMAILS`; leave it empty only on a private network. The sign-up code goes to the log until `SMTP_*` is set (`journalctl -u tailorai-backend`).
 - Over plain HTTP the cookies are not `Secure`: put a domain in the `Caddyfile` for TLS before real use.
 - The `tailorai` user is in the `docker` group, which is root-equivalent on the host: the box must hold nothing else and be reachable only by SSM.
+
+## Approving accounts
+
+With `SIGNUP_REQUIRES_APPROVAL=true` every new account waits for you. On the server, as `tailorai` with the env loaded: `python -m scripts.approve_user` lists them, `python -m scripts.approve_user <email>` approves one. Turn the flag on in the same deploy as migration 0009: users who signed up before it have no approval, and a live session of theirs keeps working until it expires.

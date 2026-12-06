@@ -106,7 +106,7 @@
             "description": "invalid_credentials"
           },
           "403": {
-            "description": "csrf_invalid, or email_not_verified (right password, code not entered yet)"
+            "description": "csrf_invalid, email_not_verified (right password, code not entered yet), or pending_approval (the owner has not approved the account yet; only when the server requires approval)"
           },
           "422": {
             "description": "Validation error"
@@ -265,7 +265,7 @@
             }
           },
           "403": {
-            "description": "csrf_invalid"
+            "description": "csrf_invalid, or pending_approval (code accepted, but the owner has not approved the account yet: no session is created)"
           },
           "422": {
             "description": "invalid_code (wrong code, expired code, unknown or already verified email; one answer for all of them, with attemptsRemaining), or body validation"
@@ -373,7 +373,7 @@
       "get": {
         "operationId": "oauthCallback",
         "summary": "Where the provider sends the browser back; never called by the frontend",
-        "description": "Redirect URI to register with the provider: <frontend origin>/api/auth/oauth/<provider>/callback. Success: 302 to <frontend origin>/ with the session cookie set. Failure: 302 to <frontend origin>/login?error=<code>&provider=<provider> with code one of oauth_state_invalid, oauth_failed, oauth_email_unverified.",
+        "description": "Redirect URI to register with the provider: <frontend origin>/api/auth/oauth/<provider>/callback. Success: 302 to <frontend origin>/ with the session cookie set. Failure: 302 to <frontend origin>/login?error=<code>&provider=<provider> with code one of oauth_state_invalid, oauth_failed, oauth_email_unverified, pending_approval.",
         "parameters": [
           {
             "name": "provider",

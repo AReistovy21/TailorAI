@@ -83,6 +83,7 @@ async def finish_oauth(
     state: str | None,
     cookie_state: str | None,
     provider_error: str | None,
+    requires_approval: bool = False,
 ) -> tuple[User, str]:
     """Check the state, read the profile and sign the matching account in."""
     verifier = _take_verifier(store, name, state, cookie_state)
@@ -95,6 +96,8 @@ async def finish_oauth(
     except OAuthError as error:
         raise OAuthFlowError("oauth_failed") from error
     user = await _account_for(session, name, profile)
+    if requires_approval and user.approved_at is None:
+        raise OAuthFlowError("pending_approval")
     return user, create_session(store, user.id)
 
 

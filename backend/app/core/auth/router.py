@@ -97,7 +97,9 @@ async def signup() -> tuple[Response, int]:
 async def verify_email() -> tuple[Response, int]:
     data = parse(VerifyEmailRequest, request.get_json(silent=True), "body")
     async with get_core_session() as session:
-        user, session_id = await service.verify_email(session, _store(), data)
+        user, session_id = await service.verify_email(
+            session, _store(), data, current_app.extensions["signup_requires_approval"]
+        )
         response, status = _user_response(user, 200)
     _set_session_cookie(response, session_id)
     return response, status
@@ -191,6 +193,7 @@ async def oauth_callback(provider: str) -> Response:
                 state=request.args.get("state"),
                 cookie_state=request.cookies.get(OAUTH_STATE_COOKIE),
                 provider_error=request.args.get("error"),
+                requires_approval=current_app.extensions["signup_requires_approval"],
             )
     except oauth_service.OAuthFlowError as error:
         query = urlencode({"error": error.code, "provider": provider})
@@ -207,7 +210,11 @@ async def login() -> tuple[Response, int]:
     data = parse(LoginRequest, request.get_json(silent=True), "body")
     async with get_core_session() as session:
         user, session_id = await service.login(
-            session, _store(), data, request.remote_addr or "unknown"
+            session,
+            _store(),
+            data,
+            request.remote_addr or "unknown",
+            current_app.extensions["signup_requires_approval"],
         )
         response, status = _user_response(user, 200)
     _set_session_cookie(response, session_id, data.remember_me)
