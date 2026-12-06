@@ -76,7 +76,7 @@ def urllib_transport(request: HttpRequest) -> HttpResponse:
 
 
 def _response(
-    status: int, headers: Message[str, str], stream: IO[bytes], request: HttpRequest
+    status: int, headers: "Message[str, str]", stream: IO[bytes], request: HttpRequest
 ) -> HttpResponse:
     lowered = {k.lower(): v for k, v in headers.items()}
     # the socket timeout is per read: bound the whole read too (slow-drip server)
