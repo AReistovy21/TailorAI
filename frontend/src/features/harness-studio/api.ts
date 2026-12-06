@@ -21,6 +21,9 @@ import {
   projectSchema,
   type Project,
   type ProjectCreate,
+  type RemoteEngine,
+  remoteEngineSchema,
+  type RemoteEngineSave,
   runListSchema,
   runSchema,
   type Run,
@@ -148,4 +151,16 @@ export function writeSecret(pluginId: string, name: string, value: string): Prom
 
 export function deleteSecret(pluginId: string, name: string): Promise<void> {
   return apiRequestVoid(`${BASE}/plugins/${encodeURIComponent(pluginId)}/secrets/${encodeURIComponent(name)}`, send('DELETE'));
+}
+
+export function getRemoteEngine(): Promise<RemoteEngine> {
+  return apiRequest(`${BASE}/remote-engine`, remoteEngineSchema, GET);
+}
+
+export function saveRemoteEngine(payload: RemoteEngineSave): Promise<RemoteEngine> {
+  return apiRequest(`${BASE}/remote-engine`, remoteEngineSchema, send('PUT', payload));
+}
+
+export function deleteRemoteEngine(): Promise<void> {
+  return apiRequestVoid(`${BASE}/remote-engine`, send('DELETE'));
 }

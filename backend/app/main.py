@@ -46,11 +46,15 @@ from app.lab.hardware.lookup import load_bandwidth_table
 from app.lab.hardware.probe import SystemProbe
 from app.lab.hardware.router import blueprint as lab_hardware_blueprint
 from app.lab.hardware.store import ProfileStore
-from app.lab.harness.pi import PiRunner
+from app.lab.harness.pi import PiRunner, remove_leftover_agent_dirs
 from app.lab.harness.router import blueprint as lab_harness_blueprint
 from app.lab.harness_plugins.router import blueprint as lab_harness_plugins_blueprint
 from app.lab.harness_projects.router import (
     blueprint as lab_harness_projects_blueprint,
+)
+from app.lab.harness_remote_engine.client import list_models
+from app.lab.harness_remote_engine.router import (
+    blueprint as lab_harness_remote_engine_blueprint,
 )
 from app.lab.harness_workflows.agent_runner import (
     HarnessSettings,
@@ -164,7 +168,9 @@ def create_app(
     app.extensions["hf_token_validator"] = hf_token_validator or _hub_accepts
     app.extensions["lab_providers"] = build_provider_registry()
     app.extensions["model_provider_probe"] = HttpProbe()
+    app.extensions["lab_remote_engine_models"] = list_models
     app.extensions["lab_data_dir"] = settings.lab_data_dir
+    remove_leftover_agent_dirs(settings.lab_data_dir)
     app.extensions["lab_active_downloads"] = ActiveDownloads(
         app.extensions["jobs_runner"].is_active
     )
@@ -225,6 +231,7 @@ def create_app(
     app.register_blueprint(lab_sandbox_blueprint)
     app.register_blueprint(lab_verification_blueprint)
     app.register_blueprint(lab_harness_blueprint)
+    app.register_blueprint(lab_harness_remote_engine_blueprint)
     app.register_blueprint(lab_harness_projects_blueprint)
     app.register_blueprint(lab_harness_plugins_blueprint)
     app.register_blueprint(lab_harness_workflows_blueprint)

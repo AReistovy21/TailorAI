@@ -10,7 +10,7 @@ import json
 import shutil
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from pydantic import JsonValue, ValidationError
@@ -22,14 +22,16 @@ from app.lab.harness.pi import (
     build_env,
     build_models_json,
     shim_argv,
+    write_models_json,
 )
 from app.lab.harness.process import HarnessRunner, drive
 from app.lab.harness.service import (
     FALLBACK_MODEL,
+    Engine,
     EngineSessions,
     SandboxStatusSource,
     harness_status,
-    running_engine_url,
+    local_engine,
 )
 from app.lab.harness_projects import folders
 from app.lab.harness_workflows.model_binding import ProjectModel, check_model
@@ -86,6 +88,8 @@ class AgentScope:
     context_size: int | None
     cancelled: Callable[[], bool]
     model: ProjectModel | None = None  # None: the project names no model
+    # the user's remote engine, used instead of local; holds the key, so no repr
+    remote: Engine | None = field(default=None, repr=False)
 
 
 @dataclass
@@ -176,14 +180,16 @@ class AgentRunner:
         if role is not None and not isinstance(role, str):
             raise NodeFailure("node_config_invalid", "config.role must be a string")
         minutes = _max_minutes(node)
-        model = self._scope.model
+        remote = self._scope.remote
+        # the project's model is a local download: a remote engine serves its own
+        model = None if remote is not None else self._scope.model
         if model is not None and model.path is None:
             check_model(model, [])
-        engine_url = running_engine_url(self._settings.engines)
+        engine = remote or local_engine(self._settings.engines)
         reasons = harness_status(
-            self._settings.harness, self._settings.sandbox, engine_url
+            self._settings.harness, self._settings.sandbox, engine
         ).reasons
-        if reasons or engine_url is None:
+        if reasons or engine is None:
             code = reasons[0] if reasons else "engine_not_running"
             message = (
                 ENGINE_MESSAGE
@@ -200,7 +206,7 @@ class AgentRunner:
         )
         instructions = self._instructions(project / "control", node.id, role, before)
         output = self._run_pi(
-            project / "work", engine_url, task, instructions, minutes, ctx
+            project / "work", engine, task, instructions, minutes, ctx
         )
         self._hook(hooks, "node.completed", {"nodeId": node.id, "output": output})
         return NodeResult(output=output)
@@ -252,7 +258,7 @@ class AgentRunner:
     def _run_pi(
         self,
         work: Path,
-        engine_url: str,
+        engine: Engine,
         task: str,
         instructions: str,
         minutes: int,
@@ -272,11 +278,11 @@ class AgentRunner:
                     instructions, encoding="utf-8"
                 )
             # the id can be a host path (llama-server): it only goes to the server
-            model = served_model(engine_url) or FALLBACK_MODEL
-            models = build_models_json(engine_url, model)
+            model = engine.model or served_model(engine.base_url) or FALLBACK_MODEL
+            models = build_models_json(engine.base_url, model, engine.api_key)
             if self._scope.context_size is not None:
                 _set_context_window(models, self._scope.context_size)
-            (agent_dir / "models.json").write_text(json.dumps(models), encoding="utf-8")
+            write_models_json(agent_dir / "models.json", models)
             sandbox = shim_argv(data_dir, work, self._settings.image)
             env = build_env(agent_dir, home, sandbox, self._settings.host_env)
             argv = build_argv(EXTENSION_PATH, model, task)
@@ -288,7 +294,8 @@ class AgentRunner:
                 ) from None
             result = drive(process, collector, minutes * 60.0, self._scope.cancelled)
         finally:
-            shutil.rmtree(folder, ignore_errors=True)  # models.json holds the model id
+            # models.json holds the model id and the remote engine's key
+            shutil.rmtree(folder, ignore_errors=True)
             with contextlib.suppress(OSError):  # only when no agent folder is left
                 self._scope.run_dir.rmdir()
         if result.cancelled or self._scope.cancelled():

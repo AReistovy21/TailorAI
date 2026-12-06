@@ -22,6 +22,7 @@ from app.core.jobs import service as jobs_service
 from app.core.jobs.runner import JobContext, JobFailure, JobHandler, JobRunner
 from app.lab.harness_projects import folders
 from app.lab.harness_projects.service import get_project
+from app.lab.harness_remote_engine.service import load_engine
 from app.lab.harness_workflows.agent_runner import AgentScope
 from app.lab.harness_workflows.model_binding import project_model
 from app.lab.harness_workflows.models import LIVE_STATUSES, HarnessWorkflowRun
@@ -270,6 +271,8 @@ async def start_run(
     data: WorkflowRunCreate,
 ) -> WorkflowRunRead:
     """Store the run and submit its job; one live run per workflow."""
+    # first: a saved engine that cannot be read refuses the run before anything
+    remote = await load_engine(core_session, deps.cipher, owner_id)
     row = await get_workflow(lab_session, owner_id, project_id, workflow_id)
     await require_no_live_run(lab_session, row.id)
     workflow = Workflow.model_validate(row.graph)
@@ -309,6 +312,7 @@ async def start_run(
         context_size=context_size,
         cancelled=lambda: live.is_cancelled(),
         model=model,
+        remote=remote,
     )
     engine = WorkflowEngine(build_runners(deps.harness, scope, plugins), sink, _now)
     sink.engine = engine

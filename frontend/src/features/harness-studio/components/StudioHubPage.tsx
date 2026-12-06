@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { useStudioProjects } from '../hooks/useStudioProjects';
 import { CreateProjectDialog } from './CreateProjectDialog';
 import { ProjectCard } from './ProjectCard';
+import { RemoteEngineCard } from './RemoteEngineCard';
 
 type Filter = 'all' | 'running';
 
@@ -47,6 +48,8 @@ export function StudioHubPage() {
           {t.studio.hub.newProject}
         </button>
       </header>
+
+      <RemoteEngineCard />
 
       <div className="flex flex-wrap items-center gap-3">
         <input

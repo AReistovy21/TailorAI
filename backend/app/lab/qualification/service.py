@@ -159,7 +159,8 @@ async def start_qualification(
         raise NotFoundError("qualification_suite_not_found", "Suite not found.")
     sessions = deps.engine_manager.list_sessions()  # one read: it can change
     engine_url = harness_service.running_engine_url(_Snapshot(sessions))
-    status = harness_service.harness_status(deps.harness, deps.sandbox, engine_url)
+    engine = None if engine_url is None else harness_service.Engine(engine_url)
+    status = harness_service.harness_status(deps.harness, deps.sandbox, engine)
     if status.reasons or engine_url is None or status.harness_version is None:
         reason = status.reasons[0]
         raise ConflictError(reason, f"The harness cannot run: {reason}.")
@@ -367,7 +368,7 @@ async def _start_harness_run(run: _Run, task: Task) -> HarnessRunRead:
             deps.jobs,
             deps.harness,
             deps.sandbox,
-            run.engine_url,
+            harness_service.Engine(run.engine_url),
             deps.data_dir,
             deps.image,
             deps.host_env,
