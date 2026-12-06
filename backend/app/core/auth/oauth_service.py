@@ -83,7 +83,6 @@ async def finish_oauth(
     state: str | None,
     cookie_state: str | None,
     provider_error: str | None,
-    allowed: frozenset[str] | None = None,
 ) -> tuple[User, str]:
     """Check the state, read the profile and sign the matching account in."""
     verifier = _take_verifier(store, name, state, cookie_state)
@@ -95,15 +94,12 @@ async def finish_oauth(
         )
     except OAuthError as error:
         raise OAuthFlowError("oauth_failed") from error
-    user = await _account_for(session, name, profile, allowed)
+    user = await _account_for(session, name, profile)
     return user, create_session(store, user.id)
 
 
 async def _account_for(
-    session: AsyncSession,
-    provider: str,
-    profile: OAuthProfile,
-    allowed: frozenset[str] | None,
+    session: AsyncSession, provider: str, profile: OAuthProfile
 ) -> User:
     identity = await session.scalar(
         select(Identity).where(
@@ -117,8 +113,6 @@ async def _account_for(
         return user
     if not profile.email_verified:
         raise OAuthFlowError("oauth_email_unverified")
-    if allowed is not None and profile.email.lower() not in allowed:
-        raise OAuthFlowError("signup_closed")
     user = await get_user_by_email(session, profile.email)
     if user is None:
         user = User(
