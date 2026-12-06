@@ -181,6 +181,7 @@ export const runEventSchema = z
     plugin: z.string().optional(),
     tool: z.string().optional(),
     args: z.unknown().optional(),
+    output: z.unknown().optional(),
   })
   .passthrough();
 export type RunEvent = z.infer<typeof runEventSchema>;

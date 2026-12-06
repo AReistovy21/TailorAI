@@ -29,6 +29,32 @@ function entryText(entry: LogEntry, t: TranslationDictionary): string {
   }
 }
 
+const MAX_OUTPUT_CHARS = 20_000;
+
+function NodeOutput({ output }: { output: unknown }) {
+  const t = useT();
+  const final = (output as { final?: unknown } | null)?.final;
+  const raw = JSON.stringify(output, null, 2) ?? '';
+  const text = raw.length > MAX_OUTPUT_CHARS ? `${raw.slice(0, MAX_OUTPUT_CHARS)}
+...` : raw;
+  return (
+    <details className="mt-1.5">
+      <summary className="cursor-pointer text-muted">{t.studio.run.output}</summary>
+      {typeof final === 'string' && final ? (
+        <p className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words text-ink">{final}</p>
+      ) : null}
+      <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-muted">{text}</pre>
+      <button
+        type="button"
+        onClick={() => void navigator.clipboard?.writeText(raw)}
+        className="mt-1 rounded-control border border-white/20 bg-white/10 px-2 py-0.5 text-[11px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        {t.studio.run.copy}
+      </button>
+    </details>
+  );
+}
+
 export function RunPanel({ view, approval, busy, error, onAnswer }: RunPanelProps) {
   const t = useT();
   return (
@@ -40,6 +66,7 @@ export function RunPanel({ view, approval, busy, error, onAnswer }: RunPanelProp
           <li key={entry.seq} className="quant-glass-inset break-words px-3 py-2 text-ink">
             {entry.nodeId ? <span className="mr-1.5 font-mono text-muted">{entry.nodeId}</span> : null}
             {entryText(entry, t)}
+            {entry.output !== undefined ? <NodeOutput output={entry.output} /> : null}
           </li>
         ))}
       </ul>

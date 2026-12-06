@@ -735,6 +735,8 @@ export interface TranslationDictionary {
       runStarted: string;
       nodeStarted: string;
       nodeCompleted: string;
+      output: string;
+      copy: string;
       runFinished: string;
       approvalTitle: string;
       humanText: string;
@@ -2231,6 +2233,8 @@ export const it: TranslationDictionary = {
       runStarted: 'Run avviata',
       nodeStarted: 'Nodo avviato',
       nodeCompleted: 'Nodo completato',
+      output: 'Output',
+      copy: 'Copia',
       runFinished: 'Run terminata',
       approvalTitle: 'Serve la tua approvazione',
       humanText: 'Il nodo attende la tua risposta',
