@@ -12,7 +12,11 @@ import {
   type ProjectUpdate,
   type FileList,
   pluginListSchema,
+  presetListSchema,
+  type McpPluginCreate,
+  type Preset,
   type Plugin,
+  pluginSchema,
   projectListSchema,
   projectSchema,
   type Project,
@@ -51,6 +55,18 @@ export function createProject(payload: ProjectCreate): Promise<Project> {
 
 export async function listPlugins(): Promise<Plugin[]> {
   return (await apiRequest(`${BASE}/plugins`, pluginListSchema, GET)).items;
+}
+
+export async function listPluginPresets(): Promise<Preset[]> {
+  return (await apiRequest(`${BASE}/plugins/presets`, presetListSchema, GET)).items;
+}
+
+export function installPluginPreset(presetId: string): Promise<Plugin> {
+  return apiRequest(`${BASE}/plugins/preset`, pluginSchema, send('POST', { presetId }));
+}
+
+export function registerMcpPlugin(payload: McpPluginCreate): Promise<Plugin> {
+  return apiRequest(`${BASE}/plugins/mcp`, pluginSchema, send('POST', payload));
 }
 
 export async function listWorkflows(projectId: string): Promise<Workflow[]> {
