@@ -1,6 +1,15 @@
-import { apiRequest } from '@/lib/http';
+import { apiRequest, apiRequestVoid } from '@/lib/http';
 import {
+  type ControlFile,
+  controlFileSchema,
+  type ControlScan,
+  controlScanSchema,
+  fileContentSchema,
+  type FileContent,
   fileListSchema,
+  type HooksDoc,
+  hooksDocSchema,
+  type ProjectUpdate,
   type FileList,
   pluginListSchema,
   type Plugin,
@@ -85,3 +94,42 @@ export function runStreamUrl(projectId: string, runId: string): string {
   return `${BASE}/projects/${projectId}/workflow-runs/${runId}/stream`;
 }
 
+
+const projectPath = (projectId: string) => `${BASE}/projects/${projectId}`;
+const pathQuery = (path: string) => new URLSearchParams({ path }).toString();
+
+export function updateProject(projectId: string, patch: ProjectUpdate): Promise<Project> {
+  return apiRequest(projectPath(projectId), projectSchema, send('PATCH', patch));
+}
+
+export function deleteProject(projectId: string): Promise<void> {
+  return apiRequestVoid(projectPath(projectId), send('DELETE'));
+}
+
+export function getControl(projectId: string): Promise<ControlScan> {
+  return apiRequest(`${projectPath(projectId)}/control`, controlScanSchema, GET);
+}
+
+export function getControlFile(projectId: string, path: string): Promise<FileContent> {
+  return apiRequest(`${projectPath(projectId)}/files/content?area=control&${pathQuery(path)}`, fileContentSchema, GET);
+}
+
+export function putControlFile(projectId: string, path: string, content: string): Promise<ControlFile> {
+  return apiRequest(`${projectPath(projectId)}/control/files/content?${pathQuery(path)}`, controlFileSchema, send('PUT', { content }));
+}
+
+export function deleteControlFile(projectId: string, path: string): Promise<void> {
+  return apiRequestVoid(`${projectPath(projectId)}/control/files/content?${pathQuery(path)}`, send('DELETE'));
+}
+
+export function getHooks(projectId: string): Promise<HooksDoc> {
+  return apiRequest(`${projectPath(projectId)}/control/hooks`, hooksDocSchema, GET);
+}
+
+export function writeSecret(pluginId: string, name: string, value: string): Promise<void> {
+  return apiRequestVoid(`${BASE}/plugins/${encodeURIComponent(pluginId)}/secrets/${encodeURIComponent(name)}`, send('PUT', { value }));
+}
+
+export function deleteSecret(pluginId: string, name: string): Promise<void> {
+  return apiRequestVoid(`${BASE}/plugins/${encodeURIComponent(pluginId)}/secrets/${encodeURIComponent(name)}`, send('DELETE'));
+}

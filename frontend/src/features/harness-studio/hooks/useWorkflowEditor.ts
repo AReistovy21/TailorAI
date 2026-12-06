@@ -104,5 +104,5 @@ export function useWorkflowEditor(projectId: string) {
     }
   }, [nodes, edges, workflow, projectId, t.studio.workspace.saveError]);
 
-  return { status, project, plugins, workflow, nodes, edges, dirty, saving, saveError, onNodesChange, onEdgesChange, onConnect, add, removeSelected, save };
+  return { status, project, setProject, plugins, workflow, nodes, edges, dirty, saving, saveError, onNodesChange, onEdgesChange, onConnect, add, removeSelected, save };
 }

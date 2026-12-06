@@ -1,7 +1,7 @@
 import { ReactFlowProvider } from '@xyflow/react';
 import { ArrowLeft, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { SectionTabs, type SectionTabItem } from '@/components/ui/SectionTabs';
 import { StatusPill, type StatusPillTone } from '@/components/ui/StatusPill';
 import { useT } from '@/lib/i18n';
@@ -9,13 +9,15 @@ import type { RunStatus } from '../schemas';
 import { useWorkflowEditor } from '../hooks/useWorkflowEditor';
 import { useWorkflowRun } from '../hooks/useWorkflowRun';
 import { pendingApproval } from '../runEvents';
+import { ControlFilesPanel } from './ControlFilesPanel';
 import { NodeInspector } from './NodeInspector';
 import { NodePalette } from './NodePalette';
+import { ProjectSettingsPanel } from './ProjectSettingsPanel';
 import { RunPanel } from './RunPanel';
 import { WorkFilesPanel } from './WorkFilesPanel';
 import { WorkflowCanvas } from './WorkflowCanvas';
 
-type Tab = 'canvas' | 'files';
+type Tab = 'canvas' | 'files' | 'settings';
 
 const RUN_TONE: Record<RunStatus, StatusPillTone> = {
   queued: 'neutral',
@@ -31,6 +33,7 @@ const BUTTON =
 export function StudioWorkspacePage() {
   const { projectId = '' } = useParams();
   const t = useT();
+  const navigate = useNavigate();
   const editor = useWorkflowEditor(projectId);
   const run = useWorkflowRun(projectId, editor.workflow, editor.save, editor.dirty);
   const [tab, setTab] = useState<Tab>('canvas');
@@ -44,8 +47,9 @@ export function StudioWorkspacePage() {
     () => [
       { id: 'canvas', label: t.studio.workspace.tabCanvas },
       { id: 'files', label: t.studio.workspace.tabFiles },
+      { id: 'settings', label: t.studio.workspace.tabSettings },
     ],
-    [t.studio.workspace.tabCanvas, t.studio.workspace.tabFiles],
+    [t.studio.workspace.tabCanvas, t.studio.workspace.tabFiles, t.studio.workspace.tabSettings],
   );
   const displayNodes = useMemo(
     () => editor.nodes.map((n) => ({ ...n, data: { ...n.data, ...run.view.nodes[n.id] } })),
@@ -129,8 +133,13 @@ export function StudioWorkspacePage() {
                 <RunPanel view={run.view} approval={approval} busy={run.busy} error={run.error} onAnswer={(id, ok) => void run.answer(id, ok)} />
               )}
             </div>
+          ) : tab === 'files' ? (
+            <div className="space-y-4">
+              <ControlFilesPanel projectId={projectId} />
+              <WorkFilesPanel projectId={projectId} />
+            </div>
           ) : (
-            <WorkFilesPanel projectId={projectId} />
+            <ProjectSettingsPanel projectId={projectId} onProjectChanged={editor.setProject} onDeleted={() => navigate('/harness/studio')} />
           )}
         </div>
       </SectionTabs>
