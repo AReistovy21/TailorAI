@@ -1,16 +1,27 @@
 """API shape of workflows and runs (`contracts/P12.3.openapi.json`)."""
 
+import json
 from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, ConfigDict, Field, StringConstraints
 
 from app.core.schemas import ApiModel, PageQuery
 
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
 ]
+MAX_JSON_BYTES = 64 * 1024
+
+
+def _small_json(value: dict[str, Any]) -> dict[str, Any]:
+    if len(json.dumps(value).encode()) > MAX_JSON_BYTES:
+        raise ValueError(f"must be at most {MAX_JSON_BYTES} bytes of JSON")
+    return value
+
+
+SmallJson = Annotated[dict[str, Any], AfterValidator(_small_json)]
 RunStatus = Literal[
     "queued", "running", "waiting_input", "succeeded", "failed", "cancelled"
 ]
@@ -51,12 +62,12 @@ class WorkflowList(ApiModel):
 
 
 class WorkflowRunCreate(_Strict):
-    input: dict[str, Any] = Field(default_factory=dict)
+    input: SmallJson = Field(default_factory=dict)
 
 
 class WorkflowResume(_Strict):
     node_id: str = Field(min_length=1, max_length=100)
-    data: dict[str, Any] = Field(default_factory=dict)
+    data: SmallJson = Field(default_factory=dict)
 
 
 class NodeStateRead(ApiModel):

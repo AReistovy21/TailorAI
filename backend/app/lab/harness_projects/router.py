@@ -21,6 +21,7 @@ from app.lab.harness_projects.schemas import (
     ProjectRead,
     ProjectUpdate,
 )
+from app.lab.harness_workflows.service import require_no_live_run_in_project
 
 blueprint = Blueprint(
     "lab_harness_projects", __name__, url_prefix="/api/lab/harness/projects"
@@ -98,13 +99,11 @@ async def update_project(projectId: str) -> Response:  # noqa: N803  # matches t
 @blueprint.delete("/<projectId>")
 @require_login
 async def delete_project(projectId: str) -> tuple[str, int]:  # noqa: N803  # matches the contract
+    owner_id, project_id = current_user().user_id, parse_uuid(projectId, "projectId")
     async with _maker()() as session:
-        await service.delete_project(
-            session,
-            _data_dir(),
-            current_user().user_id,
-            parse_uuid(projectId, "projectId"),
-        )
+        await service.get_project(session, owner_id, project_id)  # 404 before 409
+        await require_no_live_run_in_project(session, project_id)
+        await service.delete_project(session, _data_dir(), owner_id, project_id)
     return "", 204
 
 

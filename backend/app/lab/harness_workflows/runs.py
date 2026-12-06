@@ -272,9 +272,16 @@ async def start_run(
     row = await get_workflow(lab_session, owner_id, project_id, workflow_id)
     await require_no_live_run(lab_session, row.id)
     workflow = Workflow.model_validate(row.graph)
+    project = await get_project(lab_session, owner_id, project_id)
+    enabled = frozenset(
+        str(ref["pluginId"]) for ref in project.plugins if ref.get("enabled") is True
+    )
     context_size = await _context_size(lab_session, owner_id, project_id)
     plugins = RunPlugins(
-        deps.registry, StoredPlugins(lab_maker, deps.cipher, owner_id), deps.launcher
+        deps.registry,
+        StoredPlugins(lab_maker, deps.cipher, owner_id, enabled),
+        deps.launcher,
+        enabled=enabled,
     )
     plugin_ids = {
         str(n.config.get("pluginId"))

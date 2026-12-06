@@ -228,8 +228,9 @@ def create_app(
 def _fail_interrupted_runs(maker: async_sessionmaker[AsyncSession]) -> None:
     """Workflow runs that were live when the last process stopped can never finish."""
     try:
+        # shortcut: one backend process only, a second would fail the first's runs
         asyncio.run(recover_interrupted(maker))
-    except SQLAlchemyError:  # the Lab database is not migrated yet
+    except (SQLAlchemyError, OSError):  # Lab database not migrated or unreachable
         logging.getLogger(__name__).warning("workflow runs not checked at start")
 
 

@@ -78,6 +78,24 @@ async def require_no_live_run(session: AsyncSession, workflow_id: UUID) -> None:
         )
 
 
+async def require_no_live_run_in_project(
+    session: AsyncSession, project_id: UUID
+) -> None:
+    """409 `workflow_run_active` while any run of the project is live."""
+    live = await session.scalar(
+        select(HarnessWorkflowRun.id)
+        .where(
+            HarnessWorkflowRun.project_id == project_id,
+            HarnessWorkflowRun.status.in_(LIVE_STATUSES),
+        )
+        .limit(1)
+    )
+    if live is not None:
+        raise ConflictError(
+            "workflow_run_active", "A workflow run of this project is still live."
+        )
+
+
 async def create_workflow(
     session: AsyncSession, owner_id: UUID, project_id: UUID, data: WorkflowWrite
 ) -> HarnessWorkflow:

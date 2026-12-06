@@ -82,7 +82,10 @@ class RunPlugins:
         source: PluginSource,
         launcher: McpLauncher,
         run_registry: PluginRegistry | None = None,
+        *,
+        enabled: frozenset[str],
     ) -> None:
+        self._enabled = enabled
         self._shared = shared
         self._source = source
         self._launcher = launcher
@@ -92,6 +95,7 @@ class RunPlugins:
 
     def manifest(self, plugin_id: str) -> PluginManifest:
         """The plugin's manifest; `plugin_not_available` when there is none."""
+        self._require_enabled(plugin_id)
         for registry in (self._shared, self._run):
             try:
                 return registry.get(plugin_id).manifest
@@ -170,7 +174,12 @@ class RunPlugins:
                 logger.warning("plugin stop failed: %s", type(exc).__name__)
             self._run.unregister(plugin.manifest.id)
 
+    def _require_enabled(self, plugin_id: str) -> None:
+        if plugin_id not in self._enabled:
+            raise NodeFailure("plugin_not_available", "The plugin is not available.")
+
     def _registry_for(self, plugin_id: str) -> PluginRegistry:
+        self._require_enabled(plugin_id)
         for registry in (self._shared, self._run):
             try:
                 registry.get(plugin_id)
@@ -216,7 +225,9 @@ class StoredPlugins:
         maker: async_sessionmaker[AsyncSession],
         cipher: TokenCipher | None,
         owner_id: uuid.UUID,
+        enabled: frozenset[str],
     ) -> None:
+        self._enabled = enabled
         self._maker = maker
         self._cipher = cipher
         self._owner_id = owner_id
@@ -224,6 +235,8 @@ class StoredPlugins:
         self._found: dict[str, StoredPlugin | None] = {}
 
     def find(self, plugin_id: str) -> StoredPlugin | None:
+        if plugin_id not in self._enabled:
+            return None
         if plugin_id not in self._found:
             self._found[plugin_id] = self._load(plugin_id)
         return self._found[plugin_id]
@@ -239,6 +252,9 @@ class StoredPlugins:
         return None if found is None else StoredPlugin(*found)
 
     def secrets(self, plugin_id: str) -> SecretStore:
+        if plugin_id not in self._enabled:
+            return _Values({})
+
         async def load() -> dict[str, str]:
             async with self._maker() as session:
                 return await plugins_service.plugin_secrets(

@@ -218,6 +218,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "project_delete_failed (the folders could not be removed) or workflow_run_active (a workflow run of the project is queued, running or waiting for input)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
           }
         }
       }
