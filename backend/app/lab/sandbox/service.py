@@ -45,8 +45,8 @@ def _container_user() -> str:
     """The uid the sandbox runs as, never root.
 
     On Linux the mounted work folder belongs to the app user, so the container
-    needs that uid to write in it; on Windows and macOS Docker maps the files and
-    `nobody` is enough.
+    needs that uid to write in it; on Windows Docker maps the files and
+    `nobody` is enough. On macOS the host uid is used too, still not root.
     """
     if sys.platform == "win32" or os.getuid() == 0:
         return "65534:65534"
