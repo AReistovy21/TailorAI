@@ -342,6 +342,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "control_path_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -390,6 +400,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "hooks_invalid (the stored hooks.json is not valid)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -430,6 +450,16 @@
           },
           "422": {
             "description": "hooks_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "control_write_failed",
             "content": {
               "application/json": {
                 "schema": {
