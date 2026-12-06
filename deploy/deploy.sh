@@ -3,12 +3,12 @@
 # First time: see deploy/README.md (user, folders, env file, uv, node, pi).
 set -euo pipefail
 cd /opt/tailorai
-sudo -u tailorai git pull --ff-only
+sudo -H -u tailorai git pull --ff-only
 cd backend
-sudo -u tailorai /home/tailorai/.local/bin/uv sync --extra prod --frozen
+sudo -H -u tailorai /home/tailorai/.local/bin/uv sync --extra prod --frozen
 grep -q '^SIGNUP_ALLOWED_EMAILS=.\+' /etc/tailorai/backend.env || { echo "SIGNUP_ALLOWED_EMAILS is empty: sign-up would be open to everyone"; exit 1; }
 for db in core lab; do
-  sudo -u tailorai bash -c "set -a; . /etc/tailorai/backend.env; set +a; exec .venv/bin/alembic -n $db upgrade head"
+  sudo -H -u tailorai bash -c "set -a; . /etc/tailorai/backend.env; set +a; exec .venv/bin/alembic -n $db upgrade head"
 done
 docker build -q -t tailorai-sandbox:latest sandbox
 cd ../frontend
