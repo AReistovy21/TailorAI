@@ -11,6 +11,7 @@ import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { deleteProject, deleteSecret, getHooks, getProject, listPlugins, updateProject, writeSecret } from '../api';
 import { AddPluginDialog } from './AddPluginDialog';
+import { PluginPermissionsDialog } from './PluginPermissionsDialog';
 import type { HooksDoc, Plugin, Project } from '../schemas';
 
 const BUTTON =
@@ -84,6 +85,8 @@ function SettingsForm({ initial, onProjectChanged, onDeleted }: { initial: Loade
   const [secretError, setSecretError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ pluginId: string; name: string } | null>(null);
   const [secretValue, setSecretValue] = useState('');
+  const [permissionsFor, setPermissionsFor] = useState<Plugin | null>(null);
+  const closePermissions = useCallback(() => setPermissionsFor(null), []);
   const [addingPlugin, setAddingPlugin] = useState(false);
   const closeAddPlugin = useCallback(() => setAddingPlugin(false), []);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -120,7 +123,7 @@ function SettingsForm({ initial, onProjectChanged, onDeleted }: { initial: Loade
     const known = new Set(plugins.map((p) => p.pluginId));
     const refs = [
       ...project.plugins.filter((r) => !known.has(r.pluginId)),
-      ...plugins.filter((p) => values.enabled.includes(p.pluginId) || project.plugins.some((r) => r.pluginId === p.pluginId)).map((p) => ({ pluginId: p.pluginId, enabled: values.enabled.includes(p.pluginId) })),
+      ...plugins.filter((p) => values.enabled.includes(p.pluginId) || project.plugins.some((r) => r.pluginId === p.pluginId)).map((p) => ({ pluginId: p.pluginId, enabled: values.enabled.includes(p.pluginId), tools: project.plugins.find((r) => r.pluginId === p.pluginId)?.tools ?? {} })),
     ];
     try {
       const saved = await updateProject(project.id, {
@@ -272,6 +275,17 @@ function SettingsForm({ initial, onProjectChanged, onDeleted }: { initial: Loade
             onAdded={(plugin) => setPlugins((all) => (all.some((p) => p.pluginId === plugin.pluginId) ? all : [...all, plugin]))}
           />
         ) : null}
+        {permissionsFor ? (
+          <PluginPermissionsDialog
+            project={project}
+            plugin={permissionsFor}
+            onClose={closePermissions}
+            onSaved={(saved) => {
+              setProject(saved);
+              onProjectChanged(saved);
+            }}
+          />
+        ) : null}
         {plugins.length === 0 ? <p className="mt-3 text-xs text-muted">{s.pluginsEmpty}</p> : null}
         <ul className="mt-3 space-y-3">
           {plugins.map((plugin) => (
@@ -287,6 +301,11 @@ function SettingsForm({ initial, onProjectChanged, onDeleted }: { initial: Loade
                   className="h-4 w-4 accent-sky-400"
                 />
               </label>
+              {enabled.includes(plugin.pluginId) && plugin.nodes.length > 0 ? (
+                <button type="button" onClick={() => setPermissionsFor(plugin)} className={`${LINK} mt-2 text-accent`}>
+                  {s.permissions.button}
+                </button>
+              ) : null}
               {plugin.requiredSecrets.length > 0 ? <p className="mt-2 text-[11px] font-semibold uppercase tracking-wider text-muted">{s.secretsHeading}</p> : null}
               <ul className="mt-1 space-y-2">
                 {plugin.requiredSecrets.map((name) => {

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-export const pluginRefSchema = z.object({ pluginId: z.string(), enabled: z.boolean() });
+export const toolModeSchema = z.enum(['allow', 'ask', 'deny']);
+export const pluginRefSchema = z.object({ pluginId: z.string(), enabled: z.boolean(), tools: z.record(toolModeSchema).default({}) });
 
 export const SOURCE_KINDS = ['local', 'github', 'bitbucket', 'other'] as const;
 export type SourceKind = (typeof SOURCE_KINDS)[number];

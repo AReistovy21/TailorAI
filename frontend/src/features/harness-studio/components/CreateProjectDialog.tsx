@@ -191,7 +191,7 @@ export function CreateProjectDialog({ projects, plugins, pluginsError, profiles,
         inferenceProfileId: await profileIdFor(values.engine),
         modelDownloadId: values.modelDownloadId || null,
         source: { kind: values.kind, repository: withRepo ? values.repository : null, branch: withRepo && values.branch ? values.branch : null },
-        plugins: values.pluginIds.map((pluginId) => ({ pluginId, enabled: true })),
+        plugins: values.pluginIds.map((pluginId) => ({ pluginId, enabled: true, tools: {} })),
       });
       onCreated(project);
     } catch (error) {

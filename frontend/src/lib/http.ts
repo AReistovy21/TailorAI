@@ -237,7 +237,7 @@ export async function apiFetch(input: string, init?: RequestInit): Promise<Respo
 
 export async function apiRequest<T>(
   input: string,
-  schema: z.ZodType<T>,
+  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
   init?: RequestInit,
 ): Promise<T> {
   const response = await apiFetch(input, init);
