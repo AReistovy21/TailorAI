@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { installPluginPreset, listPluginPresets } from '../api';
 import { type Plugin, PRESET_GROUPS, type Preset } from '../schemas';
 import { McpPluginForm } from './McpPluginForm';
+import { RemoteMcpPanel } from './RemoteMcpPanel';
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled])';
 const BUTTON =
@@ -23,7 +24,7 @@ export function AddPluginDialog({ onClose, onAdded }: AddPluginDialogProps) {
   const titleId = useId();
   const descId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  const [tab, setTab] = useState<'presets' | 'custom'>('presets');
+  const [tab, setTab] = useState<'presets' | 'custom' | 'remote'>('presets');
   const [installedIds, setInstalledIds] = useState<Set<string>>(new Set());
   const [installError, setInstallError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -101,10 +102,13 @@ export function AddPluginDialog({ onClose, onAdded }: AddPluginDialogProps) {
           <div role="tablist" className="flex gap-2">
             <button type="button" role="tab" aria-selected={tab === 'presets'} onClick={() => setTab('presets')} className={tabClass(tab === 'presets')}>{a.tabPresets}</button>
             <button type="button" role="tab" aria-selected={tab === 'custom'} onClick={() => setTab('custom')} className={tabClass(tab === 'custom')}>{a.tabCustom}</button>
+            <button type="button" role="tab" aria-selected={tab === 'remote'} onClick={() => setTab('remote')} className={tabClass(tab === 'remote')}>{a.tabRemote}</button>
           </div>
         </div>
 
-        {tab === 'custom' ? (
+        {tab === 'remote' ? (
+          <RemoteMcpPanel />
+        ) : tab === 'custom' ? (
           <McpPluginForm onAdded={onAdded} onCancel={onClose} />
         ) : (
           <div className="mt-4">

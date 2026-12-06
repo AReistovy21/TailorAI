@@ -1020,6 +1020,48 @@ export interface TranslationDictionary {
           command_unsupported: string;
           preset_not_found: string;
         };
+        tabRemote: string;
+        remote: {
+          formTitle: string;
+          nameLabel: string;
+          nameHint: string;
+          urlLabel: string;
+          urlHint: string;
+          urlHttps: string;
+          authLabel: string;
+          authHint: string;
+          headerInvalid: string;
+          nameRequired: string;
+          tokenLabel: string;
+          tokenHint: string;
+          showToken: string;
+          hideToken: string;
+          noOauthTitle: string;
+          noOauthBody: string;
+          connect: string;
+          connecting: string;
+          serversHeading: string;
+          loading: string;
+          loadError: string;
+          connected: string;
+          serverInfo: string;
+          refresh: string;
+          refreshing: string;
+          delete: string;
+          deleteTitle: string;
+          deleteMessage: string;
+          toolsHeading: string;
+          toolsHint: string;
+          noTools: string;
+          noteTitle: string;
+          noteBody: string;
+          counter: string;
+          save: string;
+          saving: string;
+          saved: string;
+          genericError: string;
+          errors: Record<string, string>;
+        };
       };
     };
   };
@@ -2556,6 +2598,58 @@ export const it: TranslationDictionary = {
           command_invalid: 'Il comando non è valido. Usa un argomento per riga.',
           command_unsupported: 'I server Node (npx, node, npm...) non sono disponibili: la sandbox ha solo Python e nessuna rete. Usa python -m tuo_modulo oppure uno script della cartella di lavoro del progetto.',
           preset_not_found: 'Questo preset non esiste più. Ricarica l\'elenco.',
+        },
+        tabRemote: 'Server MCP remoto',
+        remote: {
+          formTitle: 'Collega un server MCP remoto',
+          nameLabel: 'Nome',
+          nameHint: 'Mostrato nelle impostazioni del progetto, nelle approvazioni e nei log.',
+          urlLabel: 'URL (solo https)',
+          urlHint: 'Deve essere un indirizzo https pubblico.',
+          urlHttps: 'Inserisci un URL https pubblico.',
+          authLabel: 'Nome dell\'header di autenticazione',
+          authHint: 'Inviato a ogni richiesta. Lascia Authorization per i token Bearer o scrivi un header personalizzato.',
+          headerInvalid: 'Usa solo lettere, cifre e trattini.',
+          nameRequired: 'Inserisci un nome.',
+          tokenLabel: 'Token',
+          tokenHint: 'Salvato cifrato, non viene più mostrato.',
+          showToken: 'Mostra il token',
+          hideToken: 'Nascondi il token',
+          noOauthTitle: 'Ancora niente OAuth: incolla un token o una chiave API',
+          noOauthBody: 'Crea un token personale o una chiave API nel pannello del provider e incollala qui sopra. L\'endpoint viene controllato e gli strumenti elencati appena ti colleghi.',
+          connect: 'Collega',
+          connecting: 'Collegamento…',
+          serversHeading: 'Server collegati',
+          loading: 'Caricamento dei server…',
+          loadError: 'Impossibile caricare i server remoti.',
+          connected: 'Collegato',
+          serverInfo: 'header {header} · {n} strumenti',
+          refresh: 'Aggiorna strumenti',
+          refreshing: 'Aggiornamento…',
+          delete: 'Elimina',
+          deleteTitle: 'Elimina server',
+          deleteMessage: 'Eliminare {name} e il suo token salvato? Le decisioni sugli strumenti vanno perse.',
+          toolsHeading: 'Cosa può fare questo server?',
+          toolsHint: 'Strumenti trovati su {host}. Decidi per ogni strumento.',
+          noTools: 'Nessuno strumento trovato',
+          noteTitle: 'Ogni strumento chiede prima per impostazione predefinita, quelli distruttivi sono negati.',
+          noteBody: 'Le etichette del server non sono verificate; puoi cambiare ogni decisione.',
+          counter: '{allow} consenti · {ask} chiedi · {deny} nega',
+          save: 'Salva',
+          saving: 'Salvataggio…',
+          saved: 'Salvato.',
+          genericError: 'Impossibile completare la richiesta.',
+          errors: {
+            url_not_allowed: 'Questo URL non è consentito. Usa un indirizzo https pubblico sulla porta 443, senza utente, query o frammento.',
+            remote_mcp_auth_rejected: 'Il server ha rifiutato il token. Controlla il token e il nome dell\'header.',
+            remote_mcp_unavailable: 'Il server non ha risposto come server MCP. Riprova più tardi.',
+            too_many_attempts: 'Troppi tentativi. Aspetta qualche minuto e riprova.',
+            remote_mcp_limit: 'Hai già 10 server remoti. Eliminane uno prima.',
+            plugin_exists: 'Esiste già un plugin con questo nome. Scegli un altro nome.',
+            plugin_in_use: 'Un progetto usa questo server. Toglilo prima dal progetto.',
+            secret_missing: 'Il token non è impostato. Elimina il server e collegalo di nuovo.',
+            tool_not_found: 'Uno strumento non esiste più su questo server. Aggiorna gli strumenti.',
+          },
         },
       },
     },

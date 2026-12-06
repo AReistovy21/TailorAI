@@ -205,3 +205,24 @@ export interface RemoteEngineSave {
   model: string;
   apiKey?: string;
 }
+
+export const remoteMcpSchema = z.object({
+  pluginId: z.string(),
+  name: z.string(),
+  url: z.string(),
+  host: z.string(),
+  authHeader: z.string(),
+  hasToken: z.boolean(),
+  toolCount: z.number().int(),
+});
+export type RemoteMcp = z.infer<typeof remoteMcpSchema>;
+export const remoteMcpListSchema = z.object({ items: z.array(remoteMcpSchema), total: z.number().int() });
+
+export const toolPolicySchema = z.object({
+  name: z.string(),
+  description: z.string(),
+  kind: z.enum(['read', 'write', 'destructive']),
+  decision: z.enum(['allow', 'ask', 'deny']),
+});
+export type ToolPolicy = z.infer<typeof toolPolicySchema>;
+export const toolPolicyListSchema = z.object({ items: z.array(toolPolicySchema), total: z.number().int() });
