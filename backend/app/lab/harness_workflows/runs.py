@@ -289,6 +289,7 @@ async def start_run(
         StoredPlugins(lab_maker, deps.cipher, owner_id, enabled),
         deps.launcher,
         enabled=enabled,
+        workdir=folders.area_dir(data_dir, project_id, "work"),
         tool_modes=tool_modes,
     )
     plugin_ids = {

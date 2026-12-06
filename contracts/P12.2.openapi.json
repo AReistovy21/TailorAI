@@ -50,7 +50,7 @@
             }
           },
           "422": {
-            "description": "manifest_invalid | command_invalid",
+            "description": "manifest_invalid | command_invalid | command_unsupported (Node-based servers such as npx or node: the D16 sandbox has Python only and no network)",
             "content": {
               "application/json": {
                 "schema": {
@@ -677,7 +677,7 @@
               "minLength": 1,
               "maxLength": 500
             },
-            "description": "Argument list, never a shell string."
+            "description": "Argument list, never a shell string. Run only inside the D16 sandbox container (Python only, no network, the project's work folder mounted read-only at /work); the first item must not start with - or [."
           }
         }
       },

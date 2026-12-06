@@ -56,7 +56,10 @@ from app.lab.harness_workflows.agent_runner import (
     HarnessSettings,
     NoSandboxCommandRunner,
 )
-from app.lab.harness_workflows.plugin_access import NativeLauncher
+from app.lab.harness_workflows.plugin_access import (
+    NativeLauncher,
+    SandboxMcpLauncher,
+)
 from app.lab.harness_workflows.router import (
     blueprint as lab_harness_workflows_blueprint,
 )
@@ -187,7 +190,7 @@ def create_app(
             hook_runner=NoSandboxCommandRunner(),
         ),
         registry=HarnessPluginRegistry(),
-        launcher=NativeLauncher(),
+        launcher=NativeLauncher(SandboxMcpLauncher(app.extensions["lab_sandbox"])),
         cipher=app.extensions["hf_token_cipher"],
     )
     app.extensions["lab_layer_source"] = (
