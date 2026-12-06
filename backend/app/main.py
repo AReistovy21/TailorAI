@@ -41,6 +41,7 @@ from app.lab.hardware.router import blueprint as lab_hardware_blueprint
 from app.lab.hardware.store import ProfileStore
 from app.lab.harness.pi import PiRunner
 from app.lab.harness.router import blueprint as lab_harness_blueprint
+from app.lab.harness_plugins.router import blueprint as lab_harness_plugins_blueprint
 from app.lab.harness_projects.router import (
     blueprint as lab_harness_projects_blueprint,
 )
@@ -185,6 +186,7 @@ def create_app(
     app.register_blueprint(lab_verification_blueprint)
     app.register_blueprint(lab_harness_blueprint)
     app.register_blueprint(lab_harness_projects_blueprint)
+    app.register_blueprint(lab_harness_plugins_blueprint)
     app.register_blueprint(lab_qualification_blueprint)
     return app
 
