@@ -16,9 +16,10 @@ const BUTTON =
 export interface AddPluginDialogProps {
   onClose: () => void;
   onAdded: (plugin: Plugin) => void;
+  onRemoteChanged: () => void;
 }
 
-export function AddPluginDialog({ onClose, onAdded }: AddPluginDialogProps) {
+export function AddPluginDialog({ onClose, onAdded, onRemoteChanged }: AddPluginDialogProps) {
   const t = useT();
   const a = t.studio.settings.addPlugin;
   const titleId = useId();
@@ -107,7 +108,7 @@ export function AddPluginDialog({ onClose, onAdded }: AddPluginDialogProps) {
         </div>
 
         {tab === 'remote' ? (
-          <RemoteMcpPanel />
+          <RemoteMcpPanel onChanged={onRemoteChanged} />
         ) : tab === 'custom' ? (
           <McpPluginForm onAdded={onAdded} onCancel={onClose} />
         ) : (

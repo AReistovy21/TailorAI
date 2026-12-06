@@ -272,6 +272,7 @@ function SettingsForm({ initial, onProjectChanged, onDeleted }: { initial: Loade
         {addingPlugin ? (
           <AddPluginDialog
             onClose={closeAddPlugin}
+            onRemoteChanged={() => void listPlugins().then(setPlugins)}
             onAdded={(plugin) => setPlugins((all) => (all.some((p) => p.pluginId === plugin.pluginId) ? all : [...all, plugin]))}
           />
         ) : null}
