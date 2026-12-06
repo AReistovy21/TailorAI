@@ -93,6 +93,8 @@ export interface TranslationDictionary {
     submitSignUp: string;
     submitting: string;
     forgotPasswordLink: string;
+    showPassword: string;
+    hidePassword: string;
     rememberMeLabel: string;
     continueWithGithub: string;
     continueWithGoogle: string;
@@ -1548,6 +1550,8 @@ export const it: TranslationDictionary = {
     submitSignUp: 'Crea account',
     submitting: 'Attendere…',
     forgotPasswordLink: 'Password dimenticata?',
+    showPassword: 'Mostra password',
+    hidePassword: 'Nascondi password',
     rememberMeLabel: 'Resta connesso su questo dispositivo',
     continueWithGithub: 'Continua con GitHub',
     continueWithGoogle: 'Continua con Google',

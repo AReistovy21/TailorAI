@@ -97,6 +97,8 @@ export const en: TranslationDictionary = {
     submitSignUp: 'Create account',
     submitting: 'Please wait…',
     forgotPasswordLink: 'Forgot password?',
+    showPassword: 'Show password',
+    hidePassword: 'Hide password',
     rememberMeLabel: 'Keep me signed in on this machine',
     continueWithGithub: 'Continue with GitHub',
     continueWithGoogle: 'Continue with Google',

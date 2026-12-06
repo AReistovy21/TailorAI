@@ -15,6 +15,7 @@ import { useAuth } from '../useAuth';
 import { AuthGlassFrame } from './AuthGlassFrame';
 import { AuthNotice } from './AuthNotice';
 import { OTP_CODE_LENGTH, OtpCodeInput, type OtpCodeInputHandle } from './OtpCodeInput';
+import { PasswordInput } from './PasswordInput';
 import { PasswordPolicyHints } from './PasswordPolicyHints';
 
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -442,11 +443,10 @@ export function ForgotPasswordPage() {
           <label htmlFor="reset-new-password" className="block text-[12.5px] font-medium text-ink">
             {t.auth.forgot.newPasswordLabel}
           </label>
-          <input
+          <PasswordInput
             ref={passwordRef}
             id="reset-new-password"
             name="newPassword"
-            type="password"
             autoComplete="new-password"
             disabled={resetDisabled}
             aria-invalid={newPasswordError ? 'true' : 'false'}

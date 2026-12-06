@@ -19,6 +19,7 @@ import {
 } from '../notice-mapping';
 import { AuthGlassFrame } from './AuthGlassFrame';
 import { AuthNotice } from './AuthNotice';
+import { PasswordInput } from './PasswordInput';
 import { PasswordPolicyHints } from './PasswordPolicyHints';
 
 export interface AuthPageProps {
@@ -419,9 +420,8 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
               </Link>
             ) : null}
           </div>
-          <input
+          <PasswordInput
             id="auth-password"
-            type="password"
             autoComplete={isSignup ? 'new-password' : 'current-password'}
             aria-invalid={passwordHasError ? 'true' : 'false'}
             aria-describedby={
