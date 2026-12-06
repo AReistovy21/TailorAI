@@ -129,6 +129,7 @@ export const userReadSchema = z.object({
   email: z.string().email(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  isAdmin: z.boolean().default(false),
 });
 
 export type SignupRequest = z.infer<typeof signupRequestSchema>;
