@@ -22,6 +22,11 @@ import {
   type Project,
   type ProjectCreate,
   type RemoteEngine,
+  type RemoteMcp,
+  remoteMcpListSchema,
+  remoteMcpSchema,
+  type ToolPolicy,
+  toolPolicyListSchema,
   remoteEngineSchema,
   type RemoteEngineSave,
   runChangesSchema,
@@ -173,4 +178,36 @@ export function saveRemoteEngine(payload: RemoteEngineSave): Promise<RemoteEngin
 
 export function deleteRemoteEngine(): Promise<void> {
   return apiRequestVoid(`${BASE}/remote-engine`, send('DELETE'));
+}
+
+export interface RemoteMcpCreate {
+  pluginId: string;
+  name: string;
+  url: string;
+  authHeader: string;
+  token?: string;
+}
+
+export async function listRemoteMcp(): Promise<RemoteMcp[]> {
+  return (await apiRequest(`${BASE}/plugins/remote-mcp`, remoteMcpListSchema, GET)).items;
+}
+
+export function addRemoteMcp(payload: RemoteMcpCreate): Promise<RemoteMcp> {
+  return apiRequest(`${BASE}/plugins/remote-mcp`, remoteMcpSchema, send('POST', payload));
+}
+
+export function refreshRemoteMcp(pluginId: string): Promise<RemoteMcp> {
+  return apiRequest(`${BASE}/plugins/remote-mcp/${encodeURIComponent(pluginId)}/refresh`, remoteMcpSchema, send('POST'));
+}
+
+export function deleteRemoteMcp(pluginId: string): Promise<void> {
+  return apiRequestVoid(`${BASE}/plugins/remote-mcp/${encodeURIComponent(pluginId)}`, send('DELETE'));
+}
+
+export async function listToolPolicies(pluginId: string): Promise<ToolPolicy[]> {
+  return (await apiRequest(`${BASE}/plugins/${encodeURIComponent(pluginId)}/tools`, toolPolicyListSchema, GET)).items;
+}
+
+export async function saveToolPolicies(pluginId: string, items: { name: string; decision: ToolPolicy['decision'] }[]): Promise<ToolPolicy[]> {
+  return (await apiRequest(`${BASE}/plugins/${encodeURIComponent(pluginId)}/tools`, toolPolicyListSchema, send('PUT', { items }))).items;
 }
