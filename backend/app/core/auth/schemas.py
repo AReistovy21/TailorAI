@@ -76,6 +76,25 @@ class UserRead(ApiModel):
     email: str
     created_at: datetime
     updated_at: datetime
+    is_admin: bool = False
+
+
+class PendingUserRead(ApiModel):
+    """A verified account waiting for the owner."""
+
+    email: str
+    created_at: datetime
+
+
+class PendingUserList(ApiModel):
+    items: list[PendingUserRead]
+    total: int
+
+
+class ApproveUserRequest(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: Email
 
 
 class CsrfTokenRead(ApiModel):

@@ -1,18 +1,23 @@
 """HTTP routes of authentication."""
 
+from functools import partial
 from urllib.parse import urlencode
 
 from flask import Blueprint, Response, current_app, jsonify, request
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import oauth_service, service
 from app.core.auth.csrf import issue_token, set_anonymous_cookie
-from app.core.auth.guard import require_login
+from app.core.auth.guard import current_user, require_login
 from app.core.auth.models import User
 from app.core.auth.oauth_providers import OAuthProvider
 from app.core.auth.schemas import (
+    ApproveUserRequest,
     CsrfTokenRead,
     ForgotPasswordRequest,
     LoginRequest,
+    PendingUserList,
+    PendingUserRead,
     ResendCodeRequest,
     ResetPasswordRequest,
     SignupPendingRead,
@@ -21,7 +26,11 @@ from app.core.auth.schemas import (
     VerifyEmailRequest,
 )
 from app.core.auth.stores import LoginStore
-from app.core.errors import NotAuthenticatedError, NotFoundError
+from app.core.errors import (
+    NotAuthenticatedError,
+    NotFoundError,
+    PermissionDeniedError,
+)
 from app.core.mail import Mailer
 from app.core.schemas import parse
 from app.core.sessions import (
@@ -45,10 +54,24 @@ def _mailer() -> Mailer:
     return mailer
 
 
-def _user_response(user: User, status: int = 200) -> tuple[Response, int]:
-    response = jsonify(
-        UserRead.model_validate(user).model_dump(mode="json", by_alias=True)
+def _is_admin(user: User) -> bool:
+    return user.email.lower() in current_app.extensions["admin_emails"]
+
+
+def _on_pending() -> partial[None]:
+    return partial(
+        service.notify_admins,
+        _store(),
+        _mailer(),
+        current_app.extensions["admin_emails"],
     )
+
+
+def _user_response(user: User, status: int = 200) -> tuple[Response, int]:
+    body = UserRead.model_validate(user).model_copy(
+        update={"is_admin": _is_admin(user)}
+    )
+    response = jsonify(body.model_dump(mode="json", by_alias=True))
     response.headers["Cache-Control"] = "no-store"
     return response, status
 
@@ -98,7 +121,11 @@ async def verify_email() -> tuple[Response, int]:
     data = parse(VerifyEmailRequest, request.get_json(silent=True), "body")
     async with get_core_session() as session:
         user, session_id = await service.verify_email(
-            session, _store(), data, current_app.extensions["signup_requires_approval"]
+            session,
+            _store(),
+            data,
+            current_app.extensions["signup_requires_approval"],
+            _on_pending(),
         )
         response, status = _user_response(user, 200)
     _set_session_cookie(response, session_id)
@@ -194,6 +221,7 @@ async def oauth_callback(provider: str) -> Response:
                 cookie_state=request.cookies.get(OAUTH_STATE_COOKIE),
                 provider_error=request.args.get("error"),
                 requires_approval=current_app.extensions["signup_requires_approval"],
+                on_pending=_on_pending(),
             )
     except oauth_service.OAuthFlowError as error:
         query = urlencode({"error": error.code, "provider": provider})
@@ -243,3 +271,34 @@ async def get_me() -> tuple[Response, int]:
         if user is None:
             raise NotAuthenticatedError("not_authenticated", "Sign in first")
         return _user_response(user, 200)
+
+
+async def _require_admin(session: AsyncSession) -> None:
+    user = await service.get_user_by_id(session, current_user().user_id)
+    if user is None or not _is_admin(user):
+        raise PermissionDeniedError("admin_only", "Only the owner can do this.")
+
+
+@blueprint.get("/admin/pending")
+@require_login
+async def list_pending() -> Response:
+    async with get_core_session() as session:
+        await _require_admin(session)
+        users = await service.list_pending(session)
+    body = PendingUserList(
+        items=[PendingUserRead(email=u.email, created_at=u.created_at) for u in users],
+        total=len(users),
+    )
+    response = jsonify(body.model_dump(mode="json", by_alias=True))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@blueprint.post("/admin/approve")
+@require_login
+async def approve_user() -> Response:
+    data = parse(ApproveUserRequest, request.get_json(silent=True), "body")
+    async with get_core_session() as session:
+        await _require_admin(session)
+        await service.approve_user(session, data.email)
+    return Response(status=204)
