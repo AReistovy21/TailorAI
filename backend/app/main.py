@@ -117,6 +117,7 @@ def create_app(
         hops = settings.trusted_proxy_hops
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops, x_proto=hops, x_host=hops)  # type: ignore[method-assign]  # documented werkzeug pattern
     app.extensions["signup_allowed_emails"] = settings.signup_allowed_emails
+    app.extensions["signup_requires_approval"] = settings.signup_requires_approval
     app.extensions["core_sessionmaker"] = build_core_sessionmaker(
         settings.core_database_url
     )

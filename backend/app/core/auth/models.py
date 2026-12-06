@@ -21,6 +21,10 @@ class User(Timestamps, CoreBase):
     email_verified_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), default=None
     )
+    # None until the owner approves it; only checked when approval is required.
+    approved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
 
 
 class Identity(Timestamps, CoreBase):

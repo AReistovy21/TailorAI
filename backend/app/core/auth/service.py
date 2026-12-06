@@ -32,6 +32,7 @@ from app.core.auth.verification import (
 from app.core.errors import (
     ConflictError,
     NotAuthenticatedError,
+    NotFoundError,
     PermissionDeniedError,
     ServiceUnavailableError,
     TooManyRequestsError,
@@ -101,8 +102,39 @@ async def signup(
     return user
 
 
+def ensure_approved(user: User, requires_approval: bool) -> None:
+    """Refuse the sign-in of an account the owner has not approved yet."""
+    if requires_approval and user.approved_at is None:
+        raise PermissionDeniedError(
+            "pending_approval", "Your account is waiting for approval."
+        )
+
+
+async def list_pending(session: AsyncSession) -> list[User]:
+    """Verified accounts still waiting for the owner, oldest first."""
+    rows = await session.scalars(
+        select(User)
+        .where(User.approved_at.is_(None), User.email_verified_at.is_not(None))
+        .order_by(User.created_at)
+    )
+    return list(rows)
+
+
+async def approve_user(session: AsyncSession, email: str) -> User:
+    """Let the account with this email in (owner action, from the server)."""
+    user = await get_user_by_email(session, email)
+    if user is None:
+        raise NotFoundError("user_not_found", "No account has this email.")
+    user.approved_at = datetime.now(UTC)
+    await session.commit()
+    return user
+
+
 async def verify_email(
-    session: AsyncSession, store: LoginStore, data: VerifyEmailRequest
+    session: AsyncSession,
+    store: LoginStore,
+    data: VerifyEmailRequest,
+    requires_approval: bool = False,
 ) -> tuple[User, str]:
     """Check the emailed code, mark the account verified and sign it in."""
     user = await get_user_by_email(session, data.email)
@@ -112,6 +144,7 @@ async def verify_email(
     user.email_verified_at = datetime.now(UTC)
     await session.commit()
     await session.refresh(user)
+    ensure_approved(user, requires_approval)
     return user, create_session(store, user.id)
 
 
@@ -197,7 +230,11 @@ async def _send_code(mailer: Mailer, to: str, code: str, purpose: str = VERIFY) 
 
 
 async def login(
-    session: AsyncSession, store: LoginStore, data: LoginRequest, ip: str
+    session: AsyncSession,
+    store: LoginStore,
+    data: LoginRequest,
+    ip: str,
+    requires_approval: bool = False,
 ) -> tuple[User, str]:
     keys = _attempt_keys(ip, data.email)
     _ensure_not_blocked(store, keys)
@@ -213,6 +250,7 @@ async def login(
         raise PermissionDeniedError(
             "email_not_verified", "Enter the code we emailed you first"
         )
+    ensure_approved(user, requires_approval)
     return user, create_session(store, user.id, data.remember_me)
 
 
