@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -44,6 +45,7 @@ from app.lab.plugins.manifest import (
 )
 from app.lab.plugins.markdown_files import Scope, hash_files, scan_control
 from app.lab.plugins.presets import get_preset, load_presets
+from app.lab.plugins.remote_mcp import RemoteSpec
 from app.lab.plugins.sandboxed_mcp import unsupported_command
 
 # Plugins that ship with the app; none yet.
@@ -231,7 +233,9 @@ async def install_preset(
     return _read(manifest, [], "user")
 
 
-async def _get(session: AsyncSession, owner_id: UUID, plugin_id: str) -> HarnessPlugin:
+async def get_row(
+    session: AsyncSession, owner_id: UUID, plugin_id: str
+) -> HarnessPlugin:
     row = await session.scalar(
         select(HarnessPlugin).where(
             HarnessPlugin.owner_id == owner_id, HarnessPlugin.plugin_id == plugin_id
@@ -245,7 +249,7 @@ async def _get(session: AsyncSession, owner_id: UUID, plugin_id: str) -> Harness
 async def delete_plugin(session: AsyncSession, owner_id: UUID, plugin_id: str) -> None:
     if plugin_id in {m.id for m in BUILTIN}:
         raise ConflictError("plugin_builtin", "Built-in plugins cannot be removed.")
-    row = await _get(session, owner_id, plugin_id)
+    row = await get_row(session, owner_id, plugin_id)
     project_lists = await session.scalars(
         select(HarnessProject.plugins).where(HarnessProject.owner_id == owner_id)
     )
@@ -255,16 +259,36 @@ async def delete_plugin(session: AsyncSession, owner_id: UUID, plugin_id: str) -
     await session.commit()
 
 
+@dataclass(frozen=True)
+class PluginRecord:
+    """What a workflow run needs of a stored plugin (P12.3c, P12.12)."""
+
+    manifest: PluginManifest
+    command: list[str]
+    remote: RemoteSpec | None
+    tool_policies: dict[str, str]
+
+
+def remote_spec(row: HarnessPlugin) -> RemoteSpec | None:
+    if row.remote is None:
+        return None
+    return RemoteSpec(url=row.remote["url"], auth_header=row.remote["authHeader"])
+
+
 async def stored_plugin(
     session: AsyncSession, owner_id: UUID, plugin_id: str
-) -> tuple[PluginManifest, list[str]] | None:
-    """Manifest and command of the owner's plugin, for a workflow run (P12.3c)."""
+) -> PluginRecord | None:
+    """The owner's plugin, for a workflow run."""
     row = await session.scalar(
         select(HarnessPlugin).where(
             HarnessPlugin.owner_id == owner_id, HarnessPlugin.plugin_id == plugin_id
         )
     )
-    return None if row is None else (_manifest_of(row), list(row.command))
+    if row is None:
+        return None
+    return PluginRecord(
+        _manifest_of(row), list(row.command), remote_spec(row), dict(row.tool_policies)
+    )
 
 
 async def plugin_secrets(
@@ -299,7 +323,7 @@ async def put_secret(
     name: str,
     value: str,
 ) -> None:
-    manifest = _manifest_of(await _get(session, owner_id, plugin_id))
+    manifest = _manifest_of(await get_row(session, owner_id, plugin_id))
     if name not in manifest.required_secrets:
         raise UnprocessableError(
             "secret_not_declared", "The plugin does not declare this secret."
@@ -320,7 +344,7 @@ async def put_secret(
 async def delete_secret(
     session: AsyncSession, owner_id: UUID, plugin_id: str, name: str
 ) -> None:
-    await _get(session, owner_id, plugin_id)
+    await get_row(session, owner_id, plugin_id)
     result = await session.execute(
         delete(HarnessPluginSecret).where(
             HarnessPluginSecret.owner_id == owner_id,

@@ -9,7 +9,7 @@ import logging
 import threading
 import uuid
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.errors import ServiceUnavailableError
 from app.core.hf_token.crypto import TokenCipher
 from app.lab.harness_plugins import service as plugins_service
+from app.lab.harness_plugins.service import PluginRecord
 from app.lab.plugins.broker import (
     ApprovalPolicy,
     CredentialBroker,
@@ -32,6 +33,7 @@ from app.lab.plugins.mcp import DEFAULT_ENV_ALLOWLIST
 from app.lab.plugins.presets import get_preset
 from app.lab.plugins.protocols import Plugin, ToolResult
 from app.lab.plugins.registry import PluginRegistry, UnknownPluginError
+from app.lab.plugins.remote_mcp import RemoteMcpConnector, RemoteMcpPlugin, RemoteSpec
 from app.lab.plugins.sandboxed_mcp import SandboxedMcpPlugin, unsupported_command
 from app.lab.sandbox.service import SandboxLimits, StdioContainer
 from app.lab.workflows.engine import NodeFailure
@@ -98,10 +100,13 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class StoredPlugin:
-    """A plugin the user registered: its manifest and its command argument list."""
+    """A plugin the user registered: its manifest, its command argument list (stdio
+    servers), where it lives (remote servers) and the user's per-tool decisions."""
 
     manifest: PluginManifest
     command: list[str]
+    remote: RemoteSpec | None = None
+    tool_policies: Mapping[str, str] = field(default_factory=dict)
 
 
 class PluginSource(Protocol):
@@ -217,17 +222,31 @@ class SandboxMcpLauncher:
 
 
 class NativeLauncher:
-    """Builds the HTTP API plugin of a stored preset; MCP servers go to `mcp`."""
+    """Builds the HTTP API plugin of a stored preset and the client of a remote MCP
+    server (both on the host, no user code); stdio MCP servers go to `mcp`."""
 
     def __init__(
-        self, mcp: McpLauncher, transport: Transport = urllib_transport
+        self,
+        mcp: McpLauncher,
+        transport: Transport = urllib_transport,
+        remote: RemoteMcpConnector | None = None,
     ) -> None:
         self._mcp = mcp
         self._transport = transport
+        self._remote = remote if remote is not None else RemoteMcpConnector()
 
     def launch(
         self, stored: StoredPlugin, secrets: Mapping[str, str], workdir: Path
     ) -> Plugin:
+        if stored.remote is not None:
+            # the URL is checked again (scheme, port, host = manifest host) on start
+            return RemoteMcpPlugin(
+                stored.manifest,
+                stored.remote.url,
+                stored.remote.auth_header,
+                secrets,
+                self._remote,
+            )
         if stored.manifest.kind != "native":
             return self._mcp.launch(stored, secrets, workdir)
         # the spec comes from the catalog by id: the stored row (hosts, paths,
@@ -239,6 +258,7 @@ class NativeLauncher:
 
 
 _MODES: dict[str, Decision] = {"allow": "allow", "ask": "ask", "deny": "deny"}
+_STRICTNESS: tuple[Decision, ...] = ("allow", "ask", "deny")
 
 
 class RunPlugins:
@@ -279,10 +299,17 @@ class RunPlugins:
         return stored.manifest
 
     def decide(self, manifest: PluginManifest, tool: str) -> str:
-        """The approval decision for one tool of the plugin."""
-        stored = self._modes.get(manifest.id, {}).get(tool)
+        """The approval decision for one tool: the stricter of the project's mode
+        and the plugin's saved decision, else the manifest default."""
+        stored = self._source.find(manifest.id)
+        saved = (
+            self._modes.get(manifest.id, {}).get(tool),
+            None if stored is None else stored.tool_policies.get(tool),
+        )
         # a value written outside the API is ignored, never trusted
-        return self._policy.decide(manifest, tool, _MODES.get(stored or ""))
+        chosen = [_MODES[v] for v in saved if v in _MODES]
+        override = max(chosen, key=_STRICTNESS.index) if chosen else None
+        return self._policy.decide(manifest, tool, override)
 
     def resolve_secrets(self, manifest: PluginManifest) -> dict[str, str]:
         """The plugin's secrets (once per run); `secret_missing` names the unset."""
@@ -422,7 +449,7 @@ class StoredPlugins:
         return self._found[plugin_id]
 
     def _load(self, plugin_id: str) -> StoredPlugin | None:
-        async def load() -> tuple[PluginManifest, list[str]] | None:
+        async def load() -> PluginRecord | None:
             async with self._maker() as session:
                 return await plugins_service.stored_plugin(
                     session, self._owner_id, plugin_id
@@ -431,11 +458,14 @@ class StoredPlugins:
         found = asyncio.run(load())
         if found is None:
             return None
-        if found[0].kind == "native":
+        manifest = found.manifest
+        if manifest.kind == "native":
             # approval, secrets and redaction follow the catalog, like the call itself
             preset = get_preset(plugin_id)
-            return None if preset is None else StoredPlugin(preset.manifest(), found[1])
-        return StoredPlugin(*found)
+            if preset is None:
+                return None
+            manifest = preset.manifest()
+        return StoredPlugin(manifest, found.command, found.remote, found.tool_policies)
 
     def secrets(self, plugin_id: str) -> SecretStore:
         if plugin_id not in self._enabled:

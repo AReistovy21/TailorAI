@@ -82,6 +82,7 @@ from app.lab.machines.target import resolve_machine_target
 from app.lab.model_providers.probe import HttpProbe
 from app.lab.model_providers.router import blueprint as lab_model_providers_blueprint
 from app.lab.plugins.registry import PluginRegistry as HarnessPluginRegistry
+from app.lab.plugins.remote_mcp import RemoteMcpConnector
 from app.lab.qualification.router import blueprint as lab_qualification_blueprint
 from app.lab.quantization.calibration.router import (
     blueprint as lab_calibration_blueprint,
@@ -188,6 +189,8 @@ def create_app(
     # Pinned pi launcher (P8.7); its bash commands run in the sandbox image.
     app.extensions["lab_harness"] = PiRunner(settings.pi_command)
     app.extensions["lab_harness_image"] = settings.sandbox_image
+    # Remote MCP servers (P12.12): one connector for the API and the runs.
+    app.extensions["lab_remote_mcp"] = RemoteMcpConnector()
     app.extensions["lab_workflow_runner_deps"] = RunnerDeps(
         harness=HarnessSettings(
             harness=app.extensions["lab_harness"],
@@ -198,7 +201,10 @@ def create_app(
             hook_runner=NoSandboxCommandRunner(),
         ),
         registry=HarnessPluginRegistry(),
-        launcher=NativeLauncher(SandboxMcpLauncher(app.extensions["lab_sandbox"])),
+        launcher=NativeLauncher(
+            SandboxMcpLauncher(app.extensions["lab_sandbox"]),
+            remote=app.extensions["lab_remote_mcp"],
+        ),
         cipher=app.extensions["hf_token_cipher"],
     )
     app.extensions["lab_layer_source"] = (

@@ -3,7 +3,14 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import JSON, ForeignKeyConstraint, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    ForeignKeyConstraint,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.core import Timestamps
@@ -20,6 +27,14 @@ class HarnessPlugin(Timestamps, LabBase):
     plugin_id: Mapped[str] = mapped_column(String(100))
     manifest: Mapped[dict[str, Any]] = mapped_column(JSON)
     command: Mapped[list[str]] = mapped_column(JSON)
+    # set only for a remote MCP server (P12.12): url, authHeader, tools
+    remote: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True
+    )
+    # tool name -> allow | ask | deny, saved by the user (or the defaults)
+    tool_policies: Mapped[dict[str, str]] = mapped_column(
+        JSON, default=dict, server_default=text("'{}'")
+    )
 
 
 class HarnessPluginSecret(Timestamps, LabBase):
