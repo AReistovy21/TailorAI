@@ -288,7 +288,7 @@ export function CreateProjectDialog({ projects, plugins, pluginsError, profiles,
               label={w.engineLabel}
               placeholder={w.enginePlaceholder}
               emptyText={engines.status === 'ready' ? w.noEngines : w.noOptions}
-              options={(engines.data ?? []).map((e) => ({ value: e.name, label: e.name }))}
+              options={(engines.data ?? []).map((e) => ({ value: e.name, label: `${e.name} · v${e.version}`, hint: w.engineInstalled }))}
               value={engine}
               invalid={Boolean(errors.engine)}
               onChange={(v) => {

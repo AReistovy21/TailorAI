@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 export interface ComboOption {
   value: string;
   label: string;
+  hint?: string;
 }
 
 export interface ComboboxProps {
@@ -92,7 +93,7 @@ export function Combobox({ label, placeholder, emptyText, options, value, onChan
         role="listbox"
         aria-label={label}
         hidden={!open}
-        className="quant-glass-inset absolute z-10 mt-1 max-h-48 w-full overflow-y-auto bg-page p-1 text-xs"
+        className="absolute z-30 mt-1 max-h-48 w-full overflow-y-auto rounded-xl border border-white/15 bg-slate-900 p-1 text-xs shadow-2xl"
       >
         {shown.length === 0 ? <li className="px-3 py-2 text-muted">{emptyText}</li> : null}
         {shown.map((o, i) => (
@@ -106,6 +107,7 @@ export function Combobox({ label, placeholder, emptyText, options, value, onChan
             className={cn('cursor-pointer rounded-lg px-3 py-2 text-ink hover:bg-white/10', i === active && 'bg-white/10')}
           >
             {o.label}
+            {o.hint ? <span className="ml-2 text-muted">{o.hint}</span> : null}
           </li>
         ))}
       </ul>

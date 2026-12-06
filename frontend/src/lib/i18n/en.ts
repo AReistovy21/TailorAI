@@ -644,6 +644,7 @@ export const en: TranslationDictionary = {
       engineLabel: 'Inference engine',
       enginePlaceholder: 'Pick an installed engine…',
       engineRequired: 'Pick an inference engine.',
+      engineInstalled: 'installed',
       enginesError: 'Could not load the engines.',
       noEngines: 'No engine installed.',
       modelLabel: 'Model',

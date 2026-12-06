@@ -628,6 +628,7 @@ export interface TranslationDictionary {
       engineLabel: string;
       enginePlaceholder: string;
       engineRequired: string;
+      engineInstalled: string;
       enginesError: string;
       noEngines: string;
       modelLabel: string;
@@ -1858,6 +1859,7 @@ export const it: TranslationDictionary = {
       engineLabel: 'Motore di inferenza',
       enginePlaceholder: 'Scegli un motore installato…',
       engineRequired: 'Scegli un motore di inferenza.',
+      engineInstalled: 'installato',
       enginesError: 'Impossibile caricare i motori.',
       noEngines: 'Nessun motore installato.',
       modelLabel: 'Modello',
