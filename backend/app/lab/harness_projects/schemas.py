@@ -14,6 +14,7 @@ from pydantic import (
 )
 
 from app.core.schemas import ApiModel
+from app.lab.plugins.manifest import TOOL_NAME_PATTERN
 
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
@@ -25,7 +26,8 @@ class _Strict(ApiModel):
     model_config = ApiModel.model_config | ConfigDict(extra="forbid")
 
 
-_TOOL_KEY = re.compile(r"^[a-z0-9_]{1,64}$")
+# the MCP tool names of NodeSpec ids (P12.12: remote tools may hold capitals)
+_TOOL_KEY = re.compile(TOOL_NAME_PATTERN)
 
 
 class PluginRef(_Strict):
@@ -40,7 +42,7 @@ class PluginRef(_Strict):
     @classmethod
     def _tool_keys(cls, value: dict[str, str]) -> dict[str, str]:
         if len(value) > 100 or not all(_TOOL_KEY.fullmatch(k) for k in value):
-            raise ValueError("at most 100 tools, named a-z, 0-9 and _")
+            raise ValueError("at most 100 tools, named A-Z, a-z, 0-9, ., _ and -")
         return value
 
 

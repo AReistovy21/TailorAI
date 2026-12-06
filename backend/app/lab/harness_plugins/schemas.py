@@ -2,13 +2,20 @@
 
 from typing import Any, Literal
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, field_validator
 
 from app.core.schemas import ApiModel
-from app.lab.plugins.manifest import SecretName
+from app.lab.plugins.manifest import TOOL_NAME_PATTERN, PluginId, SecretName
+from app.lab.plugins.remote_mcp import (
+    MAX_TOOLS,
+    MAX_URL_CHARS,
+    check_auth_header,
+)
 
 type Source = Literal["builtin", "user"]
 type FileKind = Literal["agents", "skill", "prompt", "node"]
+type ToolKind = Literal["read", "write", "destructive"]
+type ToolDecisionValue = Literal["allow", "ask", "deny"]
 
 
 class _Strict(ApiModel):
@@ -113,3 +120,59 @@ class ComposeQuery(ApiModel):
 
     node_id: str | None = Field(default=None, max_length=100)
     role: str | None = Field(default=None, max_length=64)
+
+
+# ---- remote MCP servers and tool policies (P12.12) ----
+
+
+class RemoteMcpCreate(_Strict):
+    plugin_id: PluginId
+    name: str = Field(min_length=1, max_length=200)
+    # checked by the service (url_not_allowed)
+    url: str = Field(min_length=1, max_length=MAX_URL_CHARS)
+    auth_header: str = Field(default="Authorization", min_length=1, max_length=100)
+    # one header line: no control characters
+    token: str | None = Field(
+        default=None, min_length=1, max_length=8192, pattern=r"^[^\x00-\x1f\x7f]+$"
+    )
+
+    @field_validator("auth_header")
+    @classmethod
+    def _header(cls, name: str) -> str:
+        return check_auth_header(name)
+
+
+class RemoteMcpRead(ApiModel):
+    plugin_id: str
+    name: str
+    url: str
+    host: str
+    auth_header: str
+    has_token: bool
+    tool_count: int
+
+
+class RemoteMcpList(ApiModel):
+    items: list[RemoteMcpRead]
+    total: int
+
+
+class ToolPolicy(ApiModel):
+    name: str
+    description: str
+    kind: ToolKind
+    decision: ToolDecisionValue
+
+
+class ToolPolicyList(ApiModel):
+    items: list[ToolPolicy]
+    total: int
+
+
+class ToolDecision(_Strict):
+    name: str = Field(pattern=TOOL_NAME_PATTERN, max_length=128)
+    decision: ToolDecisionValue
+
+
+class ToolPolicyUpdate(_Strict):
+    items: list[ToolDecision] = Field(max_length=MAX_TOOLS)
