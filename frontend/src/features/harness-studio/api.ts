@@ -29,7 +29,7 @@ function send(method: string, body?: unknown): RequestInit {
 }
 
 export async function listProjects(): Promise<Project[]> {
-  return (await apiRequest(`${BASE}/projects?limit=200`, projectListSchema, GET)).items;
+  return (await apiRequest(`${BASE}/projects?limit=100`, projectListSchema, GET)).items;
 }
 
 export function getProject(projectId: string): Promise<Project> {
