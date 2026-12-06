@@ -32,7 +32,7 @@
             }
           },
           "404": {
-            "description": "inference_profile_not_found",
+            "description": "inference_profile_not_found | model_download_not_found",
             "content": {
               "application/json": {
                 "schema": {
@@ -167,7 +167,7 @@
             }
           },
           "404": {
-            "description": "project_not_found | inference_profile_not_found",
+            "description": "project_not_found | inference_profile_not_found | model_download_not_found",
             "content": {
               "application/json": {
                 "schema": {
@@ -421,6 +421,23 @@
               "$ref": "#/components/schemas/PluginRef"
             },
             "default": []
+          },
+          "modelDownloadId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "id of a downloaded model (GET /api/lab/models/downloads) of the same owner; null = none yet"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProjectSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "where the project lives; null = local, as before"
           }
         }
       },
@@ -444,6 +461,23 @@
             "items": {
               "$ref": "#/components/schemas/PluginRef"
             }
+          },
+          "modelDownloadId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "id of a downloaded model (GET /api/lab/models/downloads) of the same owner; null = none yet"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProjectSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "where the project lives; null = local, as before"
           }
         }
       },
@@ -456,7 +490,9 @@
           "plugins",
           "status",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "modelDownloadId",
+          "source"
         ],
         "properties": {
           "id": {
@@ -492,6 +528,23 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "modelDownloadId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "id of a downloaded model (GET /api/lab/models/downloads) of the same owner; null = none yet"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProjectSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "where the project lives; null = local, as before"
           }
         }
       },
@@ -588,6 +641,40 @@
           },
           "truncated": {
             "type": "boolean"
+          }
+        }
+      },
+      "ProjectSource": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "local",
+              "github",
+              "bitbucket",
+              "other"
+            ]
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300,
+            "description": "github and bitbucket: owner/name; other: a URL (https or ssh); local: must be null"
+          },
+          "branch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100,
+            "description": "optional; not allowed for local"
           }
         }
       }
