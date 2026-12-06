@@ -703,6 +703,7 @@ export interface TranslationDictionary {
       notFound: string;
       tabsLabel: string;
       tabCanvas: string;
+      tabLive: string;
       tabFiles: string;
       tabSettings: string;
       paletteTitle: string;
@@ -746,6 +747,21 @@ export interface TranslationDictionary {
         'trigger' | 'agent' | 'tool' | 'plugin' | 'router' | 'merge' | 'loop' | 'human',
         { title: string; subtitle: string }
       >;
+    };
+    live: {
+      tabsLabel: string;
+      tabTerminal: string;
+      tabFiles: string;
+      tabDiff: string;
+      terminalEmpty: string;
+      status: { running: string; completed: string; failed: string };
+      loadError: string;
+      notText: string;
+      cut: string;
+      pick: string;
+      noChanges: string;
+      noRun: string;
+      changeStatus: { added: string; modified: string; removed: string };
     };
     run: {
       title: string;
@@ -2214,6 +2230,7 @@ export const it: TranslationDictionary = {
       notFound: 'Progetto non trovato.',
       tabsLabel: 'Sezioni del progetto',
       tabCanvas: 'Canvas',
+      tabLive: 'Live',
       tabFiles: 'File',
       tabSettings: 'Impostazioni',
       paletteTitle: 'Aggiungi nodo',
@@ -2263,6 +2280,21 @@ export const it: TranslationDictionary = {
         loop: { title: 'Ciclo', subtitle: 'Rami body e exit' },
         human: { title: 'Approvazione umana', subtitle: 'Attende la tua risposta' },
       },
+    },
+    live: {
+      tabsLabel: 'Vista live',
+      tabTerminal: 'Terminal',
+      tabFiles: 'File',
+      tabDiff: 'Diff',
+      terminalEmpty: 'Ancora nessun comando.',
+      status: { running: 'in corso…', completed: 'uscita: ok', failed: 'uscita: errore' },
+      loadError: 'Impossibile caricare i dati.',
+      notText: 'Questo file non si può mostrare (non è testo o non è leggibile).',
+      cut: 'File troncato: è troppo lungo da mostrare.',
+      pick: 'Scegli un file per leggerlo.',
+      noChanges: 'Nessun file è cambiato dall’avvio dell’esecuzione.',
+      noRun: 'Avvia un’esecuzione per vederne le modifiche.',
+      changeStatus: { added: 'aggiunto', modified: 'modificato', removed: 'rimosso' },
     },
     run: {
       title: 'Esecuzione',

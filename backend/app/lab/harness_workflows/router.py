@@ -18,6 +18,8 @@ from app.core.schemas import PageQuery, parse, parse_query, parse_uuid
 from app.db.core import get_core_session
 from app.lab.harness_workflows import runs, service
 from app.lab.harness_workflows.schemas import (
+    RunChange,
+    RunChangeList,
     RunListQuery,
     WorkflowList,
     WorkflowRead,
@@ -194,6 +196,21 @@ async def stream_run(projectId: str, runId: str) -> Response:  # noqa: N803  # m
         mimetype="text/event-stream",
         headers={"Cache-Control": "no-cache"},
     )
+
+
+@blueprint.get("/<projectId>/workflow-runs/<runId>/changes")
+@require_login
+async def run_changes(projectId: str, runId: str) -> tuple[Response, int]:  # noqa: N803  # matches contract
+    async with _maker()() as session:
+        found = await runs.run_changes(
+            session,
+            _data_dir(),
+            current_user().user_id,
+            parse_uuid(projectId, "projectId"),
+            parse_uuid(runId, "runId"),
+        )
+    items = [RunChange(path=c.path, status=c.status, diff=c.diff) for c in found]
+    return _json(RunChangeList(items=items))
 
 
 @blueprint.post("/<projectId>/workflow-runs/<runId>/resume")

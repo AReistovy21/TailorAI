@@ -160,6 +160,10 @@ export const fileContentSchema = z.object({
   truncated: z.boolean(),
 });
 export type FileContent = z.infer<typeof fileContentSchema>;
+export const runChangesSchema = z.object({
+  items: z.array(z.object({ path: z.string(), status: z.enum(['added', 'modified', 'removed']), diff: z.string() })),
+});
+export type RunChanges = z.infer<typeof runChangesSchema>;
 export const hooksDocSchema = z.object({
   hooks: z.array(z.object({ event: z.string(), type: z.string() }).passthrough()),
 });

@@ -98,3 +98,13 @@ class WorkflowRunList(ApiModel):
 
 class RunListQuery(PageQuery):
     workflow_id: UUID | None = None
+
+
+class RunChange(ApiModel):
+    path: str
+    status: Literal["added", "modified", "removed"]
+    diff: str
+
+
+class RunChangeList(ApiModel):
+    items: list[RunChange]
