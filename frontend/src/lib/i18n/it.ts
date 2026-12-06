@@ -860,6 +860,32 @@ export interface TranslationDictionary {
       deleteConfirm: string;
       deleteCancel: string;
       deleteError: string;
+      permissions: {
+        button: string;
+        title: string;
+        description: string;
+        groupRead: string;
+        groupReadHint: string;
+        groupWrite: string;
+        groupWriteHint: string;
+        groupDestructive: string;
+        groupDestructiveHint: string;
+        allow: string;
+        ask: string;
+        deny: string;
+        defaultHint: string;
+        presetReadOnly: string;
+        presetReadWrite: string;
+        presetCustom: string;
+        counter: string;
+        noteTitle: string;
+        noteBody: string;
+        cancel: string;
+        save: string;
+        saving: string;
+        saveError: string;
+        discardConfirm: string;
+      };
       addPlugin: {
         button: string;
         title: string;
@@ -2309,6 +2335,32 @@ export const it: TranslationDictionary = {
       deleteConfirm: 'Conferma eliminazione',
       deleteCancel: 'Annulla',
       deleteError: 'Impossibile eliminare il progetto.',
+      permissions: {
+        button: 'Permessi',
+        title: 'Cosa può fare questo plugin?',
+        description: 'progetto {project}. Decidi azione per azione; il tuo agente non può mai fare più di quanto permetti qui.',
+        groupRead: 'LETTURA',
+        groupReadHint: 'non cambia mai nulla',
+        groupWrite: 'SCRITTURA',
+        groupWriteHint: 'crea o modifica cose',
+        groupDestructive: 'DISTRUTTIVE',
+        groupDestructiveHint: 'difficili da annullare',
+        allow: 'Consenti',
+        ask: 'Chiedi',
+        deny: 'Nega',
+        defaultHint: 'predefinito: {mode}',
+        presetReadOnly: 'Sola lettura',
+        presetReadWrite: 'Lettura e scrittura',
+        presetCustom: 'Personalizzato',
+        counter: '{allow} consenti · {ask} chiedi · {deny} nega',
+        noteTitle: 'Il limite reale è il tuo token.',
+        noteBody: 'Queste impostazioni sono una seconda protezione. Un token senza accesso in scrittura non può scrivere, qualunque cosa scelga. Nega vince sempre.',
+        cancel: 'Annulla',
+        save: 'Salva',
+        saving: 'Salvataggio…',
+        saveError: 'Impossibile salvare i permessi.',
+        discardConfirm: 'Scartare le modifiche non salvate?',
+      },
       addPlugin: {
         button: '+ Aggiungi plugin',
         title: 'Aggiungi un plugin',
