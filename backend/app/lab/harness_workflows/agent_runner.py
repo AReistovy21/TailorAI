@@ -32,6 +32,7 @@ from app.lab.harness.service import (
     running_engine_url,
 )
 from app.lab.harness_projects import folders
+from app.lab.harness_workflows.model_binding import ProjectModel, check_model
 from app.lab.harness_workflows.plugin_access import RunPlugins
 from app.lab.harness_workflows.templates import TemplateError, render
 from app.lab.plugins.hooks import (
@@ -84,6 +85,7 @@ class AgentScope:
     run_dir: Path  # agent folders of this run go here, outside work/ and control/
     context_size: int | None
     cancelled: Callable[[], bool]
+    model: ProjectModel | None = None  # None: the project names no model
 
 
 @dataclass
@@ -174,6 +176,9 @@ class AgentRunner:
         if role is not None and not isinstance(role, str):
             raise NodeFailure("node_config_invalid", "config.role must be a string")
         minutes = _max_minutes(node)
+        model = self._scope.model
+        if model is not None and model.path is None:
+            check_model(model, [])
         engine_url = running_engine_url(self._settings.engines)
         reasons = harness_status(
             self._settings.harness, self._settings.sandbox, engine_url
@@ -186,6 +191,8 @@ class AgentRunner:
                 else f"The agent cannot start ({code})."
             )
             raise NodeFailure(code, message)
+        if model is not None:
+            check_model(model, self._settings.engines.list_sessions())
         project = folders.project_dir(self._scope.data_dir, self._scope.project_id)
         hooks = self._hooks(project / "control")
         before = self._hook(
