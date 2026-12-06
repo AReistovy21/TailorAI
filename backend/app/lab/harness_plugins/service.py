@@ -75,7 +75,14 @@ def _read(manifest: PluginManifest, secrets_set: list[str], source: str) -> Plug
 
 
 def _manifest_of(row: HarnessPlugin) -> PluginManifest:
-    return PluginManifest.model_validate(row.manifest)
+    stored = PluginManifest.model_validate(row.manifest)
+    if stored.kind == "native":
+        # the catalog is the source of truth: a preset installed before a
+        # catalog update must show (and be configurable for) its new tools
+        preset = get_preset(stored.id)
+        if preset is not None:
+            return preset.manifest()
+    return stored
 
 
 async def _secret_names(
