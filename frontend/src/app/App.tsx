@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { ApprovalsPage } from '@/features/approvals/ApprovalsPage';
 import { AuthProvider } from '@/features/auth/AuthContext';
 import { AppShell } from '@/features/auth/components/AppShell';
 import { AuthPage } from '@/features/auth/components/AuthPage';
@@ -50,6 +51,7 @@ export function AppRoutes() {
                 path="/inference-profiles"
                 element={<Navigate to="/settings?section=inference-profiles" replace />}
               />
+              <Route path="/approvals" element={<ApprovalsPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>
           </Route>

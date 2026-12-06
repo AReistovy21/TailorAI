@@ -104,13 +104,20 @@ async def signup(
 
 
 NOTICE_WINDOW_SECONDS = 24 * 3600
+MAX_NOTICES_PER_HOUR = 20
 
 
 def notify_admins(
     store: LoginStore, mailer: Mailer, admins: frozenset[str], email: str
 ) -> None:
     """Tell the owners that `email` waits for approval, once a day per address."""
-    if not admins or store.incr(f"admin_notice:{email}", NOTICE_WINDOW_SECONDS) > 1:
+    if not admins:
+        return
+    # Per address once a day, and a global cap so a flood of sign-ups cannot burn
+    # the mail quota that real verification codes need.
+    if store.incr(f"admin_notice:{email}", NOTICE_WINDOW_SECONDS) > 1:
+        return
+    if store.incr("admin_notice:all", 3600) > MAX_NOTICES_PER_HOUR:
         return
     for admin in sorted(admins):
         _MAIL_POOL.submit(partial(_notify, mailer, admin, email))
@@ -146,13 +153,21 @@ async def list_pending(session: AsyncSession) -> list[User]:
     return list(rows)
 
 
-async def approve_user(session: AsyncSession, email: str) -> User:
-    """Let the account with this email in (owner action, from the server)."""
+async def approve_user(
+    session: AsyncSession, email: str, admins: frozenset[str] = frozenset()
+) -> User:
+    """Let the account with this email in (owner action, from the server).
+
+    An owner account gets an unusable password: someone may have pre-registered the
+    email with a password they know, so the owner sets a new one with "forgot
+    password" (which proves the email) before using the Approvals page."""
     user = await get_user_by_email(session, email)
     if user is None or user.email_verified_at is None:
         # Approving an unverified row could hand it to whoever pre-registered it.
         raise NotFoundError("user_not_found", "No verified account has this email.")
     user.approved_at = datetime.now(UTC)
+    if user.email.lower() in admins:
+        user.password_hash = hash_password(secrets.token_urlsafe(32))
     await session.commit()
     return user
 
