@@ -26,6 +26,7 @@ export interface RunView {
   log: LogEntry[];
   tool: ToolApproval | null;
   lastSeq: number;
+  events: RunEvent[];
 }
 
 export type PendingApproval =
@@ -33,7 +34,7 @@ export type PendingApproval =
   | { kind: 'human'; nodeId: string; title: string };
 
 export function initialRunView(): RunView {
-  return { status: null, nodes: {}, log: [], tool: null, lastSeq: 0 };
+  return { status: null, nodes: {}, log: [], tool: null, lastSeq: 0, events: [] };
 }
 
 const FINISHED: Record<string, RunStatus> = { success: 'succeeded', error: 'failed', cancelled: 'cancelled' };
@@ -53,7 +54,7 @@ function logged(view: RunView, event: RunEvent, text: string): RunView {
 
 export function applyEvent(view: RunView, event: RunEvent): RunView {
   if (event.seq <= view.lastSeq) return view; // the stream replays stored events on reconnect
-  const base = { ...view, lastSeq: event.seq };
+  const base = { ...view, lastSeq: event.seq, events: [...view.events, event] };
   const id = event.nodeId;
   switch (event.type) {
     case 'run.started':

@@ -721,6 +721,44 @@ export interface TranslationDictionary {
       reject: string;
       resumeError: string;
     };
+    inspector: {
+      title: string;
+      back: string;
+      tabsLabel: string;
+      tabState: string;
+      tabIo: string;
+      tabTools: string;
+      tabLogs: string;
+      tabFiles: string;
+      iterationLabel: string;
+      of: string;
+      duration: string;
+      error: string;
+      loopTimeline: string;
+      iteration: string;
+      stepSucceeded: string;
+      stepRunning: string;
+      stepFailed: string;
+      stepPending: string;
+      noEvents: string;
+      jsonIn: string;
+      jsonOut: string;
+      noInput: string;
+      noOutput: string;
+      copy: string;
+      copied: string;
+      showAll: string;
+      configured: string;
+      toolsEmpty: string;
+      approval: string;
+      decisionPending: string;
+      decisionApproved: string;
+      decisionRejected: string;
+      logsEmpty: string;
+      filesEmpty: string;
+      openFiles: string;
+      noError: string;
+    };
     files: {
       heading: string;
       description: string;
@@ -1961,6 +1999,44 @@ export const it: TranslationDictionary = {
       approve: 'Approva',
       reject: 'Rifiuta',
       resumeError: 'Impossibile inviare la risposta.',
+    },
+    inspector: {
+      title: 'Ispettore del nodo',
+      back: 'Torna all\'esecuzione',
+      tabsLabel: 'Sezioni del nodo',
+      tabState: 'Stato',
+      tabIo: 'Input / Output',
+      tabTools: 'Chiamate strumento',
+      tabLogs: 'Log',
+      tabFiles: 'File',
+      iterationLabel: 'iterazione',
+      of: 'di',
+      duration: 'Durata',
+      error: 'Errore',
+      loopTimeline: 'Timeline del ciclo',
+      iteration: 'Iterazione',
+      stepSucceeded: 'completata',
+      stepRunning: 'in corso',
+      stepFailed: 'fallita',
+      stepPending: 'non iniziata',
+      noEvents: 'Nessun evento per questo nodo in questa esecuzione.',
+      jsonIn: 'JSON in',
+      jsonOut: 'JSON out',
+      noInput: 'Nessun input collegato.',
+      noOutput: 'Nessun output ancora.',
+      copy: 'Copia',
+      copied: 'Copiato',
+      showAll: 'Mostra tutto',
+      configured: 'Configurato',
+      toolsEmpty: 'Nessuna chiamata a strumenti.',
+      approval: 'Approvazione',
+      decisionPending: 'in attesa',
+      decisionApproved: 'approvata',
+      decisionRejected: 'rifiutata',
+      logsEmpty: 'Nessun log per questo nodo.',
+      filesEmpty: 'Nessun file indicato da questo nodo.',
+      openFiles: 'Apri i file del progetto',
+      noError: 'Nessun errore.',
     },
     files: {
       heading: 'File in work/',

@@ -1,6 +1,6 @@
 import { ReactFlowProvider } from '@xyflow/react';
 import { ArrowLeft, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { SectionTabs, type SectionTabItem } from '@/components/ui/SectionTabs';
 import { StatusPill, type StatusPillTone } from '@/components/ui/StatusPill';
@@ -9,6 +9,7 @@ import type { RunStatus } from '../schemas';
 import { useWorkflowEditor } from '../hooks/useWorkflowEditor';
 import { useWorkflowRun } from '../hooks/useWorkflowRun';
 import { pendingApproval } from '../runEvents';
+import { NodeInspector } from './NodeInspector';
 import { NodePalette } from './NodePalette';
 import { RunPanel } from './RunPanel';
 import { WorkFilesPanel } from './WorkFilesPanel';
@@ -33,6 +34,11 @@ export function StudioWorkspacePage() {
   const editor = useWorkflowEditor(projectId);
   const run = useWorkflowRun(projectId, editor.workflow, editor.save, editor.dirty);
   const [tab, setTab] = useState<Tab>('canvas');
+  const selectedId = editor.nodes.find((n) => n.selected)?.id ?? null;
+  const [inspectedId, setInspectedId] = useState<string | null>(null);
+  // Selecting a node opens the inspector; "back" closes it until another node is selected.
+  useEffect(() => setInspectedId(selectedId), [selectedId]);
+  const inspected = editor.nodes.find((n) => n.id === inspectedId)?.data.node ?? null;
 
   const tabs = useMemo<readonly SectionTabItem<Tab>[]>(
     () => [
@@ -117,7 +123,11 @@ export function StudioWorkspacePage() {
                   onConnect={editor.onConnect}
                 />
               </ReactFlowProvider>
-              <RunPanel view={run.view} approval={approval} busy={run.busy} error={run.error} onAnswer={(id, ok) => void run.answer(id, ok)} />
+              {inspected ? (
+                <NodeInspector node={inspected} view={run.view} edges={editor.edges} onBack={() => setInspectedId(null)} onOpenFiles={() => setTab('files')} />
+              ) : (
+                <RunPanel view={run.view} approval={approval} busy={run.busy} error={run.error} onAnswer={(id, ok) => void run.answer(id, ok)} />
+              )}
             </div>
           ) : (
             <WorkFilesPanel projectId={projectId} />
