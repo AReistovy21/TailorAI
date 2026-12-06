@@ -4,9 +4,10 @@ import asyncio
 import logging
 import secrets
 import uuid
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
-from functools import cache
+from functools import cache, partial
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -102,6 +103,31 @@ async def signup(
     return user
 
 
+NOTICE_WINDOW_SECONDS = 24 * 3600
+
+
+def notify_admins(
+    store: LoginStore, mailer: Mailer, admins: frozenset[str], email: str
+) -> None:
+    """Tell the owners that `email` waits for approval, once a day per address."""
+    if not admins or store.incr(f"admin_notice:{email}", NOTICE_WINDOW_SECONDS) > 1:
+        return
+    for admin in sorted(admins):
+        _MAIL_POOL.submit(partial(_notify, mailer, admin, email))
+
+
+def _notify(mailer: Mailer, admin: str, email: str) -> None:
+    try:
+        mailer.send(
+            admin,
+            "An account is waiting for your approval on TailorAI",
+            f"{email} verified their email and waits for your approval. "
+            "Open the Approvals page in TailorAI to let them in.",
+        )
+    except OSError as error:
+        logger.warning("Approval notice failed: %s", type(error).__name__)
+
+
 def ensure_approved(user: User, requires_approval: bool) -> None:
     """Refuse the sign-in of an account the owner has not approved yet."""
     if requires_approval and user.approved_at is None:
@@ -136,6 +162,7 @@ async def verify_email(
     store: LoginStore,
     data: VerifyEmailRequest,
     requires_approval: bool = False,
+    on_pending: Callable[[str], None] | None = None,
 ) -> tuple[User, str]:
     """Check the emailed code, mark the account verified and sign it in."""
     user = await get_user_by_email(session, data.email)
@@ -145,6 +172,8 @@ async def verify_email(
     user.email_verified_at = datetime.now(UTC)
     await session.commit()
     await session.refresh(user)
+    if requires_approval and user.approved_at is None and on_pending:
+        on_pending(user.email)
     ensure_approved(user, requires_approval)
     return user, create_session(store, user.id)
 

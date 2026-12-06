@@ -46,6 +46,8 @@ class Settings:
     signup_allowed_emails: frozenset[str] | None = None
     # Public deployment: every new account waits for the owner to approve it.
     signup_requires_approval: bool = False
+    # Owners: see and approve the accounts that wait, and get an email for each.
+    admin_emails: frozenset[str] = frozenset()
     # Reverse proxies in front of the app whose X-Forwarded-* headers are trusted
     # (0 = none); needed so cookies are `Secure` behind TLS termination.
     trusted_proxy_hops: int = 0
@@ -82,7 +84,8 @@ class Settings:
             pi_command=os.environ.get("PI_COMMAND") or None,
             llama_cpp_dir=Path(d) if (d := os.environ.get("LLAMA_CPP_DIR")) else None,
             llama_convert_python=os.environ.get("LLAMA_CONVERT_PYTHON") or None,
-            signup_allowed_emails=_emails_from_env(),
+            signup_allowed_emails=_emails_from_env("SIGNUP_ALLOWED_EMAILS"),
+            admin_emails=_emails_from_env("ADMIN_EMAILS") or frozenset(),
             signup_requires_approval=os.environ.get("SIGNUP_REQUIRES_APPROVAL", "")
             .strip()
             .lower()
@@ -102,8 +105,8 @@ class Settings:
         )
 
 
-def _emails_from_env() -> frozenset[str] | None:
-    raw = os.environ.get("SIGNUP_ALLOWED_EMAILS")
+def _emails_from_env(name: str) -> frozenset[str] | None:
+    raw = os.environ.get(name)
     if not raw:
         return None
     return frozenset(e.strip().lower() for e in raw.split(",") if e.strip())

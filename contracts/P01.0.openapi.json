@@ -418,6 +418,68 @@
           }
         }
       }
+    },
+    "/api/auth/admin/pending": {
+      "get": {
+        "operationId": "listPendingUsers",
+        "summary": "Verified accounts waiting for the owner's approval, oldest first",
+        "responses": {
+          "200": {
+            "description": "The waiting accounts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingUserList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_authenticated"
+          },
+          "403": {
+            "description": "admin_only (the account is not an owner)"
+          }
+        }
+      }
+    },
+    "/api/auth/admin/approve": {
+      "post": {
+        "operationId": "approveUser",
+        "summary": "Let a waiting account in",
+        "security": [
+          {
+            "csrfToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveUserRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Approved"
+          },
+          "401": {
+            "description": "not_authenticated"
+          },
+          "403": {
+            "description": "csrf_invalid, or admin_only"
+          },
+          "404": {
+            "description": "user_not_found (no verified account has this email)"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -547,6 +609,10 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "isAdmin": {
+            "type": "boolean",
+            "description": "True when the account is one of the owners (ADMIN_EMAILS) and may use /api/auth/admin/*"
           }
         }
       },
@@ -763,6 +829,53 @@
           "verificationRequired": {
             "type": "boolean",
             "const": true
+          }
+        }
+      },
+      "PendingUserRead": {
+        "type": "object",
+        "required": [
+          "email",
+          "createdAt"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PendingUserList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingUserRead"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "ApproveUserRequest": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email"
           }
         }
       }

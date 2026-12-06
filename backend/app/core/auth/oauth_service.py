@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import secrets
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from sqlalchemy import select
@@ -84,6 +85,7 @@ async def finish_oauth(
     cookie_state: str | None,
     provider_error: str | None,
     requires_approval: bool = False,
+    on_pending: Callable[[str], None] | None = None,
 ) -> tuple[User, str]:
     """Check the state, read the profile and sign the matching account in."""
     verifier = _take_verifier(store, name, state, cookie_state)
@@ -97,6 +99,8 @@ async def finish_oauth(
         raise OAuthFlowError("oauth_failed") from error
     user = await _account_for(session, name, profile)
     if requires_approval and user.approved_at is None:
+        if on_pending:
+            on_pending(user.email)
         raise OAuthFlowError("pending_approval")
     return user, create_session(store, user.id)
 
