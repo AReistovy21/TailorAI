@@ -49,6 +49,8 @@ MAX_REMOTE_SERVERS = 10
 MAX_REMOTE_CONNECTS = 20
 CONNECT_WINDOW_SECONDS = 15 * 60
 _DECISIONS: frozenset[str] = frozenset({"allow", "ask", "deny"})
+_STRICTNESS: tuple[str, ...] = ("allow", "ask", "deny")
+_KINDS: frozenset[str] = frozenset({"read", "write", "destructive"})
 _URL_CODES = {"url_not_allowed", "address_not_allowed"}
 _MESSAGES = {
     "auth_rejected": "The server refused the token.",
@@ -122,12 +124,15 @@ def _read(row: HarnessPlugin, has_token: bool) -> RemoteMcpRead:
 
 
 def _stored_tools(tools: list[RemoteTool]) -> list[dict[str, str]]:
-    return [{"name": t.name, "description": t.description} for t in tools]
+    # the kind label from the hints lives here: every remote node writes
+    return [
+        {"name": t.name, "description": t.description, "kind": t.kind} for t in tools
+    ]
 
 
-async def _has_token(session: AsyncSession, owner_id: UUID, plugin_id: str) -> bool:
-    names = await service._secret_names(session, owner_id, plugin_id)  # noqa: SLF001
-    return TOKEN_SECRET in names.get(plugin_id, [])
+def _stored_kinds(row: HarnessPlugin) -> dict[str, ToolKind]:
+    tools = [] if row.remote is None else row.remote.get("tools", [])
+    return {t["name"]: t["kind"] for t in tools if t.get("kind") in _KINDS}
 
 
 async def create_remote(
@@ -233,7 +238,8 @@ async def refresh_remote(
     owner_id: UUID,
     plugin_id: str,
 ) -> RemoteMcpRead:
-    """List the tools again; a decision is kept only while the tool's kind is."""
+    """List the tools again; when a tool's kind changed, the stricter of the
+    saved decision and the new default wins."""
     row = await service.get_row(session, owner_id, plugin_id)
     remote = _remote_of(row)
     old = PluginManifest.model_validate(row.manifest)
@@ -248,12 +254,17 @@ async def refresh_remote(
     manifest = build_manifest(
         plugin_id, old.name, host, tools, TOKEN_SECRET in old.required_secrets
     )
-    old_kinds = {n.id: _kind(n) for n in old.nodes}
+    old_kinds = _stored_kinds(row)
     policies: dict[str, str] = {}
     for tool in tools:
         kept = row.tool_policies.get(tool.name)
-        same = old_kinds.get(tool.name) == tool.kind and kept in _DECISIONS
-        policies[tool.name] = kept if same and kept else tool.default_decision
+        if kept not in _DECISIONS:
+            policies[tool.name] = tool.default_decision
+        elif old_kinds.get(tool.name) == tool.kind:
+            policies[tool.name] = str(kept)
+        else:
+            choices = (str(kept), tool.default_decision)
+            policies[tool.name] = max(choices, key=_STRICTNESS.index)
     row.manifest = manifest.model_dump(by_alias=True, mode="json")
     row.remote = {"url": url, "authHeader": header, "tools": _stored_tools(tools)}
     row.tool_policies = policies
@@ -266,6 +277,7 @@ def _policies(row: HarnessPlugin) -> ToolPolicyList:
     described: dict[str, str] = {}
     if row.remote is not None:
         described = {t["name"]: t["description"] for t in row.remote.get("tools", [])}
+    kinds = _stored_kinds(row)
     policy = ApprovalPolicy()
     items: list[ToolPolicy] = []
     for node in manifest.nodes:
@@ -279,7 +291,7 @@ def _policies(row: HarnessPlugin) -> ToolPolicyList:
             ToolPolicy(
                 name=node.id,
                 description=described.get(node.id, node.title),
-                kind=_kind(node),
+                kind=kinds.get(node.id, _kind(node)),
                 decision=decision,
             )
         )

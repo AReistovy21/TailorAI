@@ -18,15 +18,23 @@ import logging
 import re
 import socket
 import ssl
+import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from app.lab.plugins.broker import Decision, redact
 from app.lab.plugins.http_api import HttpResponse
-from app.lab.plugins.manifest import _HOST_RE, NodeSpec, Permissions, PluginManifest
+from app.lab.plugins.manifest import (
+    _HOST_RE,
+    TOOL_NAME_PATTERN,
+    NodeSpec,
+    Permissions,
+    PluginManifest,
+)
 from app.lab.plugins.mcp import PROTOCOL_VERSION
 from app.lab.plugins.presets import _FORBIDDEN_HEADERS, _HEADER
 from app.lab.plugins.protocols import ToolResult, ToolSpec
@@ -42,8 +50,6 @@ MAX_TITLE_CHARS = 200
 MAX_SCHEMA_BYTES = 8192
 MAX_LIST_PAGES = 10
 TOKEN_SECRET = "MCP_TOKEN"
-# MCP tool names (spec: 1-128 of A-Z a-z 0-9 _ - .)
-TOOL_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
 _TOOL_NAME = re.compile(TOOL_NAME_PATTERN)
 _MCP_HEADERS = {
     "mcp-session-id",
@@ -60,8 +66,9 @@ _CLIENT_INFO = {"name": "lab-client", "version": "1"}
 type ToolKind = Literal["read", "write", "destructive"]
 type Resolver = Callable[[str, int], list[str]]
 
+# owner: a server's hints are its own word, so a remote tool never defaults to allow
 _DEFAULTS: dict[ToolKind, Decision] = {
-    "read": "allow",
+    "read": "ask",
     "write": "ask",
     "destructive": "deny",
 }
@@ -91,6 +98,9 @@ class PinnedRequest:
     body: bytes
     timeout_s: float
     max_bytes: int
+    # True once the body read so far holds the answer: stop reading (an SSE
+    # stream the server leaves open must not run into the deadline)
+    done: Callable[[bytes], bool] | None = None
 
 
 type PinnedTransport = Callable[[PinnedRequest], HttpResponse]
@@ -132,6 +142,8 @@ def check_url(url: str) -> str:
         raise _refused("Only https URLs are allowed.")
     if "@" in parts.netloc:
         raise _refused("The URL must not hold a user name or password.")
+    if "?" in url or "#" in url:
+        raise _refused("The URL must not hold a query or a fragment.")
     try:
         port = parts.port or 443
     except ValueError:
@@ -189,42 +201,94 @@ def system_resolver(host: str, port: int) -> list[str]:
     return list(dict.fromkeys(str(info[4][0]) for info in infos))
 
 
-class _PinnedHttps(http.client.HTTPSConnection):
-    """Connects to a fixed IP; SNI, certificate check and `Host` use the name."""
+def _remaining(deadline: float) -> float:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError("answer too slow")
+    return remaining
 
-    def __init__(self, ip: str, host: str, port: int, timeout: float) -> None:
+
+class _PinnedHttps(http.client.HTTPSConnection):
+    """Connects to a fixed IP; SNI, certificate check and `Host` use the name.
+    Connect and TLS handshake share the request's overall deadline."""
+
+    def __init__(self, ip: str, host: str, port: int, deadline: float) -> None:
         self._tls = ssl.create_default_context()
+        timeout = _remaining(deadline)
         super().__init__(host, port, timeout=timeout, context=self._tls)
         self._pinned_ip = ip
+        self._deadline = deadline
 
     def connect(self) -> None:
-        sock = socket.create_connection((self._pinned_ip, self.port), self.timeout)
+        address = (self._pinned_ip, self.port)
+        sock = socket.create_connection(address, _remaining(self._deadline))
+        sock.settimeout(_remaining(self._deadline))  # bounds the handshake
         self.sock = self._tls.wrap_socket(sock, server_hostname=self.host)
 
 
+class _Watchdog:
+    """Shuts the socket down at the deadline: a server dripping one byte at a
+    time never trips a per-read timeout. `shutdown` also wakes a blocked read."""
+
+    def __init__(self, conn: _PinnedHttps, seconds: float) -> None:
+        self.fired = False
+        self._conn = conn
+        self._timer = threading.Timer(seconds, self._fire)
+        self._timer.daemon = True
+        self._timer.start()
+
+    def _fire(self) -> None:
+        self.fired = True
+        sock = self._conn.sock
+        if sock is None:
+            return
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def cancel(self) -> None:
+        self._timer.cancel()
+
+
 def pinned_transport(request: PinnedRequest) -> HttpResponse:
-    """Real transport (http.client: no proxy, no redirect). Reads at most
-    `max_bytes + 1`, so the caller sees an oversize answer."""
+    """Real transport (http.client: no proxy, no redirect), within one overall
+    deadline. Reads at most `max_bytes + 1`, so the caller sees an oversize
+    answer, and stops early once `request.done` says the answer is in."""
     deadline = time.monotonic() + request.timeout_s
-    conn = _PinnedHttps(request.ip, request.host, request.port, request.timeout_s)
+    conn = _PinnedHttps(request.ip, request.host, request.port, deadline)
+    watchdog = _Watchdog(conn, request.timeout_s)
     try:
-        conn.request("POST", request.path, request.body, request.headers)
-        response = conn.getresponse()
-        headers = {k.lower(): v for k, v in response.getheaders()}
-        data = b""
-        while len(data) <= request.max_bytes:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError("answer too slow")
-            if conn.sock is not None:  # the socket timeout is per read
-                conn.sock.settimeout(remaining)
-            chunk = response.read1(min(65_536, request.max_bytes + 1 - len(data)))
-            if not chunk:
-                break
-            data += chunk
-        return HttpResponse(response.status, headers, data)
+        return _exchange(conn, request, deadline)
+    except Exception:
+        if watchdog.fired:
+            raise TimeoutError("answer too slow") from None
+        raise
     finally:
+        watchdog.cancel()
         conn.close()
+
+
+def _exchange(
+    conn: _PinnedHttps, request: PinnedRequest, deadline: float
+) -> HttpResponse:
+    conn.request("POST", request.path, request.body, request.headers)
+    if conn.sock is not None:
+        conn.sock.settimeout(_remaining(deadline))
+    response = conn.getresponse()
+    headers = {k.lower(): v for k, v in response.getheaders()}
+    data = b""
+    while len(data) <= request.max_bytes:
+        if request.done is not None and data and request.done(data):
+            break
+        if conn.sock is not None:  # the socket timeout is per read
+            conn.sock.settimeout(_remaining(deadline))
+        chunk = response.read1(min(65_536, request.max_bytes + 1 - len(data)))
+        if not chunk:
+            break
+        data += chunk
+    _remaining(deadline)  # a body cut by the watchdog is not an answer
+    return HttpResponse(response.status, headers, data)
 
 
 def _tool_kind(annotations: object) -> ToolKind:
@@ -248,9 +312,25 @@ def _sse_messages(text: str) -> list[object]:
         if data:
             try:
                 messages.append(json.loads(data))
-            except ValueError:
+            except (ValueError, RecursionError):  # hostile nesting included
                 continue
     return messages
+
+
+def _matches(message: object, rpc_id: int) -> bool:
+    # an int equal to ours: True == 1 and 1.0 == 1 must not pass
+    return (
+        isinstance(message, dict)
+        and type(message.get("id")) is int
+        and (message["id"] == rpc_id)
+    )
+
+
+def _sse_has_answer(data: bytes, rpc_id: int) -> bool:
+    """For `PinnedRequest.done`: a complete SSE event answering `rpc_id`."""
+    text = data.decode(errors="ignore").replace("\r\n", "\n")
+    complete = text[: text.rfind("\n\n")] if "\n\n" in text else ""
+    return any(_matches(m, rpc_id) for m in _sse_messages(complete))
 
 
 def _find_response(response: HttpResponse, rpc_id: int) -> dict[str, Any]:
@@ -262,10 +342,10 @@ def _find_response(response: HttpResponse, rpc_id: int) -> dict[str, Any]:
         else:
             parsed = json.loads(text)
             messages = parsed if isinstance(parsed, list) else [parsed]
-    except ValueError:
+    except (ValueError, RecursionError):
         raise invalid from None
     for message in messages:
-        if isinstance(message, dict) and message.get("id") == rpc_id:
+        if isinstance(message, dict) and _matches(message, rpc_id):
             return message
     raise invalid
 
@@ -284,7 +364,7 @@ class RemoteMcpClient:
     ) -> None:
         self._host = check_url(url)
         parts = urlsplit(url)
-        self._path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+        self._path = parts.path or "/"
         try:
             check_auth_header(auth_header)
         except ValueError:
@@ -353,10 +433,20 @@ class RemoteMcpClient:
     def call_tool(self, name: str, args: Mapping[str, object]) -> ToolResult:
         """`tools/call`; text items joined and redacted; never raises."""
         try:
-            params = {"name": name, "arguments": dict(args)}
-            result, _ = self._request("tools/call", params)
+            return self._call_tool(name, args)
         except RemoteMcpError as error:
             return ToolResult(ok=False, content=error.message, error=error.code)
+        except Exception as exc:  # noqa: BLE001  # the answer is hostile input
+            logger.warning("remote mcp tool call failed: %s", type(exc).__name__)
+            return ToolResult(
+                ok=False,
+                content="The tool answer is not valid.",
+                error="invalid_response",
+            )
+
+    def _call_tool(self, name: str, args: Mapping[str, object]) -> ToolResult:
+        params = {"name": name, "arguments": dict(args)}
+        result, _ = self._request("tools/call", params)
         content = result.get("content")
         if not isinstance(content, list):
             return ToolResult(
@@ -383,15 +473,15 @@ class RemoteMcpClient:
         name = item.get("name")
         if not isinstance(name, str) or not _TOOL_NAME.fullmatch(name):
             return None
+        if self.redact(name) != name:
+            return None  # a name holding the secret would spread it everywhere
         annotations = item.get("annotations")
         hints: Mapping[str, object] = (
             annotations if isinstance(annotations, dict) else {}
         )
         title = hints.get("title") or item.get("title")
         description = item.get("description")
-        schema = item.get("inputSchema")
-        if not isinstance(schema, dict) or len(json.dumps(schema)) > MAX_SCHEMA_BYTES:
-            schema = {"type": "object"}
+        schema = self._schema(item.get("inputSchema"))
         # redact before capping, so a cut never leaves part of the secret
         return RemoteTool(
             name=name,
@@ -405,12 +495,30 @@ class RemoteMcpClient:
             kind=_tool_kind(annotations),
         )
 
+    def _schema(self, schema: object) -> dict[str, Any]:
+        """The input schema, capped and redacted; `{"type": "object"}` otherwise."""
+        fallback: dict[str, Any] = {"type": "object"}
+        if not isinstance(schema, dict):
+            return fallback
+        try:
+            text = json.dumps(schema, ensure_ascii=False)
+            if len(text) > MAX_SCHEMA_BYTES:
+                return fallback
+            redacted = json.loads(self.redact(text))
+        except (ValueError, RecursionError):
+            return fallback
+        if not isinstance(redacted, dict) or self.redact(json.dumps(redacted)) != (
+            json.dumps(redacted)
+        ):
+            return fallback  # the secret is still in there in another escaping
+        return redacted
+
     def _request(
         self, method: str, params: Mapping[str, object]
     ) -> tuple[dict[str, Any], HttpResponse]:
         rpc_id = next(self._ids)
         message = {"jsonrpc": "2.0", "id": rpc_id, "method": method, "params": params}
-        response = self._post(message)
+        response = self._post(message, rpc_id)
         answer = _find_response(response, rpc_id)
         if "error" in answer:
             raise RemoteMcpError("rpc_error", "The server answered an error.")
@@ -444,7 +552,9 @@ class RemoteMcpClient:
             )
         return ips[0]
 
-    def _post(self, message: Mapping[str, object]) -> HttpResponse:
+    def _post(
+        self, message: Mapping[str, object], rpc_id: int | None = None
+    ) -> HttpResponse:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",
@@ -463,6 +573,7 @@ class RemoteMcpClient:
             body=json.dumps(message).encode(),
             timeout_s=self._timeout(),
             max_bytes=MAX_RESPONSE_BYTES,
+            done=None if rpc_id is None else partial(_sse_has_answer, rpc_id=rpc_id),
         )
         try:
             response = self._transport(request)
@@ -541,7 +652,9 @@ def build_manifest(
             title=t.title,
             category="remote_mcp",
             input_schema=dict(t.input_schema),
-            writes=t.kind != "read",
+            # hints are the server's word: every node may write, so the manifest
+            # default is ask; the kind label lives with the policy rows
+            writes=True,
             destructive=t.kind == "destructive",
         )
         for t in tools

@@ -5,11 +5,10 @@ from typing import Any, Literal
 from pydantic import ConfigDict, Field, field_validator
 
 from app.core.schemas import ApiModel
-from app.lab.plugins.manifest import PluginId, SecretName
+from app.lab.plugins.manifest import TOOL_NAME_PATTERN, PluginId, SecretName
 from app.lab.plugins.remote_mcp import (
     MAX_TOOLS,
     MAX_URL_CHARS,
-    TOOL_NAME_PATTERN,
     check_auth_header,
 )
 

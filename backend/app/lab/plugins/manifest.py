@@ -36,9 +36,8 @@ def is_reserved_env_name(name: str, extra: Iterable[str] = ()) -> bool:
 
 type PluginId = Annotated[str, Field(pattern=ID_PATTERN, max_length=100)]
 # MCP tool names may hold capitals (spec: 1-128 of A-Z a-z 0-9 _ - .)
-type ToolName = Annotated[
-    str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$", max_length=128)
-]
+TOOL_NAME_PATTERN: str = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+type ToolName = Annotated[str, Field(pattern=TOOL_NAME_PATTERN)]
 type SecretName = Annotated[str, Field(pattern=r"^[A-Z][A-Z0-9_]*$", max_length=100)]
 
 
