@@ -253,8 +253,18 @@ def build_run_args(
         "never",
         "--network",
         "bridge" if network else "none",
-        # npx and pip need a writable home; the root is read-only
-        *(["--env", "HOME=/tmp"] if network else []),
+        # npx and pip need a writable home where the package bin may run; /tmp is
+        # noexec and the root is read-only, so network runs get an exec tmpfs home
+        *(
+            [
+                "--env",
+                "HOME=/home/sbx",
+                "--tmpfs",
+                f"/home/sbx:rw,exec,nosuid,nodev,size={limits.tmpfs_mb}m",
+            ]
+            if network
+            else []
+        ),
         # the daemon's json-file log is uncapped; our own capture is the only copy
         "--log-driver",
         "none",

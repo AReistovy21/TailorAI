@@ -40,7 +40,10 @@ from app.lab.workflows.engine import NodeFailure
 
 # The container's lifetime; a later call after it starts a new one.
 MCP_LIFETIME_S = 900.0
-MCP_LIMITS = SandboxLimits(timeout_s=MCP_LIFETIME_S, cpus=0.5, memory_mb=256, pids=32)
+# Node needs threads and room for the unpacked package (home tmpfs counts in memory).
+MCP_LIMITS = SandboxLimits(
+    timeout_s=MCP_LIFETIME_S, cpus=0.5, memory_mb=1024, pids=128, tmpfs_mb=512
+)
 MCP_MAX_LINE_BYTES = 65_536
 # MCP containers running at once on this app process, all users together.
 # shortcut: one global count, not per owner; upgrade if users starve each other.
