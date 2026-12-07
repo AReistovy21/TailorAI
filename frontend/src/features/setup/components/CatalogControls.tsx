@@ -90,7 +90,7 @@ export function CatalogControls({
   };
 
   return (
-    <div className="space-y-3 rounded-panel border border-border bg-surface p-4">
+    <div className="space-y-3 quant-glass-panel p-4">
       {familiesStatus === 'error' ? (
         <div
           role="alert"

@@ -150,7 +150,7 @@ export function ModelDetailPage() {
       />
 
       {inspector.requirementsStatus === 'loading' ? (
-        <div className="rounded-panel border border-border bg-surface p-6 text-sm text-muted">
+        <div className="quant-glass-panel p-6 text-sm text-muted">
           {t.setup.detail.readingRequirements}
         </div>
       ) : null}
@@ -178,7 +178,7 @@ export function ModelDetailPage() {
           <div className="space-y-6 lg:col-span-5">
             <section
               aria-labelledby="hw-compat-heading"
-              className="space-y-4 rounded-panel border border-border bg-surface p-5"
+              className="space-y-4 quant-glass-panel p-5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>

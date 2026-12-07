@@ -114,7 +114,7 @@ function RunnableModelCard({ model }: { model: RunnableModel }) {
   const barWidth = computeRealBarWidth(model.fit);
 
   return (
-    <article className="flex flex-col justify-between rounded-panel border border-border bg-surface p-5 transition-colors hover:border-borderRaised">
+    <article className="flex flex-col justify-between quant-glass-panel p-5">
       <div>
         <ModelCardHeader model={model} />
 
@@ -187,7 +187,7 @@ function CatalogModelCard({ model }: { model: CatalogModel }) {
   const t = useLanguage().t;
 
   return (
-    <article className="flex flex-col justify-between rounded-panel border border-border bg-surface p-5 transition-colors hover:border-borderRaised">
+    <article className="flex flex-col justify-between quant-glass-panel p-5">
       <ModelCardHeader model={model} />
 
       <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-3">
@@ -235,7 +235,7 @@ export function ModelListSection({
       </h2>
 
       {status === 'loading' ? (
-        <div className="rounded-panel border border-border bg-surface p-6 text-sm text-muted">
+        <div className="quant-glass-panel p-6 text-sm text-muted">
           {t.setup.modelsLoading}
         </div>
       ) : null}
@@ -261,7 +261,7 @@ export function ModelListSection({
       ) : null}
 
       {status === 'ready' && itemsCount === 0 ? (
-        <div className="rounded-panel border border-border bg-surface p-6 text-sm text-muted">
+        <div className="quant-glass-panel p-6 text-sm text-muted">
           {mode === 'runnable' ? t.setup.emptyRunnable : t.setup.emptyCatalog}
         </div>
       ) : null}

@@ -33,7 +33,7 @@ export function FamilyPicker({
       </div>
 
       {status === 'loading' ? (
-        <div className="rounded-2xl border border-borderSubtle bg-surface p-6 text-sm text-[#94A3B8]">
+        <div className="quant-glass-panel p-6 text-sm text-[#94A3B8]">
           Caricamento famiglie di modelli…
         </div>
       ) : null}
@@ -59,7 +59,7 @@ export function FamilyPicker({
       ) : null}
 
       {status === 'ready' && families.length === 0 ? (
-        <div className="rounded-2xl border border-borderSubtle bg-surface p-6 text-sm text-[#94A3B8]">
+        <div className="quant-glass-panel p-6 text-sm text-[#94A3B8]">
           Nessuna famiglia di modelli configurata.
         </div>
       ) : null}
