@@ -2,6 +2,7 @@
 
 import asyncio
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from uuid import UUID
 
@@ -48,6 +49,20 @@ async def run_quantization(
     plugin = registry.for_recipe(recipe)
     # In a thread: the plugin and job.log are blocking and start their own event loop.
     produced = await asyncio.to_thread(plugin.execute, recipe, job)
+    return await register_artifact(
+        session, data_dir, owner_id, recipe, produced, plugin.verify
+    )
+
+
+async def register_artifact(
+    session: AsyncSession,
+    data_dir: Path,
+    owner_id: UUID,
+    recipe: Recipe,
+    produced: Path,
+    verify: Callable[[Path], bool],
+) -> Artifact:
+    """Check a produced output, hash it and store (or reuse) its artifact row."""
     if produced.is_symlink() or produced.is_junction():  # before resolve() follows it
         raise DomainError("artifact_unsafe", "The artifact path is a link.")
     path = produced.resolve()
@@ -56,7 +71,7 @@ async def run_quantization(
         raise DomainError(
             "artifact_outside_data_dir", "The artifact is outside the data directory."
         )
-    if not plugin.verify(path):
+    if not verify(path):
         await _discard(session, root, path)
         raise DomainError(
             "artifact_verification_failed", "The artifact did not pass verification."
