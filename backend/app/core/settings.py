@@ -65,6 +65,9 @@ class Settings:
     google_client_secret: str | None = field(default=None, repr=False)
     github_client_id: str | None = None
     github_client_secret: str | None = field(default=None, repr=False)
+    # Google Colab OAuth (P11.8k); both must be set to enable Colab OAuth routes.
+    colab_oauth_client_id: str | None = field(default=None, repr=False)
+    colab_oauth_client_secret: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         _check_origin(self.allowed_origin)
@@ -106,6 +109,9 @@ class Settings:
             google_client_secret=os.environ.get("GOOGLE_CLIENT_SECRET") or None,
             github_client_id=os.environ.get("GITHUB_CLIENT_ID") or None,
             github_client_secret=os.environ.get("GITHUB_CLIENT_SECRET") or None,
+            colab_oauth_client_id=os.environ.get("COLAB_OAUTH_CLIENT_ID") or None,
+            colab_oauth_client_secret=os.environ.get("COLAB_OAUTH_CLIENT_SECRET")
+            or None,
         )
 
 
