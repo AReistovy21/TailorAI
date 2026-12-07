@@ -12,6 +12,7 @@ from app.core.schemas import PageQuery, parse, parse_query
 from app.db.core import get_core_session
 from app.lab.compatibility.rule import check_compatibility
 from app.lab.engines.registry import EngineRegistry
+from app.lab.machines import service as machines
 from app.lab.machines.target import resolve_machine_target
 from app.lab.quantization import history
 from app.lab.quantization.datasets import resolve_dataset_file
@@ -96,7 +97,14 @@ async def start_quantization() -> tuple[Response, int]:
     data = parse(QuantizationCreate, request.get_json(silent=True), "body")
     maker = _lab_maker()
     owner_id = current_user().user_id
-    target = resolve_machine_target(data.machine_id)
+    target = await machines.resolve_job_target(
+        maker, owner_id, data.machine_id, "quantization"
+    )
+    if not target.is_local:  # the Colab runner lands in its own PR
+        raise UnprocessableError(
+            "job_type_not_supported_on_machine",
+            "Quantization cannot run on this machine yet.",
+        )
     plugins: PluginRegistry = current_app.extensions["lab_quantizers"]
     recipe = Recipe(
         source_model=data.source_model,

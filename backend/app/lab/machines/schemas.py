@@ -11,6 +11,7 @@ from app.lab.hardware.schemas import HardwareRead
 from app.lab.machines import service
 from app.lab.machines.models import RemoteDownload, RemoteMachine
 from app.lab.machines.service import Machine
+from app.lab.machines.target import JobType
 
 Name = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
@@ -95,6 +96,32 @@ class RemoteDownloadRead(ApiModel):
 
 class RemoteDownloadList(ApiModel):
     items: list[RemoteDownloadRead]
+    total: int
+
+
+class TargetsQuery(ApiModel):
+    model_config = ConfigDict(extra="ignore")
+
+    job_type: JobType
+
+
+class TargetRead(ApiModel):
+    """One option of the machine picker (`contracts/P11.9.openapi.json`)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    machine_id: UUID
+    name: str
+    kind: Literal["local", "agent", "runpod", "colab"]
+    status: Literal["pending", "online", "busy", "offline"]
+    can_run: bool
+    blocked_reason: str | None
+    cost_notice: bool
+    hardware: dict[str, Any] | None = None
+
+
+class TargetList(ApiModel):
+    items: list[TargetRead]
     total: int
 
 

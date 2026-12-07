@@ -1,0 +1,140 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TailorAI P11.9 machine picker",
+    "version": "1.0.0",
+    "description": "Quantization and model-download routes take an optional machineId (uuid, default: this machine); evaluation and harness runs stay local-only for now. This contract adds the one read the UI needs to fill the picker: which machines can run which job type, and why not. The choice is remembered per section in the browser, not on the server."
+  },
+  "paths": {
+    "/api/lab/machines/targets": {
+      "get": {
+        "summary": "Machines that can (or cannot) run a job type for the caller",
+        "parameters": [
+          {
+            "name": "jobType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/JobType"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "local machine first, then the caller's other machines; never another user's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "total"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Target"
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not authenticated"
+          },
+          "422": {
+            "description": "unknown jobType"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "JobType": {
+        "type": "string",
+        "enum": [
+          "download",
+          "quantization",
+          "evaluation",
+          "lora",
+          "analysis",
+          "harness_run"
+        ]
+      },
+      "Target": {
+        "type": "object",
+        "required": [
+          "machineId",
+          "name",
+          "kind",
+          "status",
+          "canRun"
+        ],
+        "properties": {
+          "machineId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "local",
+              "agent",
+              "runpod",
+              "colab"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "online",
+              "busy",
+              "offline"
+            ]
+          },
+          "canRun": {
+            "type": "boolean"
+          },
+          "blockedReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "machine_offline",
+              "machine_busy",
+              "job_type_not_supported",
+              "no_gpu",
+              "insufficient_vram",
+              "not_connected",
+              "colab_not_authorized",
+              null
+            ],
+            "description": "set when canRun is false; the UI shows it next to the disabled option"
+          },
+          "costNotice": {
+            "type": "boolean",
+            "description": "true for rented GPU and paid Colab compute: the UI shows the cost notice before the job starts"
+          },
+          "hardware": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

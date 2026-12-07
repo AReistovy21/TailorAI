@@ -7,6 +7,21 @@ from uuid import UUID
 from app.core.errors import NotFoundError
 
 LOCAL_MACHINE_ID = UUID("00000000-0000-0000-0000-000000000001")
+# Google Colab is a virtual target of the connected user: no row, no table (P11.9).
+COLAB_MACHINE_ID = UUID("00000000-0000-0000-0000-0000000000c1")
+
+TargetKind = Literal["local", "agent", "colab"]
+JobType = Literal[
+    "download", "quantization", "evaluation", "lora", "analysis", "harness_run"
+]
+# Job types each kind of target can run (`contracts/P11.9.openapi.json`).
+TARGET_JOB_TYPES: dict[TargetKind, frozenset[JobType]] = {
+    "local": frozenset(
+        ("download", "quantization", "evaluation", "lora", "analysis", "harness_run")
+    ),
+    "agent": frozenset(("download",)),
+    "colab": frozenset(("quantization",)),
+}
 
 
 @dataclass(frozen=True)
@@ -14,7 +29,7 @@ class MachineTarget:
     id: UUID
     is_local: bool
     # "agent": a remote machine reached through its agent (P11.3)
-    kind: Literal["local", "agent"] = "local"
+    kind: TargetKind = "local"
 
 
 def resolve_machine_target(machine_id: UUID | None) -> MachineTarget:

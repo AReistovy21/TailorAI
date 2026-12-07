@@ -12,7 +12,7 @@ from uuid import UUID
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.jobs import remote as remote_jobs
@@ -23,7 +23,13 @@ from app.lab.hardware.probe import HardwareProbe
 from app.lab.hardware.store import ProfileStore
 from app.lab.machines.job_params import ModelDownloadParams
 from app.lab.machines.models import RemoteDownload, RemoteMachine
-from app.lab.machines.target import LOCAL_MACHINE_ID, MachineTarget
+from app.lab.machines.target import (
+    COLAB_MACHINE_ID,
+    LOCAL_MACHINE_ID,
+    TARGET_JOB_TYPES,
+    JobType,
+    MachineTarget,
+)
 
 OFFLINE_AFTER = timedelta(seconds=60)
 # Remote job kinds a user may start, with the model their params must fit (P11.3).
@@ -170,6 +176,32 @@ async def resolve_machine_target(
     if machine_status(machine) in ("pending", "offline"):
         raise ConflictError("machine_offline", "The machine is not connected.")
     return MachineTarget(id=machine.id, is_local=False, kind="agent")
+
+
+async def resolve_job_target(
+    lab: async_sessionmaker[AsyncSession] | None,
+    owner_id: UUID,
+    machine_id: UUID | None,
+    job_type: JobType,
+) -> MachineTarget:
+    """The target a job-starting route runs on: 404 unknown or not the caller's,
+    409 offline, 422 when that kind of target cannot run `job_type`."""
+    if machine_id is None or machine_id == LOCAL_MACHINE_ID:
+        return MachineTarget(id=LOCAL_MACHINE_ID, is_local=True)
+    if machine_id == COLAB_MACHINE_ID:
+        # shortcut: the Colab connection is checked when its runner is wired.
+        target = MachineTarget(id=COLAB_MACHINE_ID, is_local=False, kind="colab")
+    elif lab is None:  # no Lab database: no remote machines either
+        raise NotFoundError(*_NOT_FOUND)
+    else:
+        async with lab() as session:
+            target = await resolve_machine_target(session, owner_id, machine_id)
+    if job_type not in TARGET_JOB_TYPES[target.kind]:
+        raise UnprocessableError(
+            "job_type_not_supported_on_machine",
+            "This machine cannot run this kind of job.",
+        )
+    return target
 
 
 async def start_remote_job(

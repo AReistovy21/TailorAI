@@ -13,7 +13,7 @@ from app.core.jobs import remote as remote_jobs
 from app.core.schemas import PageQuery, parse, parse_query, parse_uuid
 from app.lab.hardware.probe import HardwareProbe
 from app.lab.hardware.store import ProfileStore
-from app.lab.machines import service
+from app.lab.machines import service, targets
 from app.lab.machines.models import RemoteMachine
 from app.lab.machines.schemas import (
     MachineCreate,
@@ -22,6 +22,9 @@ from app.lab.machines.schemas import (
     MachineWithToken,
     RemoteJobCreate,
     RemoteJobStarted,
+    TargetList,
+    TargetRead,
+    TargetsQuery,
     downloads_page,
 )
 
@@ -69,6 +72,23 @@ async def list_machines() -> Response:
     ]
     items += [MachineRead.from_remote(m, m.id in busy) for m in remote]
     body = MachineList(items=items, total=len(items))
+    return jsonify(body.model_dump(by_alias=True, mode="json"))
+
+
+@blueprint.get("/machines/targets")
+@require_login
+async def list_targets() -> Response:
+    query = parse_query(TargetsQuery, request.args)
+    async with current_app.extensions["core_sessionmaker"]() as core:
+        found = await targets.list_targets(
+            current_app.extensions.get("lab_sessionmaker"),
+            core,
+            current_app.extensions["hf_token_cipher"],
+            current_user().user_id,
+            query.job_type,
+        )
+    items = [TargetRead.model_validate(t) for t in found]
+    body = TargetList(items=items, total=len(items))
     return jsonify(body.model_dump(by_alias=True, mode="json"))
 
 
