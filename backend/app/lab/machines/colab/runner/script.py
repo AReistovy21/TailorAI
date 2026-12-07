@@ -12,12 +12,18 @@ from app.lab.machines.colab.runner.spec import QuantizeSpec, output_filename_for
 LLAMA_CPP_REPO: str = "https://github.com/ggml-org/llama.cpp.git"
 # Pinned release tag verified on ggml-org/llama.cpp so builds stay reproducible.
 LLAMA_CPP_TAG: str = "b13046"
+# The Colab Jupyter kernel starts in /content, while the files proxy (/files/...)
+# is rooted at '/' and HttpColabApi rejects leading slashes; proxy download paths
+# therefore require this prefix.
+EXPECTED_REMOTE_CWD: str = "/content"
+REMOTE_BASE: str = "content/"
 REMOTE_WORK_DIR: str = "tailorai_quant"
 REMOTE_WORKER_PATH: str = f"{REMOTE_WORK_DIR}/worker.py"
 REMOTE_LOG_PATH: str = f"{REMOTE_WORK_DIR}/worker.log"
 REMOTE_PID_PATH: str = f"{REMOTE_WORK_DIR}/pid"
 REMOTE_RESULT_PATH: str = f"{REMOTE_WORK_DIR}/result.json"
 REMOTE_ERROR_PATH: str = f"{REMOTE_WORK_DIR}/error.json"
+LAUNCHED_MARKER: str = "LAUNCHED "
 POLL_MARKER: str = "POLL_STATUS "
 DEFAULT_POLL_MAX_BYTES: int = 256 * 1024
 
@@ -91,13 +97,14 @@ def _find_quantize_binary(build_dir: Path) -> Path:
 
 
 def _main() -> None:
-    work_dir = Path(WORK_DIR)
+    base_dir = Path(os.getcwd())
+    work_dir = base_dir / WORK_DIR
     work_dir.mkdir(parents=True, exist_ok=True)
     llama_dir = work_dir / "llama.cpp"
     build_dir = llama_dir / "build"
     model_dir = work_dir / "model"
     convert_log = work_dir / "convert.log"
-    result_path = Path(RESULT_PATH)
+    result_path = base_dir / RESULT_PATH
 
     if not llama_dir.exists():
         print(f"Cloning llama.cpp at tag {LLAMA_CPP_TAG}...", flush=True)
@@ -234,7 +241,7 @@ def _main() -> None:
             hasher.update(chunk)
 
     payload: dict[str, object] = {
-        "file": out_rel.as_posix(),
+        "file": f"{WORK_DIR}/{OUTPUT_FILENAME}",
         "size": size,
         "sha256": hasher.hexdigest(),
     }
@@ -245,30 +252,35 @@ def _main() -> None:
 try:
     _main()
 except Exception as _exc:
-    Path(WORK_DIR).mkdir(parents=True, exist_ok=True)
+    _base = Path(os.getcwd())
+    (_base / WORK_DIR).mkdir(parents=True, exist_ok=True)
     _write_json_atomic(
-        Path(ERROR_PATH),
+        _base / ERROR_PATH,
         {"name": type(_exc).__name__, "message": str(_exc)[:300]},
     )
     raise
 """
 
-_LAUNCHER_BODY: str = """import os
+_LAUNCHER_BODY: str = """import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
-work_dir = Path(WORK_DIR)
+cwd_str = os.getcwd()
+base_dir = Path(cwd_str)
+work_dir = base_dir / WORK_DIR
 work_dir.mkdir(parents=True, exist_ok=True)
 for stale in (RESULT_PATH, ERROR_PATH, PID_PATH):
-    Path(stale).unlink(missing_ok=True)
+    (base_dir / stale).unlink(missing_ok=True)
 
-worker_path = Path(WORKER_PATH)
+worker_path = base_dir / WORKER_PATH
 worker_path.write_text(WORKER_SOURCE, encoding="utf-8")
 
-with Path(LOG_PATH).open("wb") as log_fh:
+with (base_dir / LOG_PATH).open("wb") as log_fh:
     proc = subprocess.Popen(
         [sys.executable, "-u", str(worker_path)],
+        cwd=cwd_str,
         stdin=subprocess.DEVNULL,
         stdout=log_fh,
         stderr=subprocess.STDOUT,
@@ -276,10 +288,14 @@ with Path(LOG_PATH).open("wb") as log_fh:
         close_fds=True,
     )
 
-pid_tmp = Path(PID_PATH + ".tmp")
+pid_path = base_dir / PID_PATH
+pid_tmp = pid_path.with_suffix(".tmp")
 pid_tmp.write_text(f"{proc.pid}\\n", encoding="utf-8")
-os.replace(pid_tmp, Path(PID_PATH))
-print(f"LAUNCHED {proc.pid}", flush=True)
+os.replace(pid_tmp, pid_path)
+print(
+    "LAUNCHED " + json.dumps({"cwd": cwd_str, "pid": proc.pid}, sort_keys=True),
+    flush=True,
+)
 """
 
 _POLL_BODY: str = """import json
@@ -347,8 +363,9 @@ def _trim_incomplete_utf8(data: bytes) -> bytes:
     return data
 
 
-alive = _is_pid_alive(Path(PID_PATH))
-log_path = Path(LOG_PATH)
+base_dir = Path(os.getcwd())
+alive = _is_pid_alive(base_dir / PID_PATH)
+log_path = base_dir / LOG_PATH
 new_offset = LOG_OFFSET
 text = ""
 if log_path.is_file():
@@ -365,8 +382,8 @@ if log_path.is_file():
 status = {
     "offset": new_offset,
     "alive": alive,
-    "has_result": Path(RESULT_PATH).is_file(),
-    "has_error": Path(ERROR_PATH).is_file(),
+    "has_result": (base_dir / RESULT_PATH).is_file(),
+    "has_error": (base_dir / ERROR_PATH).is_file(),
     "log": text,
 }
 encoded = json.dumps(status, sort_keys=True, ensure_ascii=False)

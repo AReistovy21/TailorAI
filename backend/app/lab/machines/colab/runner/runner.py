@@ -42,7 +42,10 @@ from app.lab.machines.colab.protocol import (
     RuntimeVariant,
 )
 from app.lab.machines.colab.runner.script import (
+    EXPECTED_REMOTE_CWD,
+    LAUNCHED_MARKER,
     POLL_MARKER,
+    REMOTE_BASE,
     REMOTE_ERROR_PATH,
     REMOTE_RESULT_PATH,
     REMOTE_WORK_DIR,
@@ -357,6 +360,13 @@ class ColabQuantizeRunner:
             raise ColabExecutionError(f"Colab launcher failed: {safe_detail}")
         if not res.finished:
             raise ColabExecutionError("Colab launcher did not complete.")
+        reported_cwd = _parse_launched_cwd(res.stdout)
+        if reported_cwd != EXPECTED_REMOTE_CWD:
+            self._kill_worker(runtime.runtime_id, session)
+            raise ColabExecutionError(
+                f"Colab runtime working directory must be {EXPECTED_REMOTE_CWD} "
+                "for file downloads."
+            )
 
     def _poll_until_finished(
         self,
@@ -545,7 +555,7 @@ class ColabQuantizeRunner:
     ) -> str:
         fallback = "Remote quantization script raised an error."
         try:
-            raw = self._api.download(runtime.runtime_id, REMOTE_ERROR_PATH)
+            raw = self._api.download(runtime.runtime_id, _proxy_path(REMOTE_ERROR_PATH))
         except Exception as err:  # noqa: BLE001
             logger.warning("Could not download error.json (%s)", type(err).__name__)
             return fallback
@@ -580,7 +590,9 @@ class ColabQuantizeRunner:
         script: str,
     ) -> _ParsedResult:
         try:
-            raw_result_file = self._api.download(runtime.runtime_id, REMOTE_RESULT_PATH)
+            raw_result_file = self._api.download(
+                runtime.runtime_id, _proxy_path(REMOTE_RESULT_PATH)
+            )
         except ColabError as err:
             raise _map_colab_error(
                 err, secrets=secrets, host_paths=host_paths, script_body=script
@@ -648,7 +660,7 @@ class ColabQuantizeRunner:
             try:
                 downloaded_size, _reported_sha = self._api.download_to(
                     runtime.runtime_id,
-                    parsed.remote_path,
+                    _proxy_path(parsed.remote_path),
                     tmp_path,
                     max_bytes,
                 )
@@ -758,6 +770,28 @@ def _ensure_spec_eligible(spec: QuantizeSpec, runtime_specs: list[RuntimeSpec]) 
         f"Google Colab does not offer {requested_accel} ({requested_shape}) "
         "for this account. Choose another GPU or retry later."
     )
+
+
+def _proxy_path(rel_path: str) -> str:
+    """Prefix a cwd-relative path with `REMOTE_BASE` ('content/') for the proxy."""
+    return f"{REMOTE_BASE}{rel_path.lstrip('/')}"
+
+
+def _parse_launched_cwd(stdout: str) -> str | None:
+    for line in reversed(stdout.splitlines()):
+        stripped = line.strip()
+        if not stripped.startswith(LAUNCHED_MARKER):
+            continue
+        raw_json = stripped[len(LAUNCHED_MARKER) :]
+        try:
+            parsed = json.loads(raw_json)
+        except ValueError:
+            return None
+        if not isinstance(parsed, dict):
+            return None
+        cwd = cast(dict[str, object], parsed).get("cwd")
+        return cwd if isinstance(cwd, str) else None
+    return None
 
 
 def _parse_poll_status(stdout: str) -> _PollStatus | None:
