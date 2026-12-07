@@ -1017,7 +1017,6 @@ export interface TranslationDictionary {
           plugin_exists: string;
           manifest_invalid: string;
           command_invalid: string;
-          command_unsupported: string;
           preset_not_found: string;
         };
         tabRemote: string;
@@ -2596,7 +2595,6 @@ export const it: TranslationDictionary = {
           plugin_exists: 'Id plugin già usato. Scegli un altro id o rimuovi prima il plugin esistente.',
           manifest_invalid: 'Il manifest non è valido. Controlla ogni campo.',
           command_invalid: 'Il comando non è valido. Usa un argomento per riga.',
-          command_unsupported: 'I server Node (npx, node, npm...) non sono disponibili: la sandbox ha solo Python e nessuna rete. Usa python -m tuo_modulo oppure uno script della cartella di lavoro del progetto.',
           preset_not_found: 'Questo preset non esiste più. Ricarica l\'elenco.',
         },
         tabRemote: 'Server MCP remoto',

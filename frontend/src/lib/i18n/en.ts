@@ -1043,7 +1043,6 @@ export const en: TranslationDictionary = {
           plugin_exists: 'Plugin id already used. Pick another id, or remove the existing plugin first.',
           manifest_invalid: 'The manifest is not valid. Check every field.',
           command_invalid: 'The command is not valid. Use one argument per row.',
-          command_unsupported: 'Node servers (npx, node, npm...) are not available: the sandbox has Python only and no network. Use python -m your_module or a script in the project work folder.',
           preset_not_found: 'This preset no longer exists. Reload the list.',
         },
         tabRemote: 'Remote MCP server',

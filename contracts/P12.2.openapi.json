@@ -50,7 +50,7 @@
             }
           },
           "422": {
-            "description": "manifest_invalid | command_invalid | command_unsupported (Node-based servers such as npx or node: the D16 sandbox has Python only and no network)",
+            "description": "manifest_invalid | command_invalid",
             "content": {
               "application/json": {
                 "schema": {
