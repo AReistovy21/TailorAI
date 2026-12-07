@@ -491,6 +491,28 @@ export interface TranslationDictionary {
       customArgsMaxCount: string;
       customArgsMaxLen: string;
     };
+    colab: {
+      title: string;
+      subtitle: string;
+      statusConnected: string;
+      statusNotConnected: string;
+      statusNotConfigured: string;
+      loadingStatus: string;
+      connectButton: string;
+      connectingButton: string;
+      disconnectButton: string;
+      disconnectingButton: string;
+      notConfiguredMessage: string;
+      scopeHelp: string;
+      toastConnected: string;
+      toastError: string;
+      dismissToastAria: string;
+      loadError: string;
+      actionError: string;
+      forbiddenError: string;
+      disconnectDialogTitle: string;
+      disconnectDialogText: string;
+    };
   };
   providers: {
     title: string;
@@ -2054,6 +2076,30 @@ export const it: TranslationDictionary = {
       customArgsRequired: 'Inserisci gli argomenti di avvio per il preset custom.',
       customArgsMaxCount: 'Puoi inserire al massimo 50 argomenti.',
       customArgsMaxLen: 'Ogni argomento non può superare 200 caratteri.',
+    },
+    colab: {
+      title: 'Google Colab',
+      subtitle: 'Collega il tuo account Google per eseguire carichi di lavoro su un runtime Colab.',
+      statusConnected: 'Collegato',
+      statusNotConnected: 'Non collegato',
+      statusNotConfigured: 'Non configurato',
+      loadingStatus: 'Verifica stato Google Colab…',
+      connectButton: 'Collega Google Colab',
+      connectingButton: 'Collegamento…',
+      disconnectButton: 'Scollega',
+      disconnectingButton: 'Scollegamento…',
+      notConfiguredMessage: 'Colab non è configurato su questo server',
+      scopeHelp:
+        'Viene richiesto solo lo scope Colab; il token è salvato cifrato e non viene mai mostrato.',
+      toastConnected: 'Google Colab collegato.',
+      toastError: 'Collegamento a Google Colab non riuscito. Riprova.',
+      dismissToastAria: 'Chiudi notifica',
+      loadError: 'Impossibile verificare lo stato di Google Colab.',
+      actionError: 'Impossibile completare la richiesta per Google Colab.',
+      forbiddenError: 'Non hai i permessi per gestire Google Colab.',
+      disconnectDialogTitle: 'Scollegare Google Colab?',
+      disconnectDialogText:
+        'Le credenziali salvate verranno revocate su Google e rimosse dal server.',
     },
   },
   providers: {

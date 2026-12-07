@@ -164,3 +164,15 @@ export function createCompatibilityCheckFormSchema(t: TranslationDictionary) {
 export const compatibilityCheckFormSchema = createCompatibilityCheckFormSchema(defaultDict);
 
 export type CompatibilityCheckFormValues = z.infer<typeof compatibilityCheckFormSchema>;
+
+export const colabOAuthStatusSchema = z.object({
+  connected: z.boolean(),
+});
+
+export type ColabOAuthStatus = z.infer<typeof colabOAuthStatusSchema>;
+
+export const colabOAuthStartSchema = z.object({
+  authorizationUrl: z.string().url(),
+});
+
+export type ColabOAuthStart = z.infer<typeof colabOAuthStartSchema>;

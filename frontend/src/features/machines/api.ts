@@ -1,6 +1,10 @@
 import { type InstalledEngine, installedEngineSchema } from '@/features/engines/schemas';
-import { apiRequest } from '@/lib/http';
+import { apiRequest, apiRequestVoid } from '@/lib/http';
 import {
+  type ColabOAuthStart,
+  colabOAuthStartSchema,
+  type ColabOAuthStatus,
+  colabOAuthStatusSchema,
   type Compatibility,
   compatibilitySchema,
   type LocalEngineUploadInput,
@@ -64,5 +68,26 @@ export async function uploadLocalEngine(input: LocalEngineUploadInput): Promise<
     method: 'POST',
     headers: { Accept: 'application/json' },
     body: formData,
+  });
+}
+
+export async function getColabOAuthStatus(): Promise<ColabOAuthStatus> {
+  return apiRequest('/api/lab/machines/providers/colab/oauth/status', colabOAuthStatusSchema, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+}
+
+export async function startColabOAuth(): Promise<ColabOAuthStart> {
+  return apiRequest('/api/lab/machines/providers/colab/oauth/start', colabOAuthStartSchema, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+  });
+}
+
+export async function disconnectColabOAuth(): Promise<void> {
+  return apiRequestVoid('/api/lab/machines/providers/colab/oauth', {
+    method: 'DELETE',
+    headers: { Accept: 'application/json' },
   });
 }
