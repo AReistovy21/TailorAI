@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from typing import Literal, Protocol
 
 type RuntimeVariant = Literal["VARIANT_CPU", "VARIANT_GPU", "VARIANT_TPU"]
@@ -104,4 +105,14 @@ class ColabApi(Protocol):
 
     def download(self, runtime_id: str, path: str) -> bytes:
         """Download raw bytes from `path` on the runtime via its proxy."""
+        ...
+
+    def download_to(
+        self,
+        runtime_id: str,
+        path: str,
+        dest: Path,
+        max_bytes: int,
+    ) -> tuple[int, str]:
+        """Stream raw bytes from `path` to `dest`, returning `(size, sha256_hex)`."""
         ...

@@ -1,17 +1,22 @@
 """Synchronous stdlib HTTP client for the official Google Colab API (P11.8k)."""
 
 import base64
+import hashlib
+import http.client
+import ipaddress
 import itertools
 import json
 import logging
 import re
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import cast
 
 from app.lab.machines.colab.errors import (
@@ -22,7 +27,6 @@ from app.lab.machines.colab.errors import (
     ColabUnavailableError,
 )
 from app.lab.machines.colab.protocol import (
-    ColabApi,
     ColabRuntime,
     ExecutionError,
     ExecutionResult,
@@ -37,17 +41,32 @@ DEFAULT_TIMEOUT_S: float = 60.0
 # > 600 s server cutoff so the server's DEADLINE_EXCEEDED arrives first.
 EXECUTE_TIMEOUT_S: float = 630.0
 CREATE_RUNTIME_TIMEOUT_S: float = 300.0
-# Official proxy limit is < 50 MB per request; 32 MiB raw is ~42.7 MiB base64 JSON.
+DOWNLOAD_DEADLINE_S: float = 300.0
+# Official proxy limit is < 50 MB per request; 36 MiB raw is ~48 MiB base64.
 DEFAULT_UPLOAD_CHUNK_BYTES: int = 32 * 1024 * 1024
-MAX_UPLOAD_CHUNK_BYTES: int = 45 * 1024 * 1024
+MAX_UPLOAD_CHUNK_BYTES: int = 36 * 1024 * 1024
+MAX_JSON_BYTES: int = 8 * 1024 * 1024
+MAX_DOWNLOAD_BYTES: int = 64 * 1024 * 1024
+DOWNLOAD_CHUNK_BYTES: int = 64 * 1024
 PROXY_REFRESH_MARGIN_S: float = 60.0
 
 _LOOPBACK_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "localhost"})
 _ID_RE: re.Pattern[str] = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+_DNS_LABEL_RE: re.Pattern[str] = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+_LEADING_STATUS_RE: re.Pattern[str] = re.compile(r"^\s*([A-Z][A-Z0-9_]*)\s*:")
 _VALID_VARIANTS: frozenset[str] = frozenset(
     {"VARIANT_CPU", "VARIANT_GPU", "VARIANT_TPU"}
 )
 _VALID_SHAPES: frozenset[str] = frozenset({"SHAPE_STANDARD", "SHAPE_HIGHMEM"})
+_GRPC_CODE_TO_STATUS: dict[int, str] = {
+    4: "DEADLINE_EXCEEDED",
+    5: "NOT_FOUND",
+    7: "PERMISSION_DENIED",
+    8: "RESOURCE_EXHAUSTED",
+    9: "FAILED_PRECONDITION",
+    14: "UNAVAILABLE",
+    16: "UNAUTHENTICATED",
+}
 
 type JsonDict = dict[str, object]
 
@@ -81,9 +100,11 @@ class HttpColabApi:
         base_url: str = DEFAULT_BASE_URL,
         *,
         allow_loopback_http: bool = False,
+        allowed_proxy_host_suffixes: tuple[str, ...] | None = None,
         request_timeout_s: float = DEFAULT_TIMEOUT_S,
         execute_timeout_s: float = EXECUTE_TIMEOUT_S,
         create_runtime_timeout_s: float = CREATE_RUNTIME_TIMEOUT_S,
+        download_deadline_s: float = DOWNLOAD_DEADLINE_S,
         upload_chunk_bytes: int = DEFAULT_UPLOAD_CHUNK_BYTES,
         proxy_refresh_margin_s: float = PROXY_REFRESH_MARGIN_S,
         now: Callable[[], datetime] | None = None,
@@ -96,19 +117,32 @@ class HttpColabApi:
             request_timeout_s <= 0
             or execute_timeout_s <= 0
             or create_runtime_timeout_s <= 0
+            or download_deadline_s <= 0
         ):
             raise ValueError("timeouts must be positive")
         if proxy_refresh_margin_s < 0:
             raise ValueError("proxy_refresh_margin_s must be non-negative")
+        if allowed_proxy_host_suffixes is not None:
+            normalized_suffixes = tuple(
+                s.lower().strip().lstrip(".") for s in allowed_proxy_host_suffixes
+            )
+            if not normalized_suffixes or any(not s for s in normalized_suffixes):
+                raise ValueError("allowed_proxy_host_suffixes must contain DNS names")
+            self._allowed_proxy_host_suffixes: tuple[str, ...] | None = (
+                normalized_suffixes
+            )
+        else:
+            self._allowed_proxy_host_suffixes = None
 
         self._access_token_provider = access_token_provider
         self._allow_loopback_http = allow_loopback_http
-        self._base_url = _validate_url(
+        self._base_url = _validate_base_url(
             base_url, allow_loopback_http=allow_loopback_http
         )
         self._request_timeout_s = request_timeout_s
         self._execute_timeout_s = execute_timeout_s
         self._create_runtime_timeout_s = create_runtime_timeout_s
+        self._download_deadline_s = download_deadline_s
         self._upload_chunk_bytes = upload_chunk_bytes
         self._proxy_refresh_margin_s = proxy_refresh_margin_s
         self._now: Callable[[], datetime] = (
@@ -175,6 +209,8 @@ class HttpColabApi:
             timeout_s=self._request_timeout_s,
         )
         runtime = _parse_runtime(payload)
+        if runtime.runtime_id != clean_id:
+            raise ColabUnavailableError()
         if runtime.connection_info is not None:
             with self._lock:
                 self._connection_cache[runtime.runtime_id] = runtime.connection_info
@@ -241,9 +277,8 @@ class HttpColabApi:
         # Official proxy requires each parent directory to exist before file PUT.
         for depth in range(1, len(segments)):
             dir_suffix = "/api/contents/" + _encode_segments(segments[:depth])
-            self._proxy_request(
+            self._proxy_put(
                 clean_rt,
-                "PUT",
                 dir_suffix,
                 body=json.dumps({"type": "directory"}).encode("utf-8"),
                 accepted_statuses=(200, 201, 409),
@@ -252,9 +287,8 @@ class HttpColabApi:
         file_suffix = "/api/contents/" + _encode_segments(segments)
         if len(data) <= self._upload_chunk_bytes:
             body = _encode_upload_body(data, chunk=None)
-            self._proxy_request(
+            self._proxy_put(
                 clean_rt,
-                "PUT",
                 file_suffix,
                 body=body,
                 accepted_statuses=(200, 201),
@@ -268,26 +302,77 @@ class HttpColabApi:
             end = min(offset + self._upload_chunk_bytes, total_len)
             chunk_num = -1 if end >= total_len else chunk_index
             body = _encode_upload_body(data[offset:end], chunk=chunk_num)
-            self._proxy_request(
+            self._proxy_put(
                 clean_rt,
-                "PUT",
                 file_suffix,
                 body=body,
                 accepted_statuses=(200, 201),
             )
 
     def download(self, runtime_id: str, path: str) -> bytes:
-        """Download raw bytes from `path` via the runtime proxy."""
+        """Download raw bytes from `path` via the runtime proxy (capped at 64 MiB)."""
         clean_rt = _validate_id(runtime_id, "runtime_id")
         segments = _normalize_remote_path(path)
         file_suffix = "/files/" + _encode_segments(segments)
-        return self._proxy_request(
+        buf = bytearray()
+        self._proxy_download_stream(
             clean_rt,
-            "GET",
             file_suffix,
-            body=None,
-            accepted_statuses=(200,),
+            max_bytes=MAX_DOWNLOAD_BYTES,
+            on_chunk=buf.extend,
         )
+        return bytes(buf)
+
+    def download_to(
+        self,
+        runtime_id: str,
+        path: str,
+        dest: Path,
+        max_bytes: int,
+    ) -> tuple[int, str]:
+        """Stream raw bytes from `path` to `dest`, returning `(size, sha256_hex)`."""
+        clean_rt = _validate_id(runtime_id, "runtime_id")
+        segments = _normalize_remote_path(path)
+        if max_bytes < 0:
+            raise ValueError("max_bytes must be non-negative")
+        file_suffix = "/files/" + _encode_segments(segments)
+
+        hasher = hashlib.sha256()
+        total = 0
+        opened_path: Path | None = None
+
+        def _consume(resp: http.client.HTTPResponse, deadline: float) -> None:
+            nonlocal total, opened_path
+            expected_len = _check_content_length(resp.headers, max_bytes)
+            opened_path = dest
+            try:
+                with dest.open("wb") as fh:
+
+                    def _write_chunk(chunk: bytes) -> None:
+                        nonlocal total
+                        fh.write(chunk)
+                        hasher.update(chunk)
+                        total += len(chunk)
+
+                    _stream_response_body(
+                        resp,
+                        max_bytes=max_bytes,
+                        expected_len=expected_len,
+                        deadline=deadline,
+                        request_timeout_s=self._request_timeout_s,
+                        on_chunk=_write_chunk,
+                    )
+            except BaseException:
+                dest.unlink(missing_ok=True)
+                raise
+
+        try:
+            self._proxy_open_get(clean_rt, file_suffix, _consume)
+        except BaseException:
+            if opened_path is not None:
+                opened_path.unlink(missing_ok=True)
+            raise
+        return total, hasher.hexdigest()
 
     def _call_mcp_tool(
         self,
@@ -325,7 +410,15 @@ class HttpColabApi:
         try:
             with _OPENER.open(request, timeout=timeout_s) as response:
                 content_type = str(response.headers.get("Content-Type", ""))
-                raw_response: bytes = response.read()
+                media = content_type.split(";", 1)[0].strip().lower()
+                _check_content_length(response.headers, MAX_JSON_BYTES)
+                if media == "text/event-stream":
+                    message = _read_sse_jsonrpc(
+                        response, req_id, max_bytes=MAX_JSON_BYTES
+                    )
+                else:
+                    raw_response = _read_bounded_bytes(response, MAX_JSON_BYTES)
+                    message = _parse_jsonrpc_body(raw_response, req_id)
         except urllib.error.HTTPError as err:
             status = err.code
             err.close()
@@ -337,37 +430,36 @@ class HttpColabApi:
             if treat_timeout_as_deadline:
                 raise _DeadlineExceeded() from None
             raise ColabUnavailableError() from None
-        except (urllib.error.URLError, OSError, ValueError):
+        except (
+            urllib.error.URLError,
+            http.client.HTTPException,
+            OSError,
+            ValueError,
+        ):
             raise ColabUnavailableError() from None
 
-        message = _parse_mcp_response(raw_response, content_type, req_id)
         if "error" in message and message["error"] is not None:
-            err_obj = message["error"]
-            err_text = (
-                str(err_obj.get("message", ""))
-                if isinstance(err_obj, dict)
-                else str(err_obj)
-            )
-            _raise_for_rpc_error(
-                err_text, treat_deadline_separately=treat_timeout_as_deadline
+            _raise_for_jsonrpc_error(
+                message["error"],
+                treat_deadline_separately=treat_timeout_as_deadline,
             )
 
         result = message.get("result")
         if not isinstance(result, dict):
             raise ColabUnavailableError()
 
-        if result.get("isError") is True:
-            err_text = _extract_mcp_text(cast(JsonDict, result))
-            _raise_for_rpc_error(
-                err_text, treat_deadline_separately=treat_timeout_as_deadline
+        result_dict = cast(JsonDict, result)
+        if result_dict.get("isError") is True:
+            _raise_for_tool_error(
+                result_dict,
+                treat_deadline_separately=treat_timeout_as_deadline,
             )
 
-        structured = result.get("structuredContent")
+        structured = result_dict.get("structuredContent")
         if isinstance(structured, dict):
             return cast(JsonDict, structured)
 
-        # Fallback when an MCP server returns JSON inside text content blocks.
-        text_fallback = _extract_mcp_text(cast(JsonDict, result))
+        text_fallback = _extract_mcp_text(result_dict)
         if not text_fallback:
             return {}
         try:
@@ -397,40 +489,44 @@ class HttpColabApi:
             raise ColabUnavailableError()
         return runtime.connection_info
 
-    def _proxy_request(
+    def _validated_proxy_base(self, conn: RuntimeConnectionInfo) -> str:
+        try:
+            return _validate_proxy_url(
+                conn.url,
+                allow_loopback_http=self._allow_loopback_http,
+                allowed_proxy_host_suffixes=self._allowed_proxy_host_suffixes,
+            )
+        except ValueError:
+            raise ColabUnavailableError() from None
+
+    def _proxy_put(
         self,
         runtime_id: str,
-        method: str,
         suffix: str,
         *,
-        body: bytes | None,
+        body: bytes,
         accepted_statuses: tuple[int, ...],
-    ) -> bytes:
+    ) -> None:
         for attempt in range(2):
             conn = self._get_connection_info(runtime_id, force_refresh=(attempt == 1))
-            try:
-                proxy_base = _validate_url(
-                    conn.url, allow_loopback_http=self._allow_loopback_http
-                )
-            except ValueError:
-                raise ColabUnavailableError() from None
-
-            headers: dict[str, str] = {"X-Colab-Runtime-Proxy-Token": conn.token}
-            if body is not None:
-                headers["Content-Type"] = "application/json"
-
+            proxy_base = self._validated_proxy_base(conn)
+            headers = {
+                "X-Colab-Runtime-Proxy-Token": conn.token,
+                "Content-Type": "application/json",
+            }
             request = urllib.request.Request(  # noqa: S310  # validated proxy URL
-                proxy_base + suffix, data=body, headers=headers, method=method
+                proxy_base + suffix, data=body, headers=headers, method="PUT"
             )
             try:
                 with _OPENER.open(request, timeout=self._request_timeout_s) as resp:
                     status = int(resp.status)
-                    raw: bytes = resp.read()
+                    _check_content_length(resp.headers, MAX_JSON_BYTES)
+                    _read_bounded_bytes(resp, MAX_JSON_BYTES)
             except urllib.error.HTTPError as err:
                 status = err.code
                 err.close()
                 if status in accepted_statuses:
-                    return b""
+                    return
                 if attempt == 0 and status in (401, 403, 404):
                     logger.debug(
                         "Proxy returned HTTP %d for runtime %s; refreshing token once",
@@ -439,17 +535,94 @@ class HttpColabApi:
                     )
                     continue
                 raise _map_http_error(status) from None
-            except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+            except (
+                urllib.error.URLError,
+                http.client.HTTPException,
+                TimeoutError,
+                OSError,
+                ValueError,
+            ):
                 raise ColabUnavailableError() from None
 
             if status in accepted_statuses:
-                return raw
+                return
             raise _map_http_error(status)
 
         raise ColabUnavailableError()
 
+    def _proxy_download_stream(
+        self,
+        runtime_id: str,
+        suffix: str,
+        *,
+        max_bytes: int,
+        on_chunk: Callable[[bytes], None],
+    ) -> None:
+        def _consume(resp: http.client.HTTPResponse, deadline: float) -> None:
+            expected_len = _check_content_length(resp.headers, max_bytes)
+            _stream_response_body(
+                resp,
+                max_bytes=max_bytes,
+                expected_len=expected_len,
+                deadline=deadline,
+                request_timeout_s=self._request_timeout_s,
+                on_chunk=on_chunk,
+            )
 
-def _validate_url(url: str, *, allow_loopback_http: bool) -> str:
+        self._proxy_open_get(runtime_id, suffix, _consume)
+
+    def _proxy_open_get(
+        self,
+        runtime_id: str,
+        suffix: str,
+        consumer: Callable[[http.client.HTTPResponse, float], None],
+    ) -> None:
+        deadline = time.monotonic() + self._download_deadline_s
+        for attempt in range(2):
+            conn = self._get_connection_info(runtime_id, force_refresh=(attempt == 1))
+            proxy_base = self._validated_proxy_base(conn)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise ColabUnavailableError()
+            headers = {"X-Colab-Runtime-Proxy-Token": conn.token}
+            request = urllib.request.Request(  # noqa: S310  # validated proxy URL
+                proxy_base + suffix, headers=headers, method="GET"
+            )
+            try:
+                with _OPENER.open(
+                    request, timeout=min(self._request_timeout_s, remaining)
+                ) as resp:
+                    status = int(resp.status)
+                    if status != 200:
+                        raise _map_http_error(status)
+                    consumer(resp, deadline)
+                    return
+            except urllib.error.HTTPError as err:
+                status = err.code
+                err.close()
+                if attempt == 0 and status in (401, 403, 404):
+                    logger.debug(
+                        "Proxy returned HTTP %d for runtime %s; refreshing token once",
+                        status,
+                        runtime_id,
+                    )
+                    continue
+                raise _map_http_error(status) from None
+            except ColabError:
+                raise
+            except (
+                urllib.error.URLError,
+                http.client.HTTPException,
+                TimeoutError,
+                OSError,
+                ValueError,
+            ):
+                raise ColabUnavailableError() from None
+
+        raise ColabUnavailableError()
+
+
+def _validate_base_url(url: str, *, allow_loopback_http: bool) -> str:
     parsed = urllib.parse.urlsplit(url)
     if parsed.username or parsed.password:
         raise ValueError("URL must not contain credentials")
@@ -457,15 +630,62 @@ def _validate_url(url: str, *, allow_loopback_http: bool) -> str:
         raise ValueError("URL must not contain a query or fragment")
     if not parsed.hostname:
         raise ValueError("URL must include a hostname")
+    host = parsed.hostname.lower().rstrip(".")
     if parsed.scheme == "https":
+        if not _is_valid_dns_name(host):
+            raise ValueError("Colab URL must use a valid DNS hostname")
         return url.rstrip("/")
-    if (
-        parsed.scheme == "http"
-        and allow_loopback_http
-        and parsed.hostname in _LOOPBACK_HOSTS
-    ):
+    if parsed.scheme == "http" and allow_loopback_http and host in _LOOPBACK_HOSTS:
         return url.rstrip("/")
     raise ValueError("Colab URLs must use HTTPS")
+
+
+def _validate_proxy_url(
+    url: str,
+    *,
+    allow_loopback_http: bool,
+    allowed_proxy_host_suffixes: tuple[str, ...] | None,
+) -> str:
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.username or parsed.password:
+        raise ValueError("Proxy URL must not contain credentials")
+    if parsed.query or parsed.fragment:
+        raise ValueError("Proxy URL must not contain a query or fragment")
+    if not parsed.hostname:
+        raise ValueError("Proxy URL must include a hostname")
+    host = parsed.hostname.lower().rstrip(".")
+
+    if parsed.scheme == "http" and allow_loopback_http and host in _LOOPBACK_HOSTS:
+        return url.rstrip("/")
+
+    if parsed.scheme != "https":
+        raise ValueError("Proxy URL must use HTTPS")
+    if not _is_valid_dns_name(host):
+        raise ValueError("Proxy URL must use a DNS hostname, not an IP or localhost")
+    if allowed_proxy_host_suffixes is not None:
+        if not any(
+            host == suffix or host.endswith("." + suffix)
+            for suffix in allowed_proxy_host_suffixes
+        ):
+            raise ValueError("Proxy hostname is not in the allowed suffix list")
+    return url.rstrip("/")
+
+
+def _is_valid_dns_name(host: str) -> bool:
+    if not host or len(host) > 253:
+        return False
+    if host == "localhost" or host.endswith(".localhost"):
+        return False
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        return False
+    labels = host.split(".")
+    if len(labels) < 2:
+        return False
+    return all(_DNS_LABEL_RE.fullmatch(label) is not None for label in labels)
 
 
 def _validate_id(value: str, label: str) -> str:
@@ -485,16 +705,19 @@ def _format_session_resource(runtime_id: str, session: str) -> str:
 
 
 def _normalize_remote_path(path: str) -> tuple[str, ...]:
-    if "\x00" in path:
-        raise ValueError("Invalid remote path")
-    stripped = path.lstrip("/")
-    if not stripped or stripped.endswith("/"):
-        raise ValueError("Remote path must point to a file")
-    segments = tuple(stripped.split("/"))
-    for segment in segments:
-        if segment in ("", ".", ".."):
-            raise ValueError("Remote path contains invalid traversal segment")
-    return segments
+    if not path:
+        raise ValueError("Remote path must not be empty")
+    decoded_once = urllib.parse.unquote(path)
+    decoded_twice = urllib.parse.unquote(decoded_once)
+    for candidate in (path, decoded_once, decoded_twice):
+        if candidate.startswith("/") or candidate.endswith("/"):
+            raise ValueError("Remote path must be a relative file path")
+        if "\\" in candidate or any(ord(ch) < 0x20 for ch in candidate):
+            raise ValueError("Remote path contains forbidden characters")
+        for segment in candidate.split("/"):
+            if segment in ("", ".", ".."):
+                raise ValueError("Remote path contains invalid traversal segment")
+    return tuple(path.split("/"))
 
 
 def _encode_segments(segments: tuple[str, ...]) -> str:
@@ -512,10 +735,69 @@ def _encode_upload_body(data: bytes, *, chunk: int | None) -> bytes:
     return json.dumps(payload).encode("utf-8")
 
 
-def _parse_mcp_response(raw: bytes, content_type: str, expected_id: int) -> JsonDict:
-    media = content_type.split(";", 1)[0].strip().lower()
-    if media == "text/event-stream":
-        return _parse_sse_jsonrpc(raw, expected_id)
+def _check_content_length(
+    headers: http.client.HTTPMessage, max_bytes: int
+) -> int | None:
+    raw_len = headers.get("Content-Length")
+    if raw_len is None:
+        return None
+    try:
+        length = int(raw_len.strip())
+    except ValueError:
+        raise ColabUnavailableError() from None
+    if length < 0 or length > max_bytes:
+        raise ColabUnavailableError()
+    return length
+
+
+def _read_bounded_bytes(resp: http.client.HTTPResponse, max_bytes: int) -> bytes:
+    data: bytes = resp.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ColabUnavailableError()
+    return data
+
+
+def _set_response_timeout(resp: http.client.HTTPResponse, timeout_s: float) -> None:
+    fp = getattr(resp, "fp", None)
+    raw = getattr(fp, "raw", None)
+    sock = getattr(raw, "_sock", None)
+    settimeout = getattr(sock, "settimeout", None)
+    if callable(settimeout):
+        settimeout(max(0.01, timeout_s))
+
+
+def _stream_response_body(
+    resp: http.client.HTTPResponse,
+    *,
+    max_bytes: int,
+    expected_len: int | None,
+    deadline: float,
+    request_timeout_s: float,
+    on_chunk: Callable[[bytes], None],
+) -> None:
+    total = 0
+    while True:
+        remaining_time = deadline - time.monotonic()
+        if remaining_time <= 0:
+            raise ColabUnavailableError()
+        _set_response_timeout(resp, min(request_timeout_s, remaining_time))
+        read_size = min(DOWNLOAD_CHUNK_BYTES, max_bytes - total + 1)
+        # Use read1 so a trickling server cannot keep HTTPResponse.read() looping
+        # past the overall deadline while waiting to fill the full read_size.
+        chunk: bytes = resp.read1(read_size)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise ColabUnavailableError()
+        if time.monotonic() > deadline:
+            raise ColabUnavailableError()
+        on_chunk(chunk)
+    if expected_len is not None and total != expected_len:
+        raise ColabUnavailableError()
+
+
+def _parse_jsonrpc_body(raw: bytes, expected_id: int) -> JsonDict:
     try:
         parsed = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
@@ -527,36 +809,53 @@ def _parse_mcp_response(raw: bytes, content_type: str, expected_id: int) -> Json
     return msg
 
 
-def _parse_sse_jsonrpc(raw: bytes, expected_id: int) -> JsonDict:
+def _read_sse_jsonrpc(
+    resp: http.client.HTTPResponse, expected_id: int, *, max_bytes: int
+) -> JsonDict:
+    """Read SSE frames incrementally and stop as soon as `expected_id` arrives."""
+    total_bytes = 0
+    data_lines: list[bytes] = []
+    while True:
+        remaining = max_bytes - total_bytes
+        line: bytes = resp.readline(remaining + 1)
+        total_bytes += len(line)
+        if total_bytes > max_bytes:
+            raise ColabUnavailableError()
+        if not line:
+            matched = _try_parse_sse_event(data_lines, expected_id)
+            if matched is not None:
+                return matched
+            raise ColabUnavailableError()
+        stripped = line.rstrip(b"\r\n")
+        if not stripped:
+            matched = _try_parse_sse_event(data_lines, expected_id)
+            data_lines = []
+            if matched is not None:
+                return matched
+            continue
+        if stripped.startswith(b"data:"):
+            data_lines.append(stripped[5:].lstrip(b" "))
+
+
+def _try_parse_sse_event(data_lines: list[bytes], expected_id: int) -> JsonDict | None:
+    if not data_lines:
+        return None
     try:
-        text = raw.decode("utf-8")
+        payload_text = b"\n".join(data_lines).decode("utf-8").strip()
     except UnicodeDecodeError:
-        raise ColabUnavailableError() from None
-    normalized = text.replace("\r\n", "\n")
-    matched: JsonDict | None = None
-    for block in normalized.split("\n\n"):
-        data_lines = [
-            line[5:].lstrip(" ")
-            for line in block.split("\n")
-            if line.startswith("data:")
-        ]
-        if not data_lines:
-            continue
-        payload_text = "\n".join(data_lines).strip()
-        if not payload_text:
-            continue
-        try:
-            event_obj = json.loads(payload_text)
-        except ValueError:
-            continue
-        if not isinstance(event_obj, dict):
-            continue
-        event_id = event_obj.get("id")
-        if type(event_id) is int and event_id == expected_id:
-            matched = cast(JsonDict, event_obj)
-    if matched is None:
-        raise ColabUnavailableError()
-    return matched
+        return None
+    if not payload_text:
+        return None
+    try:
+        event_obj = json.loads(payload_text)
+    except ValueError:
+        return None
+    if not isinstance(event_obj, dict):
+        return None
+    event_id = event_obj.get("id")
+    if type(event_id) is int and event_id == expected_id:
+        return cast(JsonDict, event_obj)
+    return None
 
 
 def _check_jsonrpc_id(msg: JsonDict, expected_id: int) -> None:
@@ -578,15 +877,64 @@ def _extract_mcp_text(result: JsonDict) -> str:
     return "\n".join(parts)
 
 
-def _raise_for_rpc_error(raw_text: str, *, treat_deadline_separately: bool) -> None:
-    upper = raw_text.upper()
-    if treat_deadline_separately and "DEADLINE_EXCEEDED" in upper:
+def _extract_leading_status(raw_text: str) -> str | None:
+    match = _LEADING_STATUS_RE.match(raw_text)
+    return match.group(1) if match is not None else None
+
+
+def _extract_structured_status(obj: JsonDict) -> str | None:
+    data = obj.get("data")
+    if isinstance(data, dict):
+        status = _extract_structured_status(cast(JsonDict, data))
+        if status is not None:
+            return status
+    raw_status = obj.get("status")
+    if isinstance(raw_status, str) and raw_status:
+        return raw_status.upper()
+    raw_code = obj.get("code")
+    if type(raw_code) is int and raw_code in _GRPC_CODE_TO_STATUS:
+        return _GRPC_CODE_TO_STATUS[raw_code]
+    return None
+
+
+def _raise_for_jsonrpc_error(
+    error_obj: object, *, treat_deadline_separately: bool
+) -> None:
+    status: str | None = None
+    if isinstance(error_obj, dict):
+        err_dict = cast(JsonDict, error_obj)
+        status = _extract_structured_status(err_dict)
+        if status is None:
+            message = err_dict.get("message")
+            if isinstance(message, str):
+                status = _extract_leading_status(message)
+    elif isinstance(error_obj, str):
+        status = _extract_leading_status(error_obj)
+    _raise_for_rpc_status(status, treat_deadline_separately=treat_deadline_separately)
+
+
+def _raise_for_tool_error(result: JsonDict, *, treat_deadline_separately: bool) -> None:
+    status: str | None = None
+    structured = result.get("structuredContent")
+    if isinstance(structured, dict):
+        status = _extract_structured_status(cast(JsonDict, structured))
+    if status is None:
+        status = _extract_leading_status(_extract_mcp_text(result))
+    _raise_for_rpc_status(status, treat_deadline_separately=treat_deadline_separately)
+
+
+def _raise_for_rpc_status(
+    status: str | None, *, treat_deadline_separately: bool
+) -> None:
+    if treat_deadline_separately and status == "DEADLINE_EXCEEDED":
         raise _DeadlineExceeded()
-    if "UNAUTHENTICATED" in upper or "PERMISSION_DENIED" in upper:
+    if status in ("UNAUTHENTICATED", "PERMISSION_DENIED"):
         raise ColabAuthError()
-    if "RESOURCE_EXHAUSTED" in upper or "FAILED_PRECONDITION" in upper:
+    # Per official Colab create_runtime docs, FAILED_PRECONDITION means no
+    # accelerator capacity, exhausted usage quota, or too many active runtimes.
+    if status in ("RESOURCE_EXHAUSTED", "FAILED_PRECONDITION"):
         raise ColabQuotaError()
-    if "NOT_FOUND" in upper:
+    if status == "NOT_FOUND":
         raise ColabNotFoundError()
     raise ColabUnavailableError()
 
@@ -743,8 +1091,3 @@ def _optional_str(mapping: JsonDict, key: str) -> str:
     if not isinstance(value, str):
         raise ColabUnavailableError()
     return value
-
-
-def _check_protocol(provider: Callable[[], str]) -> ColabApi:
-    """Static type check helper proving HttpColabApi satisfies ColabApi."""
-    return HttpColabApi(provider)
