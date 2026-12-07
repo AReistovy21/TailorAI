@@ -1,0 +1,25 @@
+[project]
+name = "tailorai-agent"
+version = "0.1.0"
+description = "Runs TailorAI jobs on a remote machine the user owns (P11.2)."
+requires-python = ">=3.12"
+dependencies = ["httpx>=0.27"]
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.8", "mypy>=1.13"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.mypy]
+strict = true
