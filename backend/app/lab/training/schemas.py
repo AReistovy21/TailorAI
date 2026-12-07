@@ -7,6 +7,7 @@ from uuid import UUID
 from pydantic import ConfigDict, Field
 
 from app.core.schemas import ApiModel
+from app.lab.machines.colab.train.spec import Accelerator
 
 
 class TrainingGateQuery(ApiModel):
@@ -69,6 +70,7 @@ class TrainingCreate(ApiModel):
     base_model: str = Field(max_length=300)
     dataset_id: UUID
     machine_id: UUID | None = None
+    accelerator: Accelerator | None = None  # Colab only; None = Colab's default
     method: TrainingMethod
     rank: int = Field(default=16, ge=4, le=128)
     alpha: int = Field(default=32, ge=1, le=512)

@@ -61,7 +61,7 @@
             }
           },
           "409": {
-            "description": "code hardware_insufficient (below the D4 minimum for the method on that machine; the message says which number is short), training_running (a training of this user is still queued or running) or training_dependency_missing (peft, trl or bitsandbytes not installed)",
+            "description": "code hardware_insufficient (below the D4 minimum for the method on that machine; the message says which number is short), training_running (a training of this user is still queued or running) or training_dependency_missing (peft, trl or bitsandbytes not installed); on Colab also colab_not_connected or machine_offline",
             "content": {
               "application/json": {
                 "schema": {
@@ -71,7 +71,7 @@
             }
           },
           "422": {
-            "description": "Body malformed (validation shape), or code invalid_model_file (the path leaves the models folder) or invalid_model_kind (not a folder org/name), or alpha_rank_invalid (alpha more than 8 times the rank)",
+            "description": "Body malformed (validation shape), or code invalid_model_file (the path leaves the models folder) or invalid_model_kind (not a folder org/name), or alpha_rank_invalid (alpha more than 8 times the rank), job_type_not_supported_on_machine, or base_model_not_supported_on_colab (Colab needs a public Hugging Face repo id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -241,7 +241,7 @@
           "machineId": {
             "type": "string",
             "format": "uuid",
-            "description": "Default: the local machine"
+            "description": "Default: the local machine. The Colab machine id trains on the user's connected Google Colab: the log stream then carries {\"elapsed\": seconds} lines at every poll."
           },
           "method": {
             "type": "string",
@@ -301,6 +301,20 @@
             "minimum": 0,
             "maximum": 2147483647,
             "default": 42
+          },
+          "accelerator": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "T4",
+              "L4",
+              "A100",
+              "G4",
+              null
+            ],
+            "description": "Colab GPU. Only used when machineId is Colab; ignored on local runs."
           }
         }
       },

@@ -19,6 +19,7 @@ from app.db.core import get_core_session
 from app.lab.hardware.probe import HardwareProbe
 from app.lab.hardware.store import ProfileStore
 from app.lab.training import datasets, gate, runs
+from app.lab.training.colab import colab_deps
 from app.lab.training.schemas import DatasetForm, TrainingCreate, TrainingGateQuery
 from app.lab.training.trainer import Trainer
 
@@ -93,6 +94,7 @@ async def start_training_run() -> tuple[Response, int]:
     probe: HardwareProbe = current_app.extensions["lab_hardware_probe"]
     store: ProfileStore = current_app.extensions["lab_profile_store"]
     table: Mapping[str, float] = current_app.extensions["lab_gpu_bandwidth"]
+    owner_id = current_user().user_id
     async with get_core_session() as core_session:
         job = await runs.start_training(
             core_session,
@@ -103,8 +105,9 @@ async def start_training_run() -> tuple[Response, int]:
             store,
             table,
             current_app.extensions["lab_data_dir"],
-            current_user().user_id,
+            owner_id,
             data,
+            colab=colab_deps(current_app.extensions, owner_id),
         )
     return Response(
         JobRead.model_validate(job).model_dump_json(by_alias=True),

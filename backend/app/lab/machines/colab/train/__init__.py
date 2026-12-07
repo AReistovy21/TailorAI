@@ -1,5 +1,6 @@
 """Colab LoRA / QLoRA training worker spec and script builders (P11.10b)."""
 
+from app.lab.machines.colab.train.runner import ColabTrainRunner
 from app.lab.machines.colab.train.script import (
     DEFAULT_POLL_MAX_BYTES,
     ELAPSED_INTERVAL_SECONDS,
@@ -52,6 +53,7 @@ __all__ = [
     "ALLOWED_TRAIN_METHODS",
     "Accelerator",
     "AdapterFileEntry",
+    "ColabTrainRunner",
     "DEFAULT_POLL_MAX_BYTES",
     "ELAPSED_INTERVAL_SECONDS",
     "ELAPSED_MARKER",

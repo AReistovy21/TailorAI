@@ -37,8 +37,14 @@ from app.lab.downloads.store import DownloadStore
 from app.lab.generation.service import resolve_model
 from app.lab.hardware.probe import HardwareProbe
 from app.lab.hardware.store import ProfileStore
-from app.lab.machines.target import resolve_machine_target
+from app.lab.machines import service as machines
+from app.lab.machines.target import LOCAL_MACHINE_ID, MachineTarget
 from app.lab.training import datasets, gate
+from app.lab.training.colab import (
+    ColabTrainingDeps,
+    colab_train_executor,
+    colab_train_spec,
+)
 from app.lab.training.models import TrainingRun
 from app.lab.training.schemas import (
     TrainingCreate,
@@ -327,15 +333,22 @@ def _cleanup_dir(path: Path) -> None:
     shutil.rmtree(path, ignore_errors=True)
 
 
-def _make_handler(
+def _job_machine(machine_id: UUID | None) -> MachineTarget:
+    """The target was already resolved: a stored job just keeps its id."""
+    assert machine_id is not None
+    return MachineTarget(id=machine_id, is_local=machine_id == LOCAL_MACHINE_ID)
+
+
+def _make_run_handler(
     lab_maker: async_sessionmaker[AsyncSession],
-    trainer: Trainer,
     data_dir: Path,
     owner_id: UUID,
     run_id: UUID,
     base_model: str,
+    method: str,
     recipe_hash: str,
-    spec: TrainSpec,
+    output_dir: Path,
+    execute: Callable[[JobContext], TrainOutcome],
 ) -> JobHandler:
     """Build the synchronous job handler executed by `JobRunner`."""
 
@@ -350,7 +363,7 @@ def _make_handler(
                 session,
                 owner_id,
                 base_model,
-                spec.method,
+                method,
                 recipe_hash,
                 rel,
                 digest,
@@ -371,7 +384,7 @@ def _make_handler(
             return dedup_remove
 
     def _mark_cancelled(duration: int) -> None:
-        _cleanup_dir(spec.output_dir)
+        _cleanup_dir(output_dir)
         asyncio.run(
             _update_run(
                 lab_maker,
@@ -387,12 +400,12 @@ def _make_handler(
         artifact_committed = False
         asyncio.run(_update_run(lab_maker, run_id, status="running"))
         try:
-            outcome = trainer.train(spec, ctx)
+            outcome = execute(ctx)
             duration = int(time.monotonic() - started)
             if ctx.is_cancelled():
                 _mark_cancelled(duration)
                 return
-            resolved, rel, digest = _prepare_adapter_digest(data_dir, spec.output_dir)
+            resolved, rel, digest = _prepare_adapter_digest(data_dir, output_dir)
             if ctx.is_cancelled():
                 _mark_cancelled(int(time.monotonic() - started))
                 return
@@ -419,7 +432,7 @@ def _make_handler(
                 )
                 return
             duration = int(time.monotonic() - started)
-            _cleanup_dir(spec.output_dir)
+            _cleanup_dir(output_dir)
             if ctx.is_cancelled():
                 asyncio.run(
                     _update_run(
@@ -449,7 +462,7 @@ def _make_handler(
                 )
                 return
             duration = int(time.monotonic() - started)
-            _cleanup_dir(spec.output_dir)
+            _cleanup_dir(output_dir)
             if ctx.is_cancelled():
                 asyncio.run(
                     _update_run(
@@ -479,6 +492,30 @@ def _make_handler(
     return handler
 
 
+def _make_handler(
+    lab_maker: async_sessionmaker[AsyncSession],
+    trainer: Trainer,
+    data_dir: Path,
+    owner_id: UUID,
+    run_id: UUID,
+    base_model: str,
+    recipe_hash: str,
+    spec: TrainSpec,
+) -> JobHandler:
+    """Build the local synchronous job handler executed by `JobRunner`."""
+    return _make_run_handler(
+        lab_maker,
+        data_dir,
+        owner_id,
+        run_id,
+        base_model,
+        spec.method,
+        recipe_hash,
+        spec.output_dir,
+        lambda ctx: trainer.train(spec, ctx),
+    )
+
+
 async def start_training(
     core_session: AsyncSession,
     lab_maker: async_sessionmaker[AsyncSession],
@@ -490,6 +527,7 @@ async def start_training(
     data_dir: Path,
     owner_id: UUID,
     data: TrainingCreate,
+    colab: ColabTrainingDeps | None = None,
 ) -> Job:
     """Validate inputs, create the run and job, and queue training."""
     if data.alpha > 8 * data.rank:
@@ -497,49 +535,74 @@ async def start_training(
             "alpha_rank_invalid",
             "Alpha must be at most 8 times the rank.",
         )
-    model_dir = _resolve_base_model(data_dir, owner_id, data.base_model)
-    async with lab_maker() as lab_session:
-        dataset = await datasets.get_dataset(lab_session, owner_id, data.dataset_id)
-    dataset_path = _resolve_dataset_path(data_dir, dataset.path)
-    target = resolve_machine_target(data.machine_id)
-    verdict = gate.training_gate(
-        probe, store, bandwidth_table, data.method, data.machine_id
+    target = await machines.resolve_job_target(
+        lab_maker,
+        owner_id,
+        data.machine_id,
+        "lora",
+        colab.is_connected if colab is not None else None,
     )
-    if not verdict.allowed:
-        raise ConflictError(
-            "hardware_insufficient",
-            verdict.reason or "Hardware does not meet training requirements.",
-        )
-    trainer.check_dependencies(data.method)
-
     run_id = uuid.uuid4()
     output_dir = _adapter_output_dir(data_dir, run_id)
-    spec = TrainSpec(
-        base_model=data.base_model,
-        model_dir=model_dir,
-        dataset_path=dataset_path,
-        output_dir=output_dir,
-        method=data.method,
-        rank=data.rank,
-        alpha=data.alpha,
-        learning_rate=data.learning_rate,
-        epochs=data.epochs,
-        batch_size=data.batch_size,
-        max_seq_length=data.max_seq_length,
-        max_steps=data.max_steps,
-        seed=data.seed,
-    )
     recipe_hash = _recipe_hash(data.base_model, data.dataset_id, data)
-    handler = _make_handler(
-        lab_maker,
-        trainer,
-        data_dir,
-        owner_id,
-        run_id,
-        data.base_model,
-        recipe_hash,
-        spec,
-    )
+
+    if target.kind == "colab":
+        async with lab_maker() as lab_session:
+            dataset = await datasets.get_dataset(lab_session, owner_id, data.dataset_id)
+        dataset_path = _resolve_dataset_path(data_dir, dataset.path)
+        colab_spec = colab_train_spec(data, dataset_path.name)
+        assert colab is not None
+        api = colab.build_api()
+        handler = _make_run_handler(
+            lab_maker,
+            data_dir,
+            owner_id,
+            run_id,
+            data.base_model,
+            data.method,
+            recipe_hash,
+            output_dir,
+            colab_train_executor(api, colab_spec, dataset_path, output_dir),
+        )
+    else:
+        model_dir = _resolve_base_model(data_dir, owner_id, data.base_model)
+        async with lab_maker() as lab_session:
+            dataset = await datasets.get_dataset(lab_session, owner_id, data.dataset_id)
+        dataset_path = _resolve_dataset_path(data_dir, dataset.path)
+        verdict = gate.training_gate(
+            probe, store, bandwidth_table, data.method, data.machine_id
+        )
+        if not verdict.allowed:
+            raise ConflictError(
+                "hardware_insufficient",
+                verdict.reason or "Hardware does not meet training requirements.",
+            )
+        trainer.check_dependencies(data.method)
+        spec = TrainSpec(
+            base_model=data.base_model,
+            model_dir=model_dir,
+            dataset_path=dataset_path,
+            output_dir=output_dir,
+            method=data.method,
+            rank=data.rank,
+            alpha=data.alpha,
+            learning_rate=data.learning_rate,
+            epochs=data.epochs,
+            batch_size=data.batch_size,
+            max_seq_length=data.max_seq_length,
+            max_steps=data.max_steps,
+            seed=data.seed,
+        )
+        handler = _make_handler(
+            lab_maker,
+            trainer,
+            data_dir,
+            owner_id,
+            run_id,
+            data.base_model,
+            recipe_hash,
+            spec,
+        )
 
     with _START_LOCK:
         await require_no_live_training(core_session, runner, owner_id)
@@ -549,7 +612,7 @@ async def start_training(
             KIND,
             target.id,
             {KIND: handler},
-            resolve_machine_target,
+            _job_machine,
         )
         try:
             async with lab_maker() as lab_session:
