@@ -1,29 +1,55 @@
 """Python script builder for remote GGUF quantization inside Google Colab.
 
-Every value coming from `QuantizeSpec` is emitted strictly as a JSON literal at
-the top of the script; nothing from the spec is ever string-formatted into code.
+Every value coming from `QuantizeSpec` (including the locally computed output
+filename) is emitted strictly as a JSON literal at the top of the script;
+nothing from the spec is ever string-formatted into code.
 """
 
 import json
 
-from app.lab.machines.colab.runner.spec import QuantizeSpec
+from app.lab.machines.colab.runner.spec import QuantizeSpec, output_filename_for_spec
 
 LLAMA_CPP_REPO: str = "https://github.com/ggml-org/llama.cpp.git"
 # Pinned release tag verified on ggml-org/llama.cpp so builds stay reproducible.
 LLAMA_CPP_TAG: str = "b13046"
+REMOTE_WORK_DIR: str = "tailorai_quant"
+REMOTE_RESULT_PATH: str = f"{REMOTE_WORK_DIR}/result.json"
 RESULT_PREFIX: str = "RESULT "
 
 _SCRIPT_BODY: str = """import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 
-def _run(argv: list[str], *, cwd: Path | None = None) -> None:
+def _run(
+    argv: list[str],
+    *,
+    cwd: Path | None = None,
+    log_file: Path | None = None,
+) -> None:
+    if log_file is not None:
+        with log_file.open("w", encoding="utf-8") as fh:
+            proc = subprocess.Popen(
+                argv,
+                cwd=str(cwd) if cwd is not None else None,
+                stdout=fh,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+            code = proc.wait()
+        if code != 0:
+            tail = log_file.read_text(encoding="utf-8", errors="replace").splitlines()
+            for line in tail[-20:]:
+                sys.stdout.write(line + "\\n")
+            sys.stdout.flush()
+            raise RuntimeError(f"Command {argv[0]} failed with exit code {code}")
+        return
+
     proc = subprocess.Popen(
         argv,
         cwd=str(cwd) if cwd is not None else None,
@@ -52,11 +78,13 @@ def _find_quantize_binary(build_dir: Path) -> Path:
 
 
 def _main() -> None:
-    work_dir = Path("tailorai_quant")
+    work_dir = Path(WORK_DIR)
     work_dir.mkdir(parents=True, exist_ok=True)
     llama_dir = work_dir / "llama.cpp"
     build_dir = llama_dir / "build"
     model_dir = work_dir / "model"
+    convert_log = work_dir / "convert.log"
+    result_path = Path(RESULT_PATH)
 
     if not llama_dir.exists():
         print(f"Cloning llama.cpp at tag {LLAMA_CPP_TAG}...", flush=True)
@@ -76,6 +104,7 @@ def _main() -> None:
         )
 
     print("Installing converter dependencies...", flush=True)
+    # Colab ships PyTorch; install only the pinned converter dependencies.
     _run(
         [
             sys.executable,
@@ -83,7 +112,10 @@ def _main() -> None:
             "pip",
             "install",
             "-q",
-            "huggingface_hub",
+            "huggingface_hub>=0.34,<1",
+            "sentencepiece>=0.2,<1",
+            "protobuf<5",
+            "transformers==4.57.6",
             str(llama_dir / "gguf-py"),
         ]
     )
@@ -92,8 +124,10 @@ def _main() -> None:
     _run(
         [
             "cmake",
+            "-S",
+            ".",
             "-B",
-            str(build_dir),
+            "build",
             "-DLLAMA_BUILD_TESTS=OFF",
             "-DLLAMA_BUILD_EXAMPLES=OFF",
             "-DLLAMA_BUILD_SERVER=OFF",
@@ -106,7 +140,7 @@ def _main() -> None:
         [
             "cmake",
             "--build",
-            str(build_dir),
+            "build",
             "--config",
             "Release",
             "--target",
@@ -129,15 +163,22 @@ def _main() -> None:
         repo_id=HF_REPO,
         local_dir=str(model_dir),
         token=False,
+        allow_patterns=[
+            "*.safetensors",
+            "*.json",
+            "*.model",
+            "*.txt",
+            "tokenizer*",
+        ],
     )
 
-    repo_slug = re.sub(r"[^A-Za-z0-9._-]+", "-", HF_REPO.split("/")[-1]).strip("-.")
-    if not repo_slug:
-        repo_slug = "model"
-    f16_path = work_dir / f"{repo_slug}-f16.gguf"
-    out_rel = work_dir / f"{repo_slug}-{QUANT_TYPE}.gguf"
+    f16_path = work_dir / f"{OUTPUT_FILENAME}.f16.gguf"
+    out_rel = work_dir / OUTPUT_FILENAME
 
-    print("Converting Hugging Face weights to F16 GGUF...", flush=True)
+    print(
+        f"Converting weights to F16 GGUF (log: {convert_log.as_posix()})...",
+        flush=True,
+    )
     _run(
         [
             sys.executable,
@@ -147,8 +188,10 @@ def _main() -> None:
             str(f16_path),
             "--outtype",
             "f16",
-        ]
+        ],
+        log_file=convert_log,
     )
+    print("F16 GGUF conversion finished.", flush=True)
 
     print(f"Quantizing to {QUANT_TYPE}...", flush=True)
     _run(
@@ -182,7 +225,9 @@ def _main() -> None:
         "size": size,
         "sha256": hasher.hexdigest(),
     }
-    print("RESULT " + json.dumps(payload, sort_keys=True), flush=True)
+    encoded = json.dumps(payload, sort_keys=True)
+    result_path.write_text(encoded + "\\n", encoding="utf-8")
+    print("RESULT " + encoded, flush=True)
 
 
 _main()
@@ -196,11 +241,15 @@ def build_quantize_script(
     llama_cpp_tag: str = LLAMA_CPP_TAG,
 ) -> str:
     """Build the self-contained Python script executed on the Colab kernel."""
+    output_filename = output_filename_for_spec(spec)
     header = "\n".join(
         (
             f"HF_REPO = {json.dumps(spec.hf_repo, ensure_ascii=True)}",
             f"QUANT_TYPE = {json.dumps(spec.quant_type, ensure_ascii=True)}",
             f"MAX_BYTES = {json.dumps(spec.max_bytes)}",
+            f"OUTPUT_FILENAME = {json.dumps(output_filename, ensure_ascii=True)}",
+            f"WORK_DIR = {json.dumps(REMOTE_WORK_DIR, ensure_ascii=True)}",
+            f"RESULT_PATH = {json.dumps(REMOTE_RESULT_PATH, ensure_ascii=True)}",
             f"LLAMA_CPP_REPO = {json.dumps(llama_cpp_repo, ensure_ascii=True)}",
             f"LLAMA_CPP_TAG = {json.dumps(llama_cpp_tag, ensure_ascii=True)}",
         )

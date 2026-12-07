@@ -18,6 +18,7 @@ MAX_REPO_ID_LENGTH: int = 200
 _SEGMENT_RE: re.Pattern[str] = re.compile(
     r"\A[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?\Z"
 )
+_SLUG_UNSAFE_RE: re.Pattern[str] = re.compile(r"[^A-Za-z0-9._-]+")
 _DEVICE_NAMES: frozenset[str] = frozenset(
     {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
     | {f"{port}{n}" for port in ("COM", "LPT") for n in "123456789"}
@@ -66,6 +67,14 @@ class QuantizeSpec(BaseModel):
         if isinstance(value, bool):
             raise ValueError("max_bytes must be a positive integer")
         return value
+
+
+def output_filename_for_spec(spec: QuantizeSpec) -> str:
+    """Compute the deterministic local GGUF filename `{slug}-{quant_type}.gguf`."""
+    raw_slug = _SLUG_UNSAFE_RE.sub("-", spec.hf_repo.replace("/", "-")).strip("-.")
+    if not raw_slug or ".." in raw_slug or _is_reserved_device_name(raw_slug):
+        raw_slug = "model"
+    return f"{raw_slug}-{spec.quant_type}.gguf"
 
 
 @dataclass(frozen=True)

@@ -1,21 +1,26 @@
 """Colab quantization job runner (P11.8k part 3).
 
 Runs one public Hugging Face -> GGUF quantization on a temporary Colab runtime,
-re-attaching across 600 s execute_code cutoffs, streaming logs, verifying the
-downloaded artifact's SHA-256 locally, and always deleting the runtime.
+re-attaching across 600 s execute_code cutoffs, streaming logs, downloading the
+artifact into a fresh per-job subfolder, and always deleting the runtime.
+
+Trust boundary: local SHA-256 verification only proves the file transfer from
+Colab arrived intact (because the expected hash originates from the same
+untrusted Colab runtime), not that the GGUF matches the original Hugging Face
+weights.
 """
 
+import contextlib
 import hashlib
 import hmac
 import json
 import logging
 import re
 import time
-import urllib.parse
 import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import cast
 
 from app.lab.machines.colab.errors import (
@@ -26,18 +31,25 @@ from app.lab.machines.colab.errors import (
     ColabUnavailableError,
 )
 from app.lab.machines.colab.protocol import ColabApi, ColabRuntime, ExecutionResult
-from app.lab.machines.colab.runner.script import RESULT_PREFIX, build_quantize_script
-from app.lab.machines.colab.runner.spec import QuantizeSpec, RunResult
+from app.lab.machines.colab.runner.script import (
+    REMOTE_RESULT_PATH,
+    REMOTE_WORK_DIR,
+    RESULT_PREFIX,
+    build_quantize_script,
+)
+from app.lab.machines.colab.runner.spec import (
+    QuantizeSpec,
+    RunResult,
+    output_filename_for_spec,
+)
 
 DEFAULT_TIMEOUT_S: float = 3 * 60 * 60  # 3 hours overall run limit
+DEFAULT_REATTACH_SLEEP_S: float = 5.0
+DEFAULT_MAX_EMPTY_REATTACHES: int = 20
+_IMMEDIATE_REATTACH_THRESHOLD_S: float = 5.0
 _HASH_CHUNK_BYTES: int = 1024 * 1024
 _MAX_USER_MESSAGE_LEN: int = 300
 _SHA256_RE: re.Pattern[str] = re.compile(r"\A[0-9a-f]{64}\Z")
-_FILENAME_RE: re.Pattern[str] = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,254}\Z")
-_DEVICE_NAMES: frozenset[str] = frozenset(
-    {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
-    | {f"{port}{n}" for port in ("COM", "LPT") for n in "123456789"}
-)
 _SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(?i)(Bearer\s+)[^\s\"',;]+"),
     re.compile(r"(?i)(X-Colab-Runtime-Proxy-Token\s*:\s*)[^\s\"',;]+"),
@@ -106,6 +118,12 @@ class ColabIntegrityError(ColabError):
 
 
 @dataclass(frozen=True)
+class _ExecutionOutcome:
+    stdout_lines: list[str]
+    is_output_truncated: bool
+
+
+@dataclass(frozen=True)
 class _ParsedResult:
     remote_path: str
     filename: str
@@ -114,7 +132,12 @@ class _ParsedResult:
 
 
 class ColabQuantizeRunner:
-    """Execute one public-model quantization job on Google Colab and verify output."""
+    """Execute one public-model quantization job on Google Colab and verify transfer.
+
+    SHA-256 verification only proves the downloaded GGUF arrived intact (the
+    expected hash comes from the same untrusted Colab runtime), not that the
+    GGUF matches the original Hugging Face weights.
+    """
 
     def __init__(
         self,
@@ -125,9 +148,16 @@ class ColabQuantizeRunner:
         *,
         timeout_s: float = DEFAULT_TIMEOUT_S,
         clock: Callable[[], float] | None = None,
+        sleep: Callable[[float], None] | None = None,
+        reattach_sleep_s: float = DEFAULT_REATTACH_SLEEP_S,
+        max_empty_reattaches: int = DEFAULT_MAX_EMPTY_REATTACHES,
     ) -> None:
         if timeout_s <= 0:
             raise ValueError("timeout_s must be positive")
+        if reattach_sleep_s < 0:
+            raise ValueError("reattach_sleep_s must be non-negative")
+        if max_empty_reattaches < 1:
+            raise ValueError("max_empty_reattaches must be at least 1")
         self._api = api
         self._log = log
         self._is_cancelled = is_cancelled
@@ -136,27 +166,34 @@ class ColabQuantizeRunner:
         self._clock: Callable[[], float] = (
             clock if clock is not None else time.monotonic
         )
+        self._sleep: Callable[[float], None] = (
+            sleep if sleep is not None else time.sleep
+        )
+        self._reattach_sleep_s = reattach_sleep_s
+        self._max_empty_reattaches = max_empty_reattaches
 
     def run(self, spec: QuantizeSpec) -> RunResult:
         """Provision a Colab runtime, run quantization, download and verify GGUF."""
         self._check_cancelled()
         deadline = self._clock() + self._timeout_s
+        expected_filename = output_filename_for_spec(spec)
+        expected_remote_path = f"{REMOTE_WORK_DIR}/{expected_filename}"
         script = build_quantize_script(spec)
         host_paths = _collect_host_paths(self._dest_dir)
         secrets: set[str] = set()
 
         runtime = self._create_runtime(spec, secrets, host_paths, script)
-        if runtime.connection_info is not None and runtime.connection_info.token:
-            secrets.add(runtime.connection_info.token)
-
-        self._emit_log(
-            f"Colab runtime ready (accelerator: {runtime.accelerator}, "
-            f"shape: {runtime.shape})",
-            secrets,
-        )
-
         try:
-            stdout_lines = self._execute_until_finished(
+            if runtime.connection_info is not None and runtime.connection_info.token:
+                secrets.add(runtime.connection_info.token)
+
+            self._emit_log(
+                f"Colab runtime ready (accelerator: {runtime.accelerator}, "
+                f"shape: {runtime.shape})",
+                secrets,
+            )
+
+            outcome = self._execute_until_finished(
                 runtime,
                 script,
                 deadline=deadline,
@@ -166,7 +203,16 @@ class ColabQuantizeRunner:
             self._check_cancelled()
             self._check_deadline(deadline)
 
-            parsed = _parse_result_line(stdout_lines, max_bytes=spec.max_bytes)
+            parsed = self._fetch_result_metadata(
+                runtime,
+                outcome,
+                expected_remote_path=expected_remote_path,
+                expected_filename=expected_filename,
+                max_bytes=spec.max_bytes,
+                secrets=secrets,
+                host_paths=host_paths,
+                script=script,
+            )
             return self._download_and_verify(
                 runtime,
                 parsed,
@@ -208,14 +254,17 @@ class ColabQuantizeRunner:
         deadline: float,
         secrets: set[str],
         host_paths: tuple[str, ...],
-    ) -> list[str]:
+    ) -> _ExecutionOutcome:
         session = f"quant-{uuid.uuid4().hex[:16]}"
         execution_id = str(uuid.uuid4())
         stdout_lines: list[str] = []
+        was_truncated = False
+        empty_immediate_reattaches = 0
 
         while True:
             self._check_cancelled()
             self._check_deadline(deadline)
+            call_started = self._clock()
 
             try:
                 res: ExecutionResult = self._api.execute_code(
@@ -232,6 +281,9 @@ class ColabQuantizeRunner:
                 raise ColabUnavailableError(
                     "Lost connection while executing on Google Colab."
                 ) from None
+
+            call_elapsed = self._clock() - call_started
+            was_truncated = was_truncated or res.is_output_truncated
 
             if res.stdout:
                 for line in res.stdout.splitlines():
@@ -257,12 +309,86 @@ class ColabQuantizeRunner:
                 raise ColabExecutionError(f"Colab execution failed: {safe_detail}")
 
             if res.finished:
-                return stdout_lines
+                return _ExecutionOutcome(
+                    stdout_lines=stdout_lines,
+                    is_output_truncated=was_truncated,
+                )
+
+            has_new_output = bool(res.stdout or res.stderr)
+            if not has_new_output and call_elapsed < _IMMEDIATE_REATTACH_THRESHOLD_S:
+                empty_immediate_reattaches += 1
+                if empty_immediate_reattaches >= self._max_empty_reattaches:
+                    raise ColabExecutionError(
+                        "Colab execute_code stopped making progress after "
+                        "repeated empty re-attaches."
+                    )
+            else:
+                empty_immediate_reattaches = 0
+
+            self._check_cancelled()
+            remaining = deadline - self._clock()
+            if remaining <= 0:
+                raise ColabTimeoutError()
 
             self._emit_log(
                 "Colab execute_code hit deadline cutoff; re-attaching...",
                 secrets,
             )
+            if self._reattach_sleep_s > 0:
+                self._sleep(min(self._reattach_sleep_s, remaining))
+
+    def _fetch_result_metadata(
+        self,
+        runtime: ColabRuntime,
+        outcome: _ExecutionOutcome,
+        *,
+        expected_remote_path: str,
+        expected_filename: str,
+        max_bytes: int,
+        secrets: set[str],
+        host_paths: tuple[str, ...],
+        script: str,
+    ) -> _ParsedResult:
+        if outcome.is_output_truncated:
+            self._emit_log(
+                "Colab stdout was truncated; reading remote result metadata file.",
+                secrets,
+            )
+
+        raw_result_file: bytes | None = None
+        try:
+            raw_result_file = self._api.download(runtime.runtime_id, REMOTE_RESULT_PATH)
+        except ColabNotFoundError:
+            raw_result_file = None
+        except ColabError as err:
+            raise _map_colab_error(
+                err, secrets=secrets, host_paths=host_paths, script_body=script
+            ) from None
+        except Exception:  # noqa: BLE001
+            raise ColabUnavailableError(
+                "Could not read quantization result metadata from Google Colab."
+            ) from None
+
+        if raw_result_file is not None:
+            try:
+                raw_json = raw_result_file.decode("utf-8").strip()
+            except UnicodeDecodeError:
+                raise ColabExecutionError(
+                    "Colab quantization returned malformed RESULT JSON."
+                ) from None
+            return _parse_result_json(
+                raw_json,
+                expected_remote_path=expected_remote_path,
+                expected_filename=expected_filename,
+                max_bytes=max_bytes,
+            )
+
+        return _parse_result_line(
+            outcome.stdout_lines,
+            expected_remote_path=expected_remote_path,
+            expected_filename=expected_filename,
+            max_bytes=max_bytes,
+        )
 
     def _download_and_verify(
         self,
@@ -278,28 +404,33 @@ class ColabQuantizeRunner:
         try:
             self._dest_dir.mkdir(parents=True, exist_ok=True)
             dest_root = self._dest_dir.resolve()
+            # Fresh per-job subfolder guarantees we never overwrite an existing file.
+            job_dir = dest_root / f"colab-{uuid.uuid4().hex[:12]}"
+            job_dir.mkdir(exist_ok=False)
         except OSError:
             raise ColabError(
                 "colab_io_error",
                 "Could not prepare the local destination folder.",
             ) from None
 
-        candidate = dest_root / parsed.filename
+        candidate = job_dir / parsed.filename
         if candidate.is_symlink() or candidate.is_junction():
+            with contextlib.suppress(OSError):
+                job_dir.rmdir()
             raise ColabIntegrityError("Refused to overwrite a symbolic link.")
-        if candidate.is_dir():
-            raise ColabIntegrityError("Destination path is a directory.")
         dest_path = candidate.resolve()
-        if dest_path.parent != dest_root or not dest_path.is_relative_to(dest_root):
+        if dest_path.parent != job_dir or not dest_path.is_relative_to(dest_root):
+            with contextlib.suppress(OSError):
+                job_dir.rmdir()
             raise ColabIntegrityError("Output path leaves the destination folder.")
 
-        tmp_path = dest_root / f".{parsed.filename}.{uuid.uuid4().hex[:12]}.part"
-
-        self._check_cancelled()
-        self._check_deadline(deadline)
-        self._emit_log(f"Downloading {parsed.filename} from Colab...", secrets)
+        tmp_path = job_dir / f".{parsed.filename}.{uuid.uuid4().hex[:12]}.part"
 
         try:
+            self._check_cancelled()
+            self._check_deadline(deadline)
+            self._emit_log(f"Downloading {parsed.filename} from Colab...", secrets)
+
             try:
                 downloaded_size, _reported_sha = self._api.download_to(
                     runtime.runtime_id,
@@ -358,6 +489,8 @@ class ColabQuantizeRunner:
                 logger.warning(
                     "Failed to remove unverified output file %s", parsed.filename
                 )
+            with contextlib.suppress(OSError):
+                job_dir.rmdir()
             raise
 
     def _cleanup_runtime(self, runtime_id: str, secrets: set[str]) -> None:
@@ -365,10 +498,13 @@ class ColabQuantizeRunner:
             self._api.delete_runtime(runtime_id)
         except Exception:  # noqa: BLE001  # cleanup failure must not hide real error
             logger.warning("Failed to delete Colab runtime %s", runtime_id)
-            self._emit_log(
-                "Warning: failed to delete Colab runtime during cleanup.",
-                secrets,
-            )
+            try:
+                self._emit_log(
+                    "Warning: failed to delete Colab runtime during cleanup.",
+                    secrets,
+                )
+            except Exception:  # noqa: BLE001  # broken log sink must not hide real error
+                logger.warning("Failed to emit cleanup log for runtime %s", runtime_id)
 
     def _check_cancelled(self) -> None:
         if self._is_cancelled():
@@ -382,13 +518,34 @@ class ColabQuantizeRunner:
         self._log(_redact_secrets(line, secrets))
 
 
-def _parse_result_line(stdout_lines: list[str], *, max_bytes: int) -> _ParsedResult:
+def _parse_result_line(
+    stdout_lines: list[str],
+    *,
+    expected_remote_path: str,
+    expected_filename: str,
+    max_bytes: int,
+) -> _ParsedResult:
     non_empty = [line.strip() for line in stdout_lines if line.strip()]
     if not non_empty or not non_empty[-1].startswith(RESULT_PREFIX):
         raise ColabExecutionError(
             "Colab quantization finished without a valid RESULT output."
         )
     raw_json = non_empty[-1][len(RESULT_PREFIX) :]
+    return _parse_result_json(
+        raw_json,
+        expected_remote_path=expected_remote_path,
+        expected_filename=expected_filename,
+        max_bytes=max_bytes,
+    )
+
+
+def _parse_result_json(
+    raw_json: str,
+    *,
+    expected_remote_path: str,
+    expected_filename: str,
+    max_bytes: int,
+) -> _ParsedResult:
     try:
         parsed = json.loads(raw_json)
     except ValueError:
@@ -403,11 +560,11 @@ def _parse_result_line(stdout_lines: list[str], *, max_bytes: int) -> _ParsedRes
     size = data.get("size")
     sha256_raw = data.get("sha256")
 
-    if not isinstance(remote_file, str) or not _is_safe_remote_path(remote_file):
-        raise ColabExecutionError("Colab quantization returned an unsafe output path.")
-    filename = PurePosixPath(remote_file).name
-    if not _is_safe_filename(filename):
-        raise ColabExecutionError("Colab quantization returned an unsafe file name.")
+    # Never accept an arbitrary path from the runtime: it must match what we asked for.
+    if not isinstance(remote_file, str) or remote_file != expected_remote_path:
+        raise ColabExecutionError(
+            "Colab quantization returned an unexpected output file path."
+        )
 
     if type(size) is not int or size <= 0:
         raise ColabExecutionError("Colab quantization returned an invalid file size.")
@@ -423,33 +580,11 @@ def _parse_result_line(stdout_lines: list[str], *, max_bytes: int) -> _ParsedRes
         raise ColabExecutionError("Colab quantization returned an invalid SHA-256.")
 
     return _ParsedResult(
-        remote_path=remote_file,
-        filename=filename,
+        remote_path=expected_remote_path,
+        filename=expected_filename,
         size=size,
         sha256=sha256,
     )
-
-
-def _is_safe_remote_path(path: str) -> bool:
-    if not path:
-        return False
-    decoded_once = urllib.parse.unquote(path)
-    decoded_twice = urllib.parse.unquote(decoded_once)
-    for candidate in (path, decoded_once, decoded_twice):
-        if candidate.startswith("/") or candidate.endswith("/"):
-            return False
-        if "\\" in candidate or any(ord(ch) < 0x20 for ch in candidate):
-            return False
-        for segment in candidate.split("/"):
-            if segment in ("", ".", ".."):
-                return False
-    return True
-
-
-def _is_safe_filename(name: str) -> bool:
-    if _FILENAME_RE.fullmatch(name) is None:
-        return False
-    return name.partition(".")[0].upper() not in _DEVICE_NAMES
 
 
 def _hash_file_bounded(path: Path, max_bytes: int) -> tuple[int, str]:
