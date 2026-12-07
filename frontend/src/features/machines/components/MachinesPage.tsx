@@ -4,11 +4,13 @@ import { useCallback, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { CloudProvidersSection } from '@/features/providers/components/CloudProvidersSection';
 import { useT } from '@/lib/i18n';
+import { useColabOAuth } from '../hooks/useColabOAuth';
 import { useCompatibilityCheck } from '../hooks/useCompatibilityCheck';
 import { useDownloadedModels } from '../hooks/useDownloadedModels';
 import { useInstalledEngines } from '../hooks/useInstalledEngines';
 import { useMachines } from '../hooks/useMachines';
 import { useRegisteredEngines } from '../hooks/useRegisteredEngines';
+import { ColabConnectCard } from './ColabConnectCard';
 import { DownloadedModelsSection } from './DownloadedModelsSection';
 import { ImportEngineDialog } from './ImportEngineDialog';
 import { MachinesHardwareSection } from './MachinesHardwareSection';
@@ -51,6 +53,8 @@ export function MachinesPage() {
     errorMessage: installedError,
     refresh: refreshInstalled,
   } = useInstalledEngines();
+  const colabOAuth = useColabOAuth();
+  const { refresh: refreshColab } = colabOAuth;
 
   const [isImportOpen, setIsImportOpen] = useState(false);
   const handleCloseImport = useCallback(() => setIsImportOpen(false), []);
@@ -61,8 +65,15 @@ export function MachinesPage() {
       refreshDownloads(),
       refreshRegisteredEngines(),
       refreshInstalled(),
+      refreshColab(),
     ]);
-  }, [refreshMachines, refreshDownloads, refreshRegisteredEngines, refreshInstalled]);
+  }, [
+    refreshMachines,
+    refreshDownloads,
+    refreshRegisteredEngines,
+    refreshInstalled,
+    refreshColab,
+  ]);
 
   return (
     <section className="space-y-8">
@@ -84,6 +95,18 @@ export function MachinesPage() {
       </header>
 
       <CloudProvidersSection />
+
+      <ColabConnectCard
+        status={colabOAuth.status}
+        errorMessage={colabOAuth.errorMessage}
+        isStarting={colabOAuth.isStarting}
+        isDisconnecting={colabOAuth.isDisconnecting}
+        toast={colabOAuth.toast}
+        onDismissToast={colabOAuth.dismissToast}
+        onRefresh={colabOAuth.refresh}
+        onConnect={colabOAuth.connect}
+        onDisconnect={colabOAuth.disconnect}
+      />
 
       <MachinesHardwareSection
         machines={machines}
