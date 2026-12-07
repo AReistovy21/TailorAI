@@ -178,6 +178,25 @@ export function buildOptionKey(method: string, format: string): string {
   return `${method}::${format}`;
 }
 
+export function mergeQuantizationOptions(
+  localOptions: QuantizationOption[],
+  colabOptions: QuantizationOption[],
+): QuantizationOption[] {
+  if (colabOptions.length === 0) {
+    return localOptions;
+  }
+  const seen = new Set(localOptions.map((opt) => buildOptionKey(opt.method, opt.format)));
+  const merged = [...localOptions];
+  for (const opt of colabOptions) {
+    const key = buildOptionKey(opt.method, opt.format);
+    if (!seen.has(key)) {
+      seen.add(key);
+      merged.push(opt);
+    }
+  }
+  return merged;
+}
+
 export function parseOptionKey(key: string): { method: string; format: string } | null {
   const sep = key.indexOf('::');
   if (sep <= 0 || sep + 2 >= key.length) {

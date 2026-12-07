@@ -10,7 +10,12 @@ import type { Machine } from '@/features/machines/schemas';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { listQuantizationOptions } from '../api';
-import { COLAB_MACHINE_ID, GPU_ARCH_PATTERN, type QuantizationOption } from '../schemas';
+import {
+  COLAB_MACHINE_ID,
+  GPU_ARCH_PATTERN,
+  mergeQuantizationOptions,
+  type QuantizationOption,
+} from '../schemas';
 
 export type SetupLoadStatus = 'loading' | 'ready' | 'error';
 export type OptionsLoadStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -184,9 +189,16 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
 
   const trimmedGpuArch = gpuArch.trim();
   const isGpuArchValidOrEmpty = trimmedGpuArch.length === 0 || GPU_ARCH_PATTERN.test(trimmedGpuArch);
+  const colabConnected = colabOAuth.status === 'connected';
+  const colabStatusLoading = colabOAuth.status === 'loading';
 
   const reloadOptions = useCallback(async () => {
-    if (loadStatus !== 'ready' || !selectedEngine || !isGpuArchValidOrEmpty) {
+    if (
+      loadStatus !== 'ready' ||
+      !selectedEngine ||
+      !isGpuArchValidOrEmpty ||
+      colabStatusLoading
+    ) {
       return;
     }
 
@@ -199,17 +211,33 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
         selectedMachineId.length > 0 && selectedMachineId !== COLAB_MACHINE_ID
           ? selectedMachineId
           : undefined;
-      const response = await listQuantizationOptions({
+      const localPromise = listQuantizationOptions({
         engine: selectedEngine,
         gpuArch: trimmedGpuArch.length > 0 ? trimmedGpuArch : undefined,
         machineId: hardwareMachineId,
       });
+      const colabPromise = colabConnected
+        ? listQuantizationOptions({
+            engine: selectedEngine,
+            machineId: COLAB_MACHINE_ID,
+          }).catch((err: unknown) => {
+            if (err instanceof ApiError && err.status === 401) {
+              throw err;
+            }
+            return null;
+          })
+        : Promise.resolve(null);
+
+      const [localResponse, colabResponse] = await Promise.all([localPromise, colabPromise]);
 
       if (optionsReqRef.current !== requestId) {
         return;
       }
 
-      setOptions(response.items);
+      const merged = colabResponse
+        ? mergeQuantizationOptions(localResponse.items, colabResponse.items)
+        : localResponse.items;
+      setOptions(merged);
       setOptionsStatus('ready');
     } catch (error) {
       if (optionsReqRef.current !== requestId) {
@@ -227,7 +255,17 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
         forbidden: error instanceof ApiError && error.status === 403,
       });
     }
-  }, [loadStatus, selectedEngine, selectedMachineId, trimmedGpuArch, isGpuArchValidOrEmpty, navigate, location]);
+  }, [
+    loadStatus,
+    selectedEngine,
+    selectedMachineId,
+    trimmedGpuArch,
+    isGpuArchValidOrEmpty,
+    colabConnected,
+    colabStatusLoading,
+    navigate,
+    location,
+  ]);
 
   useEffect(() => {
     if (loadStatus !== 'ready' || !selectedEngine) {
@@ -238,8 +276,19 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
     if (!isGpuArchValidOrEmpty) {
       return;
     }
+    if (colabStatusLoading) {
+      setOptionsStatus('loading');
+      return;
+    }
     void reloadOptions();
-  }, [loadStatus, selectedEngine, selectedMachineId, isGpuArchValidOrEmpty, reloadOptions]);
+  }, [
+    loadStatus,
+    selectedEngine,
+    selectedMachineId,
+    isGpuArchValidOrEmpty,
+    colabStatusLoading,
+    reloadOptions,
+  ]);
 
   const loadError = useMemo(() => {
     if (!loadErrorSource.hasError) {
@@ -271,7 +320,7 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
     folderDownloads,
     machines,
     machinesAvailable,
-    colabConnected: colabOAuth.status === 'connected',
+    colabConnected,
     markColabNotConnected: colabOAuth.markNotConnected,
     selectedMachineId,
     setSelectedMachineId,
