@@ -1,5 +1,6 @@
 """Protocol and data types for the official Google Colab API client (P11.8k)."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -76,6 +77,10 @@ class ColabApi(Protocol):
         """List available Colab runtime specs and their eligibility."""
         ...
 
+    def list_runtimes(self) -> list[ColabRuntime]:
+        """List active Colab runtimes (ids and specs; never includes proxy tokens)."""
+        ...
+
     def create_runtime(
         self,
         accelerator: str | None = None,
@@ -95,6 +100,7 @@ class ColabApi(Protocol):
         session: str,
         code: str,
         execution_id: str,
+        on_output: Callable[[str], None] | None = None,
     ) -> ExecutionResult:
         """Run Python in a session; re-attach with the same session and execution_id."""
         ...

@@ -8,10 +8,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 type QuantType = Literal["Q4_K_M", "Q5_K_M", "Q6_K", "Q8_0"]
-type Accelerator = Literal["T4", "L4", "A100"]
+type Accelerator = Literal["T4", "L4", "A100", "G4"]
 
 ALLOWED_QUANT_TYPES: frozenset[str] = frozenset({"Q4_K_M", "Q5_K_M", "Q6_K", "Q8_0"})
-ALLOWED_ACCELERATORS: frozenset[str] = frozenset({"T4", "L4", "A100"})
+ALLOWED_ACCELERATORS: frozenset[str] = frozenset({"T4", "L4", "A100", "G4"})
 DEFAULT_MAX_BYTES: int = 40 * 1024 * 1024 * 1024  # 40 GiB
 MAX_REPO_ID_LENGTH: int = 200
 

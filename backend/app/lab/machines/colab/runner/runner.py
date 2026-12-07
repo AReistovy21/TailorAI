@@ -30,7 +30,14 @@ from app.lab.machines.colab.errors import (
     ColabQuotaError,
     ColabUnavailableError,
 )
-from app.lab.machines.colab.protocol import ColabApi, ColabRuntime, ExecutionResult
+from app.lab.machines.colab.protocol import (
+    ColabApi,
+    ColabRuntime,
+    ExecutionResult,
+    RuntimeShape,
+    RuntimeSpec,
+    RuntimeVariant,
+)
 from app.lab.machines.colab.runner.script import (
     REMOTE_RESULT_PATH,
     REMOTE_WORK_DIR,
@@ -182,6 +189,9 @@ class ColabQuantizeRunner:
         host_paths = _collect_host_paths(self._dest_dir)
         secrets: set[str] = set()
 
+        runtime_specs = self._list_runtime_specs(secrets, host_paths, script)
+        _ensure_spec_eligible(spec, runtime_specs)
+
         runtime = self._create_runtime(spec, secrets, host_paths, script)
         try:
             if runtime.connection_info is not None and runtime.connection_info.token:
@@ -225,6 +235,24 @@ class ColabQuantizeRunner:
         finally:
             self._cleanup_runtime(runtime.runtime_id, secrets)
 
+    def _list_runtime_specs(
+        self,
+        secrets: set[str],
+        host_paths: tuple[str, ...],
+        script: str,
+    ) -> list[RuntimeSpec]:
+        try:
+            return self._api.list_runtime_specs()
+        except ColabError as err:
+            raise _map_colab_error(
+                err, secrets=secrets, host_paths=host_paths, script_body=script
+            ) from None
+        except Exception as err:  # noqa: BLE001
+            logger.warning("Colab list_runtime_specs failed (%s)", type(err).__name__)
+            raise ColabUnavailableError(
+                "Could not check Google Colab runtime availability right now."
+            ) from None
+
     def _create_runtime(
         self,
         spec: QuantizeSpec,
@@ -237,11 +265,23 @@ class ColabQuantizeRunner:
                 accelerator=spec.accelerator,
                 high_ram=spec.high_ram,
             )
+        except ColabQuotaError as err:
+            reason = _sanitize_user_message(
+                err.message,
+                fallback="Google Colab quota or capacity limit reached.",
+                extra_secrets=secrets,
+                host_paths=host_paths,
+                script_body=script,
+            )
+            if "choose another gpu" not in reason.lower():
+                reason = f"{reason.rstrip('.')}. Choose another GPU or retry later."
+            raise ColabUnavailableError(reason) from None
         except ColabError as err:
             raise _map_colab_error(
                 err, secrets=secrets, host_paths=host_paths, script_body=script
             ) from None
-        except Exception:  # noqa: BLE001  # never leak raw transport/host exceptions
+        except Exception as err:  # noqa: BLE001  # never leak raw transport/host exceptions
+            logger.warning("Colab create_runtime failed (%s)", type(err).__name__)
             raise ColabUnavailableError(
                 "Could not provision a Google Colab runtime right now."
             ) from None
@@ -255,9 +295,18 @@ class ColabQuantizeRunner:
         secrets: set[str],
         host_paths: tuple[str, ...],
     ) -> _ExecutionOutcome:
+        """Run `execute_code` until finished, streaming live `on_output` lines.
+
+        Logging deduplication rule: lines arriving live via `on_output`
+        (Colab SSE `notifications/progress`) are emitted immediately and
+        recorded in `emitted_lines`. When `execute_code` returns its final
+        `ExecutionResult.stdout`, any leading prefix matching `emitted_lines`
+        is skipped so lines are never duplicated after a re-attach.
+        """
         session = f"quant-{uuid.uuid4().hex[:16]}"
         execution_id = str(uuid.uuid4())
         stdout_lines: list[str] = []
+        emitted_lines: list[str] = []
         was_truncated = False
         empty_immediate_reattaches = 0
 
@@ -265,6 +314,14 @@ class ColabQuantizeRunner:
             self._check_cancelled()
             self._check_deadline(deadline)
             call_started = self._clock()
+            streamed_this_call = False
+
+            def _on_live_output(line: str) -> None:
+                nonlocal streamed_this_call
+                streamed_this_call = True
+                stdout_lines.append(line)
+                emitted_lines.append(line)
+                self._emit_log(line, secrets)
 
             try:
                 res: ExecutionResult = self._api.execute_code(
@@ -272,12 +329,14 @@ class ColabQuantizeRunner:
                     session,
                     script,
                     execution_id,
+                    on_output=_on_live_output,
                 )
             except ColabError as err:
                 raise _map_colab_error(
                     err, secrets=secrets, host_paths=host_paths, script_body=script
                 ) from None
-            except Exception:  # noqa: BLE001
+            except Exception as err:  # noqa: BLE001
+                logger.warning("Colab execute_code failed (%s)", type(err).__name__)
                 raise ColabUnavailableError(
                     "Lost connection while executing on Google Colab."
                 ) from None
@@ -286,8 +345,11 @@ class ColabQuantizeRunner:
             was_truncated = was_truncated or res.is_output_truncated
 
             if res.stdout:
-                for line in res.stdout.splitlines():
-                    stdout_lines.append(line)
+                new_lines = res.stdout.splitlines()
+                stdout_lines.extend(new_lines)
+                unemitted = _drop_already_emitted_prefix(emitted_lines, new_lines)
+                for line in unemitted:
+                    emitted_lines.append(line)
                     self._emit_log(line, secrets)
             if res.stderr:
                 for line in res.stderr.splitlines():
@@ -314,7 +376,7 @@ class ColabQuantizeRunner:
                     is_output_truncated=was_truncated,
                 )
 
-            has_new_output = bool(res.stdout or res.stderr)
+            has_new_output = streamed_this_call or bool(res.stdout or res.stderr)
             if not has_new_output and call_elapsed < _IMMEDIATE_REATTACH_THRESHOLD_S:
                 empty_immediate_reattaches += 1
                 if empty_immediate_reattaches >= self._max_empty_reattaches:
@@ -516,6 +578,46 @@ class ColabQuantizeRunner:
 
     def _emit_log(self, line: str, secrets: Iterable[str]) -> None:
         self._log(_redact_secrets(line, secrets))
+
+
+def _ensure_spec_eligible(spec: QuantizeSpec, runtime_specs: list[RuntimeSpec]) -> None:
+    """Fail fast with `colab_unavailable` if the requested runtime is not eligible."""
+    requested_accel = "NONE" if spec.accelerator is None else spec.accelerator
+    requested_variant: RuntimeVariant = (
+        "VARIANT_CPU" if requested_accel == "NONE" else "VARIANT_GPU"
+    )
+    requested_shape: RuntimeShape = (
+        "SHAPE_HIGHMEM" if spec.high_ram else "SHAPE_STANDARD"
+    )
+    for item in runtime_specs:
+        if (
+            item.variant == requested_variant
+            and item.accelerator == requested_accel
+            and item.shape == requested_shape
+        ):
+            if item.is_eligible:
+                return
+            raise ColabUnavailableError(
+                f"Your Google Colab account is not eligible for {requested_accel} "
+                f"({requested_shape}). Choose another GPU or retry later."
+            )
+    raise ColabUnavailableError(
+        f"Google Colab does not offer {requested_accel} ({requested_shape}) "
+        "for this account. Choose another GPU or retry later."
+    )
+
+
+def _drop_already_emitted_prefix(emitted: list[str], incoming: list[str]) -> list[str]:
+    """Skip leading lines of `incoming` already emitted live via `on_output`."""
+    if not emitted or not incoming:
+        return incoming
+    if len(incoming) >= len(emitted) and incoming[: len(emitted)] == emitted:
+        return incoming[len(emitted) :]
+    max_overlap = min(len(emitted), len(incoming))
+    for k in range(max_overlap, 0, -1):
+        if emitted[-k:] == incoming[:k]:
+            return incoming[k:]
+    return incoming
 
 
 def _parse_result_line(

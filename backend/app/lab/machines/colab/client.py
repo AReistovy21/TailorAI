@@ -49,6 +49,8 @@ MAX_JSON_BYTES: int = 8 * 1024 * 1024
 MAX_DOWNLOAD_BYTES: int = 64 * 1024 * 1024
 DOWNLOAD_CHUNK_BYTES: int = 64 * 1024
 PROXY_REFRESH_MARGIN_S: float = 60.0
+DEFAULT_RETRY_SLEEP_S: float = 1.0
+DEFAULT_CONNECTION_RESET_RETRIES: int = 2
 
 _LOOPBACK_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "localhost"})
 _ID_RE: re.Pattern[str] = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
@@ -87,6 +89,14 @@ class _DeadlineExceeded(Exception):
     """Internal signal that Colab cut off a long-running call at its deadline."""
 
 
+class _StreamInterrupted(Exception):
+    """Internal signal that an execute_code SSE stream ended or reset early."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
 class HttpColabApi:
     """Synchronous stdlib client for Colab `/mcp` and the runtime file proxy.
 
@@ -108,6 +118,8 @@ class HttpColabApi:
         upload_chunk_bytes: int = DEFAULT_UPLOAD_CHUNK_BYTES,
         proxy_refresh_margin_s: float = PROXY_REFRESH_MARGIN_S,
         now: Callable[[], datetime] | None = None,
+        sleep: Callable[[float], None] | None = None,
+        retry_sleep_s: float = DEFAULT_RETRY_SLEEP_S,
     ) -> None:
         if not (1 <= upload_chunk_bytes <= MAX_UPLOAD_CHUNK_BYTES):
             raise ValueError(
@@ -122,6 +134,8 @@ class HttpColabApi:
             raise ValueError("timeouts must be positive")
         if proxy_refresh_margin_s < 0:
             raise ValueError("proxy_refresh_margin_s must be non-negative")
+        if retry_sleep_s < 0:
+            raise ValueError("retry_sleep_s must be non-negative")
         if allowed_proxy_host_suffixes is not None:
             normalized_suffixes = tuple(
                 s.lower().strip().lstrip(".") for s in allowed_proxy_host_suffixes
@@ -148,6 +162,10 @@ class HttpColabApi:
         self._now: Callable[[], datetime] = (
             now if now is not None else lambda: datetime.now(UTC)
         )
+        self._sleep: Callable[[float], None] = (
+            sleep if sleep is not None else time.sleep
+        )
+        self._retry_sleep_s = retry_sleep_s
         self._id_counter = itertools.count(1)
         self._lock = threading.Lock()
         self._connection_cache: dict[str, RuntimeConnectionInfo] = {}
@@ -155,12 +173,35 @@ class HttpColabApi:
     def list_runtime_specs(self) -> list[RuntimeSpec]:
         """List available Colab runtime specs and user eligibility."""
         payload = self._call_mcp_tool(
-            "list_runtime_specs", {}, timeout_s=self._request_timeout_s
+            "list_runtime_specs",
+            {},
+            timeout_s=self._request_timeout_s,
+            retry_connection_reset=True,
         )
         raw_specs = payload.get("runtimeSpecs", [])
         if not isinstance(raw_specs, list):
             raise ColabUnavailableError()
         return [_parse_runtime_spec(item) for item in raw_specs]
+
+    def list_runtimes(self) -> list[ColabRuntime]:
+        """List active Colab runtimes (ids and specs; never includes proxy tokens)."""
+        payload = self._call_mcp_tool(
+            "list_runtimes",
+            {},
+            timeout_s=self._request_timeout_s,
+            retry_connection_reset=True,
+        )
+        raw_runtimes = payload.get("runtimes", [])
+        if not isinstance(raw_runtimes, list):
+            raise ColabUnavailableError()
+        runtimes: list[ColabRuntime] = []
+        for item in raw_runtimes:
+            if not isinstance(item, dict):
+                raise ColabUnavailableError()
+            runtimes.append(
+                _parse_runtime(cast(JsonDict, item), include_connection_info=False)
+            )
+        return runtimes
 
     def create_runtime(
         self,
@@ -192,7 +233,10 @@ class HttpColabApi:
             "requestId": request_id,
         }
         payload = self._call_mcp_tool(
-            "create_runtime", arguments, timeout_s=self._create_runtime_timeout_s
+            "create_runtime",
+            arguments,
+            timeout_s=self._create_runtime_timeout_s,
+            retry_connection_reset=True,
         )
         runtime = _parse_runtime(payload)
         if runtime.connection_info is not None:
@@ -207,6 +251,7 @@ class HttpColabApi:
             "get_runtime",
             {"name": f"runtimes/{clean_id}"},
             timeout_s=self._request_timeout_s,
+            retry_connection_reset=True,
         )
         runtime = _parse_runtime(payload)
         if runtime.runtime_id != clean_id:
@@ -224,6 +269,7 @@ class HttpColabApi:
                 "delete_runtime",
                 {"name": f"runtimes/{clean_id}"},
                 timeout_s=self._request_timeout_s,
+                retry_connection_reset=True,
             )
         finally:
             with self._lock:
@@ -235,8 +281,9 @@ class HttpColabApi:
         session: str,
         code: str,
         execution_id: str,
+        on_output: Callable[[str], None] | None = None,
     ) -> ExecutionResult:
-        """Run Python in a session; returns `finished=False` on 600 s cutoff."""
+        """Run Python in a session; returns `finished=False` on cutoff/stream drop."""
         clean_rt = _validate_id(runtime_id, "runtime_id")
         session_resource = _format_session_resource(clean_rt, session)
         if not execution_id or not execution_id.strip():
@@ -253,11 +300,28 @@ class HttpColabApi:
                 arguments,
                 timeout_s=self._execute_timeout_s,
                 treat_timeout_as_deadline=True,
+                treat_stream_drop_as_unfinished=True,
+                on_output=on_output,
             )
         except _DeadlineExceeded:
-            logger.debug(
+            logger.warning(
                 "Colab execute_code hit deadline on runtime %s; caller may re-attach",
                 clean_rt,
+            )
+            return ExecutionResult(
+                stdout="",
+                stderr="",
+                result="",
+                finished=False,
+                session=session_resource,
+                execution_id=execution_id,
+            )
+        except _StreamInterrupted as err:
+            logger.warning(
+                "Colab execute_code stream interrupted on runtime %s (%s); "
+                "caller may re-attach",
+                clean_rt,
+                err.reason,
             )
             return ExecutionResult(
                 stdout="",
@@ -381,62 +445,101 @@ class HttpColabApi:
         *,
         timeout_s: float,
         treat_timeout_as_deadline: bool = False,
+        treat_stream_drop_as_unfinished: bool = False,
+        retry_connection_reset: bool = False,
+        on_output: Callable[[str], None] | None = None,
     ) -> JsonDict:
-        token = self._access_token_provider()
-        if not token or not token.strip():
-            raise ColabAuthError()
-
-        req_id = next(self._id_counter)
-        envelope: JsonDict = {
-            "jsonrpc": "2.0",
-            "id": req_id,
-            "method": "tools/call",
-            "params": {
-                "name": tool_name,
-                "arguments": arguments,
-            },
-        }
-        headers = {
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json",
-            "Accept": "application/json, text/event-stream",
-        }
-        url = f"{self._base_url}/mcp"
-        raw_body = json.dumps(envelope).encode("utf-8")
-        request = urllib.request.Request(  # noqa: S310  # validated HTTPS/loopback URL
-            url, data=raw_body, headers=headers, method="POST"
+        max_attempts = (
+            1 + DEFAULT_CONNECTION_RESET_RETRIES if retry_connection_reset else 1
         )
-        logger.debug("Calling Colab MCP tool %s (id=%d)", tool_name, req_id)
-        try:
-            with _OPENER.open(request, timeout=timeout_s) as response:
-                content_type = str(response.headers.get("Content-Type", ""))
-                media = content_type.split(";", 1)[0].strip().lower()
-                _check_content_length(response.headers, MAX_JSON_BYTES)
-                if media == "text/event-stream":
-                    message = _read_sse_jsonrpc(
-                        response, req_id, max_bytes=MAX_JSON_BYTES
+        for attempt in range(max_attempts):
+            token = self._access_token_provider()
+            if not token or not token.strip():
+                raise ColabAuthError()
+
+            req_id = next(self._id_counter)
+            envelope: JsonDict = {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "method": "tools/call",
+                "params": {
+                    "name": tool_name,
+                    "arguments": arguments,
+                },
+            }
+            headers = {
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/event-stream",
+            }
+            url = f"{self._base_url}/mcp"
+            raw_body = json.dumps(envelope).encode("utf-8")
+            request = urllib.request.Request(  # noqa: S310  # validated HTTPS/loopback URL
+                url, data=raw_body, headers=headers, method="POST"
+            )
+            logger.debug("Calling Colab MCP tool %s (id=%d)", tool_name, req_id)
+            try:
+                with _OPENER.open(request, timeout=timeout_s) as response:
+                    content_type = str(response.headers.get("Content-Type", ""))
+                    media = content_type.split(";", 1)[0].strip().lower()
+                    _check_content_length(response.headers, MAX_JSON_BYTES)
+                    if media == "text/event-stream":
+                        message = _read_sse_jsonrpc(
+                            response,
+                            req_id,
+                            max_bytes=MAX_JSON_BYTES,
+                            on_output=on_output,
+                            treat_eof_as_interrupted=treat_stream_drop_as_unfinished,
+                        )
+                    else:
+                        raw_response = _read_bounded_bytes(response, MAX_JSON_BYTES)
+                        message = _parse_jsonrpc_body(raw_response, req_id)
+                break
+            except _StreamInterrupted:
+                raise
+            except urllib.error.HTTPError as err:
+                status = err.code
+                err.close()
+                logger.warning(
+                    "Colab MCP tool %s failed with HTTP %d", tool_name, status
+                )
+                if treat_timeout_as_deadline and status == 504:
+                    raise _DeadlineExceeded() from None
+                raise _map_http_error(status) from None
+            except TimeoutError as err:
+                if treat_timeout_as_deadline:
+                    raise _DeadlineExceeded() from None
+                logger.warning(
+                    "Colab MCP tool %s timed out (%s)", tool_name, type(err).__name__
+                )
+                raise ColabUnavailableError() from None
+            except (
+                ConnectionResetError,
+                http.client.IncompleteRead,
+                http.client.RemoteDisconnected,
+                urllib.error.URLError,
+                http.client.HTTPException,
+                OSError,
+                ValueError,
+            ) as err:
+                cause = _safe_exc_label(err)
+                if (
+                    retry_connection_reset
+                    and _is_connection_reset(err)
+                    and attempt + 1 < max_attempts
+                ):
+                    logger.warning(
+                        "Colab MCP tool %s hit %s (attempt %d/%d); retrying",
+                        tool_name,
+                        cause,
+                        attempt + 1,
+                        max_attempts,
                     )
-                else:
-                    raw_response = _read_bounded_bytes(response, MAX_JSON_BYTES)
-                    message = _parse_jsonrpc_body(raw_response, req_id)
-        except urllib.error.HTTPError as err:
-            status = err.code
-            err.close()
-            logger.warning("Colab MCP tool %s failed with HTTP %d", tool_name, status)
-            if treat_timeout_as_deadline and status == 504:
-                raise _DeadlineExceeded() from None
-            raise _map_http_error(status) from None
-        except TimeoutError:
-            if treat_timeout_as_deadline:
-                raise _DeadlineExceeded() from None
-            raise ColabUnavailableError() from None
-        except (
-            urllib.error.URLError,
-            http.client.HTTPException,
-            OSError,
-            ValueError,
-        ):
-            raise ColabUnavailableError() from None
+                    if self._retry_sleep_s > 0:
+                        self._sleep(self._retry_sleep_s)
+                    continue
+                logger.warning("Colab MCP tool %s failed (%s)", tool_name, cause)
+                raise ColabUnavailableError() from None
 
         if "error" in message and message["error"] is not None:
             _raise_for_jsonrpc_error(
@@ -541,7 +644,12 @@ class HttpColabApi:
                 TimeoutError,
                 OSError,
                 ValueError,
-            ):
+            ) as err:
+                logger.warning(
+                    "Colab proxy PUT failed for runtime %s (%s)",
+                    runtime_id,
+                    _safe_exc_label(err),
+                )
                 raise ColabUnavailableError() from None
 
             if status in accepted_statuses:
@@ -616,7 +724,12 @@ class HttpColabApi:
                 TimeoutError,
                 OSError,
                 ValueError,
-            ):
+            ) as err:
+                logger.warning(
+                    "Colab proxy GET failed for runtime %s (%s)",
+                    runtime_id,
+                    _safe_exc_label(err),
+                )
                 raise ColabUnavailableError() from None
 
         raise ColabUnavailableError()
@@ -810,25 +923,42 @@ def _parse_jsonrpc_body(raw: bytes, expected_id: int) -> JsonDict:
 
 
 def _read_sse_jsonrpc(
-    resp: http.client.HTTPResponse, expected_id: int, *, max_bytes: int
+    resp: http.client.HTTPResponse,
+    expected_id: int,
+    *,
+    max_bytes: int,
+    on_output: Callable[[str], None] | None = None,
+    treat_eof_as_interrupted: bool = False,
 ) -> JsonDict:
-    """Read SSE frames incrementally and stop as soon as `expected_id` arrives."""
+    """Read SSE frames incrementally, forwarding progress messages to `on_output`."""
     total_bytes = 0
     data_lines: list[bytes] = []
     while True:
         remaining = max_bytes - total_bytes
-        line: bytes = resp.readline(remaining + 1)
+        try:
+            line: bytes = resp.readline(remaining + 1)
+        except (
+            ConnectionResetError,
+            http.client.IncompleteRead,
+            http.client.RemoteDisconnected,
+        ) as err:
+            if treat_eof_as_interrupted:
+                raise _StreamInterrupted(type(err).__name__) from None
+            raise
         total_bytes += len(line)
         if total_bytes > max_bytes:
             raise ColabUnavailableError()
         if not line:
-            matched = _try_parse_sse_event(data_lines, expected_id)
+            matched = _try_parse_sse_event(data_lines, expected_id, on_output=on_output)
             if matched is not None:
                 return matched
+            if treat_eof_as_interrupted:
+                raise _StreamInterrupted("EOF")
+            logger.warning("Colab SSE stream ended before JSON-RPC response")
             raise ColabUnavailableError()
         stripped = line.rstrip(b"\r\n")
         if not stripped:
-            matched = _try_parse_sse_event(data_lines, expected_id)
+            matched = _try_parse_sse_event(data_lines, expected_id, on_output=on_output)
             data_lines = []
             if matched is not None:
                 return matched
@@ -837,7 +967,12 @@ def _read_sse_jsonrpc(
             data_lines.append(stripped[5:].lstrip(b" "))
 
 
-def _try_parse_sse_event(data_lines: list[bytes], expected_id: int) -> JsonDict | None:
+def _try_parse_sse_event(
+    data_lines: list[bytes],
+    expected_id: int,
+    *,
+    on_output: Callable[[str], None] | None = None,
+) -> JsonDict | None:
     if not data_lines:
         return None
     try:
@@ -852,10 +987,47 @@ def _try_parse_sse_event(data_lines: list[bytes], expected_id: int) -> JsonDict 
         return None
     if not isinstance(event_obj, dict):
         return None
+    if event_obj.get("method") == "notifications/progress":
+        params = event_obj.get("params")
+        if isinstance(params, dict):
+            msg = params.get("message")
+            if isinstance(msg, str) and on_output is not None:
+                for line in msg.splitlines():
+                    on_output(line)
+        return None
     event_id = event_obj.get("id")
     if type(event_id) is int and event_id == expected_id:
         return cast(JsonDict, event_obj)
     return None
+
+
+def _safe_exc_label(err: BaseException) -> str:
+    """Return exception class names only; never includes URLs, headers, or tokens."""
+    if isinstance(err, urllib.error.URLError) and isinstance(err.reason, BaseException):
+        return f"URLError({type(err.reason).__name__})"
+    return type(err).__name__
+
+
+def _is_connection_reset(err: BaseException) -> bool:
+    if isinstance(
+        err,
+        (
+            ConnectionResetError,
+            http.client.IncompleteRead,
+            http.client.RemoteDisconnected,
+        ),
+    ):
+        return True
+    if isinstance(err, urllib.error.URLError):
+        return isinstance(
+            err.reason,
+            (
+                ConnectionResetError,
+                http.client.IncompleteRead,
+                http.client.RemoteDisconnected,
+            ),
+        )
+    return False
 
 
 def _check_jsonrpc_id(msg: JsonDict, expected_id: int) -> None:
@@ -986,7 +1158,9 @@ def _parse_spec_key(key: JsonDict) -> tuple[RuntimeVariant, str, RuntimeShape]:
     )
 
 
-def _parse_runtime(raw: JsonDict) -> ColabRuntime:
+def _parse_runtime(
+    raw: JsonDict, *, include_connection_info: bool = True
+) -> ColabRuntime:
     name = raw.get("name")
     spec = raw.get("runtimeSpec")
     if not isinstance(name, str) or not name.startswith("runtimes/"):
@@ -999,11 +1173,12 @@ def _parse_runtime(raw: JsonDict) -> ColabRuntime:
     variant, accelerator, shape = _parse_spec_key(cast(JsonDict, spec))
 
     conn_info: RuntimeConnectionInfo | None = None
-    raw_conn = raw.get("connectionInfo")
-    if raw_conn is not None:
-        if not isinstance(raw_conn, dict):
-            raise ColabUnavailableError()
-        conn_info = _parse_connection_info(cast(JsonDict, raw_conn))
+    if include_connection_info:
+        raw_conn = raw.get("connectionInfo")
+        if raw_conn is not None:
+            if not isinstance(raw_conn, dict):
+                raise ColabUnavailableError()
+            conn_info = _parse_connection_info(cast(JsonDict, raw_conn))
 
     version_raw = raw.get("version")
     version = version_raw if isinstance(version_raw, str) and version_raw else None
