@@ -297,15 +297,15 @@ class ColabQuantizeRunner:
     ) -> _ExecutionOutcome:
         """Run `execute_code` until finished, streaming live `on_output` lines.
 
-        Logging deduplication rule: lines arriving live via `on_output`
-        (Colab SSE `notifications/progress`) are emitted immediately and
-        recorded in `emitted_lines`. When `execute_code` returns its final
-        `ExecutionResult.stdout`, any leading prefix matching `emitted_lines`
-        is skipped so lines are never duplicated after a re-attach.
+        Logging deduplication rule: each `execute_code` call keeps a cursor
+        into `emitted_lines` so replayed progress lines are skipped until the
+        first mismatch (and do not count as new output for the empty-re-attach
+        guard). When `execute_code` returns `ExecutionResult.stdout`, only an
+        exact leading `emitted_lines` prefix is stripped (O(n)); `emitted_lines`
+        is returned as `stdout_lines` so live and final lines are stored once.
         """
         session = f"quant-{uuid.uuid4().hex[:16]}"
         execution_id = str(uuid.uuid4())
-        stdout_lines: list[str] = []
         emitted_lines: list[str] = []
         was_truncated = False
         empty_immediate_reattaches = 0
@@ -314,12 +314,20 @@ class ColabQuantizeRunner:
             self._check_cancelled()
             self._check_deadline(deadline)
             call_started = self._clock()
-            streamed_this_call = False
+            replay_cursor: int | None = 0 if emitted_lines else None
+            new_output_this_call = False
 
             def _on_live_output(line: str) -> None:
-                nonlocal streamed_this_call
-                streamed_this_call = True
-                stdout_lines.append(line)
+                nonlocal replay_cursor, new_output_this_call
+                if (
+                    replay_cursor is not None
+                    and replay_cursor < len(emitted_lines)
+                    and line == emitted_lines[replay_cursor]
+                ):
+                    replay_cursor += 1
+                    return
+                replay_cursor = None
+                new_output_this_call = True
                 emitted_lines.append(line)
                 self._emit_log(line, secrets)
 
@@ -345,13 +353,14 @@ class ColabQuantizeRunner:
             was_truncated = was_truncated or res.is_output_truncated
 
             if res.stdout:
-                new_lines = res.stdout.splitlines()
-                stdout_lines.extend(new_lines)
-                unemitted = _drop_already_emitted_prefix(emitted_lines, new_lines)
+                unemitted = _strip_exact_prefix(emitted_lines, res.stdout.splitlines())
+                if unemitted:
+                    new_output_this_call = True
                 for line in unemitted:
                     emitted_lines.append(line)
                     self._emit_log(line, secrets)
             if res.stderr:
+                new_output_this_call = True
                 for line in res.stderr.splitlines():
                     self._emit_log(line, secrets)
 
@@ -372,12 +381,14 @@ class ColabQuantizeRunner:
 
             if res.finished:
                 return _ExecutionOutcome(
-                    stdout_lines=stdout_lines,
+                    stdout_lines=emitted_lines,
                     is_output_truncated=was_truncated,
                 )
 
-            has_new_output = streamed_this_call or bool(res.stdout or res.stderr)
-            if not has_new_output and call_elapsed < _IMMEDIATE_REATTACH_THRESHOLD_S:
+            if (
+                not new_output_this_call
+                and call_elapsed < _IMMEDIATE_REATTACH_THRESHOLD_S
+            ):
                 empty_immediate_reattaches += 1
                 if empty_immediate_reattaches >= self._max_empty_reattaches:
                     raise ColabExecutionError(
@@ -607,16 +618,14 @@ def _ensure_spec_eligible(spec: QuantizeSpec, runtime_specs: list[RuntimeSpec]) 
     )
 
 
-def _drop_already_emitted_prefix(emitted: list[str], incoming: list[str]) -> list[str]:
-    """Skip leading lines of `incoming` already emitted live via `on_output`."""
-    if not emitted or not incoming:
-        return incoming
-    if len(incoming) >= len(emitted) and incoming[: len(emitted)] == emitted:
+def _strip_exact_prefix(emitted: list[str], incoming: list[str]) -> list[str]:
+    """Strip `emitted` only when `incoming` starts with the exact `emitted` prefix."""
+    if (
+        emitted
+        and len(incoming) >= len(emitted)
+        and incoming[: len(emitted)] == emitted
+    ):
         return incoming[len(emitted) :]
-    max_overlap = min(len(emitted), len(incoming))
-    for k in range(max_overlap, 0, -1):
-        if emitted[-k:] == incoming[:k]:
-            return incoming[k:]
     return incoming
 
 

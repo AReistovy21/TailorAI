@@ -2,8 +2,12 @@
 
 import asyncio
 import logging
+import threading
 import time
+import uuid
+from collections import OrderedDict
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from flask import Blueprint, Flask, Response, current_app, jsonify
@@ -29,6 +33,8 @@ from app.lab.machines.colab.protocol import (
 SPECS_MAX_ATTEMPTS: int = 3
 SPECS_RETRY_SLEEP_S: float = 1.0
 SPECS_TOTAL_BUDGET_S: float = 8.0
+SPECS_CACHE_TTL_S: float = 30.0
+SPECS_CACHE_MAX_USERS: int = 256
 _SPECS_PER_ATTEMPT_TIMEOUT_S: float = 4.0
 
 blueprint = Blueprint(
@@ -57,8 +63,114 @@ class ColabSpecsResponse(ApiModel):
     specs: list[ColabSpecResponse]
 
 
+@dataclass(frozen=True)
+class _CachedSpecs:
+    reachable: bool
+    checked_at: datetime
+    specs: tuple[ColabSpecResponse, ...]
+    expires_at: float
+
+
+class _InFlightProbe:
+    def __init__(self) -> None:
+        self.event = threading.Event()
+        self.result: _CachedSpecs | None = None
+        self.error: BaseException | None = None
+
+
+class _SpecsProbeCache:
+    """Per-user 30 s bounded cache with single-flight deduplication."""
+
+    def __init__(
+        self,
+        *,
+        ttl_s: float = SPECS_CACHE_TTL_S,
+        max_entries: int = SPECS_CACHE_MAX_USERS,
+    ) -> None:
+        self._ttl_s = ttl_s
+        self._max_entries = max_entries
+        self._lock = threading.Lock()
+        self._entries: OrderedDict[uuid.UUID, _CachedSpecs] = OrderedDict()
+        self._inflight: dict[uuid.UUID, _InFlightProbe] = {}
+
+    def get_or_probe(
+        self,
+        user_id: uuid.UUID,
+        probe_fn: Callable[[], tuple[bool, list[RuntimeSpec]]],
+        *,
+        clock: Callable[[], float],
+    ) -> _CachedSpecs:
+        with self._lock:
+            cached = self._entries.get(user_id)
+            if cached is not None:
+                if clock() < cached.expires_at:
+                    self._entries.move_to_end(user_id)
+                    return cached
+                self._entries.pop(user_id, None)
+
+            inflight = self._inflight.get(user_id)
+            if inflight is None:
+                inflight = _InFlightProbe()
+                self._inflight[user_id] = inflight
+                is_leader = True
+            else:
+                is_leader = False
+
+        if not is_leader:
+            inflight.event.wait(timeout=SPECS_TOTAL_BUDGET_S + 2.0)
+            if inflight.error is not None:
+                raise inflight.error
+            if inflight.result is not None:
+                return inflight.result
+            return _CachedSpecs(
+                reachable=False,
+                checked_at=datetime.now(UTC),
+                specs=(),
+                expires_at=clock(),
+            )
+
+        try:
+            reachable, raw_specs = probe_fn()
+            items = (
+                tuple(
+                    ColabSpecResponse(
+                        variant=item.variant,
+                        accelerator=item.accelerator,
+                        shape=item.shape,
+                        eligible=item.is_eligible,
+                    )
+                    for item in raw_specs
+                )
+                if reachable
+                else ()
+            )
+            entry = _CachedSpecs(
+                reachable=reachable,
+                checked_at=datetime.now(UTC),
+                specs=items,
+                expires_at=clock() + self._ttl_s,
+            )
+        except BaseException as err:
+            with self._lock:
+                inflight.error = err
+                self._inflight.pop(user_id, None)
+                inflight.event.set()
+            raise
+
+        with self._lock:
+            self._entries[user_id] = entry
+            self._entries.move_to_end(user_id)
+            while len(self._entries) > self._max_entries:
+                self._entries.popitem(last=False)
+            inflight.result = entry
+            self._inflight.pop(user_id, None)
+            inflight.event.set()
+        return entry
+
+
 def register_colab_specs(app: Flask) -> None:
-    """Register the Colab runtime specs route onto `app`."""
+    """Register the Colab runtime specs route and its per-user cache onto `app`."""
+    app.extensions["colab_specs_cache"] = _SpecsProbeCache()
     app.register_blueprint(blueprint)
 
 
@@ -71,6 +183,14 @@ def _require_oauth_configured() -> tuple[ColabOAuthConfig, GoogleOAuthClient]:
             "Google Colab OAuth is not configured on this server.",
         )
     return config, client
+
+
+def _get_cache() -> _SpecsProbeCache:
+    cache: _SpecsProbeCache | None = current_app.extensions.get("colab_specs_cache")
+    if cache is None:
+        cache = _SpecsProbeCache()
+        current_app.extensions["colab_specs_cache"] = cache
+    return cache
 
 
 def _probe_specs_sync(
@@ -89,15 +209,9 @@ def _probe_specs_sync(
             api = api_builder(remaining)
             specs = api.list_runtime_specs()
             return True, specs
-        except ColabAuthError as err:
-            if err.message == "not connected":
-                raise
-            logger.warning(
-                "Colab specs probe auth failure (attempt %d/%d, %s)",
-                attempt + 1,
-                SPECS_MAX_ATTEMPTS,
-                type(err).__name__,
-            )
+        except ColabAuthError:
+            # Revoked grant / disconnected account must surface as 409 to reconnect.
+            raise
         except (ColabError, TimeoutError, OSError, ValueError) as err:
             logger.warning(
                 "Colab specs probe failed (attempt %d/%d, %s)",
@@ -123,7 +237,7 @@ def _probe_specs_sync(
 @blueprint.get("/specs")
 @require_login
 async def get_colab_specs() -> Response:
-    """Return eligible Colab runtime specs with a live reachability check."""
+    """Return eligible Colab runtime specs with a cached live reachability check."""
     _config, oauth_client = _require_oauth_configured()
     user_id = current_user().user_id
     cipher: TokenCipher | None = current_app.extensions["hf_token_cipher"]
@@ -154,6 +268,7 @@ async def get_colab_specs() -> Response:
     api_factory: Callable[[Callable[[], str]], ColabApi] | None = (
         current_app.extensions.get("colab_api_factory")
     )
+    cache = _get_cache()
 
     def _make_api(remaining_s: float) -> ColabApi:
         if api_factory is not None:
@@ -164,44 +279,37 @@ async def get_colab_specs() -> Response:
             retry_sleep_s=0.0,
         )
 
+    def _run_probe() -> tuple[bool, list[RuntimeSpec]]:
+        return _probe_specs_sync(_make_api, clock=clock, sleep=sleep)
+
     try:
-        reachable, raw_specs = await asyncio.wait_for(
+        cached = await asyncio.wait_for(
             asyncio.to_thread(
-                _probe_specs_sync,
-                _make_api,
+                cache.get_or_probe,
+                user_id,
+                _run_probe,
                 clock=clock,
-                sleep=sleep,
             ),
-            timeout=SPECS_TOTAL_BUDGET_S + 1.0,
+            timeout=SPECS_TOTAL_BUDGET_S + 2.0,
         )
-    except ColabAuthError as err:
-        if err.message == "not connected":
-            raise ConflictError(
-                "colab_not_connected",
-                "Google Colab is not connected for this account.",
-            ) from None
-        reachable, raw_specs = False, []
+    except ColabAuthError:
+        raise ConflictError(
+            "colab_not_connected",
+            "Google Colab authorization is no longer valid; reconnect Colab.",
+        ) from None
     except TimeoutError:
         logger.warning("Colab specs probe exceeded total budget")
-        reachable, raw_specs = False, []
+        cached = _CachedSpecs(
+            reachable=False,
+            checked_at=datetime.now(UTC),
+            specs=(),
+            expires_at=0.0,
+        )
 
-    items = (
-        [
-            ColabSpecResponse(
-                variant=item.variant,
-                accelerator=item.accelerator,
-                shape=item.shape,
-                eligible=item.is_eligible,
-            )
-            for item in raw_specs
-        ]
-        if reachable
-        else []
-    )
     body = ColabSpecsResponse(
-        reachable=reachable,
-        checked_at=datetime.now(UTC),
-        specs=items,
+        reachable=cached.reachable,
+        checked_at=cached.checked_at,
+        specs=list(cached.specs),
     )
     response = jsonify(body.model_dump(by_alias=True, mode="json"))
     response.headers["Cache-Control"] = "no-store"

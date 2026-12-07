@@ -270,6 +270,7 @@ class HttpColabApi:
                 {"name": f"runtimes/{clean_id}"},
                 timeout_s=self._request_timeout_s,
                 retry_connection_reset=True,
+                ignore_not_found_on_retry=True,
             )
         finally:
             with self._lock:
@@ -447,11 +448,13 @@ class HttpColabApi:
         treat_timeout_as_deadline: bool = False,
         treat_stream_drop_as_unfinished: bool = False,
         retry_connection_reset: bool = False,
+        ignore_not_found_on_retry: bool = False,
         on_output: Callable[[str], None] | None = None,
     ) -> JsonDict:
         max_attempts = (
             1 + DEFAULT_CONNECTION_RESET_RETRIES if retry_connection_reset else 1
         )
+        succeeded_attempt = 0
         for attempt in range(max_attempts):
             token = self._access_token_provider()
             if not token or not token.strip():
@@ -494,12 +497,21 @@ class HttpColabApi:
                     else:
                         raw_response = _read_bounded_bytes(response, MAX_JSON_BYTES)
                         message = _parse_jsonrpc_body(raw_response, req_id)
+                succeeded_attempt = attempt
                 break
             except _StreamInterrupted:
                 raise
             except urllib.error.HTTPError as err:
                 status = err.code
                 err.close()
+                if status == 404 and attempt > 0 and ignore_not_found_on_retry:
+                    logger.warning(
+                        "Colab MCP tool %s returned HTTP 404 on retry %d; "
+                        "treating as already completed",
+                        tool_name,
+                        attempt,
+                    )
+                    return {}
                 logger.warning(
                     "Colab MCP tool %s failed with HTTP %d", tool_name, status
                 )
@@ -515,6 +527,7 @@ class HttpColabApi:
                 raise ColabUnavailableError() from None
             except (
                 ConnectionResetError,
+                ConnectionAbortedError,
                 http.client.IncompleteRead,
                 http.client.RemoteDisconnected,
                 urllib.error.URLError,
@@ -523,6 +536,8 @@ class HttpColabApi:
                 ValueError,
             ) as err:
                 cause = _safe_exc_label(err)
+                if treat_stream_drop_as_unfinished and _is_connection_reset(err):
+                    raise _StreamInterrupted(cause) from None
                 if (
                     retry_connection_reset
                     and _is_connection_reset(err)
@@ -542,10 +557,15 @@ class HttpColabApi:
                 raise ColabUnavailableError() from None
 
         if "error" in message and message["error"] is not None:
-            _raise_for_jsonrpc_error(
-                message["error"],
-                treat_deadline_separately=treat_timeout_as_deadline,
-            )
+            try:
+                _raise_for_jsonrpc_error(
+                    message["error"],
+                    treat_deadline_separately=treat_timeout_as_deadline,
+                )
+            except ColabNotFoundError:
+                if succeeded_attempt > 0 and ignore_not_found_on_retry:
+                    return {}
+                raise
 
         result = message.get("result")
         if not isinstance(result, dict):
@@ -553,10 +573,15 @@ class HttpColabApi:
 
         result_dict = cast(JsonDict, result)
         if result_dict.get("isError") is True:
-            _raise_for_tool_error(
-                result_dict,
-                treat_deadline_separately=treat_timeout_as_deadline,
-            )
+            try:
+                _raise_for_tool_error(
+                    result_dict,
+                    treat_deadline_separately=treat_timeout_as_deadline,
+                )
+            except ColabNotFoundError:
+                if succeeded_attempt > 0 and ignore_not_found_on_retry:
+                    return {}
+                raise
 
         structured = result_dict.get("structuredContent")
         if isinstance(structured, dict):
@@ -939,6 +964,7 @@ def _read_sse_jsonrpc(
             line: bytes = resp.readline(remaining + 1)
         except (
             ConnectionResetError,
+            ConnectionAbortedError,
             http.client.IncompleteRead,
             http.client.RemoteDisconnected,
         ) as err:
@@ -1009,24 +1035,16 @@ def _safe_exc_label(err: BaseException) -> str:
 
 
 def _is_connection_reset(err: BaseException) -> bool:
-    if isinstance(
-        err,
-        (
-            ConnectionResetError,
-            http.client.IncompleteRead,
-            http.client.RemoteDisconnected,
-        ),
-    ):
+    drops = (
+        ConnectionResetError,
+        ConnectionAbortedError,
+        http.client.IncompleteRead,
+        http.client.RemoteDisconnected,
+    )
+    if isinstance(err, drops):
         return True
     if isinstance(err, urllib.error.URLError):
-        return isinstance(
-            err.reason,
-            (
-                ConnectionResetError,
-                http.client.IncompleteRead,
-                http.client.RemoteDisconnected,
-            ),
-        )
+        return isinstance(err.reason, drops)
     return False
 
 
