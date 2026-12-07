@@ -50,16 +50,14 @@ def token_matches(token: str, token_hash: str) -> bool:
 
 
 def machine_status(
-    machine: RemoteMachine, now: datetime | None = None
+    machine: RemoteMachine, now: datetime | None = None, is_busy: bool = False
 ) -> MachineStatus:
-    """`online` and `busy` arrive with the agent (P11.2)."""
+    """Derived from the agent's last call and whether it runs a job (P11.2)."""
     if machine.last_seen_at is None:
         return "pending"
-    return (
-        "offline"
-        if (now or datetime.now(UTC)) - machine.last_seen_at > OFFLINE_AFTER
-        else "online"
-    )
+    if (now or datetime.now(UTC)) - machine.last_seen_at > OFFLINE_AFTER:
+        return "offline"
+    return "busy" if is_busy else "online"
 
 
 async def get_by_token(session: AsyncSession, token: str) -> RemoteMachine | None:

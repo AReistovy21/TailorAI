@@ -3,6 +3,7 @@
 import asyncio
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from time import sleep
 
 from flask import Blueprint, Response, current_app, request, stream_with_context
@@ -10,7 +11,7 @@ from pydantic import BaseModel
 
 from app.core.auth.guard import current_user, require_login
 from app.core.errors import NotFoundError
-from app.core.jobs import service
+from app.core.jobs import remote, service
 from app.core.jobs.models import Job, JobLog
 from app.core.jobs.runner import JobRunner
 from app.core.jobs.schemas import (
@@ -80,6 +81,7 @@ async def stream_job(jobId: str) -> Response:  # noqa: N803  # matches the contr
 
 async def _load(owner_id: uuid.UUID, job_id: uuid.UUID) -> Job | None:
     async with get_core_session() as session:
+        await remote.reap_remote(session, datetime.now(UTC))
         return await service.get_job(session, owner_id, job_id)
 
 

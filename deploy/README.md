@@ -8,7 +8,7 @@ One origin, no cross-site cookies: Caddy serves the built client and proxies `/a
 3. Code: a read-only deploy key of the repository, then `sudo -u tailorai git clone <repo> /opt/tailorai`.
 4. `uv` for the `tailorai` user: `curl -LsSf https://astral.sh/uv/install.sh | sudo -u tailorai sh`.
 5. Node 24 and the pinned pi: install Node (nodesource), then `cd /opt/pi && npm install @earendil-works/pi-coding-agent@1.8.0`.
-6. Env file: copy `deploy/backend.env.example` to `/etc/tailorai/backend.env` (`root:tailorai`, mode 640) and fill it (DB password from Secrets Manager, a new `HF_TOKEN_KEY`, the invite list).
+6. Env file: copy `deploy/backend.env.example` to `/etc/tailorai/backend.env` (`root:tailorai`, mode 640) and fill it (DB password from Secrets Manager, a new `HF_TOKEN_KEY`, the invite list). `TRUSTED_PROXY_HOPS` must equal the number of proxies in front of the backend exactly (Caddy alone = 1): one too many lets a client fake its IP through `X-Forwarded-For` and dodge the per-IP limits (login, agent tokens); one too few puts every client behind the proxy's IP.
 7. Service: `cp deploy/tailorai-backend.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable tailorai-backend`.
 8. `cp deploy/Caddyfile` stays in `deploy/` (compose mounts it); then run `deploy/deploy.sh`.
 

@@ -1,9 +1,20 @@
 """Jobs whose progress their owner can follow (Core DB)."""
 
 import uuid
+from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import BigInteger, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.core import CoreBase, Timestamps
@@ -45,6 +56,13 @@ class Job(Timestamps, CoreBase):
     bytes_per_second: Mapped[int | None] = mapped_column(BigInteger)
     eta_seconds: Mapped[int | None] = mapped_column(BigInteger)
     error_code: Mapped[str | None] = mapped_column(String(100))
+    # Remote jobs (P11.2): what the agent runs, what it reports, and its liveness.
+    params: Mapped[dict[str, object]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb")
+    )
+    output: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class JobLog(CoreBase):

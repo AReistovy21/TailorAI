@@ -38,12 +38,14 @@ class MachineRead(ApiModel):
         )
 
     @classmethod
-    def from_remote(cls, machine: RemoteMachine) -> "MachineRead":
+    def from_remote(
+        cls, machine: RemoteMachine, is_busy: bool = False
+    ) -> "MachineRead":
         return cls(
             id=machine.id,
             name=machine.name,
             is_local=False,
-            status=service.machine_status(machine),
+            status=service.machine_status(machine, is_busy=is_busy),
             last_seen_at=machine.last_seen_at,
             hardware=machine.hardware,
         )
