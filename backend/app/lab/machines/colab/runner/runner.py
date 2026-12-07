@@ -1,8 +1,10 @@
-"""Colab quantization job runner (P11.8k part 3).
+"""Colab quantization job runner (P11.8k part 3, detached worker + short polls).
 
-Runs one public Hugging Face -> GGUF quantization on a temporary Colab runtime,
-re-attaching across 600 s execute_code cutoffs, streaming logs, downloading the
-artifact into a fresh per-job subfolder, and always deleting the runtime.
+Runs one public Hugging Face -> GGUF quantization as a detached process on a
+temporary Colab runtime, polling log byte offsets with short `execute_code`
+calls (avoiding Colab's ~5-minute stream cutoff and KeyboardInterrupt on
+re-attach), downloading the GGUF into a fresh per-job subfolder, and always
+deleting the runtime in `finally`.
 
 Trust boundary: local SHA-256 verification only proves the file transfer from
 Colab arrived intact (because the expected hash originates from the same
@@ -18,6 +20,7 @@ import logging
 import re
 import time
 import uuid
+from collections import deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,10 +42,13 @@ from app.lab.machines.colab.protocol import (
     RuntimeVariant,
 )
 from app.lab.machines.colab.runner.script import (
+    POLL_MARKER,
+    REMOTE_ERROR_PATH,
     REMOTE_RESULT_PATH,
     REMOTE_WORK_DIR,
-    RESULT_PREFIX,
-    build_quantize_script,
+    build_kill_script,
+    build_launcher_script,
+    build_poll_script,
 )
 from app.lab.machines.colab.runner.spec import (
     QuantizeSpec,
@@ -51,11 +57,11 @@ from app.lab.machines.colab.runner.spec import (
 )
 
 DEFAULT_TIMEOUT_S: float = 3 * 60 * 60  # 3 hours overall run limit
-DEFAULT_REATTACH_SLEEP_S: float = 5.0
-DEFAULT_MAX_EMPTY_REATTACHES: int = 20
-_IMMEDIATE_REATTACH_THRESHOLD_S: float = 5.0
+DEFAULT_POLL_INTERVAL_S: float = 10.0
+DEFAULT_MAX_FAILED_POLLS: int = 30
 _HASH_CHUNK_BYTES: int = 1024 * 1024
 _MAX_USER_MESSAGE_LEN: int = 300
+_TAIL_LINES_CAP: int = 20
 _SHA256_RE: re.Pattern[str] = re.compile(r"\A[0-9a-f]{64}\Z")
 _SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(?i)(Bearer\s+)[^\s\"',;]+"),
@@ -77,6 +83,7 @@ _SCRIPT_LEAK_MARKERS: tuple[str, ...] = (
     "LLAMA_CPP_TAG =",
     "snapshot_download(",
     "def _find_quantize_binary(",
+    "WORKER_SOURCE =",
 )
 
 logger = logging.getLogger(__name__)
@@ -125,9 +132,12 @@ class ColabIntegrityError(ColabError):
 
 
 @dataclass(frozen=True)
-class _ExecutionOutcome:
-    stdout_lines: list[str]
-    is_output_truncated: bool
+class _PollStatus:
+    offset: int
+    alive: bool
+    has_result: bool
+    has_error: bool
+    log: str
 
 
 @dataclass(frozen=True)
@@ -141,9 +151,11 @@ class _ParsedResult:
 class ColabQuantizeRunner:
     """Execute one public-model quantization job on Google Colab and verify transfer.
 
-    SHA-256 verification only proves the downloaded GGUF arrived intact (the
-    expected hash comes from the same untrusted Colab runtime), not that the
-    GGUF matches the original Hugging Face weights.
+    The pipeline runs in a detached OS process on the runtime and is monitored
+    via short offset-based poll calls. SHA-256 verification only proves the
+    downloaded GGUF arrived intact (the expected hash comes from the same
+    untrusted Colab runtime), not that the GGUF matches the original Hugging
+    Face weights.
     """
 
     def __init__(
@@ -156,15 +168,15 @@ class ColabQuantizeRunner:
         timeout_s: float = DEFAULT_TIMEOUT_S,
         clock: Callable[[], float] | None = None,
         sleep: Callable[[float], None] | None = None,
-        reattach_sleep_s: float = DEFAULT_REATTACH_SLEEP_S,
-        max_empty_reattaches: int = DEFAULT_MAX_EMPTY_REATTACHES,
+        poll_interval_s: float = DEFAULT_POLL_INTERVAL_S,
+        max_failed_polls: int = DEFAULT_MAX_FAILED_POLLS,
     ) -> None:
         if timeout_s <= 0:
             raise ValueError("timeout_s must be positive")
-        if reattach_sleep_s < 0:
-            raise ValueError("reattach_sleep_s must be non-negative")
-        if max_empty_reattaches < 1:
-            raise ValueError("max_empty_reattaches must be at least 1")
+        if poll_interval_s < 0:
+            raise ValueError("poll_interval_s must be non-negative")
+        if max_failed_polls < 1:
+            raise ValueError("max_failed_polls must be at least 1")
         self._api = api
         self._log = log
         self._is_cancelled = is_cancelled
@@ -176,23 +188,23 @@ class ColabQuantizeRunner:
         self._sleep: Callable[[float], None] = (
             sleep if sleep is not None else time.sleep
         )
-        self._reattach_sleep_s = reattach_sleep_s
-        self._max_empty_reattaches = max_empty_reattaches
+        self._poll_interval_s = poll_interval_s
+        self._max_failed_polls = max_failed_polls
 
     def run(self, spec: QuantizeSpec) -> RunResult:
-        """Provision a Colab runtime, run quantization, download and verify GGUF."""
+        """Provision a Colab runtime, run detached quantization, download GGUF."""
         self._check_cancelled()
         deadline = self._clock() + self._timeout_s
         expected_filename = output_filename_for_spec(spec)
         expected_remote_path = f"{REMOTE_WORK_DIR}/{expected_filename}"
-        script = build_quantize_script(spec)
+        launcher_script = build_launcher_script(spec)
         host_paths = _collect_host_paths(self._dest_dir)
         secrets: set[str] = set()
 
-        runtime_specs = self._list_runtime_specs(secrets, host_paths, script)
+        runtime_specs = self._list_runtime_specs(secrets, host_paths, launcher_script)
         _ensure_spec_eligible(spec, runtime_specs)
 
-        runtime = self._create_runtime(spec, secrets, host_paths, script)
+        runtime = self._create_runtime(spec, secrets, host_paths, launcher_script)
         try:
             if runtime.connection_info is not None and runtime.connection_info.token:
                 secrets.add(runtime.connection_info.token)
@@ -203,25 +215,33 @@ class ColabQuantizeRunner:
                 secrets,
             )
 
-            outcome = self._execute_until_finished(
+            session = f"quant-{uuid.uuid4().hex[:16]}"
+            self._launch_worker(
                 runtime,
-                script,
+                session,
+                launcher_script,
+                secrets=secrets,
+                host_paths=host_paths,
+            )
+            self._poll_until_finished(
+                runtime,
+                session,
                 deadline=deadline,
                 secrets=secrets,
                 host_paths=host_paths,
+                script_body=launcher_script,
             )
             self._check_cancelled()
             self._check_deadline(deadline)
 
             parsed = self._fetch_result_metadata(
                 runtime,
-                outcome,
                 expected_remote_path=expected_remote_path,
                 expected_filename=expected_filename,
                 max_bytes=spec.max_bytes,
                 secrets=secrets,
                 host_paths=host_paths,
-                script=script,
+                script=launcher_script,
             )
             return self._download_and_verify(
                 runtime,
@@ -230,7 +250,7 @@ class ColabQuantizeRunner:
                 deadline=deadline,
                 secrets=secrets,
                 host_paths=host_paths,
-                script=script,
+                script=launcher_script,
             )
         finally:
             self._cleanup_runtime(runtime.runtime_id, secrets)
@@ -280,89 +300,112 @@ class ColabQuantizeRunner:
             raise _map_colab_error(
                 err, secrets=secrets, host_paths=host_paths, script_body=script
             ) from None
-        except Exception as err:  # noqa: BLE001  # never leak raw transport/host exceptions
+        except Exception as err:  # noqa: BLE001  # never leak raw transport exceptions
             logger.warning("Colab create_runtime failed (%s)", type(err).__name__)
             raise ColabUnavailableError(
                 "Could not provision a Google Colab runtime right now."
             ) from None
 
-    def _execute_until_finished(
+    def _launch_worker(
         self,
         runtime: ColabRuntime,
-        script: str,
+        session: str,
+        launcher_script: str,
+        *,
+        secrets: set[str],
+        host_paths: tuple[str, ...],
+    ) -> None:
+        self._check_cancelled()
+        try:
+            res: ExecutionResult = self._api.execute_code(
+                runtime.runtime_id,
+                session,
+                launcher_script,
+                str(uuid.uuid4()),
+            )
+        except ColabError as err:
+            raise _map_colab_error(
+                err,
+                secrets=secrets,
+                host_paths=host_paths,
+                script_body=launcher_script,
+            ) from None
+        except Exception as err:  # noqa: BLE001
+            logger.warning("Colab launcher failed (%s)", type(err).__name__)
+            raise ColabUnavailableError(
+                "Could not start quantization worker on Google Colab."
+            ) from None
+
+        if res.execution_error is not None:
+            raw_detail = (
+                f"{res.execution_error.name}: {res.execution_error.value}".strip(": ")
+            )
+            safe_detail = _sanitize_user_message(
+                raw_detail,
+                fallback="Failed to launch remote quantization worker.",
+                extra_secrets=secrets,
+                host_paths=host_paths,
+                script_body=launcher_script,
+            )
+            raise ColabExecutionError(f"Colab launcher failed: {safe_detail}")
+        if not res.finished:
+            raise ColabExecutionError("Colab launcher did not complete.")
+
+    def _poll_until_finished(
+        self,
+        runtime: ColabRuntime,
+        session: str,
         *,
         deadline: float,
         secrets: set[str],
         host_paths: tuple[str, ...],
-    ) -> _ExecutionOutcome:
-        """Run `execute_code` until finished, streaming live `on_output` lines.
+        script_body: str,
+    ) -> None:
+        offset = 0
+        partial_line = ""
+        tail_lines: deque[str] = deque(maxlen=_TAIL_LINES_CAP)
+        consecutive_failed_polls = 0
 
-        Logging deduplication rule: each `execute_code` call keeps a cursor
-        into `emitted_lines` so replayed progress lines are skipped until the
-        first mismatch (and do not count as new output for the empty-re-attach
-        guard). When `execute_code` returns `ExecutionResult.stdout`, only an
-        exact leading `emitted_lines` prefix is stripped (O(n)); `emitted_lines`
-        is returned as `stdout_lines` so live and final lines are stored once.
-        """
-        session = f"quant-{uuid.uuid4().hex[:16]}"
-        execution_id = str(uuid.uuid4())
-        emitted_lines: list[str] = []
-        was_truncated = False
-        empty_immediate_reattaches = 0
-
-        while True:
-            self._check_cancelled()
-            self._check_deadline(deadline)
-            call_started = self._clock()
-            replay_cursor: int | None = 0 if emitted_lines else None
-            new_output_this_call = False
-
-            def _on_live_output(line: str) -> None:
-                nonlocal replay_cursor, new_output_this_call
-                if (
-                    replay_cursor is not None
-                    and replay_cursor < len(emitted_lines)
-                    and line == emitted_lines[replay_cursor]
-                ):
-                    replay_cursor += 1
-                    return
-                replay_cursor = None
-                new_output_this_call = True
-                emitted_lines.append(line)
+        def _flush_partial() -> None:
+            nonlocal partial_line
+            if partial_line:
+                line = partial_line.rstrip("\r")
+                partial_line = ""
+                tail_lines.append(line)
                 self._emit_log(line, secrets)
 
+        while True:
+            if self._is_cancelled():
+                self._kill_worker(runtime.runtime_id, session)
+                raise ColabCancelledError()
+            if self._clock() >= deadline:
+                self._kill_worker(runtime.runtime_id, session)
+                raise ColabTimeoutError()
+
+            poll_script = build_poll_script(offset)
             try:
                 res: ExecutionResult = self._api.execute_code(
                     runtime.runtime_id,
                     session,
-                    script,
-                    execution_id,
-                    on_output=_on_live_output,
+                    poll_script,
+                    str(uuid.uuid4()),
                 )
-            except ColabError as err:
+            except (ColabAuthError, ColabNotFoundError, ColabQuotaError) as err:
                 raise _map_colab_error(
-                    err, secrets=secrets, host_paths=host_paths, script_body=script
+                    err,
+                    secrets=secrets,
+                    host_paths=host_paths,
+                    script_body=script_body,
                 ) from None
-            except Exception as err:  # noqa: BLE001
-                logger.warning("Colab execute_code failed (%s)", type(err).__name__)
-                raise ColabUnavailableError(
-                    "Lost connection while executing on Google Colab."
-                ) from None
-
-            call_elapsed = self._clock() - call_started
-            was_truncated = was_truncated or res.is_output_truncated
-
-            if res.stdout:
-                unemitted = _strip_exact_prefix(emitted_lines, res.stdout.splitlines())
-                if unemitted:
-                    new_output_this_call = True
-                for line in unemitted:
-                    emitted_lines.append(line)
-                    self._emit_log(line, secrets)
-            if res.stderr:
-                new_output_this_call = True
-                for line in res.stderr.splitlines():
-                    self._emit_log(line, secrets)
+            except (ColabError, Exception) as err:  # noqa: BLE001
+                logger.warning("Colab poll call failed (%s)", type(err).__name__)
+                consecutive_failed_polls += 1
+                if consecutive_failed_polls >= self._max_failed_polls:
+                    raise ColabUnavailableError(
+                        "Lost contact with Google Colab after repeated failed polls."
+                    ) from None
+                self._sleep_before_next_poll(runtime.runtime_id, session, deadline)
+                continue
 
             if res.execution_error is not None:
                 raw_detail = (
@@ -372,48 +415,129 @@ class ColabQuantizeRunner:
                 )
                 safe_detail = _sanitize_user_message(
                     raw_detail,
-                    fallback="Remote quantization script raised an error.",
+                    fallback="Colab poll script failed.",
                     extra_secrets=secrets,
                     host_paths=host_paths,
-                    script_body=script,
+                    script_body=script_body,
                 )
-                raise ColabExecutionError(f"Colab execution failed: {safe_detail}")
+                raise ColabExecutionError(f"Colab poll failed: {safe_detail}")
 
-            if res.finished:
-                return _ExecutionOutcome(
-                    stdout_lines=emitted_lines,
-                    is_output_truncated=was_truncated,
-                )
-
-            if (
-                not new_output_this_call
-                and call_elapsed < _IMMEDIATE_REATTACH_THRESHOLD_S
-            ):
-                empty_immediate_reattaches += 1
-                if empty_immediate_reattaches >= self._max_empty_reattaches:
-                    raise ColabExecutionError(
-                        "Colab execute_code stopped making progress after "
-                        "repeated empty re-attaches."
+            status = _parse_poll_status(res.stdout) if res.finished else None
+            if status is None:
+                consecutive_failed_polls += 1
+                if consecutive_failed_polls >= self._max_failed_polls:
+                    raise ColabUnavailableError(
+                        "Lost contact with Google Colab after repeated failed polls."
                     )
-            else:
-                empty_immediate_reattaches = 0
+                self._sleep_before_next_poll(runtime.runtime_id, session, deadline)
+                continue
 
-            self._check_cancelled()
-            remaining = deadline - self._clock()
-            if remaining <= 0:
-                raise ColabTimeoutError()
+            consecutive_failed_polls = 0
+            offset = max(offset, status.offset)
 
-            self._emit_log(
-                "Colab execute_code hit deadline cutoff; re-attaching...",
-                secrets,
+            if status.log:
+                chunk = partial_line + status.log
+                parts = chunk.split("\n")
+                partial_line = parts.pop()
+                for raw_line in parts:
+                    line = raw_line.rstrip("\r")
+                    tail_lines.append(line)
+                    self._emit_log(line, secrets)
+
+            if status.has_result:
+                _flush_partial()
+                return
+
+            if status.has_error:
+                _flush_partial()
+                error_msg = self._read_worker_error(
+                    runtime,
+                    secrets=secrets,
+                    host_paths=host_paths,
+                    script=script_body,
+                )
+                raise ColabExecutionError(f"Colab quantization failed: {error_msg}")
+
+            if not status.alive:
+                _flush_partial()
+                tail_text = " | ".join(line for line in tail_lines if line.strip())
+                safe_tail = _sanitize_user_message(
+                    tail_text,
+                    fallback="Remote worker exited unexpectedly without output.",
+                    extra_secrets=secrets,
+                    host_paths=host_paths,
+                    script_body=script_body,
+                )
+                raise ColabExecutionError(
+                    f"Colab worker exited without writing result: {safe_tail}"
+                )
+
+            self._sleep_before_next_poll(runtime.runtime_id, session, deadline)
+
+    def _sleep_before_next_poll(
+        self, runtime_id: str, session: str, deadline: float
+    ) -> None:
+        if self._is_cancelled():
+            self._kill_worker(runtime_id, session)
+            raise ColabCancelledError()
+        remaining = deadline - self._clock()
+        if remaining <= 0:
+            self._kill_worker(runtime_id, session)
+            raise ColabTimeoutError()
+        if self._poll_interval_s > 0:
+            self._sleep(min(self._poll_interval_s, remaining))
+
+    def _kill_worker(self, runtime_id: str, session: str) -> None:
+        try:
+            self._api.execute_code(
+                runtime_id,
+                session,
+                build_kill_script(),
+                str(uuid.uuid4()),
             )
-            if self._reattach_sleep_s > 0:
-                self._sleep(min(self._reattach_sleep_s, remaining))
+        except Exception as err:  # noqa: BLE001  # best-effort before delete_runtime
+            logger.warning(
+                "Best-effort worker kill failed on runtime %s (%s)",
+                runtime_id,
+                type(err).__name__,
+            )
+
+    def _read_worker_error(
+        self,
+        runtime: ColabRuntime,
+        *,
+        secrets: set[str],
+        host_paths: tuple[str, ...],
+        script: str,
+    ) -> str:
+        fallback = "Remote quantization script raised an error."
+        try:
+            raw = self._api.download(runtime.runtime_id, REMOTE_ERROR_PATH)
+        except Exception as err:  # noqa: BLE001
+            logger.warning("Could not download error.json (%s)", type(err).__name__)
+            return fallback
+        try:
+            parsed = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            return fallback
+        if not isinstance(parsed, dict):
+            return fallback
+        data = cast(dict[str, object], parsed)
+        name = data.get("name")
+        message = data.get("message")
+        pieces = [p for p in (name, message) if isinstance(p, str) and p.strip()]
+        raw_detail = ": ".join(pieces)
+        return _sanitize_user_message(
+            raw_detail,
+            fallback=fallback,
+            extra_secrets=secrets,
+            host_paths=host_paths,
+            script_body=script,
+        )
 
     def _fetch_result_metadata(
         self,
         runtime: ColabRuntime,
-        outcome: _ExecutionOutcome,
         *,
         expected_remote_path: str,
         expected_filename: str,
@@ -422,42 +546,26 @@ class ColabQuantizeRunner:
         host_paths: tuple[str, ...],
         script: str,
     ) -> _ParsedResult:
-        if outcome.is_output_truncated:
-            self._emit_log(
-                "Colab stdout was truncated; reading remote result metadata file.",
-                secrets,
-            )
-
-        raw_result_file: bytes | None = None
         try:
             raw_result_file = self._api.download(runtime.runtime_id, REMOTE_RESULT_PATH)
-        except ColabNotFoundError:
-            raw_result_file = None
         except ColabError as err:
             raise _map_colab_error(
                 err, secrets=secrets, host_paths=host_paths, script_body=script
             ) from None
-        except Exception:  # noqa: BLE001
+        except Exception as err:  # noqa: BLE001
+            logger.warning("Could not download result.json (%s)", type(err).__name__)
             raise ColabUnavailableError(
                 "Could not read quantization result metadata from Google Colab."
             ) from None
 
-        if raw_result_file is not None:
-            try:
-                raw_json = raw_result_file.decode("utf-8").strip()
-            except UnicodeDecodeError:
-                raise ColabExecutionError(
-                    "Colab quantization returned malformed RESULT JSON."
-                ) from None
-            return _parse_result_json(
-                raw_json,
-                expected_remote_path=expected_remote_path,
-                expected_filename=expected_filename,
-                max_bytes=max_bytes,
-            )
-
-        return _parse_result_line(
-            outcome.stdout_lines,
+        try:
+            raw_json = raw_result_file.decode("utf-8").strip()
+        except UnicodeDecodeError:
+            raise ColabExecutionError(
+                "Colab quantization returned malformed RESULT JSON."
+            ) from None
+        return _parse_result_json(
+            raw_json,
             expected_remote_path=expected_remote_path,
             expected_filename=expected_filename,
             max_bytes=max_bytes,
@@ -520,7 +628,8 @@ class ColabQuantizeRunner:
                     "colab_io_error",
                     "Could not write the downloaded GGUF file locally.",
                 ) from None
-            except Exception:  # noqa: BLE001
+            except Exception as err:  # noqa: BLE001
+                logger.warning("Colab download_to failed (%s)", type(err).__name__)
                 raise ColabUnavailableError(
                     "Failed to download the quantized GGUF from Google Colab."
                 ) from None
@@ -618,36 +727,41 @@ def _ensure_spec_eligible(spec: QuantizeSpec, runtime_specs: list[RuntimeSpec]) 
     )
 
 
-def _strip_exact_prefix(emitted: list[str], incoming: list[str]) -> list[str]:
-    """Strip `emitted` only when `incoming` starts with the exact `emitted` prefix."""
-    if (
-        emitted
-        and len(incoming) >= len(emitted)
-        and incoming[: len(emitted)] == emitted
-    ):
-        return incoming[len(emitted) :]
-    return incoming
-
-
-def _parse_result_line(
-    stdout_lines: list[str],
-    *,
-    expected_remote_path: str,
-    expected_filename: str,
-    max_bytes: int,
-) -> _ParsedResult:
-    non_empty = [line.strip() for line in stdout_lines if line.strip()]
-    if not non_empty or not non_empty[-1].startswith(RESULT_PREFIX):
-        raise ColabExecutionError(
-            "Colab quantization finished without a valid RESULT output."
+def _parse_poll_status(stdout: str) -> _PollStatus | None:
+    for line in reversed(stdout.splitlines()):
+        stripped = line.strip()
+        if not stripped.startswith(POLL_MARKER):
+            continue
+        raw_json = stripped[len(POLL_MARKER) :]
+        try:
+            parsed = json.loads(raw_json)
+        except ValueError:
+            return None
+        if not isinstance(parsed, dict):
+            return None
+        data = cast(dict[str, object], parsed)
+        offset = data.get("offset")
+        alive = data.get("alive")
+        has_result = data.get("has_result")
+        has_error = data.get("has_error")
+        log = data.get("log")
+        if (
+            type(offset) is not int
+            or offset < 0
+            or not isinstance(alive, bool)
+            or not isinstance(has_result, bool)
+            or not isinstance(has_error, bool)
+            or not isinstance(log, str)
+        ):
+            return None
+        return _PollStatus(
+            offset=offset,
+            alive=alive,
+            has_result=has_result,
+            has_error=has_error,
+            log=log,
         )
-    raw_json = non_empty[-1][len(RESULT_PREFIX) :]
-    return _parse_result_json(
-        raw_json,
-        expected_remote_path=expected_remote_path,
-        expected_filename=expected_filename,
-        max_bytes=max_bytes,
-    )
+    return None
 
 
 def _parse_result_json(

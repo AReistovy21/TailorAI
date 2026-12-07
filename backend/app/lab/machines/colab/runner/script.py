@@ -1,8 +1,8 @@
-"""Python script builder for remote GGUF quantization inside Google Colab.
+"""Python script builders for detached GGUF quantization inside Google Colab.
 
-Every value coming from `QuantizeSpec` (including the locally computed output
-filename) is emitted strictly as a JSON literal at the top of the script;
-nothing from the spec is ever string-formatted into code.
+Every value coming from `QuantizeSpec`, the locally computed output filename,
+or poll byte offsets is emitted strictly as a JSON literal at the top of each
+script; nothing from user input is ever string-formatted into code.
 """
 
 import json
@@ -13,16 +13,30 @@ LLAMA_CPP_REPO: str = "https://github.com/ggml-org/llama.cpp.git"
 # Pinned release tag verified on ggml-org/llama.cpp so builds stay reproducible.
 LLAMA_CPP_TAG: str = "b13046"
 REMOTE_WORK_DIR: str = "tailorai_quant"
+REMOTE_WORKER_PATH: str = f"{REMOTE_WORK_DIR}/worker.py"
+REMOTE_LOG_PATH: str = f"{REMOTE_WORK_DIR}/worker.log"
+REMOTE_PID_PATH: str = f"{REMOTE_WORK_DIR}/pid"
 REMOTE_RESULT_PATH: str = f"{REMOTE_WORK_DIR}/result.json"
+REMOTE_ERROR_PATH: str = f"{REMOTE_WORK_DIR}/error.json"
 RESULT_PREFIX: str = "RESULT "
+POLL_MARKER: str = "POLL_STATUS "
+DEFAULT_POLL_MAX_BYTES: int = 256 * 1024
 
-_SCRIPT_BODY: str = """import hashlib
+_WORKER_BODY: str = """import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+
+def _write_json_atomic(path: Path, payload: dict[str, object]) -> str:
+    encoded = json.dumps(payload, sort_keys=True)
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    tmp_path.write_text(encoded + "\\n", encoding="utf-8")
+    os.replace(tmp_path, path)
+    return encoded
 
 
 def _run(
@@ -220,17 +234,139 @@ def _main() -> None:
                 break
             hasher.update(chunk)
 
-    payload = {
+    payload: dict[str, object] = {
         "file": out_rel.as_posix(),
         "size": size,
         "sha256": hasher.hexdigest(),
     }
-    encoded = json.dumps(payload, sort_keys=True)
-    result_path.write_text(encoded + "\\n", encoding="utf-8")
+    encoded = _write_json_atomic(result_path, payload)
     print("RESULT " + encoded, flush=True)
 
 
-_main()
+try:
+    _main()
+except Exception as _exc:
+    Path(WORK_DIR).mkdir(parents=True, exist_ok=True)
+    _write_json_atomic(
+        Path(ERROR_PATH),
+        {"name": type(_exc).__name__, "message": str(_exc)[:300]},
+    )
+    raise
+"""
+
+_LAUNCHER_BODY: str = """import os
+import subprocess
+import sys
+from pathlib import Path
+
+work_dir = Path(WORK_DIR)
+work_dir.mkdir(parents=True, exist_ok=True)
+for stale in (RESULT_PATH, ERROR_PATH, PID_PATH):
+    Path(stale).unlink(missing_ok=True)
+
+worker_path = Path(WORKER_PATH)
+worker_path.write_text(WORKER_SOURCE, encoding="utf-8")
+
+with Path(LOG_PATH).open("wb") as log_fh:
+    proc = subprocess.Popen(
+        [sys.executable, "-u", str(worker_path)],
+        stdin=subprocess.DEVNULL,
+        stdout=log_fh,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+        close_fds=True,
+    )
+
+pid_tmp = Path(PID_PATH + ".tmp")
+pid_tmp.write_text(f"{proc.pid}\\n", encoding="utf-8")
+os.replace(pid_tmp, Path(PID_PATH))
+print(f"LAUNCHED {proc.pid}", flush=True)
+"""
+
+_POLL_BODY: str = """import json
+import os
+from pathlib import Path
+
+
+def _is_pid_alive(pid_path: Path) -> bool:
+    if not pid_path.is_file():
+        return False
+    try:
+        pid = int(pid_path.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if hasattr(os, "waitpid") and hasattr(os, "WNOHANG"):
+        try:
+            waited_pid, _status = os.waitpid(pid, os.WNOHANG)
+            if waited_pid == pid:
+                return False
+        except ChildProcessError:
+            pass
+        except OSError:
+            pass
+    proc_stat = Path(f"/proc/{pid}/stat")
+    if proc_stat.is_file():
+        try:
+            stat_text = proc_stat.read_text(encoding="utf-8", errors="replace")
+            rparen = stat_text.rfind(")")
+            if rparen != -1:
+                fields = stat_text[rparen + 2 :].split()
+                if fields and fields[0] == "Z":
+                    return False
+        except OSError:
+            pass
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+log_path = Path(LOG_PATH)
+new_offset = LOG_OFFSET
+text = ""
+if log_path.is_file():
+    with log_path.open("rb") as fh:
+        fh.seek(LOG_OFFSET)
+        raw = fh.read(MAX_READ_BYTES)
+    if len(raw) == MAX_READ_BYTES and b"\\n" in raw:
+        raw = raw[: raw.rfind(b"\\n") + 1]
+    new_offset = LOG_OFFSET + len(raw)
+    text = raw.decode("utf-8", errors="replace")
+
+status = {
+    "offset": new_offset,
+    "alive": _is_pid_alive(Path(PID_PATH)),
+    "has_result": Path(RESULT_PATH).is_file(),
+    "has_error": Path(ERROR_PATH).is_file(),
+    "log": text,
+}
+print("POLL_STATUS " + json.dumps(status, sort_keys=True), flush=True)
+"""
+
+_KILL_BODY: str = """import os
+import signal
+from pathlib import Path
+
+pid_path = Path(PID_PATH)
+if pid_path.is_file():
+    try:
+        pid = int(pid_path.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        pid = 0
+    if pid > 0:
+        try:
+            if hasattr(os, "killpg"):
+                os.killpg(pid, signal.SIGTERM)
+            else:
+                os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+print("KILLED", flush=True)
 """
 
 
@@ -240,7 +376,7 @@ def build_quantize_script(
     llama_cpp_repo: str = LLAMA_CPP_REPO,
     llama_cpp_tag: str = LLAMA_CPP_TAG,
 ) -> str:
-    """Build the self-contained Python script executed on the Colab kernel."""
+    """Build the self-contained worker script run as a detached process on Colab."""
     output_filename = output_filename_for_spec(spec)
     header = "\n".join(
         (
@@ -250,8 +386,65 @@ def build_quantize_script(
             f"OUTPUT_FILENAME = {json.dumps(output_filename, ensure_ascii=True)}",
             f"WORK_DIR = {json.dumps(REMOTE_WORK_DIR, ensure_ascii=True)}",
             f"RESULT_PATH = {json.dumps(REMOTE_RESULT_PATH, ensure_ascii=True)}",
+            f"ERROR_PATH = {json.dumps(REMOTE_ERROR_PATH, ensure_ascii=True)}",
             f"LLAMA_CPP_REPO = {json.dumps(llama_cpp_repo, ensure_ascii=True)}",
             f"LLAMA_CPP_TAG = {json.dumps(llama_cpp_tag, ensure_ascii=True)}",
         )
     )
-    return f"{header}\n\n{_SCRIPT_BODY}"
+    return f"{header}\n\n{_WORKER_BODY}"
+
+
+def build_launcher_script(
+    spec: QuantizeSpec,
+    *,
+    llama_cpp_repo: str = LLAMA_CPP_REPO,
+    llama_cpp_tag: str = LLAMA_CPP_TAG,
+    worker_source_override: str | None = None,
+) -> str:
+    """Build the short launcher call that writes and starts the detached worker."""
+    worker_source = (
+        worker_source_override
+        if worker_source_override is not None
+        else build_quantize_script(
+            spec,
+            llama_cpp_repo=llama_cpp_repo,
+            llama_cpp_tag=llama_cpp_tag,
+        )
+    )
+    header = "\n".join(
+        (
+            f"WORK_DIR = {json.dumps(REMOTE_WORK_DIR, ensure_ascii=True)}",
+            f"WORKER_PATH = {json.dumps(REMOTE_WORKER_PATH, ensure_ascii=True)}",
+            f"LOG_PATH = {json.dumps(REMOTE_LOG_PATH, ensure_ascii=True)}",
+            f"PID_PATH = {json.dumps(REMOTE_PID_PATH, ensure_ascii=True)}",
+            f"RESULT_PATH = {json.dumps(REMOTE_RESULT_PATH, ensure_ascii=True)}",
+            f"ERROR_PATH = {json.dumps(REMOTE_ERROR_PATH, ensure_ascii=True)}",
+            f"WORKER_SOURCE = {json.dumps(worker_source, ensure_ascii=True)}",
+        )
+    )
+    return f"{header}\n\n{_LAUNCHER_BODY}"
+
+
+def build_poll_script(offset: int, *, max_bytes: int = DEFAULT_POLL_MAX_BYTES) -> str:
+    """Build a tiny poll call reading worker log bytes starting at `offset`."""
+    if offset < 0:
+        raise ValueError("offset must be non-negative")
+    if max_bytes <= 0:
+        raise ValueError("max_bytes must be positive")
+    header = "\n".join(
+        (
+            f"LOG_OFFSET = {json.dumps(offset)}",
+            f"MAX_READ_BYTES = {json.dumps(max_bytes)}",
+            f"LOG_PATH = {json.dumps(REMOTE_LOG_PATH, ensure_ascii=True)}",
+            f"PID_PATH = {json.dumps(REMOTE_PID_PATH, ensure_ascii=True)}",
+            f"RESULT_PATH = {json.dumps(REMOTE_RESULT_PATH, ensure_ascii=True)}",
+            f"ERROR_PATH = {json.dumps(REMOTE_ERROR_PATH, ensure_ascii=True)}",
+        )
+    )
+    return f"{header}\n\n{_POLL_BODY}"
+
+
+def build_kill_script() -> str:
+    """Build a tiny call that terminates the detached worker process group."""
+    header = f"PID_PATH = {json.dumps(REMOTE_PID_PATH, ensure_ascii=True)}"
+    return f"{header}\n\n{_KILL_BODY}"
