@@ -1,7 +1,7 @@
 import { AlertCircle, ChevronDown, ChevronRight, ChevronUp, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useJobStream } from '@/features/jobs/hooks/useJobStream';
-import type { Machine } from '@/features/machines/schemas';
+import type { Machine, MachineTarget } from '@/features/machines/schemas';
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import {
@@ -34,6 +34,7 @@ export interface QuantizationHistoryPanelProps {
   isRefreshing?: boolean;
   error: HistoryErrorState | null;
   machines: Machine[];
+  targets?: MachineTarget[];
   onPageChange: (nextOffset: number) => void;
   onRetry: () => Promise<void>;
   onSelectArtifact?: (artifactId: string) => void;
@@ -78,8 +79,20 @@ function HistoryRunLogBox({ jobId }: { jobId: string }) {
 function resolveMachineLabel(
   machineId: string,
   machines: Machine[],
+  targets: MachineTarget[],
   localFallback: string,
+  colabFallback: string,
 ): string {
+  const matchedTarget = targets.find((target) => target.machineId === machineId);
+  if (matchedTarget) {
+    if (matchedTarget.kind === 'local') {
+      return localFallback;
+    }
+    if (matchedTarget.kind === 'colab') {
+      return colabFallback;
+    }
+    return matchedTarget.name;
+  }
   const matched = machines.find((machine) => machine.id === machineId);
   if (matched) {
     return matched.isLocal ? localFallback : matched.name;
@@ -87,16 +100,21 @@ function resolveMachineLabel(
   if (machineId === '00000000-0000-0000-0000-000000000001') {
     return localFallback;
   }
+  if (machineId === '00000000-0000-0000-0000-0000000000c1') {
+    return colabFallback;
+  }
   return machineId.slice(0, 8);
 }
 
 function HistoryRow({
   run,
   machines,
+  targets,
   onSelectArtifact,
 }: {
   run: QuantizationRun;
   machines: Machine[];
+  targets: MachineTarget[];
   onSelectArtifact?: (artifactId: string) => void;
 }) {
   const { language, t } = useLanguage();
@@ -106,7 +124,9 @@ function HistoryRow({
   const machineLabel = resolveMachineLabel(
     run.machineId,
     machines,
+    targets,
     t.quantization.localMachineShort,
+    t.quantization.colabTargetOption,
   );
 
   return (
@@ -229,6 +249,7 @@ export function QuantizationHistoryPanel({
   isRefreshing = false,
   error,
   machines,
+  targets = [],
   onPageChange,
   onRetry,
   onSelectArtifact,
@@ -331,6 +352,7 @@ export function QuantizationHistoryPanel({
                     key={run.id}
                     run={run}
                     machines={machines}
+                    targets={targets}
                     onSelectArtifact={onSelectArtifact}
                   />
                 ))}

@@ -103,6 +103,7 @@ export function MachinesPage() {
         isDisconnecting={colabOAuth.isDisconnecting}
         toast={colabOAuth.toast}
         onDismissToast={colabOAuth.dismissToast}
+        onNotConnected={colabOAuth.markNotConnected}
         onRefresh={colabOAuth.refresh}
         onConnect={colabOAuth.connect}
         onDisconnect={colabOAuth.disconnect}

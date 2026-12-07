@@ -2,9 +2,13 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, Lock, Play, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useController, useForm } from 'react-hook-form';
+import { Link } from 'react-router-dom';
 import type { ModelDownloadRead } from '@/features/downloads/schemas';
 import type { RegisteredEngine } from '@/features/engines/schemas';
-import type { Machine } from '@/features/machines/schemas';
+import { ColabGpuPicker } from '@/features/machines/components/ColabGpuPicker';
+import { useColabGpu } from '@/features/machines/hooks/useColabGpu';
+import { useColabSpecs } from '@/features/machines/hooks/useColabSpecs';
+import type { Machine, MachineTarget } from '@/features/machines/schemas';
 import type { ValidationErrorItem } from '@/lib/http';
 import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -14,6 +18,7 @@ import type { OptionsLoadStatus, QuantizationErrorState } from '../hooks/useQuan
 import {
   buildOptionKey,
   createQuantizationFormSchema,
+  isColabAllowedOption,
   parseOptionKey,
   type QuantizationCreate,
   type QuantizationFormValues,
@@ -24,6 +29,7 @@ import { GLASS_INSET_CLASS, GLASS_PANEL_CLASS } from '@/components/ui/GlassPanel
 export interface QuantizationRecipeFormProps {
   folderDownloads: ModelDownloadRead[];
   machines: Machine[];
+  targets?: MachineTarget[];
   machinesAvailable: boolean;
   selectedMachineId: string;
   onMachineChange: (machineId: string) => void;
@@ -77,6 +83,7 @@ function pickDefaultMethod(options: QuantizationOption[]): string {
 export function QuantizationRecipeForm({
   folderDownloads,
   machines,
+  targets = [],
   machinesAvailable,
   selectedMachineId,
   onMachineChange,
@@ -98,17 +105,34 @@ export function QuantizationRecipeForm({
   onSubmitRecipe,
 }: QuantizationRecipeFormProps) {
   const t = useT();
-  const schema = useMemo(() => createQuantizationFormSchema(t, options), [t, options]);
+  const selectedTarget = useMemo(
+    () => targets.find((item) => item.machineId === selectedMachineId) ?? null,
+    [targets, selectedMachineId],
+  );
+  const isColab = selectedTarget?.kind === 'colab';
+
+  const colabSpecs = useColabSpecs({ enabled: isColab });
+  const colabGpu = useColabGpu(colabSpecs.eligibleGpus, colabSpecs.status === 'ready');
+
+  const visibleOptions = useMemo(
+    () => (isColab ? options.filter(isColabAllowedOption) : options),
+    [isColab, options],
+  );
+
+  const schema = useMemo(
+    () => createQuantizationFormSchema(t, visibleOptions, isColab),
+    [t, visibleOptions, isColab],
+  );
 
   const distinctMethods = useMemo(() => {
     const seen = new Map<string, string>();
-    for (const opt of options) {
+    for (const opt of visibleOptions) {
       if (!seen.has(opt.method)) {
         seen.set(opt.method, resolveMethodLabel(opt.method, opt.label));
       }
     }
     return Array.from(seen.entries(), ([method, label]) => ({ method, label }));
-  }, [options]);
+  }, [visibleOptions]);
 
   const [selectedMethod, setSelectedMethod] = useState('');
 
@@ -132,6 +156,11 @@ export function QuantizationRecipeForm({
     },
   });
 
+  const { field: sourceModelField } = useController({
+    name: 'sourceModel',
+    control,
+  });
+
   const { field: optionKeyField } = useController({
     name: 'optionKey',
     control,
@@ -140,6 +169,15 @@ export function QuantizationRecipeForm({
   useEffect(() => {
     setValue('sourceModel', selectedSourceModel, { shouldValidate: false });
   }, [selectedSourceModel, setValue]);
+
+  useEffect(() => {
+    if (!isColab && folderDownloads.length > 0) {
+      const existsInFolders = folderDownloads.some((item) => item.modelId === selectedSourceModel);
+      if (!existsInFolders) {
+        onSourceModelChange(folderDownloads[0]!.modelId);
+      }
+    }
+  }, [isColab, folderDownloads, selectedSourceModel, onSourceModelChange]);
 
   useEffect(() => {
     setValue('machineId', selectedMachineId, { shouldValidate: false });
@@ -159,8 +197,8 @@ export function QuantizationRecipeForm({
     if (selectedMethod && distinctMethods.some((item) => item.method === selectedMethod)) {
       return selectedMethod;
     }
-    return pickDefaultMethod(options);
-  }, [selectedMethod, distinctMethods, options]);
+    return pickDefaultMethod(visibleOptions);
+  }, [selectedMethod, distinctMethods, visibleOptions]);
 
   useEffect(() => {
     if (selectedMethod !== effectiveMethod) {
@@ -174,10 +212,10 @@ export function QuantizationRecipeForm({
 
   const methodOptions = useMemo(() => {
     if (!effectiveMethod) {
-      return options;
+      return visibleOptions;
     }
-    return options.filter((opt) => opt.method === effectiveMethod);
-  }, [options, effectiveMethod]);
+    return visibleOptions.filter((opt) => opt.method === effectiveMethod);
+  }, [visibleOptions, effectiveMethod]);
 
   const effectiveOptionKey = useMemo(() => {
     const parsed = parseOptionKey(optionKeyField.value);
@@ -214,11 +252,12 @@ export function QuantizationRecipeForm({
       return null;
     }
     return (
-      options.find((opt) => opt.method === parsed.method && opt.format === parsed.format) ?? null
+      visibleOptions.find((opt) => opt.method === parsed.method && opt.format === parsed.format) ??
+      null
     );
-  }, [options, effectiveOptionKey]);
+  }, [visibleOptions, effectiveOptionKey]);
 
-  const calibrationDisabled = !selectedOption || selectedOption.calibration === 'none';
+  const calibrationDisabled = isColab || !selectedOption || selectedOption.calibration === 'none';
   const fallbackSingleOption =
     !selectedOption && methodOptions.length === 1 ? (methodOptions[0] ?? null) : null;
 
@@ -244,25 +283,26 @@ export function QuantizationRecipeForm({
       format: parsed.format,
       engine: values.engine,
     };
-    if (machinesAvailable && values.machineId.trim().length > 0) {
+    if ((targets.length > 0 || machinesAvailable) && values.machineId.trim().length > 0) {
       payload.machineId = values.machineId.trim();
     }
-    const trimmedCalibration = values.calibrationDataset.trim();
-    if (!calibrationDisabled && trimmedCalibration.length > 0) {
-      payload.calibrationDataset = trimmedCalibration;
-    }
-    const trimmedGpu = values.gpuArch.trim();
-    if (trimmedGpu.length > 0) {
-      payload.gpuArch = trimmedGpu;
+    if (isColab) {
+      if (colabSpecs.status === 'ready' && colabGpu.selectedAccelerator) {
+        payload.accelerator = colabGpu.selectedAccelerator;
+      }
+    } else {
+      const trimmedCalibration = values.calibrationDataset.trim();
+      if (!calibrationDisabled && trimmedCalibration.length > 0) {
+        payload.calibrationDataset = trimmedCalibration;
+      }
+      const trimmedGpu = values.gpuArch.trim();
+      if (trimmedGpu.length > 0) {
+        payload.gpuArch = trimmedGpu;
+      }
     }
     await onSubmitRecipe(payload);
   });
 
-  const sourceModelRegister = register('sourceModel', {
-    onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
-      onSourceModelChange(event.target.value);
-    },
-  });
   const machineRegister = register('machineId', {
     onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
       onMachineChange(event.target.value);
@@ -324,22 +364,71 @@ export function QuantizationRecipeForm({
         <label htmlFor="quant-source-model" className="block text-xs font-medium text-muted">
           {t.quantization.sourceModelLabel}
         </label>
-        <select
-          id="quant-source-model"
-          aria-invalid={errors.sourceModel ? 'true' : undefined}
-          className={cn(
-            GLASS_INSET_CLASS,
-            'mt-1.5 w-full px-3.5 py-2.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
-          )}
-          style={{ backgroundColor: '#0e0f12', color: '#f4f4f5' }}
-          {...sourceModelRegister}
-        >
-          {folderDownloads.map((download) => (
-            <option key={download.id} value={download.modelId}>
-              {download.modelId}
-            </option>
-          ))}
-        </select>
+        {isColab ? (
+          <>
+            <input
+              id="quant-source-model"
+              type="text"
+              name={sourceModelField.name}
+              value={sourceModelField.value}
+              onBlur={sourceModelField.onBlur}
+              onChange={(event) => {
+                sourceModelField.onChange(event.target.value);
+                onSourceModelChange(event.target.value);
+              }}
+              list={folderDownloads.length > 0 ? 'quant-colab-model-suggestions' : undefined}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={t.quantization.colabModelPlaceholder}
+              aria-invalid={errors.sourceModel ? 'true' : undefined}
+              className={cn(
+                GLASS_INSET_CLASS,
+                'mt-1.5 w-full px-3.5 py-2.5 font-mono text-xs text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+              )}
+            />
+            {folderDownloads.length > 0 ? (
+              <datalist id="quant-colab-model-suggestions">
+                {folderDownloads.map((download) => (
+                  <option key={download.id} value={download.modelId} />
+                ))}
+              </datalist>
+            ) : null}
+            <p className="mt-1.5 text-[11px] text-muted">{t.quantization.colabModelHint}</p>
+          </>
+        ) : folderDownloads.length === 0 ? (
+          <div className={cn(GLASS_INSET_CLASS, 'mt-1.5 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs text-muted')}>
+            <span>{t.quantization.noLocalFoldersInline}</span>
+            <Link
+              to="/setup"
+              className="font-semibold text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              {t.quantization.goToModels}
+            </Link>
+          </div>
+        ) : (
+          <select
+            id="quant-source-model"
+            name={sourceModelField.name}
+            value={sourceModelField.value}
+            onBlur={sourceModelField.onBlur}
+            onChange={(event) => {
+              sourceModelField.onChange(event.target.value);
+              onSourceModelChange(event.target.value);
+            }}
+            aria-invalid={errors.sourceModel ? 'true' : undefined}
+            className={cn(
+              GLASS_INSET_CLASS,
+              'mt-1.5 w-full px-3.5 py-2.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+            )}
+            style={{ backgroundColor: '#0e0f12', color: '#f4f4f5' }}
+          >
+            {folderDownloads.map((download) => (
+              <option key={download.id} value={download.modelId}>
+                {download.modelId}
+              </option>
+            ))}
+          </select>
+        )}
         {errors.sourceModel ? (
           <p className="mt-1.5 text-xs text-danger">{errors.sourceModel.message}</p>
         ) : null}
@@ -348,11 +437,11 @@ export function QuantizationRecipeForm({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
         <div className="min-w-0">
           <label htmlFor="quant-machine" className="block text-xs font-medium text-muted">
-            {t.quantization.machineLabel}
+            {t.quantization.whereLabel}
           </label>
           <select
             id="quant-machine"
-            disabled={!machinesAvailable}
+            disabled={!machinesAvailable && targets.length === 0}
             className={cn(
               GLASS_INSET_CLASS,
               'mt-1.5 w-full px-3.5 py-2.5 text-xs text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-65',
@@ -360,7 +449,27 @@ export function QuantizationRecipeForm({
             style={{ backgroundColor: '#0e0f12', color: '#f4f4f5' }}
             {...machineRegister}
           >
-            {machinesAvailable ? (
+            {targets.length > 0 ? (
+              targets.map((target) => {
+                const baseLabel =
+                  target.kind === 'local'
+                    ? t.quantization.localMachineShort
+                    : target.kind === 'colab'
+                      ? t.quantization.colabTargetOption
+                      : target.name;
+                const reasonLabel = target.blockedReason
+                  ? (t.quantization.targetBlockedReasons[target.blockedReason] ??
+                    target.blockedReason)
+                  : t.common.unavailable;
+                const label = target.canRun ? baseLabel : `${baseLabel} (${reasonLabel})`;
+
+                return (
+                  <option key={target.machineId} value={target.machineId} disabled={!target.canRun}>
+                    {label}
+                  </option>
+                );
+              })
+            ) : machinesAvailable ? (
               machines.map((machine) => (
                 <option key={machine.id} value={machine.id}>
                   {machine.isLocal ? t.quantization.localMachineOption : machine.name}
@@ -370,6 +479,9 @@ export function QuantizationRecipeForm({
               <option value="">{t.quantization.localMachineOption}</option>
             )}
           </select>
+          {selectedTarget?.costNotice ? (
+            <p className="mt-1.5 text-[11px] text-amber-300">{t.quantization.costNoticeText}</p>
+          ) : null}
         </div>
 
         <div className="min-w-0">
@@ -397,6 +509,19 @@ export function QuantizationRecipeForm({
           ) : null}
         </div>
       </div>
+
+      {isColab ? (
+        <ColabGpuPicker
+          status={colabSpecs.status}
+          eligibleGpus={colabSpecs.eligibleGpus}
+          selectedChoice={colabGpu.selectedChoice}
+          onSelectChoice={colabGpu.selectChoice}
+          onRetry={colabSpecs.refresh}
+          errorMessage={colabSpecs.errorMessage}
+          showConnectLink
+          radioGroupName="quant-colab-gpu"
+        />
+      ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
         <div className="min-w-0">
@@ -426,54 +551,60 @@ export function QuantizationRecipeForm({
           </select>
         </div>
 
-        <div className="min-w-0">
-          <label htmlFor="quant-gpu-arch" className="block text-xs font-medium text-muted">
-            {t.quantization.gpuArchLabel}
-          </label>
+        {!isColab ? (
+          <div className="min-w-0">
+            <label htmlFor="quant-gpu-arch" className="block text-xs font-medium text-muted">
+              {t.quantization.gpuArchLabel}
+            </label>
+            <input
+              id="quant-gpu-arch"
+              type="text"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={t.quantization.gpuArchPlaceholder}
+              aria-invalid={errors.gpuArch ? 'true' : undefined}
+              className={cn(
+                GLASS_INSET_CLASS,
+                'mt-1.5 w-full px-3.5 py-2.5 font-mono text-xs text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+              )}
+              {...gpuArchRegister}
+            />
+            {errors.gpuArch ? (
+              <p className="mt-1.5 text-xs text-danger">{errors.gpuArch.message}</p>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      {isColab ? (
+        <p className="text-xs text-muted">{t.quantization.colabRecipeNote}</p>
+      ) : (
+        <div>
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="quant-calibration" className="block text-xs font-medium text-muted">
+              {t.quantization.calibrationLabel}
+            </label>
+            <span className="text-[11px] text-faint">{calibrationHint}</span>
+          </div>
           <input
-            id="quant-gpu-arch"
+            id="quant-calibration"
             type="text"
             autoComplete="off"
             spellCheck={false}
-            placeholder={t.quantization.gpuArchPlaceholder}
-            aria-invalid={errors.gpuArch ? 'true' : undefined}
+            disabled={calibrationDisabled}
+            placeholder={calibrationPlaceholder}
+            aria-invalid={errors.calibrationDataset ? 'true' : undefined}
             className={cn(
               GLASS_INSET_CLASS,
-              'mt-1.5 w-full px-3.5 py-2.5 font-mono text-xs text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+              'mt-1.5 w-full px-3.5 py-2.5 font-mono text-xs text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60',
             )}
-            {...gpuArchRegister}
+            {...register('calibrationDataset')}
           />
-          {errors.gpuArch ? (
-            <p className="mt-1.5 text-xs text-danger">{errors.gpuArch.message}</p>
+          {errors.calibrationDataset ? (
+            <p className="mt-1.5 text-xs text-danger">{errors.calibrationDataset.message}</p>
           ) : null}
         </div>
-      </div>
-
-      <div>
-        <div className="flex items-center justify-between gap-2">
-          <label htmlFor="quant-calibration" className="block text-xs font-medium text-muted">
-            {t.quantization.calibrationLabel}
-          </label>
-          <span className="text-[11px] text-faint">{calibrationHint}</span>
-        </div>
-        <input
-          id="quant-calibration"
-          type="text"
-          autoComplete="off"
-          spellCheck={false}
-          disabled={calibrationDisabled}
-          placeholder={calibrationPlaceholder}
-          aria-invalid={errors.calibrationDataset ? 'true' : undefined}
-          className={cn(
-            GLASS_INSET_CLASS,
-            'mt-1.5 w-full px-3.5 py-2.5 font-mono text-xs text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-60',
-          )}
-          {...register('calibrationDataset')}
-        />
-        {errors.calibrationDataset ? (
-          <p className="mt-1.5 text-xs text-danger">{errors.calibrationDataset.message}</p>
-        ) : null}
-      </div>
+      )}
 
       <fieldset className="space-y-2.5">
         <legend className="text-xs font-medium text-muted">{t.quantization.optionsLegend}</legend>
@@ -628,6 +759,16 @@ export function QuantizationRecipeForm({
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
             <div className="min-w-0 space-y-1">
               <p className="font-medium text-ink">{submitError.message}</p>
+              {submitError.code === 'colab_not_connected' ? (
+                <p>
+                  <Link
+                    to="/machines"
+                    className="font-semibold text-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    {t.quantization.connectColabLink}
+                  </Link>
+                </p>
+              ) : null}
               {submitError.code ? (
                 <p className="font-mono text-[11px] text-bannerErrorTitle">
                   {t.quantization.errorCodeLabel}:{' '}

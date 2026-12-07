@@ -4,8 +4,8 @@ import { listAllModelDownloads } from '@/features/downloads/api';
 import type { ModelDownloadRead } from '@/features/downloads/schemas';
 import { listEngines } from '@/features/engines/api';
 import type { RegisteredEngine } from '@/features/engines/schemas';
-import { listMachines } from '@/features/machines/api';
-import type { Machine } from '@/features/machines/schemas';
+import { listMachines, listMachineTargets } from '@/features/machines/api';
+import type { Machine, MachineTarget } from '@/features/machines/schemas';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { listQuantizationOptions } from '../api';
@@ -24,6 +24,7 @@ export interface UseQuantizationSetupResult {
   loadError: string | null;
   folderDownloads: ModelDownloadRead[];
   machines: Machine[];
+  targets: MachineTarget[];
   machinesAvailable: boolean;
   selectedMachineId: string;
   setSelectedMachineId: (machineId: string) => void;
@@ -80,6 +81,7 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
 
   const [folderDownloads, setFolderDownloads] = useState<ModelDownloadRead[]>([]);
   const [machines, setMachines] = useState<Machine[]>([]);
+  const [targets, setTargets] = useState<MachineTarget[]>([]);
   const [machinesAvailable, setMachinesAvailable] = useState(false);
   const [selectedMachineId, setSelectedMachineId] = useState('');
   const [engines, setEngines] = useState<RegisteredEngine[]>([]);
@@ -111,10 +113,18 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
         return null;
       });
 
-      const [downloadsRes, enginesRes, machinesRes] = await Promise.all([
+      const targetsPromise = listMachineTargets('quantization').catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 401) {
+          throw err;
+        }
+        return null;
+      });
+
+      const [downloadsRes, enginesRes, machinesRes, targetsRes] = await Promise.all([
         listAllModelDownloads(),
         listEngines(),
         machinesPromise,
+        targetsPromise,
       ]);
 
       if (setupReqRef.current !== requestId) {
@@ -125,24 +135,50 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
       setFolderDownloads(folders);
       setEngines(enginesRes.items);
 
-      if (machinesRes && machinesRes.items.length > 0) {
-        setMachines(machinesRes.items);
+      const nextMachines = machinesRes?.items ?? [];
+      const nextTargets = targetsRes?.items ?? [];
+      setMachines(nextMachines);
+      setTargets(nextTargets);
+
+      if (nextTargets.length > 0) {
         setMachinesAvailable(true);
         setSelectedMachineId((prev) => {
-          if (prev && machinesRes.items.some((machine) => machine.id === prev)) {
+          if (prev && nextTargets.some((target) => target.machineId === prev)) {
             return prev;
           }
-          const localMachine = machinesRes.items.find((machine) => machine.isLocal);
-          return localMachine?.id ?? machinesRes.items[0]?.id ?? '';
+          if (folders.length === 0) {
+            const runnableColab = nextTargets.find(
+              (target) => target.kind === 'colab' && target.canRun,
+            );
+            if (runnableColab) {
+              return runnableColab.machineId;
+            }
+          }
+          const runnableLocal = nextTargets.find(
+            (target) => target.kind === 'local' && target.canRun,
+          );
+          if (runnableLocal) {
+            return runnableLocal.machineId;
+          }
+          const firstRunnable = nextTargets.find((target) => target.canRun);
+          return firstRunnable?.machineId ?? nextTargets[0]?.machineId ?? '';
+        });
+      } else if (nextMachines.length > 0) {
+        setMachinesAvailable(true);
+        setSelectedMachineId((prev) => {
+          if (prev && nextMachines.some((machine) => machine.id === prev)) {
+            return prev;
+          }
+          const localMachine = nextMachines.find((machine) => machine.isLocal);
+          return localMachine?.id ?? nextMachines[0]?.id ?? '';
         });
       } else {
-        setMachines([]);
         setMachinesAvailable(false);
         setSelectedMachineId('');
       }
 
       setSelectedSourceModel((prev) => {
-        if (prev && folders.some((item) => item.modelId === prev)) {
+        if (prev && prev.trim().length > 0) {
           return prev;
         }
         return folders[0]?.modelId ?? '';
@@ -261,6 +297,7 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
     loadError,
     folderDownloads,
     machines,
+    targets,
     machinesAvailable,
     selectedMachineId,
     setSelectedMachineId,

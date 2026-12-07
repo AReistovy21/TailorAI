@@ -530,6 +530,14 @@ export const en: TranslationDictionary = {
       disconnectDialogTitle: 'Disconnect Google Colab?',
       disconnectDialogText:
         'Stored credentials will be revoked with Google and removed from the server.',
+      gpuHeading: 'Colab GPU',
+      checkingSpecs: 'Checking Colab…',
+      unreachableMessage: 'Colab is not responding, try again shortly',
+      specsLoadError: 'Unable to check Colab GPUs.',
+      cpuOption: 'No GPU (CPU)',
+      gpuDisclaimer:
+        'Colab may deny a GPU even if it appears here: if that happens, retry or pick another one.',
+      connectColabLink: 'Connect Colab',
     },
   },
   providers: {
@@ -1285,8 +1293,26 @@ export const en: TranslationDictionary = {
     recipeSubtitle: 'Pick a model, an engine and an output format.',
     sourceModelLabel: 'Source model',
     machineLabel: 'Machine',
+    whereLabel: 'Where',
     localMachineOption: 'This machine (local)',
     localMachineShort: 'This machine',
+    colabTargetOption: 'Google Colab',
+    costNoticeText: 'Paid compute on Google Colab: check your plan credits before starting.',
+    targetBlockedReasons: {
+      machine_offline: 'offline',
+      machine_busy: 'busy',
+      job_type_not_supported: 'not supported',
+      no_gpu: 'no GPU',
+      insufficient_vram: 'insufficient VRAM',
+      not_connected: 'not connected',
+      colab_not_authorized: 'not authorized',
+    },
+    colabModelPlaceholder: 'e.g. Qwen/Qwen2.5-3B-Instruct…',
+    colabModelHint: 'Public Hugging Face repo id (org/model): no local download needed.',
+    colabRecipeNote:
+      'On Colab only plain GGUF formats (Q4_K_M, Q5_K_M, Q6_K, Q8_0) are supported, with no calibration dataset or tensor overrides.',
+    connectColabLink: 'Connect Colab',
+    noLocalFoldersInline: 'No downloaded model on this machine.',
     engineLabel: 'Engine',
     methodLabel: 'Method',
     gpuArchLabel: 'CUDA architecture (optional)',
@@ -1310,7 +1336,9 @@ export const en: TranslationDictionary = {
     },
     formatDescriptions: {
       Q4_K_M: 'Balanced size and quality',
+      Q5_K_M: 'Higher quality, medium size',
       Q5_K_S: 'Higher quality, larger file',
+      Q6_K: 'Very high quality, larger file',
       Q8_0: 'Closest to the original',
       IQ4_XS: 'Smallest size, optional calibration',
       INT4: '4-bit quantization with calibration',
@@ -1328,6 +1356,7 @@ export const en: TranslationDictionary = {
     submittingButton: 'Starting…',
     validation: {
       sourceModelRequired: 'Select a downloaded source model.',
+      sourceModelHfRequired: 'Enter a Hugging Face repo id (e.g. org/model).',
       sourceModelMax: 'Model name must be 300 characters or fewer.',
       engineRequired: 'Select a target engine.',
       engineMax: 'Engine name must be 100 characters or fewer.',
@@ -1622,6 +1651,12 @@ export const en: TranslationDictionary = {
       csrf_invalid: 'Invalid session, please reload the page.',
       invalid_csrf_payload: 'Invalid session, please reload the page.',
       forbidden: 'You do not have permission to perform this action.',
+      colab_not_connected: 'Google Colab is not connected.',
+      colab_oauth_not_configured: 'Colab is not configured on this server.',
+      recipe_not_supported_on_colab:
+        'This recipe is not supported on Colab: use plain GGUF (Q4_K_M, Q5_K_M, Q6_K, Q8_0) with no calibration or tensor overrides.',
+      colab_quota_error:
+        "Colab isn't granting this GPU right now: retry or pick another one",
     },
   },
 };

@@ -5,11 +5,16 @@ import {
   colabOAuthStartSchema,
   type ColabOAuthStatus,
   colabOAuthStatusSchema,
+  type ColabSpecs,
+  colabSpecsSchema,
   type Compatibility,
   compatibilitySchema,
   type LocalEngineUploadInput,
   type MachineList,
   machineListSchema,
+  type MachineTargetJobType,
+  type MachineTargetList,
+  machineTargetListSchema,
 } from './schemas';
 
 export interface CheckCompatibilityParams {
@@ -88,6 +93,23 @@ export async function startColabOAuth(): Promise<ColabOAuthStart> {
 export async function disconnectColabOAuth(): Promise<void> {
   return apiRequestVoid('/api/lab/machines/providers/colab/oauth', {
     method: 'DELETE',
+    headers: { Accept: 'application/json' },
+  });
+}
+
+export async function getColabSpecs(): Promise<ColabSpecs> {
+  return apiRequest('/api/lab/machines/colab/specs', colabSpecsSchema, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+}
+
+export async function listMachineTargets(
+  jobType: MachineTargetJobType,
+): Promise<MachineTargetList> {
+  const query = new URLSearchParams({ jobType });
+  return apiRequest(`/api/lab/machines/targets?${query.toString()}`, machineTargetListSchema, {
+    method: 'GET',
     headers: { Accept: 'application/json' },
   });
 }

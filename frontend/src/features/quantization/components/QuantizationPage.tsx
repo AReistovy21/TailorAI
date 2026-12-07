@@ -53,6 +53,9 @@ function QuantizationWorkspace() {
     job.stream.status !== 'succeeded';
 
   const hasFolders = setup.loadStatus === 'ready' && setup.folderDownloads.length > 0;
+  const hasColabTarget =
+    setup.loadStatus === 'ready' && setup.targets.some((target) => target.kind === 'colab');
+  const showRecipeForm = hasFolders || hasColabTarget;
 
   return (
     <div className="space-y-6">
@@ -80,7 +83,7 @@ function QuantizationWorkspace() {
         </div>
       ) : null}
 
-      {setup.loadStatus === 'ready' && !hasFolders ? (
+      {setup.loadStatus === 'ready' && !showRecipeForm ? (
         <GlassPanel className="space-y-3">
           <div className="space-y-1">
             <h2 className="text-[17px] font-semibold tracking-tight text-ink">
@@ -98,11 +101,12 @@ function QuantizationWorkspace() {
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-12">
-        {hasFolders ? (
+        {showRecipeForm ? (
           <div className="lg:col-span-5">
             <QuantizationRecipeForm
               folderDownloads={setup.folderDownloads}
               machines={setup.machines}
+              targets={setup.targets}
               machinesAvailable={setup.machinesAvailable}
               selectedMachineId={setup.selectedMachineId}
               onMachineChange={setup.setSelectedMachineId}
@@ -126,7 +130,7 @@ function QuantizationWorkspace() {
           </div>
         ) : null}
 
-        <div className={`space-y-6 ${hasFolders ? 'lg:col-span-7' : 'lg:col-span-12'}`}>
+        <div className={`space-y-6 ${showRecipeForm ? 'lg:col-span-7' : 'lg:col-span-12'}`}>
           <QuantizationJobPanel
             jobId={job.activeJobId}
             jobMeta={job.activeJobMeta}
@@ -159,6 +163,7 @@ function QuantizationWorkspace() {
             isRefreshing={historyState.isRefreshing}
             error={historyState.error}
             machines={setup.machines}
+            targets={setup.targets}
             onPageChange={historyState.setOffset}
             onRetry={historyState.refresh}
             onSelectArtifact={(artifactId) => scrollToArtifacts(artifactId)}

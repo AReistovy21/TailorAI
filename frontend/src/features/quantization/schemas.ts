@@ -1,5 +1,14 @@
 import { z } from 'zod';
+import { COLAB_GPU_ACCELERATORS } from '@/features/machines/schemas';
 import { it as defaultDict, type TranslationDictionary } from '@/lib/i18n/it';
+
+export const COLAB_METHOD = 'gguf';
+export const COLAB_ALLOWED_FORMATS = ['Q4_K_M', 'Q5_K_M', 'Q6_K', 'Q8_0'] as const;
+const COLAB_ALLOWED_FORMATS_SET = new Set<string>(COLAB_ALLOWED_FORMATS);
+
+export function isColabAllowedOption(option: QuantizationOption): boolean {
+  return option.method === COLAB_METHOD && COLAB_ALLOWED_FORMATS_SET.has(option.format);
+}
 
 export const quantizationCalibrationSchema = z.enum(['none', 'optional', 'required']);
 export type QuantizationCalibration = z.infer<typeof quantizationCalibrationSchema>;
@@ -35,6 +44,7 @@ export const quantizationCreateSchema = z
       .nullable()
       .optional(),
     machineId: z.string().uuid().nullable().optional(),
+    accelerator: z.enum(COLAB_GPU_ACCELERATORS).nullable().optional(),
   })
   .strict();
 
@@ -115,13 +125,19 @@ export function parseOptionKey(key: string): { method: string; format: string } 
 export function createQuantizationFormSchema(
   t: TranslationDictionary,
   options: QuantizationOption[],
+  isColab = false,
 ) {
   return z
     .object({
       sourceModel: z
         .string()
         .trim()
-        .min(1, t.quantization.validation.sourceModelRequired)
+        .min(
+          1,
+          isColab
+            ? t.quantization.validation.sourceModelHfRequired
+            : t.quantization.validation.sourceModelRequired,
+        )
         .max(300, t.quantization.validation.sourceModelMax),
       machineId: z.string().trim(),
       engine: z
@@ -135,7 +151,7 @@ export function createQuantizationFormSchema(
         .string()
         .trim()
         .refine(
-          (value) => value.length === 0 || GPU_ARCH_PATTERN.test(value),
+          (value) => isColab || value.length === 0 || GPU_ARCH_PATTERN.test(value),
           t.quantization.validation.gpuArchInvalid,
         ),
       calibrationDataset: z.string().max(300, t.quantization.validation.calibrationMax),
@@ -163,7 +179,7 @@ export function createQuantizationFormSchema(
         });
       }
 
-      if (selected.calibration === 'required' && data.calibrationDataset.trim().length === 0) {
+      if (!isColab && selected.calibration === 'required' && data.calibrationDataset.trim().length === 0) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['calibrationDataset'],

@@ -176,3 +176,67 @@ export const colabOAuthStartSchema = z.object({
 });
 
 export type ColabOAuthStart = z.infer<typeof colabOAuthStartSchema>;
+
+export const COLAB_GPU_ACCELERATORS = ['T4', 'L4', 'A100', 'G4'] as const;
+export type ColabGpuAccelerator = (typeof COLAB_GPU_ACCELERATORS)[number];
+export type ColabGpuChoice = ColabGpuAccelerator | 'CPU';
+
+export const colabSpecVariantSchema = z.enum(['VARIANT_CPU', 'VARIANT_GPU', 'VARIANT_TPU']);
+export const colabSpecShapeSchema = z.enum(['SHAPE_STANDARD', 'SHAPE_HIGHMEM']);
+
+export const colabSpecSchema = z.object({
+  variant: colabSpecVariantSchema,
+  accelerator: z.string(),
+  shape: colabSpecShapeSchema,
+  eligible: z.boolean(),
+});
+
+export const colabSpecsSchema = z.object({
+  reachable: z.boolean(),
+  checkedAt: z.string().optional(),
+  specs: z.array(colabSpecSchema),
+});
+
+export type ColabSpec = z.infer<typeof colabSpecSchema>;
+export type ColabSpecs = z.infer<typeof colabSpecsSchema>;
+
+export const machineTargetJobTypeSchema = z.enum([
+  'download',
+  'quantization',
+  'evaluation',
+  'lora',
+  'analysis',
+  'harness_run',
+]);
+export type MachineTargetJobType = z.infer<typeof machineTargetJobTypeSchema>;
+
+export const machineTargetKindSchema = z.enum(['local', 'agent', 'runpod', 'colab']);
+export const machineTargetStatusSchema = z.enum(['pending', 'online', 'busy', 'offline']);
+export const machineTargetBlockedReasonSchema = z.enum([
+  'machine_offline',
+  'machine_busy',
+  'job_type_not_supported',
+  'no_gpu',
+  'insufficient_vram',
+  'not_connected',
+  'colab_not_authorized',
+]);
+
+export const machineTargetSchema = z.object({
+  machineId: z.string().uuid(),
+  name: z.string(),
+  kind: machineTargetKindSchema,
+  status: machineTargetStatusSchema,
+  canRun: z.boolean(),
+  blockedReason: machineTargetBlockedReasonSchema.nullable().optional(),
+  costNotice: z.boolean().optional(),
+  hardware: z.record(z.unknown()).nullable().optional(),
+});
+
+export const machineTargetListSchema = z.object({
+  items: z.array(machineTargetSchema),
+  total: z.number().int().min(0),
+});
+
+export type MachineTarget = z.infer<typeof machineTargetSchema>;
+export type MachineTargetList = z.infer<typeof machineTargetListSchema>;

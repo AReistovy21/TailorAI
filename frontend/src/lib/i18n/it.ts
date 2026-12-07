@@ -512,6 +512,13 @@ export interface TranslationDictionary {
       forbiddenError: string;
       disconnectDialogTitle: string;
       disconnectDialogText: string;
+      gpuHeading: string;
+      checkingSpecs: string;
+      unreachableMessage: string;
+      specsLoadError: string;
+      cpuOption: string;
+      gpuDisclaimer: string;
+      connectColabLink: string;
     };
   };
   providers: {
@@ -1245,8 +1252,17 @@ export interface TranslationDictionary {
     recipeSubtitle: string;
     sourceModelLabel: string;
     machineLabel: string;
+    whereLabel: string;
     localMachineOption: string;
     localMachineShort: string;
+    colabTargetOption: string;
+    costNoticeText: string;
+    targetBlockedReasons: Record<string, string>;
+    colabModelPlaceholder: string;
+    colabModelHint: string;
+    colabRecipeNote: string;
+    connectColabLink: string;
+    noLocalFoldersInline: string;
     engineLabel: string;
     methodLabel: string;
     gpuArchLabel: string;
@@ -1279,6 +1295,7 @@ export interface TranslationDictionary {
     submittingButton: string;
     validation: {
       sourceModelRequired: string;
+      sourceModelHfRequired: string;
       sourceModelMax: string;
       engineRequired: string;
       engineMax: string;
@@ -1561,6 +1578,10 @@ export interface TranslationDictionary {
       csrf_invalid: string;
       invalid_csrf_payload: string;
       forbidden: string;
+      colab_not_connected: string;
+      colab_oauth_not_configured: string;
+      recipe_not_supported_on_colab: string;
+      colab_quota_error: string;
     };
   };
 }
@@ -2100,6 +2121,14 @@ export const it: TranslationDictionary = {
       disconnectDialogTitle: 'Scollegare Google Colab?',
       disconnectDialogText:
         'Le credenziali salvate verranno revocate su Google e rimosse dal server.',
+      gpuHeading: 'GPU di Colab',
+      checkingSpecs: 'Controllo Colab…',
+      unreachableMessage: 'Colab non risponde, riprova tra poco',
+      specsLoadError: 'Impossibile verificare le GPU di Colab.',
+      cpuOption: 'Nessuna GPU (CPU)',
+      gpuDisclaimer:
+        "Colab può rifiutare una GPU anche se compare qui: se succede, riprova o scegline un'altra.",
+      connectColabLink: 'Collega Colab',
     },
   },
   providers: {
@@ -2865,8 +2894,28 @@ export const it: TranslationDictionary = {
     recipeSubtitle: 'Scegli un modello, un motore e un formato di uscita.',
     sourceModelLabel: 'Modello sorgente',
     machineLabel: 'Macchina',
+    whereLabel: 'Dove',
     localMachineOption: 'Questa macchina (locale)',
     localMachineShort: 'Questa macchina',
+    colabTargetOption: 'Google Colab',
+    costNoticeText:
+      'Calcolo a pagamento su Google Colab: verifica i crediti del tuo piano prima di avviare.',
+    targetBlockedReasons: {
+      machine_offline: 'non in linea',
+      machine_busy: 'occupata',
+      job_type_not_supported: 'non supportato',
+      no_gpu: 'nessuna GPU',
+      insufficient_vram: 'VRAM insufficiente',
+      not_connected: 'non collegato',
+      colab_not_authorized: 'non autorizzato',
+    },
+    colabModelPlaceholder: 'es. Qwen/Qwen2.5-3B-Instruct…',
+    colabModelHint:
+      'Repository Hugging Face pubblico (org/modello): non serve averlo già scaricato.',
+    colabRecipeNote:
+      'Su Colab sono supportati solo GGUF standard (Q4_K_M, Q5_K_M, Q6_K, Q8_0), senza dataset di calibrazione né override dei tensori.',
+    connectColabLink: 'Collega Colab',
+    noLocalFoldersInline: 'Nessun modello scaricato su questa macchina.',
     engineLabel: 'Motore',
     methodLabel: 'Metodo',
     gpuArchLabel: 'Architettura CUDA (opzionale)',
@@ -2890,7 +2939,9 @@ export const it: TranslationDictionary = {
     },
     formatDescriptions: {
       Q4_K_M: 'Dimensione e qualità bilanciate',
+      Q5_K_M: 'Qualità più alta, dimensione media',
       Q5_K_S: 'Qualità più alta, file più grande',
+      Q6_K: 'Qualità molto alta, file grande',
       Q8_0: 'Più vicino all’originale',
       IQ4_XS: 'Dimensione compatta, calibrazione opzionale',
       INT4: 'Quantizzazione a 4 bit con calibrazione',
@@ -2908,6 +2959,7 @@ export const it: TranslationDictionary = {
     submittingButton: 'Avvio in corso…',
     validation: {
       sourceModelRequired: 'Seleziona un modello sorgente scaricato.',
+      sourceModelHfRequired: 'Inserisci un repository Hugging Face (es. org/modello).',
       sourceModelMax: 'Il nome del modello non può superare 300 caratteri.',
       engineRequired: 'Seleziona un motore di destinazione.',
       engineMax: 'Il nome del motore non può superare 100 caratteri.',
@@ -3205,6 +3257,12 @@ export const it: TranslationDictionary = {
       csrf_invalid: 'Sessione non valida, ricarica la pagina.',
       invalid_csrf_payload: 'Sessione non valida, ricarica la pagina.',
       forbidden: 'Non hai i permessi per eseguire questa operazione.',
+      colab_not_connected: 'Google Colab non è collegato.',
+      colab_oauth_not_configured: 'Colab non è configurato su questo server.',
+      recipe_not_supported_on_colab:
+        'Questa ricetta non è supportata su Colab: usa GGUF standard (Q4_K_M, Q5_K_M, Q6_K, Q8_0) senza calibrazione né override dei tensori.',
+      colab_quota_error:
+        "Colab non ti concede questa GPU ora: riprova o scegline un'altra",
     },
   },
 };
