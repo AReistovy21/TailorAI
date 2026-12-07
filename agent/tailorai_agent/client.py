@@ -52,7 +52,10 @@ class AgentClient:
     def _json(self, path: str, body: object = None) -> dict[str, object]:
         response = self._post(path, body)
         response.raise_for_status()
-        data = response.json()
+        try:
+            data = response.json()
+        except ValueError:  # e.g. an HTML page from a proxy
+            raise httpx.DecodingError("the server answered no JSON") from None
         if not isinstance(data, dict):
             raise httpx.DecodingError("the server answered an unexpected shape")
         return data

@@ -158,7 +158,12 @@ def run_job(client: AgentClient, job: Job, allowed: set[str]) -> None:
     limit = min(job.timeout_seconds, MAX_JOB_SECONDS)
     log.info("Running job %s (%s), limit %d s", job.id, job.type, limit)
     lines: queue.Queue[str | None] = queue.Queue()
-    child = Child(argv, job_env())
+    try:
+        child = Child(argv, job_env())
+    except (OSError, ValueError):
+        log.warning("Job %s could not start", job.id)
+        _fail(client, job, "job_start_failed", "The job process could not start.")
+        return
     reason, last, code = "", "", -1
     try:
         threading.Thread(target=_pump, args=(child.process, lines), daemon=True).start()

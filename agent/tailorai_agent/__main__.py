@@ -8,6 +8,7 @@ import argparse
 import logging
 import os
 import signal
+import sys
 import time
 
 import httpx
@@ -71,8 +72,10 @@ def _interrupt(signum: int, _frame: object) -> None:
 
 
 def install_signal_handlers() -> None:
-    """SIGTERM behaves like Ctrl+C (POSIX; on Windows a kill skips Python)."""
+    """SIGTERM (and SIGHUP on POSIX) behave like Ctrl+C; a Windows kill skips Python."""
     signal.signal(signal.SIGTERM, _interrupt)
+    if sys.platform != "win32":
+        signal.signal(signal.SIGHUP, _interrupt)
 
 
 def main(

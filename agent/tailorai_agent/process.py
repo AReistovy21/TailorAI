@@ -173,22 +173,24 @@ class Child:
 
     def stop(self) -> None:
         """Idempotent; also reaches children whose parent already exited."""
-        _LIVE.discard(self)
-        if sys.platform == "win32":
-            if self._job is not None:
-                _close_job(self._job)
-                self._job = None
-        else:
-            _killpg(self.process.pid, signal.SIGTERM)
         try:
-            self.process.wait(STOP_GRACE_S)
-        except subprocess.TimeoutExpired:
+            if sys.platform == "win32":
+                if self._job is not None:
+                    _close_job(self._job)
+                    self._job = None
+            else:
+                _killpg(self.process.pid, signal.SIGTERM)
+            try:
+                self.process.wait(STOP_GRACE_S)
+            except subprocess.TimeoutExpired:
+                if sys.platform != "win32":
+                    _killpg(self.process.pid, signal.SIGKILL)
+                self.process.kill()
+                self.process.wait(STOP_GRACE_S)
             if sys.platform != "win32":
-                _killpg(self.process.pid, signal.SIGKILL)
-            self.process.kill()
-            self.process.wait(STOP_GRACE_S)
-        if sys.platform != "win32":
-            _killpg(self.process.pid, signal.SIGKILL)  # grandchildren that outlived it
+                _killpg(self.process.pid, signal.SIGKILL)  # outliving grandchildren
+        finally:
+            _LIVE.discard(self)
 
 
 def stop_all() -> None:
