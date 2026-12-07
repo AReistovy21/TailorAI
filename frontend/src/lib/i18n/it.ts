@@ -519,6 +519,15 @@ export interface TranslationDictionary {
       cpuOption: string;
       gpuDisclaimer: string;
       connectColabLink: string;
+      tileStatusCheckingOAuth: string;
+      tileStatusChecking: string;
+      tileStatusWorkingGpu: string;
+      tileStatusWorkingCpu: string;
+      tileStatusUnreachable: string;
+      tileStatusError: string;
+      panelWorkingGpu: string;
+      panelWorkingCpu: string;
+      panelChecking: string;
     };
   };
   providers: {
@@ -1262,6 +1271,9 @@ export interface TranslationDictionary {
     colabModelHint: string;
     colabRecipeNote: string;
     connectColabLink: string;
+    willRunOnColabGpu: string;
+    willRunOnColabCpu: string;
+    willRunOnMachine: string;
     noLocalFoldersInline: string;
     engineLabel: string;
     methodLabel: string;
@@ -2129,6 +2141,15 @@ export const it: TranslationDictionary = {
       gpuDisclaimer:
         "Colab può rifiutare una GPU anche se compare qui: se succede, riprova o scegline un'altra.",
       connectColabLink: 'Collega Colab',
+      tileStatusCheckingOAuth: 'Verifica…',
+      tileStatusChecking: 'Collegato · controllo…',
+      tileStatusWorkingGpu: 'Collegato · funziona · GPU {gpu}',
+      tileStatusWorkingCpu: 'Collegato · funziona · CPU',
+      tileStatusUnreachable: 'Collegato · non risponde',
+      tileStatusError: 'Errore verifica',
+      panelWorkingGpu: 'Colab funziona: sei collegato e puoi usare la GPU {gpu}',
+      panelWorkingCpu: 'Colab funziona: sei collegato e puoi usare la CPU',
+      panelChecking: 'Verifica di Google Colab in corso…',
     },
   },
   providers: {
@@ -2915,6 +2936,9 @@ export const it: TranslationDictionary = {
     colabRecipeNote:
       'Su Colab sono supportati solo GGUF standard (Q4_K_M, Q5_K_M, Q6_K, Q8_0), senza dataset di calibrazione né override dei tensori.',
     connectColabLink: 'Collega Colab',
+    willRunOnColabGpu: 'Verrà eseguita su Google Colab (GPU {gpu})',
+    willRunOnColabCpu: 'Verrà eseguita su Google Colab (CPU)',
+    willRunOnMachine: 'Verrà eseguita su {machine}',
     noLocalFoldersInline: 'Nessun modello scaricato su questa macchina.',
     engineLabel: 'Motore',
     methodLabel: 'Metodo',

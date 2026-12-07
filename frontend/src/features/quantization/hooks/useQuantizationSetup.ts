@@ -4,12 +4,13 @@ import { listAllModelDownloads } from '@/features/downloads/api';
 import type { ModelDownloadRead } from '@/features/downloads/schemas';
 import { listEngines } from '@/features/engines/api';
 import type { RegisteredEngine } from '@/features/engines/schemas';
-import { listMachines, listMachineTargets } from '@/features/machines/api';
-import type { Machine, MachineTarget } from '@/features/machines/schemas';
+import { listMachines } from '@/features/machines/api';
+import { useColabOAuth } from '@/features/machines/hooks/useColabOAuth';
+import type { Machine } from '@/features/machines/schemas';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { listQuantizationOptions } from '../api';
-import { GPU_ARCH_PATTERN, type QuantizationOption } from '../schemas';
+import { COLAB_MACHINE_ID, GPU_ARCH_PATTERN, type QuantizationOption } from '../schemas';
 
 export type SetupLoadStatus = 'loading' | 'ready' | 'error';
 export type OptionsLoadStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -24,8 +25,9 @@ export interface UseQuantizationSetupResult {
   loadError: string | null;
   folderDownloads: ModelDownloadRead[];
   machines: Machine[];
-  targets: MachineTarget[];
   machinesAvailable: boolean;
+  colabConnected: boolean;
+  markColabNotConnected: () => void;
   selectedMachineId: string;
   setSelectedMachineId: (machineId: string) => void;
   engines: RegisteredEngine[];
@@ -71,6 +73,7 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
   const navigate = useNavigate();
   const location = useLocation();
   const t = useT();
+  const colabOAuth = useColabOAuth();
 
   const [loadStatus, setLoadStatus] = useState<SetupLoadStatus>('loading');
   const [loadErrorSource, setLoadErrorSource] = useState<{
@@ -81,7 +84,6 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
 
   const [folderDownloads, setFolderDownloads] = useState<ModelDownloadRead[]>([]);
   const [machines, setMachines] = useState<Machine[]>([]);
-  const [targets, setTargets] = useState<MachineTarget[]>([]);
   const [machinesAvailable, setMachinesAvailable] = useState(false);
   const [selectedMachineId, setSelectedMachineId] = useState('');
   const [engines, setEngines] = useState<RegisteredEngine[]>([]);
@@ -113,18 +115,10 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
         return null;
       });
 
-      const targetsPromise = listMachineTargets('quantization').catch((err: unknown) => {
-        if (err instanceof ApiError && err.status === 401) {
-          throw err;
-        }
-        return null;
-      });
-
-      const [downloadsRes, enginesRes, machinesRes, targetsRes] = await Promise.all([
+      const [downloadsRes, enginesRes, machinesRes] = await Promise.all([
         listAllModelDownloads(),
         listEngines(),
         machinesPromise,
-        targetsPromise,
       ]);
 
       if (setupReqRef.current !== requestId) {
@@ -136,34 +130,9 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
       setEngines(enginesRes.items);
 
       const nextMachines = machinesRes?.items ?? [];
-      const nextTargets = targetsRes?.items ?? [];
       setMachines(nextMachines);
-      setTargets(nextTargets);
 
-      if (nextTargets.length > 0) {
-        setMachinesAvailable(true);
-        setSelectedMachineId((prev) => {
-          if (prev && nextTargets.some((target) => target.machineId === prev)) {
-            return prev;
-          }
-          if (folders.length === 0) {
-            const runnableColab = nextTargets.find(
-              (target) => target.kind === 'colab' && target.canRun,
-            );
-            if (runnableColab) {
-              return runnableColab.machineId;
-            }
-          }
-          const runnableLocal = nextTargets.find(
-            (target) => target.kind === 'local' && target.canRun,
-          );
-          if (runnableLocal) {
-            return runnableLocal.machineId;
-          }
-          const firstRunnable = nextTargets.find((target) => target.canRun);
-          return firstRunnable?.machineId ?? nextTargets[0]?.machineId ?? '';
-        });
-      } else if (nextMachines.length > 0) {
+      if (nextMachines.length > 0) {
         setMachinesAvailable(true);
         setSelectedMachineId((prev) => {
           if (prev && nextMachines.some((machine) => machine.id === prev)) {
@@ -226,10 +195,14 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
     setOptionsErrorSource({ hasError: false, error: null, forbidden: false });
 
     try {
+      const hardwareMachineId =
+        selectedMachineId.length > 0 && selectedMachineId !== COLAB_MACHINE_ID
+          ? selectedMachineId
+          : undefined;
       const response = await listQuantizationOptions({
         engine: selectedEngine,
         gpuArch: trimmedGpuArch.length > 0 ? trimmedGpuArch : undefined,
-        machineId: selectedMachineId.length > 0 ? selectedMachineId : undefined,
+        machineId: hardwareMachineId,
       });
 
       if (optionsReqRef.current !== requestId) {
@@ -297,8 +270,9 @@ export function useQuantizationSetup(): UseQuantizationSetupResult {
     loadError,
     folderDownloads,
     machines,
-    targets,
     machinesAvailable,
+    colabConnected: colabOAuth.status === 'connected',
+    markColabNotConnected: colabOAuth.markNotConnected,
     selectedMachineId,
     setSelectedMachineId,
     engines,
