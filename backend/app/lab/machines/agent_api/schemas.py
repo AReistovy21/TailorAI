@@ -102,7 +102,8 @@ def _depth(value: object, level: int = 1) -> int:
 
 
 class DownloadOutput(_Request):
-    """Output of a finished `model_download`: what the agent measured on its disk."""
+    """Output of a finished `model_download`: what the agent says it measured on its
+    disk. Checked for shape only; the server cannot verify the hash."""
 
     path_name: Annotated[str, StringConstraints(min_length=1, max_length=400)]
     size: Annotated[int, Field(ge=0, strict=True)]

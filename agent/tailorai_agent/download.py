@@ -18,10 +18,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REPO_ID = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
-DIR_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
+DIR_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 DISK_RESERVE = 1024**3  # leave 1 GiB free
 CHUNK = 1024 * 1024
 REFUSED_EXIT = 2
+MAX_FILES = 10_000
 
 
 class Refused(Exception):
@@ -52,7 +53,13 @@ def is_safe_relative_path(value: str) -> bool:
         return False
     if "\\" in value or ":" in value or _has_control(value):
         return False
-    return all(part not in {"", ".", ".."} for part in value.split("/"))
+    parts = value.split("/")
+    if any(part in {"", ".", ".."} for part in parts):
+        return False
+    # Windows drops a trailing dot or space: `foo.` would land on `foo`.
+    if any(part.endswith((".", " ")) for part in parts):
+        return False
+    return parts[0].lower() != ".cache"  # the Hub library's own folder
 
 
 def _no_dots(value: str) -> bool:
@@ -70,7 +77,7 @@ def check_params(params: dict[str, object]) -> Spec:
         raise ValueError("repoId")
     if not isinstance(folder, str) or not DIR_NAME.fullmatch(folder):
         raise ValueError("targetDirName")
-    if not (_no_dots(repo_id) and _no_dots(folder)):
+    if folder.endswith(".") or not _no_dots(repo_id):
         raise ValueError("dot segment")
     if not isinstance(revision, str) or not 1 <= len(revision) <= 100:
         raise ValueError("revision")
@@ -167,6 +174,12 @@ def _listing(spec: Spec) -> dict[str, tuple[int, str | None]]:
         files = {spec.filename: files[spec.filename]}
     if not all(is_safe_relative_path(name) for name in files):
         raise _escape()  # a Hub that names files outside the folder
+    if len(files) > MAX_FILES:
+        raise Refused("too_many_files", f"The repository has over {MAX_FILES} files.")
+    if len({name.casefold() for name in files}) != len(files):
+        raise Refused(
+            "case_collision", "Two files differ only by case: they would collide."
+        )
     return files
 
 
@@ -242,7 +255,9 @@ def _emit_error(refused: Refused) -> int:
 
 
 def main(argv: list[str]) -> int:
-    sys.stderr = open(os.devnull, "w")  # noqa: SIM115  # library warnings can name host paths
+    # Library warnings and native (hf-xet) output can name host paths: silence fd 2.
+    os.dup2(os.open(os.devnull, os.O_WRONLY), 2)
+    sys.stderr = open(os.devnull, "w")  # noqa: SIM115  # lives as long as the process
     try:
         request = json.loads(argv[1])
         params = request["params"]
@@ -264,3 +279,22 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv))
+
+
+def clean_up(models_root: Path, name: str, existed: bool) -> None:
+    """After a download that did not succeed: remove the folder it created, or only
+    the Hub library's partial files when the folder was already there. Never
+    follows a link out of the models folder."""
+    target = models_root / name
+    if target.is_symlink() or target.is_junction() or not target.is_dir():
+        return
+    if not target.resolve().is_relative_to(models_root.resolve()):
+        return
+    if not existed:
+        shutil.rmtree(target, ignore_errors=True)
+        return
+    shutil.rmtree(target / ".cache" / "huggingface" / "download", ignore_errors=True)
+    for root, _dirs, names in os.walk(target):  # os.walk does not follow links
+        for leftover in names:
+            if leftover.endswith(".incomplete"):
+                (Path(root) / leftover).unlink(missing_ok=True)

@@ -88,6 +88,7 @@ class RemoteDownloadRead(ApiModel):
     revision: str
     path_name: str
     size_bytes: int
+    # reported by the agent, not verified by the server (see the contract)
     sha256: str
     created_at: datetime
 

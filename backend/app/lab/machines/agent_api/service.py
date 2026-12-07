@@ -15,7 +15,7 @@ from pydantic import ValidationError
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.errors import DomainError
+from app.core.errors import ConflictError, DomainError
 from app.core.jobs import remote
 from app.core.jobs.models import Job, JobStatus
 from app.lab.machines import service as machines_service
@@ -162,6 +162,8 @@ async def close_job(
     the job instead. The record is committed only once the Core job is closed.
     """
     job = await remote.handed_out_job(core, machine.owner_id, machine.id, job_id)
+    if job.status != JobStatus.RUNNING:  # before a second row is staged
+        raise ConflictError("job_already_closed", "The job is already closed.")
     download = None
     if job.kind == "model_download" and result.status == "succeeded":
         download = _download_of(job, machine, result.output)

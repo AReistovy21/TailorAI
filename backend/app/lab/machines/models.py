@@ -42,7 +42,11 @@ class RemoteMachine(Timestamps, LabBase):
 
 
 class RemoteDownload(Timestamps, LabBase):
-    """A model file downloaded on a remote machine (P11.3); the file stays there."""
+    """A model file downloaded on a remote machine (P11.3); the file stays there.
+
+    `size_bytes` and `sha256` are what the agent claims: the server never saw the
+    file. Whoever moves or uses it (P11.4) must hash it again.
+    """
 
     __tablename__ = "remote_downloads"
     __table_args__ = (
@@ -63,4 +67,5 @@ class RemoteDownload(Timestamps, LabBase):
     # Relative to the agent's models folder, never a host path.
     path_name: Mapped[str] = mapped_column(String(400))
     size_bytes: Mapped[int] = mapped_column(BigInteger)
+    # Claimed by the agent, unverified by the server (P11.4 re-hashes the file).
     sha256: Mapped[str] = mapped_column(String(64))

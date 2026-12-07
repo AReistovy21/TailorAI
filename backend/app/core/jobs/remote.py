@@ -22,6 +22,7 @@ TIMEOUT_SECONDS: dict[str, int] = {
 HEARTBEAT_LOST = timedelta(seconds=60)
 TIMEOUT_GRACE_SECONDS = 30  # the agent kills at the limit; leave it time to report
 MAX_LINES_PER_JOB = 20_000
+MAX_QUEUED_PER_MACHINE = 20
 LINE_MAX = 16000  # same cut as the local job runner
 MESSAGE_MAX = 500
 
@@ -49,7 +50,23 @@ async def create_remote_job(
     kind: str,
     params: dict[str, object],
 ) -> uuid.UUID:
-    """Queue a job for a remote machine's agent; returns its id."""
+    """Queue a job for a remote machine's agent; returns its id. At most
+    MAX_QUEUED_PER_MACHINE jobs of an owner wait on one machine (409 beyond)."""
+    # shortcut: count then insert is not atomic, two parallel starts can pass the cap
+    # by one; lock the machine's rows if that ever matters.
+    queued = await session.scalar(
+        select(func.count())
+        .select_from(Job)
+        .where(
+            Job.owner_id == owner_id,
+            Job.machine_id == machine_id,
+            Job.status == JobStatus.QUEUED,
+        )
+    )
+    if (queued or 0) >= MAX_QUEUED_PER_MACHINE:
+        raise ConflictError(
+            "too_many_jobs", "This machine already has 20 jobs waiting."
+        )
     job = Job(
         owner_id=owner_id, kind=kind, machine_id=machine_id, params=_no_nul(params)
     )

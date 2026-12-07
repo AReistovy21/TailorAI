@@ -43,6 +43,8 @@ DOWNLOAD_ERRORS = frozenset(
     {
         "invalid_job_params",
         "path_escape",
+        "case_collision",
+        "too_many_files",
         "too_large",
         "insufficient_disk",
         "repo_not_found",
@@ -101,6 +103,7 @@ def job_env() -> dict[str, str]:
     env["HF_HOME"] = str(data_dir() / "hf")
     env["HF_HUB_DISABLE_TELEMETRY"] = "1"
     env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+    env["HF_HUB_DISABLE_XET"] = "1"  # plain HTTP: no native helper writing to fd 2
     return env
 
 
@@ -194,6 +197,25 @@ def run_job(client: AgentClient, job: Job, allowed: set[str]) -> None:
     except BadParams:
         _fail(client, job, "invalid_job_params", "The job parameters are not valid.")
         return
+    undo = _download_undo(job) if job.type == "model_download" else None
+    succeeded = False
+    try:
+        succeeded = _run(client, job, argv)
+    finally:
+        if undo is not None and not succeeded:
+            undo()  # also after a cancel or a timeout, which kill the process
+
+
+def _download_undo(job: Job) -> Callable[[], None]:
+    """What to remove if the download does not succeed, decided before it starts:
+    the process is killed on cancel, so it cannot clean up after itself."""
+    root, name = data_dir() / "models", str(job.params["targetDirName"])
+    existed = os.path.lexists(root / name)
+    return lambda: download.clean_up(root, name, existed)
+
+
+def _run(client: AgentClient, job: Job, argv: list[str]) -> bool:
+    """Run the job process and report it; True when it succeeded."""
     limit = min(job.timeout_seconds, MAX_JOB_SECONDS)
     log.info("Running job %s (%s), limit %d s", job.id, job.type, limit)
     lines: queue.Queue[str | None] = queue.Queue()
@@ -202,7 +224,7 @@ def run_job(client: AgentClient, job: Job, allowed: set[str]) -> None:
     except (OSError, ValueError):
         log.warning("Job %s could not start", job.id)
         _fail(client, job, "job_start_failed", "The job process could not start.")
-        return
+        return False
     reason, last, code = "", "", -1
     try:
         threading.Thread(target=_pump, args=(child.process, lines), daemon=True).start()
@@ -217,30 +239,31 @@ def run_job(client: AgentClient, job: Job, allowed: set[str]) -> None:
     if reason == "cancelled":
         log.info("Job %s stopped: the server no longer runs it", job.id)
         client.result(job.id, "cancelled")
-    elif reason == "timeout":
+        return False
+    if reason == "timeout":
         _fail(client, job, "job_timeout", f"The job ran past its {limit} s limit.")
-    else:
-        _report(client, job, code, last)
+        return False
+    return _report(client, job, code, last)
 
 
-def _report(client: AgentClient, job: Job, code: int, last: str) -> None:
+def _report(client: AgentClient, job: Job, code: int, last: str) -> bool:
     if job.type == "model_download":
-        _report_download(client, job, code, last)
-        return
+        return _report_download(client, job, code, last)
     if code != 0:
         _fail(client, job, "job_exit_nonzero", f"The job exited with code {code}.")
-        return
+        return False
     output: dict[str, object] = {"exitCode": 0}
     if job.type == "hardware_probe":
         try:
             output["hardware"] = json.loads(last)
         except ValueError:
             _fail(client, job, "invalid_probe_output", "The probe printed no JSON.")
-            return
+            return False
     client.result(job.id, "succeeded", output=output)
+    return True
 
 
-def _report_download(client: AgentClient, job: Job, code: int, last: str) -> None:
+def _report_download(client: AgentClient, job: Job, code: int, last: str) -> bool:
     """The download process ends with one JSON line: its output or its error."""
     try:
         data = json.loads(last)
@@ -248,16 +271,17 @@ def _report_download(client: AgentClient, job: Job, code: int, last: str) -> Non
         data = None
     if not isinstance(data, dict):
         _fail(client, job, "job_exit_nonzero", f"The job exited with code {code}.")
-        return
+        return False
     if code != 0:
         error, message = data.get("error"), data.get("message")
         if error in DOWNLOAD_ERRORS and isinstance(message, str):
             _fail(client, job, str(error), message)
         else:
             _fail(client, job, "job_exit_nonzero", f"The job exited with code {code}.")
-        return
+        return False
     keys = {"pathName", "size", "sha256"}
     if set(data) != keys:
         _fail(client, job, "invalid_download_output", "The download printed no result.")
-        return
+        return False
     client.result(job.id, "succeeded", output=data)
+    return True
