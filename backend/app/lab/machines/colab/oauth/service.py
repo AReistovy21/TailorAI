@@ -45,9 +45,6 @@ MAX_ERROR_BYTES: int = 64 * 1024
 _MAX_STATE_LENGTH: int = 256
 _STATE_KEY_PREFIX: str = "colab_oauth_state:"
 _STATE_CONSUME_LOCK = threading.Lock()
-_AUTH_REJECT_ERRORS: frozenset[str] = frozenset(
-    {"invalid_grant", "invalid_client", "unauthorized_client"}
-)
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +68,7 @@ class GoogleOAuthError(Exception):
 
 
 class GoogleInvalidGrantError(GoogleOAuthError):
-    """Google permanently rejected the grant/client credentials (e.g. invalid_grant)."""
+    """Google rejected the refresh token with `invalid_grant`."""
 
 
 class GoogleOAuthUnavailableError(GoogleOAuthError):
@@ -273,9 +270,9 @@ class UrllibGoogleOAuthClient:
                     "Google OAuth endpoint returned redirect HTTP %d", status
                 )
                 raise GoogleOAuthUnavailableError("redirect_refused") from None
-            if map_invalid_grant and (status == 401 or err_code in _AUTH_REJECT_ERRORS):
-                logger.warning("Google OAuth refresh rejected (%s)", err_code or status)
-                raise GoogleInvalidGrantError(err_code or "invalid_grant") from None
+            if map_invalid_grant and err_code == "invalid_grant":
+                logger.warning("Google OAuth refresh rejected (invalid_grant)")
+                raise GoogleInvalidGrantError("invalid_grant") from None
             logger.warning("Google OAuth token endpoint failed with HTTP %d", status)
             raise GoogleOAuthUnavailableError(f"token_http_{status}") from None
         except (
@@ -352,8 +349,8 @@ def _read_oauth_error_code(err: urllib.error.HTTPError) -> str | None:
     return code if isinstance(code, str) else None
 
 
-def _state_key(state: str) -> str:
-    return f"{_STATE_KEY_PREFIX}{state}"
+def _state_key(user_id: uuid.UUID) -> str:
+    return f"{_STATE_KEY_PREFIX}{user_id}"
 
 
 def _utc_now(now: Callable[[], datetime] | None) -> datetime:
@@ -368,14 +365,15 @@ def start_colab_oauth(
     *,
     now: Callable[[], datetime] | None = None,
 ) -> str:
-    """Create a single-use state + PKCE verifier bound to `user_id`."""
+    """Create a single-use state + PKCE verifier (one Redis key per `user_id`)."""
     state = secrets.token_urlsafe(32)
     verifier = secrets.token_urlsafe(64)
     expires_at = (_utc_now(now) + timedelta(seconds=STATE_TTL_SECONDS)).timestamp()
     payload = json.dumps(
-        {"user_id": str(user_id), "verifier": verifier, "expires_at": expires_at}
+        {"state": state, "verifier": verifier, "expires_at": expires_at}
     )
-    store.set(_state_key(state), payload, STATE_TTL_SECONDS)
+    # One key per user: repeated /start calls overwrite the previous state.
+    store.set(_state_key(user_id), payload, STATE_TTL_SECONDS)
     params = {
         "client_id": config.client_id,
         "redirect_uri": redirect_uri,
@@ -404,7 +402,7 @@ def _consume_state(
         or any(ord(ch) < 0x20 for ch in state)
     ):
         raise ColabOAuthFlowError("invalid_state")
-    key = _state_key(state)
+    key = _state_key(user_id)
     with _STATE_CONSUME_LOCK:
         raw = store.get(key)
         store.delete(key)
@@ -417,11 +415,12 @@ def _consume_state(
     if not isinstance(saved, dict):
         raise ColabOAuthFlowError("invalid_state")
 
-    saved_user_id = saved.get("user_id")
+    saved_state = saved.get("state")
     verifier = saved.get("verifier")
     expires_at = saved.get("expires_at")
     if (
-        not isinstance(saved_user_id, str)
+        not isinstance(saved_state, str)
+        or not saved_state
         or not isinstance(verifier, str)
         or not verifier
         or isinstance(expires_at, bool)
@@ -430,8 +429,8 @@ def _consume_state(
         raise ColabOAuthFlowError("invalid_state")
     if _utc_now(now).timestamp() >= float(expires_at):
         raise ColabOAuthFlowError("expired_state")
-    if not hmac.compare_digest(saved_user_id.encode(), str(user_id).encode()):
-        raise ColabOAuthFlowError("user_mismatch")
+    if not hmac.compare_digest(saved_state.encode(), state.encode()):
+        raise ColabOAuthFlowError("invalid_state")
     return verifier
 
 

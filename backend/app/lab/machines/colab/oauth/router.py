@@ -5,10 +5,9 @@ from collections.abc import Callable
 from datetime import datetime
 
 from flask import Blueprint, Flask, Response, current_app, jsonify, request
-from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.auth.guard import current_user, require_login
-from app.core.errors import DomainError, ServiceUnavailableError
+from app.core.errors import ServiceUnavailableError
 from app.core.hf_token.crypto import TokenCipher
 from app.core.sessions import SessionStore
 from app.core.settings import Settings
@@ -124,9 +123,16 @@ async def start_oauth() -> Response:
 @blueprint.get("/callback")
 @require_login
 async def oauth_callback() -> Response:
-    config = _require_config()
-    oauth_client = _require_client()
     user_id = current_user().user_id
+    config: ColabOAuthConfig | None = current_app.extensions.get("colab_oauth_config")
+    oauth_client: GoogleOAuthClient | None = current_app.extensions.get(
+        "colab_oauth_client"
+    )
+    if config is None or oauth_client is None:
+        logger.warning(
+            "Colab OAuth callback received while not configured for user %s", user_id
+        )
+        return _redirect(f"{_origin()}/machines?colab=error")
     try:
         async with get_core_session() as session:
             await service.finish_colab_oauth(
@@ -147,8 +153,12 @@ async def oauth_callback() -> Response:
             "Colab OAuth callback failed for user %s: %s", user_id, err.reason
         )
         return _redirect(f"{_origin()}/machines?colab=error")
-    except (DomainError, SQLAlchemyError):
-        logger.warning("Colab OAuth callback failed unexpectedly for user %s", user_id)
+    except Exception as err:  # noqa: BLE001  # never show a JSON 500 to the browser
+        logger.warning(
+            "Colab OAuth callback failed unexpectedly for user %s (%s)",
+            user_id,
+            type(err).__name__,
+        )
         return _redirect(f"{_origin()}/machines?colab=error")
     return _redirect(f"{_origin()}/machines?colab=connected")
 
