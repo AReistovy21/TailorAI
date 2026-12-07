@@ -18,6 +18,7 @@ from app.lab.machines import service as machines
 from app.lab.machines.colab.oauth import service as oauth_service
 from app.lab.machines.colab.oauth.token_provider import ColabTokenProvider
 from app.lab.machines.target import (
+    COLAB_MACHINE_ID,
     LOCAL_MACHINE_ID,
     MachineTarget,
     resolve_machine_target,
@@ -25,6 +26,7 @@ from app.lab.machines.target import (
 from app.lab.quantization import history
 from app.lab.quantization.colab import (
     build_colab_api,
+    colab_options,
     colab_quantization_handler,
     colab_spec,
 )
@@ -64,6 +66,9 @@ def _lab_maker() -> async_sessionmaker[AsyncSession]:
 @require_login
 async def list_options() -> Response:
     query = parse_query(OptionsQuery, request.args)
+    if query.machine_id == COLAB_MACHINE_ID:  # Colab brings its own llama.cpp
+        body = QuantizationOptionList(items=colab_options())
+        return jsonify(body.model_dump(by_alias=True, mode="json"))
     resolve_machine_target(query.machine_id)
     engines: EngineRegistry = current_app.extensions["lab_engines"]
     plugins: PluginRegistry = current_app.extensions["lab_quantizers"]

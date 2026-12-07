@@ -14,12 +14,32 @@ from app.lab.machines.colab.client import HttpColabApi
 from app.lab.machines.colab.protocol import ColabApi
 from app.lab.machines.colab.runner import ColabQuantizeRunner, QuantizeSpec
 from app.lab.machines.colab.runner.spec import Accelerator
+from app.lab.quantization.schemas import QuantizationOption
 from app.lab.quantization.service import register_artifact
 from app.lab.recipes.schema import Recipe
 
 logger = logging.getLogger(__name__)
 
 _GGUF_MAGIC = b"GGUF"
+_COLAB_FORMATS = ("Q4_K_M", "Q5_K_M", "Q6_K", "Q8_0")
+_COLAB_TYPICAL_SECONDS = 900  # about 16 minutes for a small model, measured on Colab
+
+
+def colab_options() -> list[QuantizationOption]:
+    """What Colab can quantize: plain GGUF, whatever is installed on this machine."""
+    return [
+        QuantizationOption(
+            method="gguf",
+            label="GGUF",
+            output="file",
+            format=format_,
+            enabled=True,
+            blocked_reason=None,
+            calibration="none",
+            typical_seconds=_COLAB_TYPICAL_SECONDS,
+        )
+        for format_ in _COLAB_FORMATS
+    ]
 
 
 def colab_spec(recipe: Recipe, accelerator: Accelerator | None) -> QuantizeSpec:
