@@ -11,7 +11,13 @@ from sqlalchemy import case, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, NotFoundError
-from app.core.jobs.models import LOCAL_MACHINE_ID, Job, JobLog, JobStatus
+from app.core.jobs.models import (
+    COLAB_MACHINE_ID,
+    LOCAL_MACHINE_ID,
+    Job,
+    JobLog,
+    JobStatus,
+)
 
 DEFAULT_TIMEOUT_SECONDS = 3600
 TIMEOUT_SECONDS: dict[str, int] = {
@@ -228,7 +234,7 @@ async def reap_remote(session: AsyncSession, now: datetime) -> None:
     await session.execute(
         update(Job)
         .where(
-            Job.machine_id != LOCAL_MACHINE_ID,
+            Job.machine_id.not_in((LOCAL_MACHINE_ID, COLAB_MACHINE_ID)),
             Job.status == JobStatus.RUNNING,
             is_lost | is_late,
         )

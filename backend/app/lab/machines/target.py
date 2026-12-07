@@ -5,10 +5,10 @@ from typing import Literal
 from uuid import UUID
 
 from app.core.errors import NotFoundError
+from app.core.jobs.models import COLAB_MACHINE_ID  # noqa: F401  (re-exported)
 
+# Colab (COLAB_MACHINE_ID) is a virtual target of the connected user: no table.
 LOCAL_MACHINE_ID = UUID("00000000-0000-0000-0000-000000000001")
-# Google Colab is a virtual target of the connected user: no row, no table (P11.9).
-COLAB_MACHINE_ID = UUID("00000000-0000-0000-0000-0000000000c1")
 
 TargetKind = Literal["local", "agent", "colab"]
 JobType = Literal[
