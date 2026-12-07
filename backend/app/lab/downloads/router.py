@@ -1,6 +1,7 @@
 """HTTP routes of model downloads."""
 
 from pathlib import Path
+from uuid import UUID
 
 from flask import Blueprint, Response, current_app, jsonify, request
 
@@ -20,6 +21,7 @@ from app.lab.downloads.schemas import (
 )
 from app.lab.downloads.store import DownloadStore
 from app.lab.hf_connector.user_client import hub_client_for
+from app.lab.machines import service as machines
 from app.lab.machines.target import resolve_machine_target
 
 blueprint = Blueprint("lab_downloads", __name__, url_prefix="/api/lab/models/downloads")
@@ -30,7 +32,12 @@ blueprint = Blueprint("lab_downloads", __name__, url_prefix="/api/lab/models/dow
 async def start_download() -> tuple[Response, int]:
     data = parse(ModelDownloadCreate, request.get_json(silent=True), "body")
     owner_id = current_user().user_id
-    target = resolve_machine_target(data.machine_id)
+    lab = current_app.extensions.get("lab_sessionmaker")
+    target = await machines.resolve_job_target(
+        lab, owner_id, data.machine_id, "download"
+    )
+    if not target.is_local:
+        return await _start_remote(data, owner_id, target.id), 202
     data_dir: Path = current_app.extensions["lab_data_dir"]
     store = DownloadStore(data_dir)
     client = await hub_client_for(owner_id)
@@ -68,6 +75,30 @@ async def start_download() -> tuple[Response, int]:
         JobRead.model_validate(job).model_dump_json(by_alias=True),
         mimetype="application/json",
     ), 202
+
+
+async def _start_remote(
+    data: ModelDownloadCreate, owner_id: UUID, machine_id: UUID
+) -> Response:
+    """Queue the download on the caller's agent; the local records stay untouched."""
+    params: dict[str, object] = {
+        "repoId": data.model_id,
+        "revision": "main",
+        "filename": data.file_name,
+        "targetDirName": data.model_id.replace("/", "--"),
+    }
+    async with (
+        current_app.extensions["lab_sessionmaker"]() as lab,
+        get_core_session() as core,
+    ):
+        job_id = await machines.start_remote_job(
+            lab, core, owner_id, machine_id, "model_download", params
+        )
+        job = await jobs_service.get_job(core, owner_id, job_id)
+    return Response(
+        JobRead.model_validate(job).model_dump_json(by_alias=True),
+        mimetype="application/json",
+    )
 
 
 @blueprint.get("")
