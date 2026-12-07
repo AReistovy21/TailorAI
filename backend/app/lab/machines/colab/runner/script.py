@@ -18,7 +18,6 @@ REMOTE_LOG_PATH: str = f"{REMOTE_WORK_DIR}/worker.log"
 REMOTE_PID_PATH: str = f"{REMOTE_WORK_DIR}/pid"
 REMOTE_RESULT_PATH: str = f"{REMOTE_WORK_DIR}/result.json"
 REMOTE_ERROR_PATH: str = f"{REMOTE_WORK_DIR}/error.json"
-RESULT_PREFIX: str = "RESULT "
 POLL_MARKER: str = "POLL_STATUS "
 DEFAULT_POLL_MAX_BYTES: int = 256 * 1024
 
@@ -326,6 +325,29 @@ def _is_pid_alive(pid_path: Path) -> bool:
     return True
 
 
+def _trim_incomplete_utf8(data: bytes) -> bytes:
+    if not data:
+        return data
+    for back in range(1, min(4, len(data)) + 1):
+        b = data[-back]
+        if (b & 0x80) == 0:
+            return data
+        if (b & 0xC0) == 0xC0:
+            if (b & 0xE0) == 0xC0:
+                expected = 2
+            elif (b & 0xF0) == 0xE0:
+                expected = 3
+            elif (b & 0xF8) == 0xF0:
+                expected = 4
+            else:
+                return data
+            if back < expected:
+                return data[:-back]
+            return data
+    return data
+
+
+alive = _is_pid_alive(Path(PID_PATH))
 log_path = Path(LOG_PATH)
 new_offset = LOG_OFFSET
 text = ""
@@ -333,19 +355,22 @@ if log_path.is_file():
     with log_path.open("rb") as fh:
         fh.seek(LOG_OFFSET)
         raw = fh.read(MAX_READ_BYTES)
-    if len(raw) == MAX_READ_BYTES and b"\\n" in raw:
+    if (alive or len(raw) == MAX_READ_BYTES) and b"\\n" in raw:
         raw = raw[: raw.rfind(b"\\n") + 1]
+    else:
+        raw = _trim_incomplete_utf8(raw)
     new_offset = LOG_OFFSET + len(raw)
     text = raw.decode("utf-8", errors="replace")
 
 status = {
     "offset": new_offset,
-    "alive": _is_pid_alive(Path(PID_PATH)),
+    "alive": alive,
     "has_result": Path(RESULT_PATH).is_file(),
     "has_error": Path(ERROR_PATH).is_file(),
     "log": text,
 }
-print("POLL_STATUS " + json.dumps(status, sort_keys=True), flush=True)
+encoded = json.dumps(status, sort_keys=True, ensure_ascii=False)
+print("POLL_STATUS " + encoded, flush=True)
 """
 
 _KILL_BODY: str = """import os

@@ -59,9 +59,12 @@ from app.lab.machines.colab.runner.spec import (
 DEFAULT_TIMEOUT_S: float = 3 * 60 * 60  # 3 hours overall run limit
 DEFAULT_POLL_INTERVAL_S: float = 10.0
 DEFAULT_MAX_FAILED_POLLS: int = 30
+MAX_LOG_LINE_CHARS: int = 8 * 1024
+DEFAULT_MAX_TOTAL_LOG_CHARS: int = 5 * 1024 * 1024
 _HASH_CHUNK_BYTES: int = 1024 * 1024
 _MAX_USER_MESSAGE_LEN: int = 300
 _TAIL_LINES_CAP: int = 20
+_LINE_BREAK_RE: re.Pattern[str] = re.compile(r"\r\n|\r|\n")
 _SHA256_RE: re.Pattern[str] = re.compile(r"\A[0-9a-f]{64}\Z")
 _SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(?i)(Bearer\s+)[^\s\"',;]+"),
@@ -170,6 +173,7 @@ class ColabQuantizeRunner:
         sleep: Callable[[float], None] | None = None,
         poll_interval_s: float = DEFAULT_POLL_INTERVAL_S,
         max_failed_polls: int = DEFAULT_MAX_FAILED_POLLS,
+        max_total_log_chars: int = DEFAULT_MAX_TOTAL_LOG_CHARS,
     ) -> None:
         if timeout_s <= 0:
             raise ValueError("timeout_s must be positive")
@@ -177,11 +181,14 @@ class ColabQuantizeRunner:
             raise ValueError("poll_interval_s must be non-negative")
         if max_failed_polls < 1:
             raise ValueError("max_failed_polls must be at least 1")
+        if max_total_log_chars <= 0:
+            raise ValueError("max_total_log_chars must be positive")
         self._api = api
         self._log = log
         self._is_cancelled = is_cancelled
         self._dest_dir = dest_dir
         self._timeout_s = timeout_s
+        self._max_total_log_chars = max_total_log_chars
         self._clock: Callable[[], float] = (
             clock if clock is not None else time.monotonic
         )
@@ -365,14 +372,33 @@ class ColabQuantizeRunner:
         partial_line = ""
         tail_lines: deque[str] = deque(maxlen=_TAIL_LINES_CAP)
         consecutive_failed_polls = 0
+        total_forwarded_chars = 0
+        log_truncated = False
+
+        def _forward_worker_line(line: str) -> None:
+            nonlocal total_forwarded_chars, log_truncated
+            for start in range(0, max(1, len(line)), MAX_LOG_LINE_CHARS):
+                segment = line[start : start + MAX_LOG_LINE_CHARS]
+                tail_lines.append(segment)
+                if log_truncated:
+                    continue
+                if total_forwarded_chars + len(segment) > self._max_total_log_chars:
+                    self._emit_log(
+                        "Colab job log truncated (size limit reached); "
+                        "continuing to poll...",
+                        secrets,
+                    )
+                    log_truncated = True
+                    continue
+                total_forwarded_chars += len(segment)
+                self._emit_log(segment, secrets)
 
         def _flush_partial() -> None:
             nonlocal partial_line
             if partial_line:
-                line = partial_line.rstrip("\r")
+                line = partial_line
                 partial_line = ""
-                tail_lines.append(line)
-                self._emit_log(line, secrets)
+                _forward_worker_line(line)
 
         while True:
             if self._is_cancelled():
@@ -408,19 +434,25 @@ class ColabQuantizeRunner:
                 continue
 
             if res.execution_error is not None:
-                raw_detail = (
-                    f"{res.execution_error.name}: {res.execution_error.value}".strip(
-                        ": "
+                logger.warning(
+                    "Colab poll returned kernel error (%s)", res.execution_error.name
+                )
+                consecutive_failed_polls += 1
+                if consecutive_failed_polls >= self._max_failed_polls:
+                    raw_detail = (
+                        f"{res.execution_error.name}: "
+                        f"{res.execution_error.value}".strip(": ")
                     )
-                )
-                safe_detail = _sanitize_user_message(
-                    raw_detail,
-                    fallback="Colab poll script failed.",
-                    extra_secrets=secrets,
-                    host_paths=host_paths,
-                    script_body=script_body,
-                )
-                raise ColabExecutionError(f"Colab poll failed: {safe_detail}")
+                    safe_detail = _sanitize_user_message(
+                        raw_detail,
+                        fallback="Colab poll script failed.",
+                        extra_secrets=secrets,
+                        host_paths=host_paths,
+                        script_body=script_body,
+                    )
+                    raise ColabExecutionError(f"Colab poll failed: {safe_detail}")
+                self._sleep_before_next_poll(runtime.runtime_id, session, deadline)
+                continue
 
             status = _parse_poll_status(res.stdout) if res.finished else None
             if status is None:
@@ -437,12 +469,13 @@ class ColabQuantizeRunner:
 
             if status.log:
                 chunk = partial_line + status.log
-                parts = chunk.split("\n")
+                parts = _LINE_BREAK_RE.split(chunk)
                 partial_line = parts.pop()
-                for raw_line in parts:
-                    line = raw_line.rstrip("\r")
-                    tail_lines.append(line)
-                    self._emit_log(line, secrets)
+                for line in parts:
+                    _forward_worker_line(line)
+                while len(partial_line) >= MAX_LOG_LINE_CHARS:
+                    _forward_worker_line(partial_line[:MAX_LOG_LINE_CHARS])
+                    partial_line = partial_line[MAX_LOG_LINE_CHARS:]
 
             if status.has_result:
                 _flush_partial()
