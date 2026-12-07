@@ -62,7 +62,8 @@
           "engine": { "type": "string", "maxLength": 100, "description": "Engine the result will run on" },
           "calibrationDataset": { "type": ["string", "null"], "maxLength": 300, "description": "Only when the option says calibration is optional or required" },
           "gpuArch": { "type": ["string", "null"], "pattern": "^[0-9]+\\.[0-9]+$" },
-          "machineId": { "type": ["string", "null"], "format": "uuid" }
+          "machineId": { "type": ["string", "null"], "format": "uuid", "description": "Local by default; 00000000-0000-0000-0000-0000000000c1 runs on the caller's Google Colab (see GET /api/lab/machines/targets)" },
+          "accelerator": { "type": ["string", "null"], "enum": ["T4", "L4", "A100", "G4", null], "description": "Colab only: the GPU to ask for; absent means Colab's default. Colab runs plain GGUF recipes of a public Hugging Face repo (Q4_K_M, Q5_K_M, Q6_K, Q8_0), no calibration dataset, no tensor overrides: 422 recipe_not_supported_on_colab. 409 colab_not_connected when the account is not connected." }
         }
       },
       "QuantizationOption": {

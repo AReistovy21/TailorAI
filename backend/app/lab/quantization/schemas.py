@@ -8,6 +8,7 @@ from pydantic import ConfigDict, Field, model_validator
 
 from app.core.errors import UnprocessableError
 from app.core.schemas import ApiModel
+from app.lab.machines.colab.runner.spec import Accelerator
 from app.lab.quantization.contract import Calibration, Output
 from app.lab.quantization.gguf.plugin import BITS_TO_GGUF_TYPE
 
@@ -25,6 +26,7 @@ class QuantizationCreate(ApiModel):
     calibration_dataset: str | None = Field(default=None, max_length=300)
     gpu_arch: str | None = Field(default=None, pattern=r"^[0-9]+\.[0-9]+$")
     machine_id: UUID | None = None
+    accelerator: Accelerator | None = None  # Colab only; None = Colab's default
     tensor_overrides: dict[str, int] | None = Field(
         default=None, max_length=MAX_OVERRIDE_ENTRIES
     )

@@ -3,7 +3,7 @@
 import hashlib
 import hmac
 import secrets
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -183,13 +183,23 @@ async def resolve_job_target(
     owner_id: UUID,
     machine_id: UUID | None,
     job_type: JobType,
+    colab_connected: Callable[[], Awaitable[bool]] | None = None,
 ) -> MachineTarget:
     """The target a job-starting route runs on: 404 unknown or not the caller's,
-    409 offline, 422 when that kind of target cannot run `job_type`."""
+    409 offline or Colab not connected, 422 when that kind of target cannot run
+    `job_type`."""
     if machine_id is None or machine_id == LOCAL_MACHINE_ID:
         return MachineTarget(id=LOCAL_MACHINE_ID, is_local=True)
     if machine_id == COLAB_MACHINE_ID:
-        # shortcut: the Colab connection is checked when its runner is wired.
+        if job_type not in TARGET_JOB_TYPES["colab"]:
+            raise UnprocessableError(
+                "job_type_not_supported_on_machine",
+                "This machine cannot run this kind of job.",
+            )
+        if colab_connected is None or not await colab_connected():
+            raise ConflictError(
+                "colab_not_connected", "Google Colab is not connected for this account."
+            )
         target = MachineTarget(id=COLAB_MACHINE_ID, is_local=False, kind="colab")
     elif lab is None:  # no Lab database: no remote machines either
         raise NotFoundError(*_NOT_FOUND)
