@@ -11,6 +11,7 @@ import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+from tailorai_agent import download
 from tailorai_agent.client import AgentClient, Job
 from tailorai_agent.process import STOP_GRACE_S, Child
 
@@ -18,6 +19,7 @@ PYTHON = sys.executable
 # -I: ignore PYTHON* variables, user site and cwd; -X utf8: stable output.
 PYTHON_FLAGS = ("-I", "-X", "utf8")
 PROBE_SCRIPT = str(Path(__file__).with_name("probe.py"))
+DOWNLOAD_SCRIPT = str(Path(__file__).with_name("download.py"))
 FLUSH_SECONDS = 1.0
 MAX_JOB_SECONDS = 6 * 3600
 MAX_LINES = 500
@@ -34,6 +36,22 @@ SAFE_ENV_KEYS = (
     "USERPROFILE",
     "LANG",
     "LC_ALL",
+    "HF_ENDPOINT",  # where the Hub is (a mirror, or the tests' fake); not a secret
+)
+# Codes the download process may end with; anything else is a plain failure.
+DOWNLOAD_ERRORS = frozenset(
+    {
+        "invalid_job_params",
+        "path_escape",
+        "too_large",
+        "insufficient_disk",
+        "repo_not_found",
+        "revision_not_found",
+        "file_not_found",
+        "size_mismatch",
+        "checksum_mismatch",
+        "download_failed",
+    }
 )
 
 log = logging.getLogger(__name__)
@@ -54,15 +72,36 @@ def _hardware_probe(_: dict[str, object]) -> list[str]:
     return [PYTHON, *PYTHON_FLAGS, PROBE_SCRIPT]
 
 
+def data_dir() -> Path:
+    """The agent's own folder: downloads never leave it."""
+    configured = os.environ.get("TAILORAI_AGENT_DATA")
+    return Path(configured) if configured else Path.home() / ".tailorai-agent"
+
+
+def _model_download(params: dict[str, object]) -> list[str]:
+    try:
+        download.check_params(params)
+    except ValueError as error:
+        raise BadParams from error
+    request = json.dumps({"params": params, "modelsRoot": str(data_dir() / "models")})
+    return [PYTHON, *PYTHON_FLAGS, DOWNLOAD_SCRIPT, request]
+
+
 COMMANDS: dict[str, Callable[[dict[str, object]], list[str]]] = {
     "echo": _echo,
     "hardware_probe": _hardware_probe,
+    "model_download": _model_download,
 }
 
 
 def job_env() -> dict[str, str]:
-    """The environment of a job process: the safe keys of the agent's one."""
-    return {key: os.environ[key] for key in SAFE_ENV_KEYS if key in os.environ}
+    """The environment of a job process: the safe keys of the agent's one, and the
+    Hub library kept inside the data folder, without telemetry or progress bars."""
+    env = {key: os.environ[key] for key in SAFE_ENV_KEYS if key in os.environ}
+    env["HF_HOME"] = str(data_dir() / "hf")
+    env["HF_HUB_DISABLE_TELEMETRY"] = "1"
+    env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+    return env
 
 
 def batches(lines: list[str]) -> Iterator[list[str]]:
@@ -185,6 +224,9 @@ def run_job(client: AgentClient, job: Job, allowed: set[str]) -> None:
 
 
 def _report(client: AgentClient, job: Job, code: int, last: str) -> None:
+    if job.type == "model_download":
+        _report_download(client, job, code, last)
+        return
     if code != 0:
         _fail(client, job, "job_exit_nonzero", f"The job exited with code {code}.")
         return
@@ -196,3 +238,26 @@ def _report(client: AgentClient, job: Job, code: int, last: str) -> None:
             _fail(client, job, "invalid_probe_output", "The probe printed no JSON.")
             return
     client.result(job.id, "succeeded", output=output)
+
+
+def _report_download(client: AgentClient, job: Job, code: int, last: str) -> None:
+    """The download process ends with one JSON line: its output or its error."""
+    try:
+        data = json.loads(last)
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        _fail(client, job, "job_exit_nonzero", f"The job exited with code {code}.")
+        return
+    if code != 0:
+        error, message = data.get("error"), data.get("message")
+        if error in DOWNLOAD_ERRORS and isinstance(message, str):
+            _fail(client, job, str(error), message)
+        else:
+            _fail(client, job, "job_exit_nonzero", f"The job exited with code {code}.")
+        return
+    keys = {"pathName", "size", "sha256"}
+    if set(data) != keys:
+        _fail(client, job, "invalid_download_output", "The download printed no result.")
+        return
+    client.result(job.id, "succeeded", output=data)

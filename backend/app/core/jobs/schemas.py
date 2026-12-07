@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import ConfigDict, Field
 
-from app.core.jobs.models import JobStatus
+from app.core.jobs.models import Job, JobStatus
 from app.core.schemas import ApiModel
 
 
@@ -69,3 +69,44 @@ class JobRead(ApiModel):
     progress: int = Field(ge=0, le=100)
     message: str | None
     created_at: datetime
+
+
+class JobErrorRead(ApiModel):
+    code: str
+    message: str
+
+
+class JobDetail(ApiModel):
+    """A job with its error and output (`contracts/P11.3.openapi.json`)."""
+
+    id: uuid.UUID
+    kind: str
+    status: JobStatus
+    machine_id: uuid.UUID
+    output: dict[str, object] | None
+    error: JobErrorRead | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+    @classmethod
+    def from_job(cls, job: Job) -> "JobDetail":
+        is_final = job.status in FINAL_STATUSES
+        error = None
+        if job.error_code is not None:
+            error = JobErrorRead(code=job.error_code, message=job.message or "")
+        return cls(
+            id=job.id,
+            kind=job.kind,
+            status=JobStatus(job.status),
+            machine_id=job.machine_id,
+            output=job.output,
+            error=error,
+            created_at=job.created_at,
+            started_at=job.started_at,
+            # no finish column: a final job is not written again after it ends
+            finished_at=job.updated_at if is_final else None,
+        )
+
+
+FINAL_STATUSES = frozenset({JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.CANCELLED})

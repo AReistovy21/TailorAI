@@ -9,19 +9,26 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import select
+from pydantic import BaseModel
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import ConflictError, NotFoundError, UnprocessableError
+from app.core.jobs import remote as remote_jobs
+from app.core.schemas import parse
 from app.lab.hardware import service as hardware_service
 from app.lab.hardware.domain import Hardware
 from app.lab.hardware.probe import HardwareProbe
 from app.lab.hardware.store import ProfileStore
-from app.lab.machines.models import RemoteMachine
-from app.lab.machines.target import LOCAL_MACHINE_ID
+from app.lab.machines.job_params import ModelDownloadParams
+from app.lab.machines.models import RemoteDownload, RemoteMachine
+from app.lab.machines.target import LOCAL_MACHINE_ID, MachineTarget
 
 OFFLINE_AFTER = timedelta(seconds=60)
+# Remote job kinds a user may start, with the model their params must fit (P11.3).
+REMOTE_JOB_PARAMS: dict[str, type[BaseModel]] = {"model_download": ModelDownloadParams}
+_NOT_FOUND = ("machine_not_found", "Machine not found.")
 MachineStatus = Literal["pending", "online", "busy", "offline"]
 
 
@@ -137,3 +144,78 @@ async def rotate_token(
     await session.commit()
     await session.refresh(machine)
     return machine, token
+
+
+async def _owned(
+    session: AsyncSession, owner_id: UUID, machine_id: UUID
+) -> RemoteMachine:
+    """The caller's remote machine; the local id and any other id are 404."""
+    machine = await session.scalar(
+        select(RemoteMachine).where(
+            RemoteMachine.id == machine_id, RemoteMachine.owner_id == owner_id
+        )
+    )
+    if machine is None:
+        raise NotFoundError(*_NOT_FOUND)
+    return machine
+
+
+async def resolve_machine_target(
+    session: AsyncSession, owner_id: UUID, machine_id: UUID | None
+) -> MachineTarget:
+    """Local for None or the local id; the caller's remote machine if it is online."""
+    if machine_id is None or machine_id == LOCAL_MACHINE_ID:
+        return MachineTarget(id=LOCAL_MACHINE_ID, is_local=True)
+    machine = await _owned(session, owner_id, machine_id)
+    if machine_status(machine) in ("pending", "offline"):
+        raise ConflictError("machine_offline", "The machine is not connected.")
+    return MachineTarget(id=machine.id, is_local=False, kind="agent")
+
+
+async def start_remote_job(
+    lab: AsyncSession,
+    core: AsyncSession,
+    owner_id: UUID,
+    machine_id: UUID,
+    kind: str,
+    params: dict[str, object],
+) -> UUID:
+    """Queue a job on the caller's online remote machine; returns the Core job id."""
+    model = REMOTE_JOB_PARAMS.get(kind)
+    if model is None:
+        raise UnprocessableError("unknown_job_kind", "Unknown job kind.")
+    checked = parse(model, params, "params")
+    target = await resolve_machine_target(lab, owner_id, machine_id)
+    if target.is_local:  # local jobs use the existing job routes
+        raise NotFoundError(*_NOT_FOUND)
+    return await remote_jobs.create_remote_job(
+        core, owner_id, target.id, kind, checked.model_dump(by_alias=True)
+    )
+
+
+async def add_download(session: AsyncSession, download: RemoteDownload) -> None:
+    """Stage a download record; the caller commits once its job is closed."""
+    session.add(download)
+    await session.flush()
+
+
+async def list_downloads(
+    session: AsyncSession, owner_id: UUID, machine_id: UUID, limit: int, offset: int
+) -> tuple[list[RemoteDownload], int]:
+    """A page of the downloads of the caller's machine, newest first, and the total."""
+    await _owned(session, owner_id, machine_id)
+    match = (
+        RemoteDownload.owner_id == owner_id,
+        RemoteDownload.machine_id == machine_id,
+    )
+    total = await session.scalar(
+        select(func.count()).select_from(RemoteDownload).where(*match)
+    )
+    rows = await session.scalars(
+        select(RemoteDownload)
+        .where(*match)
+        .order_by(RemoteDownload.created_at.desc(), RemoteDownload.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(rows), total or 0
