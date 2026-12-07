@@ -20,6 +20,7 @@ export interface UseColabOAuthResult {
   isDisconnecting: boolean;
   toast: ColabToastKind | null;
   dismissToast: () => void;
+  markNotConnected: () => void;
   refresh: () => Promise<boolean>;
   connect: () => Promise<void>;
   disconnect: () => Promise<boolean>;
@@ -103,6 +104,11 @@ export function useColabOAuth(): UseColabOAuthResult {
     setToast(null);
   }, []);
 
+  const markNotConnected = useCallback(() => {
+    setErrorVal(null);
+    setStatus('not_connected');
+  }, []);
+
   const connect = useCallback(async () => {
     if (status === 'not_configured' || isStarting) {
       return;
@@ -170,6 +176,7 @@ export function useColabOAuth(): UseColabOAuthResult {
     isDisconnecting,
     toast,
     dismissToast,
+    markNotConnected,
     refresh,
     connect,
     disconnect,

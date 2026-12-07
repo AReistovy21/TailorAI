@@ -167,7 +167,9 @@ export function QuantizationJobPanel({
           <div role="alert" className="space-y-1">
             <p className="text-sm font-semibold text-ink">{t.quantization.failedTitle}</p>
             <p className="break-words text-xs text-muted">
-              {stream.serverErrorMessage ?? stream.error?.message ?? t.jobs.genericError}
+              {stream.error?.code === 'colab_quota_error'
+                ? stream.error.message
+                : (stream.serverErrorMessage ?? stream.error?.message ?? t.jobs.genericError)}
             </p>
             {stream.error?.code ? (
               <p className="font-mono text-[11px] text-rose-300">

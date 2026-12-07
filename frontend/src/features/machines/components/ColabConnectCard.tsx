@@ -2,7 +2,10 @@ import { AlertCircle, CheckCircle2, Lock, RefreshCw, X } from 'lucide-react';
 import { useState } from 'react';
 import { ConfirmActionDialog } from '@/features/providers/components/ConfirmActionDialog';
 import { useT } from '@/lib/i18n';
+import { useColabGpu } from '../hooks/useColabGpu';
 import type { ColabOAuthConnectionStatus, ColabToastKind } from '../hooks/useColabOAuth';
+import { useColabSpecs } from '../hooks/useColabSpecs';
+import { ColabGpuPicker } from './ColabGpuPicker';
 
 export interface ColabConnectCardProps {
   status: ColabOAuthConnectionStatus;
@@ -11,6 +14,7 @@ export interface ColabConnectCardProps {
   isDisconnecting: boolean;
   toast: ColabToastKind | null;
   onDismissToast: () => void;
+  onNotConnected?: () => void;
   onRefresh: () => Promise<boolean>;
   onConnect: () => Promise<void>;
   onDisconnect: () => Promise<boolean>;
@@ -23,12 +27,18 @@ export function ColabConnectCard({
   isDisconnecting,
   toast,
   onDismissToast,
+  onNotConnected,
   onRefresh,
   onConnect,
   onDisconnect,
 }: ColabConnectCardProps) {
   const t = useT();
   const [confirmDisconnectOpen, setConfirmDisconnectOpen] = useState(false);
+  const specs = useColabSpecs({
+    enabled: status === 'connected',
+    onNotConnected,
+  });
+  const colabGpu = useColabGpu(specs.eligibleGpus, specs.status === 'ready');
 
   const handleConfirmDisconnect = async () => {
     await onDisconnect();
@@ -181,6 +191,20 @@ export function ColabConnectCard({
                   <span>{t.common.retry}</span>
                 </button>
               ) : null}
+            </div>
+          ) : null}
+
+          {status === 'connected' ? (
+            <div className="mt-4">
+              <ColabGpuPicker
+                status={specs.status}
+                eligibleGpus={specs.eligibleGpus}
+                selectedChoice={colabGpu.selectedChoice}
+                onSelectChoice={colabGpu.selectChoice}
+                onRetry={specs.refresh}
+                errorMessage={specs.errorMessage}
+                radioGroupName="machines-colab-gpu"
+              />
             </div>
           ) : null}
 
