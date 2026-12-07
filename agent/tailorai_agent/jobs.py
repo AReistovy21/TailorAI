@@ -12,12 +12,14 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from tailorai_agent.client import AgentClient, Job
+from tailorai_agent.process import STOP_GRACE_S, Child
 
 PYTHON = sys.executable
 # -I: ignore PYTHON* variables, user site and cwd; -X utf8: stable output.
 PYTHON_FLAGS = ("-I", "-X", "utf8")
 PROBE_SCRIPT = str(Path(__file__).with_name("probe.py"))
 FLUSH_SECONDS = 1.0
+MAX_JOB_SECONDS = 6 * 3600
 MAX_LINES = 500
 MAX_BYTES = 64 * 1024
 LINE_MAX = 15000  # 4-byte characters still fit one batch
@@ -81,8 +83,11 @@ def batches(lines: list[str]) -> Iterator[list[str]]:
 
 def _pump(process: subprocess.Popen[str], lines: queue.Queue[str | None]) -> None:
     assert process.stdout is not None  # opened with stdout=PIPE
-    for line in process.stdout:
-        lines.put(line.rstrip("\r\n"))
+    try:
+        for line in process.stdout:
+            lines.put(line.rstrip("\r\n"))
+    except (ValueError, OSError):
+        pass  # the pipe closed under us when the tree was killed
     lines.put(None)
 
 
@@ -104,21 +109,29 @@ def _drain(lines: queue.Queue[str | None]) -> tuple[list[str], bool]:
     return out, False
 
 
-def _follow(client: AgentClient, job: Job, lines: queue.Queue[str | None]) -> str:
-    """Forward the output; returns the last line, or raises _Cancelled."""
+class _Stop(Exception):
+    """The job must end early: `reason` is `cancelled` or `timeout`."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _follow(
+    client: AgentClient, job: Job, lines: queue.Queue[str | None], deadline: float
+) -> str:
+    """Forward the output until it ends; returns the last line, or raises _Stop."""
     last, is_done = "", False
     while not is_done:
         batch, is_done = _drain(lines)
         last = batch[-1] if batch else last
-        # An empty batch still asks the server whether the user cancelled.
+        # An empty batch still asks the server whether the job must stop.
         for chunk in list(batches(batch)) or [[]]:
             if client.log(job.id, chunk):
-                raise _Cancelled
+                raise _Stop("cancelled")
+        if not is_done and time.monotonic() > deadline:
+            raise _Stop("timeout")
     return last
-
-
-class _Cancelled(Exception):
-    pass
 
 
 def _fail(client: AgentClient, job: Job, code: str, message: str) -> None:
@@ -142,31 +155,28 @@ def run_job(client: AgentClient, job: Job, allowed: set[str]) -> None:
     except BadParams:
         _fail(client, job, "invalid_job_params", "The job parameters are not valid.")
         return
-    log.info("Running job %s (%s)", job.id, job.type)
+    limit = min(job.timeout_seconds, MAX_JOB_SECONDS)
+    log.info("Running job %s (%s), limit %d s", job.id, job.type, limit)
     lines: queue.Queue[str | None] = queue.Queue()
-    process = subprocess.Popen(
-        argv,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        env=job_env(),
-    )
-    threading.Thread(target=_pump, args=(process, lines), daemon=True).start()
+    child = Child(argv, job_env())
+    reason, last, code = "", "", -1
     try:
-        last = _follow(client, job, lines)
-    except _Cancelled:
-        log.info("Job %s cancelled by the user", job.id)
-        process.kill()
-        process.wait()
-        client.result(job.id, "cancelled")
-        return
+        threading.Thread(target=_pump, args=(child.process, lines), daemon=True).start()
+        last = _follow(client, job, lines, time.monotonic() + limit)
+        code = child.process.wait(STOP_GRACE_S)
+    except _Stop as stop:
+        reason = stop.reason
+    except subprocess.TimeoutExpired:
+        reason = "timeout"  # output closed but the process did not exit
     finally:
-        if process.poll() is None:
-            process.kill()  # never leave a job running after an error
-    _report(client, job, process.wait(), last)
+        child.stop()  # the whole tree, also on errors and KeyboardInterrupt
+    if reason == "cancelled":
+        log.info("Job %s stopped: the server no longer runs it", job.id)
+        client.result(job.id, "cancelled")
+    elif reason == "timeout":
+        _fail(client, job, "job_timeout", f"The job ran past its {limit} s limit.")
+    else:
+        _report(client, job, code, last)
 
 
 def _report(client: AgentClient, job: Job, code: int, last: str) -> None:

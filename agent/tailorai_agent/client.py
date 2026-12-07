@@ -20,6 +20,7 @@ class Job:
     id: str
     type: str
     params: dict[str, object]
+    timeout_seconds: int
 
 
 class AgentClient:
@@ -73,10 +74,12 @@ class AgentClient:
         if not isinstance(job, dict):
             return None
         params = job.get("params")
+        timeout = job.get("timeoutSeconds")
         return Job(
             str(job.get("id")),
             str(job.get("type")),
             params if isinstance(params, dict) else {},
+            timeout if isinstance(timeout, int) and timeout >= 1 else 1,
         )
 
     def log(self, job_id: str, lines: list[str]) -> bool:

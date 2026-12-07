@@ -7,6 +7,7 @@ never shows in the process list). The token is never printed or logged.
 import argparse
 import logging
 import os
+import signal
 import time
 
 import httpx
@@ -17,6 +18,7 @@ from tailorai_agent.jobs import COMMANDS, run_job
 from tailorai_agent.probe import read_hardware
 
 RETRY_SECONDS = 5
+QUICK_NULL_PAUSE_SECONDS = 2
 
 log = logging.getLogger("tailorai_agent")
 
@@ -48,10 +50,14 @@ def _serve(client: AgentClient) -> None:
                 offered = client.hello(read_hardware(), sorted(COMMANDS))
                 allowed = offered & set(COMMANDS)
                 log.info("Connected; job types: %s", ", ".join(sorted(allowed)))
+            started = time.monotonic()
             job = client.poll()
             if job is not None:
                 run_job(client, job, allowed)
+            elif time.monotonic() - started < 1:
+                time.sleep(QUICK_NULL_PAUSE_SECONDS)  # server busy or another poll open
         except httpx.HTTPError as error:
+            allowed = None  # reconnect: read the allowlist again
             wait = _retry_after(error)
             # Only the error type: messages can hold server details, never needed here.
             log.warning(
@@ -60,11 +66,21 @@ def _serve(client: AgentClient) -> None:
             time.sleep(wait)
 
 
+def _interrupt(signum: int, _frame: object) -> None:
+    raise KeyboardInterrupt  # so every `finally` runs and the job tree is stopped
+
+
+def install_signal_handlers() -> None:
+    """SIGTERM behaves like Ctrl+C (POSIX; on Windows a kill skips Python)."""
+    signal.signal(signal.SIGTERM, _interrupt)
+
+
 def main(
     argv: list[str] | None = None, transport: httpx.BaseTransport | None = None
 ) -> int:
     """Run until stopped; 2 when the settings are unsafe or the token is refused."""
     args = _parse(argv)
+    install_signal_handlers()
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
     )
