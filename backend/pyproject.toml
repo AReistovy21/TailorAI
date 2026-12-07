@@ -83,3 +83,18 @@ strict = true
 [[tool.mypy.overrides]]
 module = ["triton", "triton.*"]
 ignore_missing_imports = true
+
+# Optional extras (lm_eval, datasets, peft, modal) may be missing; their `type: ignore`
+# comments are needed when installed and unused when not.
+[[tool.mypy.overrides]]
+module = ["lm_eval", "lm_eval.*", "datasets", "datasets.*", "peft", "peft.*", "modal", "modal.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = [
+    "app.lab.evaluation.benchmarks.*",
+    "app.lab.evaluation.sources.transformers_source",
+    "app.lab.machines.providers.modal_provider",
+]
+warn_unused_ignores = false
+warn_return_any = false
