@@ -20,6 +20,8 @@ class RemoteMachine(Timestamps, LabBase):
             text("lower(name)"),
             unique=True,
         ),
+        # the agent finds its machine by the hash of its token (P11.2)
+        Index("remote_machines_token_hash_key", "token_hash", unique=True),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)

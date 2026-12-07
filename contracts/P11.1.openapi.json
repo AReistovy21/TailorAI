@@ -138,6 +138,9 @@
           },
           "422": {
             "description": "validation error"
+          },
+          "401": {
+            "description": "not authenticated"
           }
         }
       },
@@ -177,6 +180,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "not authenticated"
+          },
+          "422": {
+            "description": "malformed machineId or validation error"
           }
         }
       }
@@ -225,6 +234,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "not authenticated"
+          },
+          "422": {
+            "description": "malformed machineId or validation error"
           }
         }
       }

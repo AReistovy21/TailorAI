@@ -47,8 +47,11 @@ async def list_machines() -> Response:
     probe: HardwareProbe = current_app.extensions["lab_hardware_probe"]
     store: ProfileStore = current_app.extensions["lab_profile_store"]
     table: Mapping[str, float] = current_app.extensions["lab_gpu_bandwidth"]
-    async with _maker()() as session:
-        remote = await service.list_for_owner(session, current_user().user_id)
+    maker = current_app.extensions.get("lab_sessionmaker")  # optional database
+    remote: list[RemoteMachine] = []
+    if maker is not None:
+        async with maker() as session:
+            remote = await service.list_for_owner(session, current_user().user_id)
     items = [
         MachineRead.from_domain(m) for m in service.list_machines(probe, store, table)
     ]

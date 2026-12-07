@@ -43,7 +43,7 @@ class MachineRead(ApiModel):
             id=machine.id,
             name=machine.name,
             is_local=False,
-            status=service.machine_status(machine),  # type: ignore[arg-type]
+            status=service.machine_status(machine),
             last_seen_at=machine.last_seen_at,
             hardware=machine.hardware,
         )

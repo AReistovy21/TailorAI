@@ -46,6 +46,9 @@ def upgrade() -> None:
         ["owner_id", sa.text("lower(name)")],
         unique=True,
     )
+    op.create_index(
+        "remote_machines_token_hash_key", "remote_machines", ["token_hash"], unique=True
+    )
 
 
 def downgrade() -> None:

@@ -6,6 +6,7 @@ import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import select
@@ -21,6 +22,7 @@ from app.lab.machines.models import RemoteMachine
 from app.lab.machines.target import LOCAL_MACHINE_ID
 
 OFFLINE_AFTER = timedelta(seconds=60)
+MachineStatus = Literal["pending", "online", "busy", "offline"]
 
 
 @dataclass(frozen=True)
@@ -47,7 +49,9 @@ def token_matches(token: str, token_hash: str) -> bool:
     return hmac.compare_digest(hash_token(token), token_hash)
 
 
-def machine_status(machine: RemoteMachine, now: datetime | None = None) -> str:
+def machine_status(
+    machine: RemoteMachine, now: datetime | None = None
+) -> MachineStatus:
     """`online` and `busy` arrive with the agent (P11.2)."""
     if machine.last_seen_at is None:
         return "pending"
@@ -55,6 +59,14 @@ def machine_status(machine: RemoteMachine, now: datetime | None = None) -> str:
         "offline"
         if (now or datetime.now(UTC)) - machine.last_seen_at > OFFLINE_AFTER
         else "online"
+    )
+
+
+async def get_by_token(session: AsyncSession, token: str) -> RemoteMachine | None:
+    """The machine of an agent token. The hash of a 256-bit random token cannot be
+    steered, so an equality lookup leaks nothing a timing attack could use."""
+    return await session.scalar(
+        select(RemoteMachine).where(RemoteMachine.token_hash == hash_token(token))
     )
 
 
