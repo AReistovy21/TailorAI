@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.auth.guard import current_user, require_login
 from app.core.errors import ServiceUnavailableError
 from app.core.jobs import remote as remote_jobs
-from app.core.schemas import parse, parse_uuid
+from app.core.schemas import PageQuery, parse, parse_query, parse_uuid
 from app.lab.hardware.probe import HardwareProbe
 from app.lab.hardware.store import ProfileStore
 from app.lab.machines import service
@@ -20,6 +20,9 @@ from app.lab.machines.schemas import (
     MachineList,
     MachineRead,
     MachineWithToken,
+    RemoteJobCreate,
+    RemoteJobStarted,
+    downloads_page,
 )
 
 blueprint = Blueprint("lab_machines", __name__, url_prefix="/api/lab")
@@ -112,3 +115,32 @@ async def rotate_machine_token(machineId: str) -> Response:  # noqa: N803  # mat
             session, current_user().user_id, parse_uuid(machineId, "machineId")
         )
         return _dump(_with_token(machine, token))
+
+
+@blueprint.post("/machines/<machineId>/jobs")
+@require_login
+async def start_remote_job(machineId: str) -> tuple[Response, int]:  # noqa: N803  # matches the contract
+    machine_id = parse_uuid(machineId, "machineId")
+    data = parse(RemoteJobCreate, request.get_json(silent=True), "body")
+    async with (
+        _maker()() as lab,
+        current_app.extensions["core_sessionmaker"]() as core,
+    ):
+        job_id = await service.start_remote_job(
+            lab, core, current_user().user_id, machine_id, data.kind, data.params
+        )
+    body = RemoteJobStarted(job_id=job_id)
+    return jsonify(body.model_dump(by_alias=True, mode="json")), 201
+
+
+@blueprint.get("/machines/<machineId>/downloads")
+@require_login
+async def list_remote_downloads(machineId: str) -> Response:  # noqa: N803  # matches the contract
+    machine_id = parse_uuid(machineId, "machineId")
+    query = parse_query(PageQuery, request.args)
+    async with _maker()() as session:
+        rows, total = await service.list_downloads(
+            session, current_user().user_id, machine_id, query.limit, query.offset
+        )
+        body = downloads_page(rows, total)
+    return jsonify(body.model_dump(by_alias=True, mode="json"))

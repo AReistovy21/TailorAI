@@ -11,17 +11,23 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
+from pydantic import ValidationError
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.errors import DomainError
+from app.core.errors import ConflictError, DomainError
 from app.core.jobs import remote
 from app.core.jobs.models import Job, JobStatus
 from app.lab.machines import service as machines_service
-from app.lab.machines.agent_api.schemas import JobResult, JobType
-from app.lab.machines.models import RemoteMachine
+from app.lab.machines.agent_api.schemas import (
+    DownloadOutput,
+    JobError,
+    JobResult,
+    JobType,
+)
+from app.lab.machines.models import RemoteDownload, RemoteMachine
 
-ALLOWED_JOB_TYPES: tuple[JobType, ...] = ("hardware_probe", "echo")
+ALLOWED_JOB_TYPES: tuple[JobType, ...] = ("hardware_probe", "echo", "model_download")
 MAX_LOG_LINES = 500
 MAX_LOG_BYTES = 64 * 1024
 POLL_STEP_SECONDS = 2.0
@@ -144,16 +150,73 @@ async def append_log(
 
 
 async def close_job(
-    session: AsyncSession, machine: AgentMachine, job_id: UUID, result: JobResult
+    core: AsyncSession,
+    lab: AsyncSession,
+    machine: AgentMachine,
+    job_id: UUID,
+    result: JobResult,
 ) -> None:
-    """Give a running job its final status; a closed (or cancelled) job is 409."""
+    """Give a running job its final status; a closed (or cancelled) job is 409.
+
+    A finished `model_download` is recorded in the Lab database; a bad output fails
+    the job instead. The record is committed only once the Core job is closed.
+    """
+    job = await remote.handed_out_job(core, machine.owner_id, machine.id, job_id)
+    if job.status != JobStatus.RUNNING:  # before a second row is staged
+        raise ConflictError("job_already_closed", "The job is already closed.")
+    download = None
+    if job.kind == "model_download" and result.status == "succeeded":
+        download = _download_of(job, machine, result.output)
+        if download is None:
+            result = JobResult(
+                status="failed",
+                error=JobError(
+                    code="invalid_job_output",
+                    message="The agent reported a download result that is not valid.",
+                ),
+            )
+        else:
+            await machines_service.add_download(lab, download)
     error = None if result.error is None else (result.error.code, result.error.message)
     await remote.close_remote_job(
-        session,
+        core,
         machine.owner_id,
         machine.id,
         job_id,
         JobStatus(result.status),
         error,
         result.output,
+    )
+    if download is not None:
+        await lab.commit()
+
+
+def _download_of(
+    job: Job, machine: AgentMachine, output: dict[str, object] | None
+) -> RemoteDownload | None:
+    """The record of a finished download, or None when its output does not fit."""
+    try:
+        measured = DownloadOutput.model_validate(output)
+    except ValidationError:
+        return None
+    params = job.params
+    repo_id, revision = params.get("repoId"), params.get("revision")
+    folder, filename = params.get("targetDirName"), params.get("filename")
+    if not (isinstance(repo_id, str) and isinstance(revision, str)):
+        return None
+    if not isinstance(folder, str):
+        return None
+    # Only the path the server asked for: never a name the agent made up.
+    expected = folder if filename is None else f"{folder}/{filename}"
+    if measured.path_name != expected:
+        return None
+    return RemoteDownload(
+        owner_id=machine.owner_id,
+        machine_id=machine.id,
+        job_id=job.id,
+        repo_id=repo_id,
+        revision=revision,
+        path_name=measured.path_name,
+        size_bytes=measured.size,
+        sha256=measured.sha256,
     )

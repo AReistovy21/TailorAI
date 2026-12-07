@@ -14,10 +14,15 @@ from app.core.errors import ConflictError, NotFoundError
 from app.core.jobs.models import LOCAL_MACHINE_ID, Job, JobLog, JobStatus
 
 DEFAULT_TIMEOUT_SECONDS = 3600
-TIMEOUT_SECONDS: dict[str, int] = {"echo": 60, "hardware_probe": 60}
+TIMEOUT_SECONDS: dict[str, int] = {
+    "echo": 60,
+    "hardware_probe": 60,
+    "model_download": 3 * 3600,
+}
 HEARTBEAT_LOST = timedelta(seconds=60)
 TIMEOUT_GRACE_SECONDS = 30  # the agent kills at the limit; leave it time to report
 MAX_LINES_PER_JOB = 20_000
+MAX_QUEUED_PER_MACHINE = 20
 LINE_MAX = 16000  # same cut as the local job runner
 MESSAGE_MAX = 500
 
@@ -36,6 +41,38 @@ def _no_nul[T](value: T) -> T:
 def timeout_for(kind: str) -> int:
     """Seconds a remote job of `kind` may run."""
     return TIMEOUT_SECONDS.get(kind, DEFAULT_TIMEOUT_SECONDS)
+
+
+async def create_remote_job(
+    session: AsyncSession,
+    owner_id: uuid.UUID,
+    machine_id: uuid.UUID,
+    kind: str,
+    params: dict[str, object],
+) -> uuid.UUID:
+    """Queue a job for a remote machine's agent; returns its id. At most
+    MAX_QUEUED_PER_MACHINE jobs of an owner wait on one machine (409 beyond)."""
+    # shortcut: count then insert is not atomic, two parallel starts can pass the cap
+    # by one; lock the machine's rows if that ever matters.
+    queued = await session.scalar(
+        select(func.count())
+        .select_from(Job)
+        .where(
+            Job.owner_id == owner_id,
+            Job.machine_id == machine_id,
+            Job.status == JobStatus.QUEUED,
+        )
+    )
+    if (queued or 0) >= MAX_QUEUED_PER_MACHINE:
+        raise ConflictError(
+            "too_many_jobs", "This machine already has 20 jobs waiting."
+        )
+    job = Job(
+        owner_id=owner_id, kind=kind, machine_id=machine_id, params=_no_nul(params)
+    )
+    session.add(job)
+    await session.commit()
+    return job.id
 
 
 async def claim_next(
@@ -82,6 +119,13 @@ async def _handed_out(
     if job is None:
         raise NotFoundError("job_not_found", "Job not found.")
     return job
+
+
+async def handed_out_job(
+    session: AsyncSession, owner_id: uuid.UUID, machine_id: uuid.UUID, job_id: uuid.UUID
+) -> Job:
+    """The machine's handed-out job, locked until the session commits; else 404."""
+    return await _handed_out(session, owner_id, machine_id, job_id)
 
 
 async def _append(session: AsyncSession, job_id: uuid.UUID, lines: list[str]) -> None:

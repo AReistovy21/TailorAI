@@ -16,6 +16,7 @@ from app.core.jobs.models import Job, JobLog
 from app.core.jobs.runner import JobRunner
 from app.core.jobs.schemas import (
     JobCreate,
+    JobDetail,
     JobErrorEvent,
     JobLogEvent,
     JobRead,
@@ -59,6 +60,18 @@ async def cancel_job(jobId: str) -> tuple[Response, int]:  # noqa: N803  # match
 def _job_response(job: Job) -> Response:
     return Response(
         JobRead.model_validate(job).model_dump_json(by_alias=True),
+        mimetype="application/json",
+    )
+
+
+@blueprint.get("/jobs/<jobId>")
+@require_login
+async def get_job(jobId: str) -> Response:  # noqa: N803  # matches the contract
+    job = await _load(current_user().user_id, parse_uuid(jobId, "jobId"))
+    if job is None:
+        raise NotFoundError(*_NOT_FOUND)
+    return Response(
+        JobDetail.from_job(job).model_dump_json(by_alias=True),
         mimetype="application/json",
     )
 

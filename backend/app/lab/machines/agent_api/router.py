@@ -137,6 +137,6 @@ async def append_log(jobId: str) -> Response:  # noqa: N803  # matches the contr
 async def close_job(jobId: str) -> tuple[str, int]:  # noqa: N803  # matches the contract
     job_id = parse_uuid(jobId, "jobId")
     data = parse(JobResult, _body(), "body")
-    async with _core_sessions()() as session:
-        await service.close_job(session, current_machine(), job_id, data)
+    async with _core_sessions()() as core, lab_sessions()() as lab:
+        await service.close_job(core, lab, current_machine(), job_id, data)
     return "", 204

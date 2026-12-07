@@ -8,7 +8,7 @@ from pydantic import ConfigDict, Field, StringConstraints, field_validator
 
 from app.core.schemas import ApiModel
 
-JobType = Literal["hardware_probe", "echo"]
+JobType = Literal["hardware_probe", "echo", "model_download"]
 Text = Annotated[str, StringConstraints(max_length=200)]
 MAX_OUTPUT_BYTES = 64 * 1024
 MAX_OUTPUT_DEPTH = 20
@@ -99,3 +99,12 @@ def _depth(value: object, level: int = 1) -> int:
     else:
         return level
     return max((_depth(child, level + 1) for child in children), default=level)
+
+
+class DownloadOutput(_Request):
+    """Output of a finished `model_download`: what the agent says it measured on its
+    disk. Checked for shape only; the server cannot verify the hash."""
+
+    path_name: Annotated[str, StringConstraints(min_length=1, max_length=400)]
+    size: Annotated[int, Field(ge=0, strict=True)]
+    sha256: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
