@@ -538,6 +538,15 @@ export const en: TranslationDictionary = {
       gpuDisclaimer:
         'Colab may deny a GPU even if it appears here: if that happens, retry or pick another one.',
       connectColabLink: 'Connect Colab',
+      tileStatusCheckingOAuth: 'Checking…',
+      tileStatusChecking: 'Connected · checking…',
+      tileStatusWorkingGpu: 'Connected · works · GPU {gpu}',
+      tileStatusWorkingCpu: 'Connected · works · CPU',
+      tileStatusUnreachable: 'Connected · not answering',
+      tileStatusError: 'Check error',
+      panelWorkingGpu: 'Colab works: you are connected and can use the {gpu} GPU',
+      panelWorkingCpu: 'Colab works: you are connected and can use the CPU',
+      panelChecking: 'Checking Google Colab…',
     },
   },
   providers: {
@@ -1312,6 +1321,9 @@ export const en: TranslationDictionary = {
     colabRecipeNote:
       'On Colab only plain GGUF formats (Q4_K_M, Q5_K_M, Q6_K, Q8_0) are supported, with no calibration dataset or tensor overrides.',
     connectColabLink: 'Connect Colab',
+    willRunOnColabGpu: 'Will run on Google Colab (GPU {gpu})',
+    willRunOnColabCpu: 'Will run on Google Colab (CPU)',
+    willRunOnMachine: 'Will run on {machine}',
     noLocalFoldersInline: 'No downloaded model on this machine.',
     engineLabel: 'Engine',
     methodLabel: 'Method',

@@ -53,9 +53,7 @@ function QuantizationWorkspace() {
     job.stream.status !== 'succeeded';
 
   const hasFolders = setup.loadStatus === 'ready' && setup.folderDownloads.length > 0;
-  const hasColabTarget =
-    setup.loadStatus === 'ready' && setup.targets.some((target) => target.kind === 'colab');
-  const showRecipeForm = hasFolders || hasColabTarget;
+  const showRecipeForm = hasFolders || setup.colabConnected;
 
   return (
     <div className="space-y-6">
@@ -106,8 +104,9 @@ function QuantizationWorkspace() {
             <QuantizationRecipeForm
               folderDownloads={setup.folderDownloads}
               machines={setup.machines}
-              targets={setup.targets}
               machinesAvailable={setup.machinesAvailable}
+              colabConnected={setup.colabConnected}
+              onColabNotConnected={setup.markColabNotConnected}
               selectedMachineId={setup.selectedMachineId}
               onMachineChange={setup.setSelectedMachineId}
               engines={setup.engines}
@@ -163,7 +162,6 @@ function QuantizationWorkspace() {
             isRefreshing={historyState.isRefreshing}
             error={historyState.error}
             machines={setup.machines}
-            targets={setup.targets}
             onPageChange={historyState.setOffset}
             onRetry={historyState.refresh}
             onSelectArtifact={(artifactId) => scrollToArtifacts(artifactId)}
