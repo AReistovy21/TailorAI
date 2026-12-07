@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { COLAB_GPU_ACCELERATORS } from '@/features/machines/schemas';
+import { isPublicHuggingFaceRepoId } from '@/features/quantization/schemas';
 import type { TrainingTranslations } from './i18n';
 
 export const MAX_DATASET_BYTES = 50 * 1024 * 1024;
@@ -63,6 +65,7 @@ export const trainingCreateSchema = z
     maxSeqLength: z.number().int().min(128).max(8192).optional(),
     maxSteps: z.number().int().min(1).max(100000).nullable().optional(),
     seed: z.number().int().min(0).max(MAX_SEED).optional(),
+    accelerator: z.enum(COLAB_GPU_ACCELERATORS).nullable().optional(),
   })
   .strict()
   .superRefine((data, ctx) => {
@@ -124,6 +127,10 @@ export const trainingDoneLogSchema = z.object({
   }),
 });
 
+export const trainingElapsedLogSchema = z.object({
+  elapsed: z.number().min(0),
+});
+
 export function createDatasetImportFormSchema(tt: TrainingTranslations) {
   return z.object({
     file: z
@@ -165,10 +172,26 @@ function parseRequiredNumber(raw: string): number {
   return Number(trimmed);
 }
 
-export function createTrainingRunFormSchema(tt: TrainingTranslations) {
+export interface TrainingRunFormSchemaOptions {
+  isColab?: boolean;
+}
+
+export function createTrainingRunFormSchema(
+  tt: TrainingTranslations,
+  options?: TrainingRunFormSchemaOptions,
+) {
+  const isColab = options?.isColab ?? false;
   return z
     .object({
-      baseModel: z.string().trim().min(1, tt.form.validation.baseModelRequired).max(300),
+      baseModel: z
+        .string()
+        .trim()
+        .min(1, tt.form.validation.baseModelRequired)
+        .max(300)
+        .refine(
+          (val) => !isColab || isPublicHuggingFaceRepoId(val),
+          tt.form.validation.baseModelColabRepo,
+        ),
       datasetId: z.string().trim().min(1, tt.form.validation.datasetRequired),
       machineId: z.string().trim(),
       method: trainingMethodSchema,

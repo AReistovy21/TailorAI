@@ -1,4 +1,4 @@
-import { AlertCircle, Check, Copy, Package, Terminal, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Check, Clock, Copy, Package, Terminal, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { GLASS_INSET_CLASS, GlassPanel } from '@/components/ui/GlassPanel';
@@ -8,9 +8,15 @@ import { useJobStream, type UseJobStreamResult } from '@/features/jobs/hooks/use
 import type { Artifact } from '@/features/quantization/schemas';
 import { cn } from '@/lib/utils';
 import {
+  COLAB_LONG_RUN_CRITICAL_SECONDS,
+  COLAB_LONG_RUN_WARNING_SECONDS,
+} from '../constants';
+import {
+  extractLatestElapsedSeconds,
   formatArtifactDate,
   formatBytes,
   formatDurationSeconds,
+  formatElapsedCompact,
   formatLoss,
   formatTrainingLogLine,
   shortenHashCompact,
@@ -198,6 +204,13 @@ export function TrainingJobDetailPanel({
     jobId !== null &&
     !cancelledLocally &&
     (effectiveStatus === 'queued' || effectiveStatus === 'running');
+  const elapsedSeconds = extractLatestElapsedSeconds(stream.logs);
+  const isCriticalElapsed =
+    elapsedSeconds !== null && elapsedSeconds >= COLAB_LONG_RUN_CRITICAL_SECONDS;
+  const isWarningElapsed =
+    elapsedSeconds !== null &&
+    !isCriticalElapsed &&
+    elapsedSeconds >= COLAB_LONG_RUN_WARNING_SECONDS;
 
   return (
     <div className="space-y-4">
@@ -240,6 +253,42 @@ export function TrainingJobDetailPanel({
           isError={stream.isError}
           isEmpty={stream.isEmpty}
         />
+
+        {elapsedSeconds !== null ? (
+          <GlassPanel className="space-y-2.5 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-medium text-muted">
+                <Clock className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                <span>{tt.job.elapsedLabel}</span>
+              </span>
+              <span className="font-mono font-semibold tabular-nums text-ink">
+                {formatElapsedCompact(elapsedSeconds)}
+              </span>
+            </div>
+            <p className="text-xs text-muted">{tt.job.colabSessionNote}</p>
+            {isCriticalElapsed ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-[14px] border border-bannerErrorBorder bg-bannerErrorBg px-3.5 py-2.5 text-xs text-bannerErrorTitle"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
+                <span className="font-medium text-ink">{tt.job.colabWarning4h}</span>
+              </div>
+            ) : isWarningElapsed ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex items-start gap-2 rounded-[14px] border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200"
+              >
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-amber-300"
+                  aria-hidden="true"
+                />
+                <span className="font-medium">{tt.job.colabWarning2h}</span>
+              </div>
+            ) : null}
+          </GlassPanel>
+        ) : null}
 
         {cancelError ? (
           <div
