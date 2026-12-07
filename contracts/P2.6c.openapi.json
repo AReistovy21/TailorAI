@@ -9,7 +9,7 @@
         "parameters": [
           { "name": "engine", "in": "query", "required": true, "schema": { "type": "string", "maxLength": 100 }, "description": "Engine the result will run on, as listed by P01.9" },
           { "name": "gpuArch", "in": "query", "required": false, "schema": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" }, "description": "CUDA compute capability of the target GPU; absent means unknown and never blocks" },
-          { "name": "machineId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" }, "description": "Default: the local machine" }
+          { "name": "machineId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" }, "description": "Default: the local machine. The Colab id 00000000-0000-0000-0000-0000000000c1 returns the plain GGUF formats Colab can run (Q4_K_M, Q5_K_M, Q6_K, Q8_0), whatever is installed locally" }
         ],
         "responses": {
           "200": { "description": "Options", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QuantizationOptionList" } } } },
