@@ -1,14 +1,17 @@
 """API shape of the agent channel (`contracts/P11.2.openapi.json`)."""
 
+import json
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import ConfigDict, Field, StringConstraints
+from pydantic import ConfigDict, Field, StringConstraints, field_validator
 
 from app.core.schemas import ApiModel
 
 JobType = Literal["hardware_probe", "echo"]
 Text = Annotated[str, StringConstraints(max_length=200)]
+MAX_OUTPUT_BYTES = 64 * 1024
+MAX_OUTPUT_DEPTH = 20
 
 
 class _Request(ApiModel):
@@ -47,6 +50,7 @@ class AgentJob(ApiModel):
     id: UUID
     type: JobType
     params: dict[str, object]
+    timeout_seconds: int = Field(ge=1)
 
 
 class PollReply(ApiModel):
@@ -71,3 +75,27 @@ class JobResult(_Request):
     status: Literal["succeeded", "failed", "cancelled"]
     error: JobError | None = None
     output: dict[str, object] | None = None
+
+    @field_validator("output")
+    @classmethod
+    def _bounded(cls, output: dict[str, object] | None) -> dict[str, object] | None:
+        if output is None:
+            return None
+        if _depth(output) > MAX_OUTPUT_DEPTH:
+            raise ValueError(f"output nests deeper than {MAX_OUTPUT_DEPTH} levels")
+        if len(json.dumps(output).encode()) > MAX_OUTPUT_BYTES:
+            raise ValueError("output is over 64 KB")
+        return output
+
+
+def _depth(value: object, level: int = 1) -> int:
+    """Nesting depth, stopping early once past the cap."""
+    if level > MAX_OUTPUT_DEPTH:
+        return level
+    if isinstance(value, dict):
+        children: list[object] = list(value.values())
+    elif isinstance(value, list):
+        children = value
+    else:
+        return level
+    return max((_depth(child, level + 1) for child in children), default=level)
