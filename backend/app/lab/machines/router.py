@@ -1,6 +1,7 @@
 """HTTP routes of machines (`contracts/P11.1.openapi.json`)."""
 
 from collections.abc import Mapping
+from uuid import UUID
 
 from flask import Blueprint, Response, current_app, jsonify, request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -11,6 +12,7 @@ from app.core.schemas import parse, parse_uuid
 from app.lab.hardware.probe import HardwareProbe
 from app.lab.hardware.store import ProfileStore
 from app.lab.machines import service
+from app.lab.machines.agent_api import service as agent_service
 from app.lab.machines.models import RemoteMachine
 from app.lab.machines.schemas import (
     MachineCreate,
@@ -48,14 +50,19 @@ async def list_machines() -> Response:
     store: ProfileStore = current_app.extensions["lab_profile_store"]
     table: Mapping[str, float] = current_app.extensions["lab_gpu_bandwidth"]
     maker = current_app.extensions.get("lab_sessionmaker")  # optional database
+    owner_id = current_user().user_id
     remote: list[RemoteMachine] = []
+    busy: set[UUID] = set()
     if maker is not None:
         async with maker() as session:
-            remote = await service.list_for_owner(session, current_user().user_id)
+            remote = await service.list_for_owner(session, owner_id)
+    if remote:  # running jobs live in the Core database
+        async with current_app.extensions["core_sessionmaker"]() as core:
+            busy = await agent_service.busy_machine_ids(core, owner_id)
     items = [
         MachineRead.from_domain(m) for m in service.list_machines(probe, store, table)
     ]
-    items += [MachineRead.from_remote(m) for m in remote]
+    items += [MachineRead.from_remote(m, m.id in busy) for m in remote]
     body = MachineList(items=items, total=len(items))
     return jsonify(body.model_dump(by_alias=True, mode="json"))
 
