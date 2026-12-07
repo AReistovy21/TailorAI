@@ -1,16 +1,44 @@
-"""HTTP route of the machines list."""
+"""HTTP routes of machines (`contracts/P11.1.openapi.json`)."""
 
 from collections.abc import Mapping
 
-from flask import Blueprint, Response, current_app, jsonify
+from flask import Blueprint, Response, current_app, jsonify, request
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.auth.guard import require_login
+from app.core.auth.guard import current_user, require_login
+from app.core.errors import ServiceUnavailableError
+from app.core.schemas import parse, parse_uuid
 from app.lab.hardware.probe import HardwareProbe
 from app.lab.hardware.store import ProfileStore
 from app.lab.machines import service
-from app.lab.machines.schemas import MachineList, MachineRead
+from app.lab.machines.models import RemoteMachine
+from app.lab.machines.schemas import (
+    MachineCreate,
+    MachineList,
+    MachineRead,
+    MachineWithToken,
+)
 
 blueprint = Blueprint("lab_machines", __name__, url_prefix="/api/lab")
+
+
+def _maker() -> async_sessionmaker[AsyncSession]:
+    maker: async_sessionmaker[AsyncSession] | None = current_app.extensions.get(
+        "lab_sessionmaker"
+    )
+    if maker is None:
+        raise ServiceUnavailableError(
+            "lab_database_unavailable", "The Lab database is not configured."
+        )
+    return maker
+
+
+def _dump(body: MachineRead | MachineWithToken) -> Response:
+    return jsonify(body.model_dump(by_alias=True, mode="json"))
+
+
+def _with_token(machine: RemoteMachine, token: str) -> MachineWithToken:
+    return MachineWithToken(machine=MachineRead.from_remote(machine), token=token)
 
 
 @blueprint.get("/machines")
@@ -19,8 +47,56 @@ async def list_machines() -> Response:
     probe: HardwareProbe = current_app.extensions["lab_hardware_probe"]
     store: ProfileStore = current_app.extensions["lab_profile_store"]
     table: Mapping[str, float] = current_app.extensions["lab_gpu_bandwidth"]
+    async with _maker()() as session:
+        remote = await service.list_for_owner(session, current_user().user_id)
     items = [
         MachineRead.from_domain(m) for m in service.list_machines(probe, store, table)
     ]
+    items += [MachineRead.from_remote(m) for m in remote]
     body = MachineList(items=items, total=len(items))
     return jsonify(body.model_dump(by_alias=True, mode="json"))
+
+
+@blueprint.post("/machines")
+@require_login
+async def create_machine() -> tuple[Response, int]:
+    data = parse(MachineCreate, request.get_json(silent=True), "body")
+    async with _maker()() as session:
+        machine, token = await service.create(
+            session, current_user().user_id, data.name
+        )
+        return _dump(_with_token(machine, token)), 201
+
+
+@blueprint.patch("/machines/<machineId>")
+@require_login
+async def rename_machine(machineId: str) -> Response:  # noqa: N803  # matches the contract
+    data = parse(MachineCreate, request.get_json(silent=True), "body")
+    async with _maker()() as session:
+        machine = await service.rename(
+            session,
+            current_user().user_id,
+            parse_uuid(machineId, "machineId"),
+            data.name,
+        )
+        return _dump(MachineRead.from_remote(machine))
+
+
+@blueprint.delete("/machines/<machineId>")
+@require_login
+async def remove_machine(machineId: str) -> tuple[str, int]:  # noqa: N803  # matches the contract
+    async with _maker()() as session:
+        await service.remove(
+            session, current_user().user_id, parse_uuid(machineId, "machineId")
+        )
+    return "", 204
+
+
+@blueprint.post("/machines/<machineId>/token")
+@require_login
+async def rotate_machine_token(machineId: str) -> Response:  # noqa: N803  # matches the contract
+    async with _maker()() as session:
+        machine, token = await service.rotate_token(
+            session, current_user().user_id, parse_uuid(machineId, "machineId")
+        )
+        return _dump(_with_token(machine, token))
