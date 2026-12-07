@@ -32,6 +32,8 @@ class JobStatus(StrEnum):
 
 # The local machine; a plain literal because app/core never imports app/lab.
 LOCAL_MACHINE_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
+# Google Colab jobs run inside this backend like local ones: no agent, no heartbeat.
+COLAB_MACHINE_ID = uuid.UUID("00000000-0000-0000-0000-0000000000c1")
 
 
 class Job(Timestamps, CoreBase):

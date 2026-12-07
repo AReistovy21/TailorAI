@@ -1109,7 +1109,11 @@ def _raise_for_tool_error(result: JsonDict, *, treat_deadline_separately: bool) 
     if isinstance(structured, dict):
         status = _extract_structured_status(cast(JsonDict, structured))
     if status is None:
-        status = _extract_leading_status(_extract_mcp_text(result))
+        text = _extract_mcp_text(result)
+        status = _extract_leading_status(text)
+        # Colab sends this plain sentence, with no status name, for FAILED_PRECONDITION.
+        if status is None and text.lower().startswith("precondition check failed"):
+            status = "FAILED_PRECONDITION"
     _raise_for_rpc_status(status, treat_deadline_separately=treat_deadline_separately)
 
 
