@@ -1,0 +1,97 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TailorAI P11.8k Colab runtime specs",
+    "version": "1.0.0",
+    "description": "What the user can pick for a Colab job (CPU or which GPU, standard or high RAM) and whether Colab answers right now. The picker enables the GPU choice only when `reachable` is true."
+  },
+  "paths": {
+    "/api/lab/machines/colab/specs": {
+      "get": {
+        "summary": "Runtime specs the caller is eligible for, with a live reachability check",
+        "responses": {
+          "200": {
+            "description": "Always 200 when the caller is connected; `reachable` false means Colab did not answer (retry later).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ColabSpecs"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not authenticated"
+          },
+          "409": {
+            "description": "{detail:{code:'colab_not_connected'}}: the caller has not connected Colab"
+          },
+          "503": {
+            "description": "{detail:{code:'colab_oauth_not_configured'}}"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ColabSpec": {
+        "type": "object",
+        "required": [
+          "variant",
+          "accelerator",
+          "shape",
+          "eligible"
+        ],
+        "properties": {
+          "variant": {
+            "type": "string",
+            "enum": [
+              "VARIANT_CPU",
+              "VARIANT_GPU",
+              "VARIANT_TPU"
+            ]
+          },
+          "accelerator": {
+            "type": "string",
+            "description": "NONE, T4, L4, A100, G4, H100, V5E1, V6E1 ..."
+          },
+          "shape": {
+            "type": "string",
+            "enum": [
+              "SHAPE_STANDARD",
+              "SHAPE_HIGHMEM"
+            ]
+          },
+          "eligible": {
+            "type": "boolean",
+            "description": "false: the user's Colab plan cannot use it (the UI shows it disabled)"
+          }
+        }
+      },
+      "ColabSpecs": {
+        "type": "object",
+        "required": [
+          "reachable",
+          "specs"
+        ],
+        "properties": {
+          "reachable": {
+            "type": "boolean"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "specs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColabSpec"
+            },
+            "description": "empty when reachable is false"
+          }
+        }
+      }
+    }
+  }
+}

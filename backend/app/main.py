@@ -77,6 +77,7 @@ from app.lab.inference_profiles.router import (
 from app.lab.local_llm.client import LlamaCppClient
 from app.lab.machines.agent_api.router import blueprint as agent_blueprint
 from app.lab.machines.colab.oauth.router import register_colab_oauth
+from app.lab.machines.colab.specs_router import register_colab_specs
 from app.lab.machines.providers.builtin import build_registry as build_provider_registry
 from app.lab.machines.providers.router import blueprint as lab_providers_blueprint
 from app.lab.machines.router import blueprint as lab_machines_blueprint
@@ -225,6 +226,7 @@ def create_app(
     app.register_blueprint(agent_blueprint)
     app.register_blueprint(lab_providers_blueprint)
     register_colab_oauth(app, settings)
+    register_colab_specs(app)
     app.register_blueprint(lab_catalog_blueprint)
     app.register_blueprint(lab_downloads_blueprint)
     app.register_blueprint(lab_engines_blueprint)
