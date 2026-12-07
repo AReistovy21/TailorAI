@@ -93,7 +93,6 @@ async def _poll(
     The job is read before the logs, so a final job never hides a later line.
     """
     async with get_core_session() as session:
-        await remote.reap_remote(session, datetime.now(UTC))
         job = await service.get_job(session, owner_id, job_id)
         live = runner.is_active(job_id)
         logs = await service.logs_after(session, job_id, after)

@@ -16,9 +16,21 @@ from app.core.jobs.models import LOCAL_MACHINE_ID, Job, JobLog, JobStatus
 DEFAULT_TIMEOUT_SECONDS = 3600
 TIMEOUT_SECONDS: dict[str, int] = {"echo": 60, "hardware_probe": 60}
 HEARTBEAT_LOST = timedelta(seconds=60)
+TIMEOUT_GRACE_SECONDS = 30  # the agent kills at the limit; leave it time to report
 MAX_LINES_PER_JOB = 20_000
 LINE_MAX = 16000  # same cut as the local job runner
 MESSAGE_MAX = 500
+
+
+def _no_nul[T](value: T) -> T:
+    """PostgreSQL text and JSONB refuse NUL characters: drop them, also nested."""
+    if isinstance(value, str):
+        return value.replace("\x00", "")  # type: ignore[return-value]  # same type
+    if isinstance(value, dict):
+        return {_no_nul(k): _no_nul(v) for k, v in value.items()}  # type: ignore[return-value]  # same type
+    if isinstance(value, list):
+        return [_no_nul(v) for v in value]  # type: ignore[return-value]  # same type
+    return value
 
 
 def timeout_for(kind: str) -> int:
@@ -79,7 +91,7 @@ async def _append(session: AsyncSession, job_id: uuid.UUID, lines: list[str]) ->
     start = 0 if last is None else last + 1
     room = max(MAX_LINES_PER_JOB - start, 0)
     session.add_all(
-        JobLog(job_id=job_id, seq=start + i, line=line[:LINE_MAX])
+        JobLog(job_id=job_id, seq=start + i, line=_no_nul(line)[:LINE_MAX])
         for i, line in enumerate(lines[:room])
     )
 
@@ -117,12 +129,12 @@ async def close_remote_job(
     if job.status != JobStatus.RUNNING:
         raise ConflictError("job_already_closed", "The job is already closed.")
     job.status = status
-    job.output = output
+    job.output = _no_nul(output)
     job.bytes_per_second = job.eta_seconds = None
     if status == JobStatus.SUCCEEDED:
         job.progress = 100
     if error is not None:
-        job.error_code, job.message = error[0], error[1][:MESSAGE_MAX]
+        job.error_code, job.message = error[0], _no_nul(error[1])[:MESSAGE_MAX]
     elif status == JobStatus.FAILED:
         job.error_code, job.message = "job_failed", "The job failed"
     await session.commit()
@@ -167,7 +179,8 @@ async def reap_remote(session: AsyncSession, now: datetime) -> None:
     heartbeat = func.coalesce(Job.heartbeat_at, Job.updated_at)
     started = func.coalesce(Job.started_at, Job.created_at)
     is_lost = heartbeat < now - HEARTBEAT_LOST
-    is_late = started + func.make_interval(0, 0, 0, 0, 0, 0, limit) < now
+    allowed = limit + TIMEOUT_GRACE_SECONDS
+    is_late = started + func.make_interval(0, 0, 0, 0, 0, 0, allowed) < now
     await session.execute(
         update(Job)
         .where(

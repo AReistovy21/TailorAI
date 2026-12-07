@@ -34,9 +34,17 @@ def upgrade() -> None:
     op.add_column(
         "jobs", sa.Column("heartbeat_at", sa.DateTime(timezone=True), nullable=True)
     )
+    # The reaper and the busy status read running jobs by machine.
+    op.create_index(
+        "jobs_running_idx",
+        "jobs",
+        ["machine_id"],
+        postgresql_where=sa.text("status = 'running'"),
+    )
 
 
 def downgrade() -> None:
+    op.drop_index("jobs_running_idx", table_name="jobs")
     op.drop_column("jobs", "heartbeat_at")
     op.drop_column("jobs", "started_at")
     op.drop_column("jobs", "output")
