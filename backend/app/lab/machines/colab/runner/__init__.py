@@ -1,17 +1,22 @@
-"""Colab quantization job runner package (P11.8k part 3)."""
+"""Colab detached job runner package (P11.8k part 3, generic base in P11.10a)."""
 
-from app.lab.machines.colab.runner.runner import (
+from app.lab.machines.colab.runner.base import (
     DEFAULT_MAX_FAILED_POLLS,
     DEFAULT_MAX_TOTAL_LOG_CHARS,
     DEFAULT_POLL_INTERVAL_S,
     DEFAULT_TIMEOUT_S,
     MAX_LOG_LINE_CHARS,
     ColabCancelledError,
+    ColabDetachedRunner,
     ColabExecutionError,
     ColabIntegrityError,
-    ColabQuantizeRunner,
+    ColabJobConfig,
     ColabTimeoutError,
+    ResultValidator,
+    ValidatedResult,
+    validate_standard_result_json,
 )
+from app.lab.machines.colab.runner.runner import ColabQuantizeRunner
 from app.lab.machines.colab.runner.script import (
     DEFAULT_POLL_MAX_BYTES,
     EXPECTED_REMOTE_CWD,
@@ -47,8 +52,10 @@ __all__ = [
     "ALLOWED_QUANT_TYPES",
     "Accelerator",
     "ColabCancelledError",
+    "ColabDetachedRunner",
     "ColabExecutionError",
     "ColabIntegrityError",
+    "ColabJobConfig",
     "ColabQuantizeRunner",
     "ColabTimeoutError",
     "DEFAULT_MAX_BYTES",
@@ -72,10 +79,13 @@ __all__ = [
     "REMOTE_RESULT_PATH",
     "REMOTE_WORK_DIR",
     "REMOTE_WORKER_PATH",
+    "ResultValidator",
     "RunResult",
+    "ValidatedResult",
     "build_kill_script",
     "build_launcher_script",
     "build_poll_script",
     "build_quantize_script",
     "output_filename_for_spec",
+    "validate_standard_result_json",
 ]
