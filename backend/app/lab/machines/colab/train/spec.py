@@ -2,9 +2,9 @@
 
 import re
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 type TrainMethod = Literal["lora", "qlora"]
 type Accelerator = Literal["T4", "L4", "A100", "G4"]
@@ -14,6 +14,9 @@ ALLOWED_ACCELERATORS: frozenset[str] = frozenset({"T4", "L4", "A100", "G4"})
 MAX_REPO_ID_LENGTH: int = 200
 MAX_FILENAME_LENGTH: int = 200
 REMOTE_WORK_DIR: str = "tailorai_train"
+RESERVED_DATASET_FILENAMES: frozenset[str] = frozenset(
+    {"worker.py", "worker.log", "pid", "result.json", "error.json"}
+)
 
 _SEGMENT_RE: re.Pattern[str] = re.compile(
     r"\A[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?\Z"
@@ -83,9 +86,18 @@ class TrainSpec(BaseModel):
             or "/" in value
             or "\\" in value
             or not _validate_safe_segment(value)
+            or value.lower() in RESERVED_DATASET_FILENAMES
         ):
             raise ValueError("dataset_filename must be a safe remote-relative filename")
         return value
+
+    @model_validator(mode="after")
+    def _reject_adapter_dirname_collision(self) -> Self:
+        if self.dataset_filename == adapter_dirname_for_spec(self):
+            raise ValueError(
+                "dataset_filename must not collide with adapter output directory"
+            )
+        return self
 
     @field_validator(
         "rank",
