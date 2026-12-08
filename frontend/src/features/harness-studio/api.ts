@@ -160,6 +160,10 @@ export function getHooks(projectId: string): Promise<HooksDoc> {
   return apiRequest(`${projectPath(projectId)}/control/hooks`, hooksDocSchema, GET);
 }
 
+export function putHooks(projectId: string, doc: HooksDoc): Promise<HooksDoc> {
+  return apiRequest(`${projectPath(projectId)}/control/hooks`, hooksDocSchema, send('PUT', doc));
+}
+
 export function writeSecret(pluginId: string, name: string, value: string): Promise<void> {
   return apiRequestVoid(`${BASE}/plugins/${encodeURIComponent(pluginId)}/secrets/${encodeURIComponent(name)}`, send('PUT', { value }));
 }

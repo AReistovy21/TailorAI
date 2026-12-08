@@ -46,7 +46,12 @@ function BannerView({ banner, onRetry, retryLabel }: { banner: Banner; onRetry: 
   );
 }
 
-export function ControlFilesPanel({ projectId }: { projectId: string }) {
+export interface ControlFilesPanelProps {
+  projectId: string;
+  requestedFile?: { path: string; seq: number } | null;
+}
+
+export function ControlFilesPanel({ projectId, requestedFile }: ControlFilesPanelProps) {
   const t = useT();
   const c = t.studio.control;
   const fetcher = useCallback(() => getControl(projectId), [projectId]);
@@ -164,6 +169,23 @@ export function ControlFilesPanel({ projectId }: { projectId: string }) {
   const files = scan.data?.files ?? [];
   const current = files.find((f) => f.path === path);
   const showEmpty = scan.status === 'ready' && files.length === 0 && !creating && path === null;
+  const handledSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (!requestedFile || scan.status !== 'ready') return;
+    if (handledSeqRef.current === requestedFile.seq) return;
+    handledSeqRef.current = requestedFile.seq;
+    if (files.some((f) => f.path === requestedFile.path)) {
+      void open(requestedFile.path);
+    } else {
+      void write(requestedFile.path, `# ${requestedFile.path.replace(/\.md$/i, '')}\n`, async () => {
+        setCreating(false);
+        setNewPath('');
+        await open(requestedFile.path);
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedFile, scan.status]);
 
   return (
     <>
@@ -236,6 +258,11 @@ export function ControlFilesPanel({ projectId }: { projectId: string }) {
             {c.newFile}
           </button>
         )}
+        <div className="mt-4 space-y-1 border-t border-white/10 pt-3 text-[11px] leading-relaxed text-muted">
+          {c.helpLines.map((line, i) => (
+            <p key={i}>{line}</p>
+          ))}
+        </div>
       </GlassPanel>
 
       <GlassPanel className="rounded-[28px]">
