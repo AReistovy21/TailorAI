@@ -19,6 +19,7 @@ from app.core.mail import Mailer, build_mailer
 from app.core.sessions import RedisSessionStore, SessionStore
 from app.core.settings import Settings
 from app.db.core import build_core_sessionmaker
+from app.notes.router import blueprint as notes_blueprint
 from app.tutor.model import build_model
 from app.tutor.router import blueprint as tutor_blueprint
 
@@ -78,4 +79,5 @@ def create_app(
     app.register_blueprint(jobs_blueprint)
     app.register_blueprint(ai_settings_blueprint)
     app.register_blueprint(tutor_blueprint)
+    app.register_blueprint(notes_blueprint)
     return app
