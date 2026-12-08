@@ -1,0 +1,22 @@
+
+# Profiler daemon files and other runtime data
+backend/data/
+
+# Design exports live outside the repo; the source is view/TailorAI-providers.figcraft
+view/**/*.png
+
+# Internal project files: kept on the owner's disk, not published
+/ROADMAP.md
+/GEMINI.md
+/docs/steps/
+/docs/templates/
+/docs/STATO.md
+/.claude/
+/.agents/
+
+# Tests: kept on the owner's disk, not published
+**/tests/
+**/conftest.py
+**/test_*.py
+*.test.ts
+*.test.tsx

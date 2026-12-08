@@ -1,0 +1,746 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "P11.8 Cloud GPU providers (RunPod, Vast.ai, Modal)",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/lab/machines/providers": {
+      "get": {
+        "operationId": "listProviders",
+        "summary": "The providers this server knows, with whether the user has connected each. Keys are never returned.",
+        "responses": {
+          "200": {
+            "description": "Providers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/machines/providers/{providerId}/credentials": {
+      "put": {
+        "operationId": "putProviderCredentials",
+        "summary": "Check the keys with the provider, then save them encrypted (replaces the old ones). Fields must be exactly the provider's authFields. 10 saves per 15 minutes per user.",
+        "parameters": [
+          {
+            "name": "providerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProviderId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderCredentialsWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF token missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code provider_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Body shape (list shape), or domain shape with code invalid_credential_fields (field names are not exactly authFields) or invalid_provider_credentials (the provider rejected the keys)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "code too_many_attempts, Retry-After header",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "code provider_unavailable (the provider cannot be reached) or credentials_unavailable (the server has no key to store secrets)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteProviderCredentials",
+        "summary": "Remove the saved keys (also when none were saved).",
+        "parameters": [
+          {
+            "name": "providerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProviderId"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF token missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code provider_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/machines/providers/{providerId}/instances": {
+      "get": {
+        "operationId": "listProviderInstances",
+        "summary": "The user's instances at this provider.",
+        "parameters": [
+          {
+            "name": "providerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProviderId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Instances",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstanceList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "code provider_not_found or provider_not_connected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "code provider_unavailable (the provider cannot be reached)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code invalid_provider_credentials: the provider no longer accepts the saved keys; ask the user to connect again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/machines/providers/{providerId}/instances/{instanceId}/start": {
+      "post": {
+        "operationId": "startProviderInstance",
+        "summary": "Start the instance. This costs the user money: the UI says so first. On Modal there is nothing to restart: instanceId is a preset (cpu or gpu-small) and a new Sandbox of one hour is created; an unknown preset is 404 instance_not_found.",
+        "parameters": [
+          {
+            "name": "providerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProviderId"
+            }
+          },
+          {
+            "name": "instanceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The instance after the call",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteInstanceRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF token missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "provider_not_found, provider_not_connected or instance_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "code provider_unavailable (the provider cannot be reached)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code invalid_provider_credentials: the provider no longer accepts the saved keys; ask the user to connect again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code operation_not_supported (the provider refused the state change)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/machines/providers/{providerId}/instances/{instanceId}/stop": {
+      "post": {
+        "operationId": "stopProviderInstance",
+        "summary": "Stop the instance so it stops billing GPU time. On Modal this ends the Sandbox for good (cannot be undone): the UI must say so.",
+        "parameters": [
+          {
+            "name": "providerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProviderId"
+            }
+          },
+          {
+            "name": "instanceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Stopped"
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF token missing or wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "provider_not_found, provider_not_connected or instance_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "code operation_not_supported (the provider refused the state change)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "code provider_unavailable (the provider cannot be reached)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "code invalid_provider_credentials: the provider no longer accepts the saved keys; ask the user to connect again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ProviderId": {
+        "type": "string",
+        "enum": [
+          "runpod",
+          "vastai",
+          "modal"
+        ]
+      },
+      "ProviderRead": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "authFields",
+          "supportsStopStart",
+          "isConnected"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/ProviderId"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "authFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the secret fields to ask the user, e.g. api_key or token_id and token_secret"
+          },
+          "supportsStopStart": {
+            "type": "boolean"
+          },
+          "isConnected": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProviderList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderRead"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "ProviderCredentialsWrite": {
+        "type": "object",
+        "required": [
+          "credentials"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "credentials": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "pattern": "^\\S+$"
+            },
+            "description": "One entry per authFields name"
+          }
+        }
+      },
+      "RemoteInstanceRead": {
+        "type": "object",
+        "required": [
+          "instanceId",
+          "providerId",
+          "name",
+          "gpuName",
+          "vramGb",
+          "status",
+          "hourlyCostUsd",
+          "sshHost",
+          "gpuCount",
+          "ramGb",
+          "vcpuCount",
+          "diskGb",
+          "diskUsedGb",
+          "uptimeSeconds",
+          "cudaVersion",
+          "region",
+          "networkMbps",
+          "agentStatus",
+          "models"
+        ],
+        "properties": {
+          "instanceId": {
+            "type": "string"
+          },
+          "providerId": {
+            "$ref": "#/components/schemas/ProviderId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "gpuName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vramGb": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "stopped",
+              "starting",
+              "error"
+            ]
+          },
+          "hourlyCostUsd": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "sshHost": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gpuCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Number of GPUs; null when the provider does not say"
+          },
+          "ramGb": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "System RAM"
+          },
+          "vcpuCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "vCPUs"
+          },
+          "diskGb": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Disk or volume size"
+          },
+          "diskUsedGb": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Disk in use; only the agent knows it"
+          },
+          "uptimeSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Seconds since the instance started; the UI shows the cost so far as uptime x hourlyCostUsd"
+          },
+          "cudaVersion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CUDA version of the image"
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Region or datacenter"
+          },
+          "networkMbps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Download speed; matters on Vast.ai"
+          },
+          "agentStatus": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "busy",
+              "offline"
+            ],
+            "description": "State of the TailorAI agent (D6) on the instance; always offline before P11.2"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HostedModelRead"
+            },
+            "description": "Models loaded on the GPU, several can share it; reported only by the agent, empty before P11.2"
+          }
+        }
+      },
+      "InstanceList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemoteInstanceRead"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "DomainError": {
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "HostedModelRead": {
+        "type": "object",
+        "required": [
+          "name",
+          "format",
+          "engine",
+          "vramGb",
+          "state"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "format": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "engine": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vramGb": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "serving",
+              "idle",
+              "loading"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "P2.6c Quantization routes", "version": "1.0.0" },
+  "paths": {
+    "/api/lab/quantizations/options": {
+      "get": {
+        "operationId": "listQuantizationOptions",
+        "summary": "Every method and format the installed quantizer plugins can produce, each marked enabled or blocked for the chosen engine and GPU. A blocked option always carries its reason.",
+        "parameters": [
+          { "name": "engine", "in": "query", "required": true, "schema": { "type": "string", "maxLength": 100 }, "description": "Engine the result will run on, as listed by P01.9" },
+          { "name": "gpuArch", "in": "query", "required": false, "schema": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" }, "description": "CUDA compute capability of the target GPU; absent means unknown and never blocks" },
+          { "name": "machineId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" }, "description": "Default: the local machine. The Colab id 00000000-0000-0000-0000-0000000000c1 returns the plain GGUF formats Colab can run (Q4_K_M, Q5_K_M, Q6_K, Q8_0), whatever is installed locally" }
+        ],
+        "responses": {
+          "200": { "description": "Options", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QuantizationOptionList" } } } },
+          "401": { "description": "No session", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "404": { "description": "code engine_not_found or machine_not_found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "422": { "description": "Query malformed (validation shape)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } }
+        }
+      }
+    },
+    "/api/lab/quantizations": {
+      "post": {
+        "operationId": "startQuantization",
+        "summary": "Quantize a downloaded model as a job. Returns at once; follow it with the job stream (GET /api/lab/jobs/{jobId}/stream). When the job succeeds the artifact appears in GET /api/lab/artifacts.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QuantizationCreate" } } } },
+        "responses": {
+          "202": { "description": "Job queued (kind quantization). The job can fail with code calibration_required (the method needs a dataset), calibration_too_short (fewer tokens than one window), calibration_invalid (the dataset is not UTF-8 text), quantization_failed or quantization_cancelled", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Job" } } } },
+          "401": { "description": "No session", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "404": { "description": "code quantizer_not_found, source_not_downloaded, dataset_not_found, engine_not_found or machine_not_found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "422": { "description": "code recipe_invalid (the message lists every reason), unsafe_model_id (sourceModel is not a safe org/name id), or body malformed (validation shape)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "503": { "description": "code lab_database_unavailable", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } }
+        }
+      }
+    },
+    "/api/lab/artifacts": {
+      "get": {
+        "operationId": "listArtifacts",
+        "summary": "Quantized artifacts of the signed-in user, newest first. Never exposes a file path.",
+        "parameters": [
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 50 } },
+          { "name": "offset", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 0, "default": 0 } }
+        ],
+        "responses": {
+          "200": { "description": "Page", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ArtifactList" } } } },
+          "401": { "description": "No session", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "503": { "description": "code lab_database_unavailable", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "QuantizationCreate": {
+        "type": "object",
+        "required": ["sourceModel", "method", "format", "engine"],
+        "additionalProperties": false,
+        "properties": {
+          "sourceModel": { "type": "string", "maxLength": 300, "description": "Hugging Face model id (org/name) already downloaded as a folder" },
+          "method": { "type": "string", "maxLength": 50, "description": "From the options list, for example gguf" },
+          "format": { "type": "string", "maxLength": 50, "description": "From the options list, for example Q4_K_M" },
+          "engine": { "type": "string", "maxLength": 100, "description": "Engine the result will run on" },
+          "calibrationDataset": { "type": ["string", "null"], "maxLength": 300, "description": "Only when the option says calibration is optional or required" },
+          "gpuArch": { "type": ["string", "null"], "pattern": "^[0-9]+\\.[0-9]+$" },
+          "machineId": { "type": ["string", "null"], "format": "uuid", "description": "Local by default; 00000000-0000-0000-0000-0000000000c1 runs on the caller's Google Colab (see GET /api/lab/machines/targets)" },
+          "accelerator": { "type": ["string", "null"], "enum": ["T4", "L4", "A100", "G4", null], "description": "Colab only: the GPU to ask for; absent means Colab's default. Colab runs plain GGUF recipes of a public Hugging Face repo (Q4_K_M, Q5_K_M, Q6_K, Q8_0), no calibration dataset, no tensor overrides: 422 recipe_not_supported_on_colab. 409 colab_not_connected when the account is not connected." }
+        }
+      },
+      "QuantizationOption": {
+        "type": "object",
+        "required": ["method", "label", "output", "format", "enabled", "blockedReason", "calibration", "typicalSeconds"],
+        "properties": {
+          "method": { "type": "string" },
+          "label": { "type": "string", "description": "Name shown to the user; the method when the plugin gives none" },
+          "output": { "type": "string", "enum": ["file", "folder"], "description": "What the quantization produces: one file or a folder of files" },
+          "format": { "type": "string" },
+          "enabled": { "type": "boolean" },
+          "blockedReason": { "type": ["string", "null"], "description": "Human text; null when enabled" },
+          "calibration": { "type": "string", "enum": ["none", "optional", "required"] },
+          "typicalSeconds": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "QuantizationOptionList": {
+        "type": "object",
+        "required": ["items"],
+        "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/QuantizationOption" } } }
+      },
+      "Artifact": {
+        "type": "object",
+        "required": ["id", "sourceModel", "method", "format", "recipeHash", "sizeBytes", "sha256", "isFolder", "createdAt"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "sourceModel": { "type": "string" },
+          "method": { "type": "string" },
+          "format": { "type": "string" },
+          "recipeHash": { "type": "string" },
+          "sizeBytes": { "type": "integer", "minimum": 0 },
+          "sha256": { "type": "string", "description": "SHA-256 of the file; of the sorted manifest of its files when isFolder" },
+          "isFolder": { "type": "boolean" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ArtifactList": {
+        "type": "object",
+        "required": ["items", "total"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/Artifact" } },
+          "total": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "Job": { "type": "object", "description": "Same shape as the job returned by POST /api/lab/jobs" },
+      "DomainError": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "oneOf": [
+              { "type": "object", "required": ["code", "message"], "properties": { "code": { "type": "string" }, "message": { "type": "string" } } },
+              { "type": "array", "items": { "type": "object" } }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,429 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "P3.9a model keys",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/lab/model-providers": {
+      "get": {
+        "operationId": "listModelProviders",
+        "summary": "The user's provider instances (several of one driver allowed). Secrets are never returned: only hasSecret.",
+        "responses": {
+          "200": {
+            "description": "List",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelProviderList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createModelProvider",
+        "summary": "Add an instance. Built-in drivers have a fixed base URL; `custom` needs an https public baseUrl. The key is stored encrypted and is NOT validated here (use refresh).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelProviderCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelProvider"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session"
+          },
+          "409": {
+            "description": "too_many_providers (limit 20 per user)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_base_url, or the standard validation shape",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "credentials_unavailable (server has no key for secrets)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/model-providers/{providerId}": {
+      "patch": {
+        "operationId": "updateModelProvider",
+        "summary": "Change label, enabled, models, baseUrl (custom only) or replace the key. Send at least one field. Changing baseUrl without sending a new apiKey deletes the stored key (hasSecret becomes false), so a key is never sent to another address.",
+        "parameters": [
+          {
+            "name": "providerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelProviderUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelProvider"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session"
+          },
+          "404": {
+            "description": "model_provider_not_found (also another user's)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_base_url, or the standard validation shape",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "credentials_unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteModelProvider",
+        "summary": "Remove the instance and its stored key.",
+        "parameters": [
+          {
+            "name": "providerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "No session"
+          },
+          "404": {
+            "description": "model_provider_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/model-providers/{providerId}/refresh": {
+      "post": {
+        "operationId": "refreshModelProvider",
+        "summary": "Check the stored key against the provider (GET <baseUrl>/models, no redirects) and store the status: authenticated (2xx), not_authenticated (no key, 401 or 403), not_found (unreachable or 404). The key never leaves except to the provider's own address.",
+        "parameters": [
+          {
+            "name": "providerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Provider with the new status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelProvider"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session"
+          },
+          "429": {
+            "description": "too_many_attempts (refresh is limited per instance)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "model_provider_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DomainError": {
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Driver": {
+        "type": "string",
+        "enum": [
+          "openrouter",
+          "openai",
+          "anthropic",
+          "gemini",
+          "custom"
+        ]
+      },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "unknown",
+          "not_found",
+          "not_authenticated",
+          "authenticated"
+        ]
+      },
+      "ModelProvider": {
+        "type": "object",
+        "required": [
+          "id",
+          "driver",
+          "label",
+          "baseUrl",
+          "enabled",
+          "hasSecret",
+          "models",
+          "status",
+          "checkedAt",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "driver": {
+            "$ref": "#/components/schemas/Driver"
+          },
+          "label": {
+            "type": "string"
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "hasSecret": {
+            "type": "boolean",
+            "description": "UI shows 'Stored secret'"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ModelProviderList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelProvider"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "ModelProviderCreate": {
+        "type": "object",
+        "required": [
+          "driver",
+          "label"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "driver": {
+            "$ref": "#/components/schemas/Driver"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "baseUrl": {
+            "type": "string",
+            "description": "required for custom, forbidden for built-in drivers"
+          },
+          "apiKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "ASCII, no spaces"
+          },
+          "models": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      },
+      "ModelProviderUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "apiKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "models": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        }
+      }
+    }
+  }
+}

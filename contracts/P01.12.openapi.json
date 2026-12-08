@@ -1,0 +1,48 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "P01.12 Compatibility rule", "version": "1.0.0" },
+  "paths": {
+    "/api/lab/compatibility": {
+      "get": {
+        "operationId": "getCompatibility",
+        "summary": "Is one weight file usable with one engine on this machine? Enabled option = engine capabilities, intersected with the GPU architecture and the weight format of the file. A blocked option always carries its reason.",
+        "parameters": [
+          { "name": "engine", "in": "query", "required": true, "schema": { "type": "string", "maxLength": 100 }, "description": "Engine name as listed by P01.9" },
+          { "name": "weightFile", "in": "query", "required": true, "schema": { "type": "string", "maxLength": 300 }, "description": "File name of a model weight file, for example m-Q4_K_M.gguf; only the name is read, the Hub is not called" },
+          { "name": "gpuArch", "in": "query", "required": false, "schema": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" }, "description": "CUDA compute capability of the target GPU, for example 8.6. Absent means unknown: an unknown architecture never blocks an option." },
+          { "name": "machineId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" }, "description": "Default: the local machine" }
+        ],
+        "responses": {
+          "200": { "description": "Verdict", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Compatibility" } } } },
+          "401": { "description": "No session", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "404": { "description": "code engine_not_found or machine_not_found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "422": { "description": "Query malformed (validation shape)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Compatibility": {
+        "type": "object",
+        "required": ["enabled", "blockedReason", "weightFormat"],
+        "properties": {
+          "enabled": { "type": "boolean" },
+          "blockedReason": { "type": ["string", "null"], "description": "Human text; null when enabled" },
+          "weightFormat": { "type": ["string", "null"], "description": "Format read from the file name (Q4_K_M, F16, safetensors, ...); null when it cannot be read, and then the option is enabled" }
+        }
+      },
+      "DomainError": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": { "code": { "type": "string" }, "message": { "type": "string" } }
+          }
+        }
+      }
+    }
+  }
+}

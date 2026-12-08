@@ -1,0 +1,80 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "P01.2 Machines, local part", "version": "1.0.0" },
+  "paths": {
+    "/api/lab/machines": {
+      "get": {
+        "operationId": "listMachines",
+        "summary": "Machines the user can run jobs on. In P1 the list has one entry: this machine.",
+        "responses": {
+          "200": {
+            "description": "Machines",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MachineList" } } }
+          },
+          "401": {
+            "description": "No session",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
+          }
+        }
+      }
+    },
+    "/api/lab/hardware": {
+      "get": {
+        "operationId": "getHardware",
+        "summary": "Hardware of one machine (default: local). Changed by P1.2: new optional machineId.",
+        "parameters": [
+          { "name": "machineId", "in": "query", "required": false, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hardware inventory (schema Hardware in P01.openapi.json)",
+            "content": { "application/json": { "schema": { "type": "object" } } }
+          },
+          "401": {
+            "description": "No session",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
+          },
+          "404": {
+            "description": "code machine_not_found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } }
+          },
+          "422": { "description": "machineId is not a UUID" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Machine": {
+        "type": "object",
+        "required": ["id", "name", "isLocal", "status", "hardware"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid", "description": "The local machine always has id 00000000-0000-0000-0000-000000000001" },
+          "name": { "type": "string" },
+          "isLocal": { "type": "boolean" },
+          "status": { "type": "string", "enum": ["online"], "description": "P11 adds offline and busy" },
+          "hardware": { "type": "object", "description": "Schema Hardware in P01.openapi.json" }
+        }
+      },
+      "MachineList": {
+        "type": "object",
+        "required": ["items", "total"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/Machine" } },
+          "total": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "DomainError": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": { "code": { "type": "string" }, "message": { "type": "string" } }
+          }
+        }
+      }
+    }
+  }
+}

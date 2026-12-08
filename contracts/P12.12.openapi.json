@@ -1,0 +1,238 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "P12.12 - remote MCP servers over HTTPS and per-tool policies",
+    "version": "1.0.0",
+    "description": "A user adds an MCP server that lives on the internet (Notion, Atlassian, AWS, Azure, any server speaking the MCP Streamable HTTP transport). No code of the user runs on this host: the backend POSTs JSON-RPC to the URL (initialize, notifications/initialized, tools/list, tools/call; application/json and text/event-stream answers; Mcp-Session-Id and MCP-Protocol-Version headers). Auth is one header carrying a token the user pastes: Authorization sends `Bearer <token>`, any other allowed header sends the token as is. There is NO OAuth flow: servers that only accept OAuth cannot be added yet. The token is stored encrypted as the plugin secret MCP_TOKEN (it can be replaced with PUT /api/lab/harness/plugins/{pluginId}/secrets/MCP_TOKEN of P12.2), is never returned and is redacted from tool descriptions and results. Network rules: https only, port 443 only, no user:password, query string or fragment in the URL, the host must be a DNS name (no IP literal, no single-label name); every address the name resolves to must be public (private, loopback, link-local incl. 169.254.169.254, carrier-grade NAT, multicast, reserved and their IPv6 forms are refused), the name is resolved again for every request and the connection goes to the address just checked (DNS rebinding), with the host kept for TLS SNI, the certificate check and Host; redirects are never followed; each answer is at most 1 MiB; each request has a 20 s deadline covering connect, TLS handshake, headers and body (an SSE answer is returned as soon as the matching JSON-RPC response arrives, even if the stream stays open) and discovery 30 s in total; at most 100 tools are kept, descriptions are cut at 1000 characters, input schemas over 8 KiB are replaced by {\"type\": \"object\"}, descriptions and input schemas are redacted, and a tool whose name holds the token is dropped. The host is stored in the plugin's permissions.networkHosts and must equal the URL host when a run starts. A remote server is also listed by GET /api/lab/harness/plugins (P12.2) as kind mcp and can be enabled in a project like any plugin; tool results are untrusted text. Tool policies apply to every plugin of the user (remote, stdio MCP, preset); a run uses the stricter of the plugin's decision and the project's per-tool mode. Project per-tool modes (P12.1/P12.10 `tools`) now accept MCP tool names: ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$, at most 100. All routes need the session cookie; POST, PUT and DELETE need X-CSRF-Token. Another user's plugin answers 404."
+  },
+  "paths": {
+    "/api/lab/harness/plugins/remote-mcp": {
+      "get": {
+        "summary": "The user's remote MCP servers",
+        "responses": {
+          "200": {
+            "description": "At most 10 items, ordered by pluginId",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RemoteMcpList" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" }
+        }
+      },
+      "post": {
+        "summary": "Add a remote MCP server",
+        "description": "Checks the URL, calls the server (initialize, then tools/list) and stores it with one policy row per tool. Kinds come from the MCP annotations: destructiveHint true gives kind destructive (also when readOnlyHint is true too: the stricter wins), readOnlyHint true gives kind read, no hint gives kind write. Hints are the server's word, so a remote tool never defaults to allow (owner decision): destructive defaults to deny, read and write default to ask. The user may set any decision, allow included. Nothing is stored when a check fails.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RemoteMcpCreate" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Added",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RemoteMcpRead" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "description": "Missing or wrong X-CSRF-Token", "$ref": "#/components/responses/Error" },
+          "409": { "description": "detail.code plugin_exists (the user has a plugin with this id) or remote_mcp_limit (10 remote servers already)", "$ref": "#/components/responses/Error" },
+          "422": {
+            "description": "Invalid body (Pydantic shape, including a forbidden authHeader or a token with control characters), or detail.code url_not_allowed (scheme, userinfo, query, fragment, port, host, or the name resolves to a non-public address) or remote_mcp_auth_rejected (the server answered 401/403)",
+            "content": { "application/json": { "schema": { "oneOf": [ { "$ref": "#/components/schemas/Error" }, { "$ref": "#/components/schemas/ValidationError" } ] } } }
+          },
+          "429": { "description": "detail.code too_many_attempts: more than 20 server calls (adds and refreshes) in 15 minutes; Retry-After header", "$ref": "#/components/responses/Error" },
+          "503": { "description": "detail.code remote_mcp_unavailable (no answer, timeout, redirect, answer over 1 MiB, error status or not MCP) or credentials_unavailable (a token was given but the server has no key for secrets)", "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/lab/harness/plugins/remote-mcp/{pluginId}": {
+      "parameters": [ { "$ref": "#/components/parameters/PluginId" } ],
+      "delete": {
+        "summary": "Remove a remote MCP server and its token",
+        "responses": {
+          "204": { "description": "Removed" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "description": "detail.code plugin_not_found (unknown, another user's, or not a remote server)", "$ref": "#/components/responses/Error" },
+          "409": { "description": "detail.code plugin_in_use (a project uses it)", "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/lab/harness/plugins/remote-mcp/{pluginId}/refresh": {
+      "parameters": [ { "$ref": "#/components/parameters/PluginId" } ],
+      "post": {
+        "summary": "List the server's tools again",
+        "description": "Same checks and limits as the add. A saved decision is kept while the tool keeps the same kind; when the kind changed, the stricter of the saved decision and the new default wins (allow < ask < deny); new tools get the default; tools the server no longer lists are dropped.",
+        "responses": {
+          "200": {
+            "description": "Refreshed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RemoteMcpRead" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "description": "detail.code plugin_not_found", "$ref": "#/components/responses/Error" },
+          "422": { "description": "detail.code url_not_allowed, remote_mcp_auth_rejected or secret_missing (the token is not set)", "$ref": "#/components/responses/Error" },
+          "429": { "description": "detail.code too_many_attempts; Retry-After header", "$ref": "#/components/responses/Error" },
+          "503": { "description": "detail.code remote_mcp_unavailable", "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/lab/harness/plugins/{pluginId}/tools": {
+      "parameters": [ { "$ref": "#/components/parameters/PluginId" } ],
+      "get": {
+        "summary": "The per-tool policy rows of one of the user's plugins",
+        "description": "For a remote server the description is the server's (redacted, capped); for other plugins it is the node title. A tool without a saved decision shows the manifest default (non-remote plugins: read allow, write or destructive ask; remote tools always have a saved decision, see POST).",
+        "responses": {
+          "200": {
+            "description": "One row per tool, in manifest order",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ToolPolicyList" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" },
+          "404": { "description": "detail.code plugin_not_found", "$ref": "#/components/responses/Error" }
+        }
+      },
+      "put": {
+        "summary": "Change the decision of some tools",
+        "description": "Only the listed tools change; the others keep their decision. A destructive tool may be set to allow by the user.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ToolPolicyUpdate" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Every row after the change",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ToolPolicyList" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "description": "detail.code plugin_not_found", "$ref": "#/components/responses/Error" },
+          "422": {
+            "description": "Invalid body (Pydantic shape) or detail.code tool_not_found (a name is not a tool of the plugin)",
+            "content": { "application/json": { "schema": { "oneOf": [ { "$ref": "#/components/schemas/Error" }, { "$ref": "#/components/schemas/ValidationError" } ] } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "PluginId": {
+        "name": "pluginId",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$", "maxLength": 100 }
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Domain error",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    },
+    "schemas": {
+      "RemoteMcpCreate": {
+        "type": "object",
+        "required": ["pluginId", "name", "url"],
+        "additionalProperties": false,
+        "properties": {
+          "pluginId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$", "maxLength": 100 },
+          "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "url": { "type": "string", "minLength": 1, "maxLength": 2048, "example": "https://mcp.notion.com/mcp" },
+          "authHeader": {
+            "type": "string",
+            "default": "Authorization",
+            "pattern": "^[A-Za-z][A-Za-z0-9-]*$",
+            "maxLength": 100,
+            "description": "Not Host, Content-Length, Transfer-Encoding, Connection, Cookie, Proxy-Authorization, Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID"
+          },
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192,
+            "nullable": true,
+            "description": "Write-only; no control characters. With authHeader Authorization a pasted `Bearer ` prefix is removed. Omit for a server without auth."
+          }
+        }
+      },
+      "RemoteMcpRead": {
+        "type": "object",
+        "required": ["pluginId", "name", "url", "host", "authHeader", "hasToken", "toolCount"],
+        "properties": {
+          "pluginId": { "type": "string" },
+          "name": { "type": "string" },
+          "url": { "type": "string" },
+          "host": { "type": "string", "description": "Also the plugin's permissions.networkHosts[0]" },
+          "authHeader": { "type": "string" },
+          "hasToken": { "type": "boolean" },
+          "toolCount": { "type": "integer" }
+        }
+      },
+      "RemoteMcpList": {
+        "type": "object",
+        "required": ["items", "total"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/RemoteMcpRead" } },
+          "total": { "type": "integer" }
+        }
+      },
+      "ToolPolicy": {
+        "type": "object",
+        "required": ["name", "description", "kind", "decision"],
+        "properties": {
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "kind": { "type": "string", "enum": ["read", "write", "destructive"] },
+          "decision": { "type": "string", "enum": ["allow", "ask", "deny"] }
+        }
+      },
+      "ToolPolicyList": {
+        "type": "object",
+        "required": ["items", "total"],
+        "properties": {
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/ToolPolicy" } },
+          "total": { "type": "integer" }
+        }
+      },
+      "ToolPolicyUpdate": {
+        "type": "object",
+        "required": ["items"],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "required": ["name", "decision"],
+              "additionalProperties": false,
+              "properties": {
+                "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" },
+                "decision": { "type": "string", "enum": ["allow", "ask", "deny"] }
+              }
+            }
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": { "code": { "type": "string" }, "message": { "type": "string" } }
+          }
+        }
+      },
+      "ValidationError": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": { "loc": { "type": "array", "items": {} }, "msg": { "type": "string" } }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,75 @@
+"""Flask application factory."""
+
+import uuid
+from dataclasses import dataclass
+
+from flask import Flask
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+from app.core.auth.csrf import verify_csrf
+from app.core.auth.oauth_providers import OAuthProvider, build_oauth_providers
+from app.core.auth.router import blueprint as auth_blueprint
+from app.core.cors import register_cors
+from app.core.crypto import TokenCipher
+from app.core.errors import register_error_handlers
+from app.core.jobs.router import blueprint as jobs_blueprint
+from app.core.jobs.runner import JobRunner
+from app.core.mail import Mailer, build_mailer
+from app.core.sessions import RedisSessionStore, SessionStore
+from app.core.settings import Settings
+from app.db.core import build_core_sessionmaker
+
+# The one machine this server runs on; jobs of the notes hub always run here.
+LOCAL_MACHINE_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
+
+
+@dataclass(frozen=True)
+class _LocalTarget:
+    id: uuid.UUID = LOCAL_MACHINE_ID
+
+
+def _resolve_local(machine_id: uuid.UUID | None) -> _LocalTarget:
+    return _LocalTarget()
+
+
+def create_app(
+    settings: Settings | None = None,
+    session_store: SessionStore | None = None,
+    mailer: Mailer | None = None,
+    oauth_providers: dict[str, OAuthProvider] | None = None,
+) -> Flask:
+    """Build the TailorAI Flask application."""
+    settings = settings or Settings.from_env()
+    app = Flask(__name__)
+    if settings.trusted_proxy_hops:
+        hops = settings.trusted_proxy_hops
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops, x_proto=hops, x_host=hops)  # type: ignore[method-assign]  # documented werkzeug pattern
+    app.extensions["signup_allowed_emails"] = settings.signup_allowed_emails
+    app.extensions["signup_requires_approval"] = settings.signup_requires_approval
+    app.extensions["admin_emails"] = settings.admin_emails
+    app.extensions["core_sessionmaker"] = build_core_sessionmaker(
+        settings.core_database_url
+    )
+    app.extensions["jobs_runner"] = JobRunner(app.extensions["core_sessionmaker"])
+    app.extensions["lab_job_handlers"] = {}  # features register their job kinds here
+    app.extensions["jobs_machine_resolver"] = _resolve_local
+    app.extensions["session_store"] = session_store or RedisSessionStore.from_url(
+        settings.redis_url
+    )
+    app.extensions["mailer"] = mailer or build_mailer(settings)
+    app.extensions["oauth_providers"] = (
+        oauth_providers
+        if oauth_providers is not None
+        else build_oauth_providers(settings)
+    )
+    app.extensions["frontend_origin"] = settings.allowed_origin
+    app.extensions["credentials_cipher"] = (
+        TokenCipher(settings.credentials_key) if settings.credentials_key else None
+    )
+    app.extensions["data_dir"] = settings.data_dir
+    register_error_handlers(app)
+    register_cors(app, settings.allowed_origin)
+    app.before_request(verify_csrf)
+    app.register_blueprint(auth_blueprint)
+    app.register_blueprint(jobs_blueprint)
+    return app

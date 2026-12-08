@@ -1,0 +1,95 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "P01.3 Lab jobs: start, cancel, stream with logs", "version": "1.0.0" },
+  "paths": {
+    "/api/lab/jobs": {
+      "post": {
+        "operationId": "startJob",
+        "summary": "Start a long operation as a job on a machine. Returns at once; follow it with the stream.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JobCreate" } } }
+        },
+        "responses": {
+          "202": {
+            "description": "Job accepted",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JobRead" } } }
+          },
+          "401": { "description": "No session", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "403": { "description": "CSRF token missing or wrong", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "404": { "description": "code machine_not_found", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "422": { "description": "Invalid body (list shape) or code unknown_job_kind (domain shape)" }
+        }
+      }
+    },
+    "/api/lab/jobs/{jobId}/cancel": {
+      "post": {
+        "operationId": "cancelJob",
+        "summary": "Ask a queued or running job to stop. The job becomes cancelled at once.",
+        "parameters": [{ "name": "jobId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "202": {
+            "description": "Job cancelled",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JobRead" } } }
+          },
+          "401": { "description": "No session", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "403": { "description": "CSRF token missing or wrong", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "404": { "description": "code job_not_found (also for another user's job)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "409": { "description": "code job_already_finished", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } } } },
+          "422": { "description": "jobId is not a UUID" }
+        }
+      }
+    },
+    "/api/lab/jobs/{jobId}/stream": {
+      "get": {
+        "operationId": "streamJob",
+        "summary": "Server-Sent Events. Order: status events and log events as they happen, then one final event, then the stream closes. Every log event of a job comes before its final event. A new connection replays all log lines from seq 0.",
+        "description": "Events: `status` {status, progress, message}; `log` {seq (0-based, no gaps), line}; final `done` {status, progress, message} or `error` {status, code, message}. A cancelled job ends with `error` code job_cancelled. A handler failure ends with `error` and the handler's code; an unexpected exception ends with code job_failed and a generic message.",
+        "parameters": [{ "name": "jobId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": { "description": "text/event-stream", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
+          "401": { "description": "No session" },
+          "404": { "description": "code job_not_found" },
+          "422": { "description": "jobId is not a UUID" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "JobCreate": {
+        "type": "object",
+        "required": ["kind"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Name of a registered job handler (P1.6 adds model_download)" },
+          "machineId": { "type": "string", "format": "uuid", "description": "Default: the local machine" }
+        }
+      },
+      "JobRead": {
+        "type": "object",
+        "required": ["id", "kind", "machineId", "status", "progress", "message", "createdAt"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "kind": { "type": "string" },
+          "machineId": { "type": "string", "format": "uuid" },
+          "status": { "type": "string", "enum": ["queued", "running", "succeeded", "failed", "cancelled"] },
+          "progress": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "message": { "type": ["string", "null"] },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "DomainError": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": { "code": { "type": "string" }, "message": { "type": "string" } }
+          }
+        }
+      }
+    }
+  }
+}
