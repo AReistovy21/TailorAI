@@ -100,7 +100,7 @@ export function NoteImportPage() {
       <header className="space-y-2">
         <Link
           to="/notes"
-          className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-2.5 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-2.5 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:border-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{t.noteImport.backToNotes}</span>
@@ -108,7 +108,7 @@ export function NoteImportPage() {
         <h1 id="note-import-heading" className="text-xl font-semibold text-ink">
           {t.noteImport.heading}
         </h1>
-        <p className="text-[13px] text-muted">{t.noteImport.subtitle}</p>
+        <p className="text-[13px] text-muted-foreground">{t.noteImport.subtitle}</p>
       </header>
 
       <form
@@ -123,20 +123,20 @@ export function NoteImportPage() {
           onDrop={handleDrop}
           className={`rounded-field border-2 border-dashed p-8 text-center transition-colors ${
             isDragging
-              ? 'border-accent bg-accent/10'
-              : 'border-borderRaised bg-elevated hover:border-muted'
+              ? 'border-ring bg-accent'
+              : 'border-borderRaised bg-elevated hover:border-muted-foreground'
           }`}
         >
-          <FileUp className="mx-auto mb-3 h-8 w-8 text-accent" aria-hidden="true" />
+          <FileUp className="mx-auto mb-3 h-8 w-8 text-foreground" aria-hidden="true" />
           <p className="text-sm font-medium text-ink">{t.noteImport.dropzoneTitle}</p>
-          <p className="mt-1 text-[12.5px] text-muted">{t.noteImport.dropzoneSubtitle}</p>
+          <p className="mt-1 text-[12.5px] text-muted-foreground">{t.noteImport.dropzoneSubtitle}</p>
 
           <div className="mt-4">
             <label
               htmlFor="note-import-files"
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-control border border-borderRaised bg-surface px-3.5 py-2 text-[13px] font-medium text-ink transition-colors hover:border-accent focus-within:ring-2 focus-within:ring-accent"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-control border border-borderRaised bg-surface px-3.5 py-2 text-[13px] font-medium text-ink transition-colors hover:border-ring focus-within:ring-2 focus-within:ring-ring"
             >
-              <Upload className="h-4 w-4 text-accent" aria-hidden="true" />
+              <Upload className="h-4 w-4 text-foreground" aria-hidden="true" />
               <span>{t.noteImport.browseButton}</span>
               <input
                 ref={fileInputRef}
@@ -153,28 +153,28 @@ export function NoteImportPage() {
         </div>
 
         <fieldset className="space-y-2">
-          <legend className="text-xs font-medium text-muted">{t.noteImport.sourceKindLabel}</legend>
+          <legend className="text-xs font-medium text-muted-foreground">{t.noteImport.sourceKindLabel}</legend>
           <div className="flex flex-wrap gap-3">
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-control border border-borderRaised bg-elevated px-3.5 py-2 text-[13px] text-ink has-[:checked]:border-accent has-[:checked]:bg-accent/10">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-control border border-borderRaised bg-elevated px-3.5 py-2 text-[13px] text-ink has-[:checked]:border-ring has-[:checked]:bg-accent">
               <input
                 type="radio"
                 name="sourceKind"
                 value="upload"
                 checked={sourceKind === 'upload'}
                 onChange={() => setSourceKind('upload')}
-                className="text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
               <span>{t.noteImport.sourceUpload}</span>
             </label>
 
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-control border border-borderRaised bg-elevated px-3.5 py-2 text-[13px] text-ink has-[:checked]:border-accent has-[:checked]:bg-accent/10">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-control border border-borderRaised bg-elevated px-3.5 py-2 text-[13px] text-ink has-[:checked]:border-ring has-[:checked]:bg-accent">
               <input
                 type="radio"
                 name="sourceKind"
                 value="samsung"
                 checked={sourceKind === 'samsung'}
                 onChange={() => setSourceKind('samsung')}
-                className="text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
               <span>{t.noteImport.sourceSamsung}</span>
             </label>
@@ -184,13 +184,13 @@ export function NoteImportPage() {
         {files.length > 0 ? (
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xs font-medium text-muted tabular-nums">
+              <h2 className="text-xs font-medium text-muted-foreground tabular-nums">
                 {t.noteImport.selectedFilesHeading} ({files.length}/{MAX_FILES})
               </h2>
               <button
                 type="button"
                 onClick={() => setFiles([])}
-                className="text-xs text-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="text-xs text-muted-foreground hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {t.noteImport.clearFiles}
               </button>
@@ -206,7 +206,7 @@ export function NoteImportPage() {
                     type="button"
                     aria-label={`${t.noteImport.removeFile} ${file.name}`}
                     onClick={() => removeFileAt(idx)}
-                    className="rounded p-1 text-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    className="rounded p-1 text-muted-foreground hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -226,7 +226,7 @@ export function NoteImportPage() {
           <button
             type="submit"
             disabled={isSubmitting || files.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-control bg-accent px-4 py-2 text-[13px] font-semibold text-page transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-control bg-primary px-4 py-2 text-[13px] font-semibold text-primary-foreground transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           >
             <Upload className="h-4 w-4" aria-hidden="true" />
             <span>
@@ -245,10 +245,10 @@ export function NoteImportPage() {
 
           {result.items.length > 0 ? (
             <div className="space-y-2">
-              <h3 className="text-xs font-medium text-muted">{t.noteImport.importedHeading}</h3>
+              <h3 className="text-xs font-medium text-muted-foreground">{t.noteImport.importedHeading}</h3>
               <div className="overflow-x-auto rounded-field border border-border">
                 <table className="w-full text-left text-[13px]">
-                  <thead className="border-b border-border bg-elevated text-xs text-muted">
+                  <thead className="border-b border-border bg-elevated text-xs text-muted-foreground">
                     <tr>
                       <th className="px-4 py-2.5 font-medium">{t.noteImport.fileCol}</th>
                       <th className="px-4 py-2.5 font-medium">{t.noteImport.statusCol}</th>
@@ -266,7 +266,7 @@ export function NoteImportPage() {
                             className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
                               item.status === 'created'
                                 ? 'border-ok/40 bg-ok/10 text-ok'
-                                : 'border-accent/40 bg-accent/10 text-accent'
+                                : 'border-ring/40 bg-accent text-foreground'
                             }`}
                           >
                             {item.status === 'created'
@@ -277,7 +277,7 @@ export function NoteImportPage() {
                         <td className="px-4 py-2.5">
                           <Link
                             to={`/notes/${item.noteId}`}
-                            className="text-[12.5px] font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                            className="text-[12.5px] font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             {t.noteImport.openNote}
                           </Link>
@@ -295,7 +295,7 @@ export function NoteImportPage() {
               <h3 className="text-xs font-medium text-danger">{t.noteImport.failedHeading}</h3>
               <div className="overflow-x-auto rounded-field border border-danger/40">
                 <table className="w-full text-left text-[13px]">
-                  <thead className="border-b border-border bg-elevated text-xs text-muted">
+                  <thead className="border-b border-border bg-elevated text-xs text-muted-foreground">
                     <tr>
                       <th className="px-4 py-2.5 font-medium">{t.noteImport.fileCol}</th>
                       <th className="px-4 py-2.5 font-medium">{t.noteImport.reasonCol}</th>

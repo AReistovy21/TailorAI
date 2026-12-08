@@ -12,7 +12,7 @@ import {
   type ForgotPasswordRequest,
 } from '../schemas';
 import { useAuth } from '../useAuth';
-import { AuthGlassFrame } from './AuthGlassFrame';
+import { AuthFrame } from './AuthFrame';
 import { AuthNotice } from './AuthNotice';
 import { OTP_CODE_LENGTH, OtpCodeInput, type OtpCodeInputHandle } from './OtpCodeInput';
 import { PasswordInput } from './PasswordInput';
@@ -334,13 +334,13 @@ export function ForgotPasswordPage() {
 
   if (step === 'email') {
     return (
-      <AuthGlassFrame subtitle={t.auth.forgot.subtitle}>
+      <AuthFrame subtitle={t.auth.forgot.subtitle}>
         <form onSubmit={(event) => void onEmailSubmit(event)} noValidate className="space-y-4">
           <div className="space-y-1.5">
             <h1 className="text-[20px] font-semibold tracking-tight text-ink">
               {t.auth.forgot.heading}
             </h1>
-            <p className="text-[13px] leading-relaxed text-muted">
+            <p className="text-[13px] leading-relaxed text-muted-foreground">
               {t.auth.forgot.description}
             </p>
           </div>
@@ -360,10 +360,10 @@ export function ForgotPasswordPage() {
               aria-describedby={emailErrors.email ? 'forgot-email-error' : undefined}
               {...register('email')}
               placeholder={t.auth.emailPlaceholder}
-              className={`w-full rounded-field border bg-page px-3.5 py-2.5 text-[13px] text-ink placeholder:text-faint transition-colors focus:outline-none focus:ring-2 focus:ring-accent/30 ${
+              className={`w-full rounded-field border bg-page px-3.5 py-2.5 text-[13px] text-ink placeholder:text-faint transition-colors focus:outline-none focus:ring-2 focus:ring-ring/30 ${
                 emailErrors.email
                   ? 'border-danger focus:border-danger'
-                  : 'border-border focus:border-accent'
+                  : 'border-border focus:border-ring'
               }`}
             />
             {emailErrors.email ? (
@@ -376,32 +376,32 @@ export function ForgotPasswordPage() {
           <button
             type="submit"
             disabled={isSendingEmail}
-            className="inline-flex w-full items-center justify-center rounded-field bg-accent px-4 py-2.5 text-[13px] font-semibold text-page transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex w-full items-center justify-center rounded-field bg-primary px-4 py-2.5 text-[13px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSendingEmail ? t.auth.forgot.sendingCodeButton : t.auth.forgot.submitEmailButton}
           </button>
 
-          <p className="pt-1 text-center text-[12.5px] text-muted">
+          <p className="pt-1 text-center text-[12.5px] text-muted-foreground">
             <Link
               to="/login"
-              className="font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {t.auth.forgot.backToSignIn}
             </Link>
           </p>
         </form>
-      </AuthGlassFrame>
+      </AuthFrame>
     );
   }
 
   return (
-    <AuthGlassFrame subtitle={t.auth.forgot.subtitle}>
+    <AuthFrame subtitle={t.auth.forgot.subtitle}>
       <form onSubmit={(event) => void handleResetSubmit(event)} noValidate className="space-y-4">
         <div className="space-y-1.5">
           <h1 className="text-[20px] font-semibold tracking-tight text-ink">
             {t.auth.forgot.codeHeading}
           </h1>
-          <p className="text-[13px] leading-relaxed text-muted">
+          <p className="text-[13px] leading-relaxed text-muted-foreground">
             {t.auth.forgot.neutralSentLead}
             <span translate="no" className="text-ink">
               {targetEmail}
@@ -435,7 +435,7 @@ export function ForgotPasswordPage() {
               {codeErrorText}
             </p>
           ) : (
-            <p className="text-[11.5px] text-muted">{t.auth.verify.expiryFootnote}</p>
+            <p className="text-[11.5px] text-muted-foreground">{t.auth.verify.expiryFootnote}</p>
           )}
         </div>
 
@@ -459,10 +459,10 @@ export function ForgotPasswordPage() {
               setNewPasswordError(null);
             }}
             placeholder={t.auth.forgot.newPasswordPlaceholder}
-            className={`w-full rounded-field border bg-page px-3.5 py-2.5 text-[13px] text-ink placeholder:text-faint transition-colors focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`w-full rounded-field border bg-page px-3.5 py-2.5 text-[13px] text-ink placeholder:text-faint transition-colors focus:outline-none focus:ring-2 focus:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 ${
               newPasswordError
                 ? 'border-danger focus:border-danger'
-                : 'border-border focus:border-accent'
+                : 'border-border focus:border-ring'
             }`}
           />
           {newPasswordError ? (
@@ -477,19 +477,19 @@ export function ForgotPasswordPage() {
         <button
           type="submit"
           disabled={resetDisabled}
-          className="inline-flex w-full items-center justify-center rounded-field bg-accent px-4 py-2.5 text-[13px] font-semibold text-page transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex w-full items-center justify-center rounded-field bg-primary px-4 py-2.5 text-[13px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isSubmittingReset ? t.auth.forgot.resettingButton : t.auth.forgot.resetButton}
         </button>
 
-        <div className="space-y-2 text-center text-[12.5px] text-muted">
+        <div className="space-y-2 text-center text-[12.5px] text-muted-foreground">
           <p>
             {t.auth.verify.didntGetCode}{' '}
             <button
               type="button"
               disabled={resendSeconds > 0 || isResending}
               onClick={() => void handleResend()}
-              className="font-medium text-accent transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:text-faint disabled:no-underline"
+              className="font-medium text-foreground transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:text-faint disabled:no-underline"
             >
               {resendSeconds > 0
                 ? `${t.auth.verify.resendInPrefix} ${formatCountdown(resendSeconds)}`
@@ -508,13 +508,13 @@ export function ForgotPasswordPage() {
                 setHasCodeError(false);
                 setNewPasswordError(null);
               }}
-              className="font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {t.auth.verify.useDifferentEmail}
             </button>
           </p>
         </div>
       </form>
-    </AuthGlassFrame>
+    </AuthFrame>
   );
 }

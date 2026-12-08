@@ -158,7 +158,7 @@ export function JobProgressCard({
             tone={tapeTone}
           />
           {speedText || etaText ? (
-            <p className="flex flex-wrap items-center gap-x-2 font-mono text-xs tabular-nums text-accent">
+            <p className="flex flex-wrap items-center gap-x-2 font-mono text-xs tabular-nums text-foreground">
               {speedText ? <span>{speedText}</span> : null}
               {speedText && etaText ? <span aria-hidden="true">·</span> : null}
               {etaText ? <span>{etaText}</span> : null}

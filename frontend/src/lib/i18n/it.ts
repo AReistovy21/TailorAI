@@ -53,6 +53,15 @@ export interface TranslationDictionary {
     signingOut: string;
     checkingSession: string;
     sessionVerifyError: string;
+    openSidebar: string;
+    closeSidebar: string;
+    home: string;
+    sessions: string;
+    searchPlaceholder: string;
+    searchSessions: string;
+    newChat: string;
+    noSessions: string;
+    noSessionMatch: string;
   };
   settings: {
     heading: string;
@@ -2000,6 +2009,15 @@ export const it: TranslationDictionary = {
     signingOut: 'Uscita…',
     checkingSession: 'Verifica della sessione…',
     sessionVerifyError: 'Impossibile verificare la sessione.',
+    openSidebar: 'Apri la barra laterale',
+    closeSidebar: 'Chiudi la barra laterale',
+    home: 'Home',
+    sessions: 'Sessioni',
+    searchPlaceholder: 'Cerca…',
+    searchSessions: 'Cerca nelle sessioni',
+    newChat: 'Nuova chat',
+    noSessions: 'Ancora nessuna sessione.',
+    noSessionMatch: 'Nessuna sessione corrisponde.',
   },
   settings: {
     heading: 'Impostazioni',

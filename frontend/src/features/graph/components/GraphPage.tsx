@@ -147,7 +147,7 @@ export function GraphPage() {
           <h1 id="graph-heading" className="text-xl font-semibold text-ink">
             {t.graph.heading}
           </h1>
-          <p className="text-[13px] text-muted">{t.graph.subtitle}</p>
+          <p className="text-[13px] text-muted-foreground">{t.graph.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -155,7 +155,7 @@ export function GraphPage() {
             type="button"
             disabled={isStartingBuild || isJobRunning}
             onClick={() => void handleBuild()}
-            className="inline-flex items-center gap-2 rounded-control bg-accent px-3.5 py-2 text-[13px] font-semibold text-page transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-control bg-primary px-3.5 py-2 text-[13px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           >
             {isStartingBuild || isJobRunning ? (
               <>
@@ -174,7 +174,7 @@ export function GraphPage() {
                   type="button"
                   disabled={isDeleting}
                   onClick={() => void handleDelete()}
-                  className="rounded-control bg-danger px-3 py-2 text-[12.5px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="rounded-control bg-danger px-3 py-2 text-[12.5px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {isDeleting ? t.graph.deletingButton : t.graph.confirmDeleteAction}
                 </button>
@@ -182,7 +182,7 @@ export function GraphPage() {
                   type="button"
                   disabled={isDeleting}
                   onClick={() => setConfirmDeleteOpen(false)}
-                  className="rounded-control border border-borderRaised bg-raised px-3 py-2 text-[12.5px] text-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="rounded-control border border-borderRaised bg-raised px-3 py-2 text-[12.5px] text-muted-foreground hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {t.graph.cancelDelete}
                 </button>
@@ -191,7 +191,7 @@ export function GraphPage() {
               <button
                 type="button"
                 onClick={() => setConfirmDeleteOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-3 py-2 text-[13px] font-medium text-ink hover:border-danger hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-3 py-2 text-[13px] font-medium text-ink hover:border-danger hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
                 <span>{t.graph.deleteButton}</span>
@@ -207,11 +207,11 @@ export function GraphPage() {
             type="button"
             aria-expanded={showNotePicker}
             onClick={() => setShowNotePicker((prev) => !prev)}
-            className="text-[13px] font-medium text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="text-[13px] font-medium text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {t.graph.selectNotesToggle}
           </button>
-          <span className="text-[12px] text-muted tabular-nums">
+          <span className="text-[12px] text-muted-foreground tabular-nums">
             {selectedNoteIds.length > 0
               ? `${selectedNoteIds.length} ${t.graph.selectedNotesCount}`
               : t.graph.allNotesHint}
@@ -220,7 +220,7 @@ export function GraphPage() {
 
         {showNotePicker ? (
           notes.length === 0 ? (
-            <p className="text-[12.5px] text-muted">{t.exams.notesEmpty}</p>
+            <p className="text-[12.5px] text-muted-foreground">{t.exams.notesEmpty}</p>
           ) : (
             <div className="grid max-h-40 grid-cols-1 gap-2 overflow-y-auto rounded-field border border-border bg-page p-3 sm:grid-cols-2">
               {notes.map((note) => (
@@ -232,7 +232,7 @@ export function GraphPage() {
                     type="checkbox"
                     checked={selectedNoteIds.includes(note.id)}
                     onChange={() => toggleNote(note.id)}
-                    className="h-4 w-4 rounded border-borderRaised bg-raised text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    className="h-4 w-4 rounded border-borderRaised bg-raised text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   <span className="truncate">{note.title}</span>
                 </label>
@@ -249,7 +249,7 @@ export function GraphPage() {
             <span>{t.graph.aiNotConfiguredPrefix}</span>
             <Link
               to="/settings"
-              className="font-semibold text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="font-semibold text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {t.graph.aiNotConfiguredLink}
             </Link>
@@ -286,7 +286,7 @@ export function GraphPage() {
           />
           {stream.logs.length > 0 ? (
             <div className="rounded-panel border border-border bg-surface p-4 space-y-2">
-              <h2 className="text-xs font-semibold text-muted">{t.graph.logsHeading}</h2>
+              <h2 className="text-xs font-semibold text-muted-foreground">{t.graph.logsHeading}</h2>
               <ul className="max-h-40 space-y-1 overflow-y-auto font-mono text-xs text-ink">
                 {stream.logs.map((entry) => (
                   <li key={entry.seq} className="break-words">
@@ -305,20 +305,20 @@ export function GraphPage() {
           <button
             type="button"
             onClick={() => void refreshGraph()}
-            className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {t.common.retry}
           </button>
         </div>
       ) : graphQuery.status === 'loading' && graphQuery.data === null ? (
-        <p role="status" className="text-[13px] text-muted">
+        <p role="status" className="text-[13px] text-muted-foreground">
           {t.graph.loading}
         </p>
       ) : nodes.length === 0 ? (
         <div className="rounded-panel border border-border bg-surface p-8 text-center space-y-2">
-          <Network className="mx-auto h-7 w-7 text-muted" aria-hidden="true" />
+          <Network className="mx-auto h-7 w-7 text-muted-foreground" aria-hidden="true" />
           <h2 className="text-sm font-semibold text-ink">{t.graph.emptyTitle}</h2>
-          <p className="text-[13px] text-muted">{t.graph.emptyDescription}</p>
+          <p className="text-[13px] text-muted-foreground">{t.graph.emptyDescription}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -333,13 +333,13 @@ export function GraphPage() {
             />
 
             <div className="rounded-panel border border-border bg-surface p-4 space-y-1.5">
-              <p className="text-[11.5px] font-medium text-muted">
+              <p className="text-[11.5px] font-medium text-muted-foreground">
                 {t.graph.chainJustificationLabel}
               </p>
               {selectedChain ? (
                 <p className="text-[13px] text-ink">{selectedChain.justification}</p>
               ) : (
-                <p className="text-[13px] text-muted">
+                <p className="text-[13px] text-muted-foreground">
                   {chains.length > 0 ? t.graph.clickEdgeHint : t.graph.noChains}
                 </p>
               )}
@@ -361,7 +361,7 @@ export function GraphPage() {
                     setNodeDetail(null);
                     setNodeDetailState('idle');
                   }}
-                  className="rounded p-1 text-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="rounded p-1 text-muted-foreground hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -369,9 +369,9 @@ export function GraphPage() {
             </div>
 
             {nodeDetailState === 'idle' ? (
-              <p className="text-[13px] text-muted">{t.graph.emptyDescription}</p>
+              <p className="text-[13px] text-muted-foreground">{t.graph.emptyDescription}</p>
             ) : nodeDetailState === 'loading' ? (
-              <p role="status" className="text-[13px] text-muted">
+              <p role="status" className="text-[13px] text-muted-foreground">
                 {t.graph.panel.loading}
               </p>
             ) : nodeDetailState === 'error' ? (
@@ -383,14 +383,14 @@ export function GraphPage() {
                 <p className="text-[13.5px] font-medium text-ink">{nodeDetail.text}</p>
 
                 <div className="rounded-field border border-border bg-page p-3 space-y-1">
-                  <p className="text-[11px] font-medium text-muted">{t.graph.panel.quoteLabel}</p>
+                  <p className="text-[11px] font-medium text-muted-foreground">{t.graph.panel.quoteLabel}</p>
                   <blockquote className="text-[12.5px] italic text-ink">
                     {nodeDetail.quote}
                   </blockquote>
                 </div>
 
                 <div className="space-y-2">
-                  <p className="text-[11.5px] font-medium text-muted">
+                  <p className="text-[11.5px] font-medium text-muted-foreground">
                     {t.graph.panel.sourcesLabel}
                   </p>
                   <ul className="space-y-2">
@@ -401,22 +401,22 @@ export function GraphPage() {
                       >
                         <Link
                           to={`/notes/${src.noteId}`}
-                          className="block truncate text-[12.5px] font-medium text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                          className="block truncate text-[12.5px] font-medium text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           {src.noteTitle}
                         </Link>
-                        <p className="text-[12px] text-muted">{src.quote}</p>
+                        <p className="text-[12px] text-muted-foreground">{src.quote}</p>
                       </li>
                     ))}
                   </ul>
                 </div>
 
                 <div className="space-y-2">
-                  <p className="text-[11.5px] font-medium text-muted">
+                  <p className="text-[11.5px] font-medium text-muted-foreground">
                     {t.graph.panel.chainsLabel}
                   </p>
                   {connectedChains.length === 0 ? (
-                    <p className="text-[12px] text-muted">{t.graph.noChains}</p>
+                    <p className="text-[12px] text-muted-foreground">{t.graph.noChains}</p>
                   ) : (
                     <ul className="space-y-1.5">
                       {connectedChains.map((chain) => (

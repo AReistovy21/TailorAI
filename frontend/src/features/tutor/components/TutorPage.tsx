@@ -358,17 +358,17 @@ export function TutorPage() {
           {!chatId ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
               <h1 className="font-serif text-2xl font-normal text-ink">{t.tutor.heading}</h1>
-              <p className="max-w-md text-[13.5px] text-muted">{t.tutor.selectChatPrompt}</p>
+              <p className="max-w-md text-[13.5px] text-muted-foreground">{t.tutor.selectChatPrompt}</p>
             </div>
           ) : chatLoadState === 'loading' ? (
             <div className="flex flex-1 items-center justify-center p-8">
-              <p role="status" className="text-[13px] text-muted">
+              <p role="status" className="text-[13px] text-muted-foreground">
                 {t.tutor.loadingChat}
               </p>
             </div>
           ) : chatLoadState === 'not_found' ? (
             <div className="flex flex-1 items-center justify-center p-8">
-              <p className="text-[13px] text-muted">{t.tutor.notFoundChat}</p>
+              <p className="text-[13px] text-muted-foreground">{t.tutor.notFoundChat}</p>
             </div>
           ) : chatLoadState === 'error' ? (
             <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 p-8">
@@ -394,7 +394,7 @@ export function TutorPage() {
                   ) : null}
 
                   {activeChat && activeChat.messages.length === 0 && !isStreaming ? (
-                    <p className="text-[13.5px] text-muted">{t.tutor.emptyMessages}</p>
+                    <p className="text-[13.5px] text-muted-foreground">{t.tutor.emptyMessages}</p>
                   ) : null}
 
                   {activeChat?.messages.map((msg) => (
@@ -407,7 +407,7 @@ export function TutorPage() {
                       }
                     >
                       {msg.role === 'user' ? (
-                        <p className="text-[11px] font-semibold text-muted">{t.tutor.youLabel}</p>
+                        <p className="text-[11px] font-semibold text-muted-foreground">{t.tutor.youLabel}</p>
                       ) : null}
 
                       {msg.content ? <MarkdownView content={msg.content} /> : null}
@@ -422,12 +422,12 @@ export function TutorPage() {
 
                       {msg.citations.length > 0 ? (
                         <div className="flex flex-wrap items-center gap-2 pt-1">
-                          <span className="text-[11px] text-muted">{t.tutor.citationsLabel}:</span>
+                          <span className="text-[11px] text-muted-foreground">{t.tutor.citationsLabel}:</span>
                           {msg.citations.map((cit) => (
                             <Link
                               key={cit.noteId}
                               to={`/notes/${cit.noteId}`}
-                              className="inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 text-[11.5px] font-medium text-accent hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                              className="inline-flex items-center gap-1 rounded-full border border-ring/40 bg-accent px-2.5 py-0.5 text-[11.5px] font-medium text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                               <BookOpen className="h-3 w-3" aria-hidden="true" />
                               <span>{cit.title}</span>
@@ -441,7 +441,7 @@ export function TutorPage() {
                   {isStreaming ? (
                     <article aria-live="polite" className="space-y-3">
                       {isSearchingNotes ? (
-                        <p className="inline-flex items-center gap-1.5 text-[12.5px] text-accent">
+                        <p className="inline-flex items-center gap-1.5 text-[12.5px] text-foreground">
                           <Search className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>{t.tutor.searchingNotes}</span>
                         </p>
@@ -456,12 +456,12 @@ export function TutorPage() {
                       ) : null}
                       {streamingCitations.length > 0 ? (
                         <div className="flex flex-wrap items-center gap-2 pt-1">
-                          <span className="text-[11px] text-muted">{t.tutor.citationsLabel}:</span>
+                          <span className="text-[11px] text-muted-foreground">{t.tutor.citationsLabel}:</span>
                           {streamingCitations.map((cit) => (
                             <Link
                               key={cit.noteId}
                               to={`/notes/${cit.noteId}`}
-                              className="inline-flex items-center gap-1 rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 text-[11.5px] font-medium text-accent hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                              className="inline-flex items-center gap-1 rounded-full border border-ring/40 bg-accent px-2.5 py-0.5 text-[11.5px] font-medium text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                               <BookOpen className="h-3 w-3" aria-hidden="true" />
                               <span>{cit.title}</span>
@@ -480,7 +480,7 @@ export function TutorPage() {
                       <span>{t.tutor.aiNotConfiguredPrefix}</span>
                       <Link
                         to="/settings"
-                        className="font-semibold text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        className="font-semibold text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {t.tutor.aiNotConfiguredLink}
                       </Link>

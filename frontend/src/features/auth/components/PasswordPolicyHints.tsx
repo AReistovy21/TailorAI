@@ -24,7 +24,7 @@ export function PasswordPolicyHints({ id, password }: PasswordPolicyHintsProps) 
           key={hint.label}
           data-met={hint.met ? 'true' : 'false'}
           className={`flex items-center gap-2 text-[12px] transition-colors ${
-            hint.met ? 'text-ok' : 'text-muted'
+            hint.met ? 'text-ok' : 'text-muted-foreground'
           }`}
         >
           <span

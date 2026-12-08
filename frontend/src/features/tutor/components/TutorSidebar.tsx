@@ -76,7 +76,7 @@ export function TutorSidebar({
           onClick={onToggleCollapse}
           aria-label={t.tutor.expandSidebar}
           title={t.tutor.expandSidebar}
-          className="rounded-control p-2 text-muted transition-colors hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="rounded-control p-2 text-muted-foreground transition-colors hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -86,7 +86,7 @@ export function TutorSidebar({
           onClick={onNewChat}
           aria-label={t.tutor.newChat}
           title={t.tutor.newChat}
-          className="rounded-control bg-accent p-2 text-page transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+          className="rounded-control bg-primary p-2 text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
         >
           <MessageSquarePlus className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -104,7 +104,7 @@ export function TutorSidebar({
           type="button"
           disabled={isCreating}
           onClick={onNewChat}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-control bg-accent px-3 py-2 text-[12.5px] font-semibold text-page transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-control bg-primary px-3 py-2 text-[12.5px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
         >
           <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{isCreating ? t.tutor.creatingChat : t.tutor.newChat}</span>
@@ -114,7 +114,7 @@ export function TutorSidebar({
           onClick={onToggleCollapse}
           aria-label={t.tutor.collapseSidebar}
           title={t.tutor.collapseSidebar}
-          className="rounded-control border border-border bg-surface p-2 text-muted transition-colors hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="rounded-control border border-border bg-surface p-2 text-muted-foreground transition-colors hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -131,13 +131,13 @@ export function TutorSidebar({
           onChange={(e) => setSearch(e.target.value)}
           placeholder={t.tutor.searchChatsPlaceholder}
           aria-label={t.tutor.searchChatsPlaceholder}
-          className="w-full rounded-control border border-border bg-surface py-1.5 pl-8 pr-2.5 text-[12.5px] text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="w-full rounded-control border border-border bg-surface py-1.5 pl-8 pr-2.5 text-[12.5px] text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {isLoading ? (
-          <p role="status" className="px-2 py-3 text-[12.5px] text-muted">
+          <p role="status" className="px-2 py-3 text-[12.5px] text-muted-foreground">
             {t.tutor.loadingChats}
           </p>
         ) : error ? (
@@ -152,9 +152,9 @@ export function TutorSidebar({
             </button>
           </div>
         ) : chats.length === 0 ? (
-          <p className="px-2 py-3 text-[12.5px] text-muted">{t.tutor.emptyChats}</p>
+          <p className="px-2 py-3 text-[12.5px] text-muted-foreground">{t.tutor.emptyChats}</p>
         ) : filteredChats.length === 0 ? (
-          <p className="px-2 py-3 text-[12.5px] text-muted">{t.tutor.noMatchingChats}</p>
+          <p className="px-2 py-3 text-[12.5px] text-muted-foreground">{t.tutor.noMatchingChats}</p>
         ) : (
           <ul className="space-y-1">
             {filteredChats.map((chat) => {
@@ -165,13 +165,13 @@ export function TutorSidebar({
                     className={`group flex items-start gap-1 rounded-control px-2.5 py-2 transition-colors ${
                       active
                         ? 'border border-borderRaised bg-raised text-ink'
-                        : 'border border-transparent text-muted hover:bg-surface hover:text-ink'
+                        : 'border border-transparent text-muted-foreground hover:bg-surface hover:text-ink'
                     }`}
                   >
                     <Link
                       to={`/tutor/${chat.id}`}
                       aria-current={active ? 'page' : undefined}
-                      className="min-w-0 flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded"
+                      className="min-w-0 flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
                     >
                       <span className="block truncate text-[13px] font-medium text-inherit">
                         {chat.title}
@@ -184,7 +184,7 @@ export function TutorSidebar({
                       type="button"
                       aria-label={`${t.tutor.deleteChat} ${chat.title}`}
                       onClick={() => setConfirmDeleteId(chat.id)}
-                      className="mt-0.5 rounded p-1 text-faint opacity-75 transition-colors hover:text-danger group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      className="mt-0.5 rounded p-1 text-faint opacity-75 transition-colors hover:text-danger group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>

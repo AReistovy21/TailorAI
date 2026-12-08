@@ -1,16 +1,10 @@
-import {
-  BookOpen,
-  ClipboardCheck,
-  LogOut,
-  MessageSquare,
-  Network,
-  Settings,
-  Upload,
-  UserCheck,
-} from 'lucide-react';
+import { BookOpen, ClipboardCheck, FilePlus2, MessageSquare, Network, Upload, UserCheck } from 'lucide-react';
 import { useState } from 'react';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LanguageSwitch, useT } from '@/lib/i18n';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Sidebar } from '@/components/shell/Sidebar';
+import { SidebarProvider } from '@/components/shell/SidebarProvider';
+import { TopBar } from '@/components/shell/TopBar';
+import { useT } from '@/lib/i18n';
 import { useAuth } from '../useAuth';
 
 export function AppShell() {
@@ -30,98 +24,50 @@ export function AppShell() {
     }
   };
 
-  const navItems = [
+  const path = location.pathname;
+  const isNavActive = (to: string) => {
+    if (to === '/notes') {
+      return path === '/notes' || (path.startsWith('/notes/') && !path.startsWith('/notes/import'));
+    }
+    return path === to || path.startsWith(`${to}/`);
+  };
+
+  const entries = [
     { to: '/notes', label: t.nav.notes, icon: BookOpen },
     { to: '/notes/import', label: t.nav.noteImport, icon: Upload },
     { to: '/tutor', label: t.nav.tutor, icon: MessageSquare },
     { to: '/exams', label: t.nav.exams, icon: ClipboardCheck },
     { to: '/graph', label: t.nav.graph, icon: Network },
-    { to: '/settings', label: t.nav.settings, icon: Settings },
     ...(user?.isAdmin ? [{ to: '/approvals', label: t.nav.approvals, icon: UserCheck }] : []),
-  ];
-
-  const isNavActive = (to: string) => {
-    if (to === '/notes') {
-      return (
-        location.pathname === '/notes' ||
-        (location.pathname.startsWith('/notes/') && !location.pathname.startsWith('/notes/import'))
-      );
-    }
-    return location.pathname === to || location.pathname.startsWith(`${to}/`);
-  };
+  ].map((item) => ({ ...item, active: isNavActive(item.to) }));
 
   return (
-    <div className="flex min-h-screen flex-col bg-page text-ink md:flex-row">
-      <aside className="relative z-10 flex w-full shrink-0 flex-col border-b border-border bg-sidebar md:w-60 md:border-b-0 md:border-r">
-        <div className="flex items-center justify-between gap-3 px-4 py-4 md:flex-col md:items-stretch md:gap-4">
-          <img src="/logo-lockup.svg" alt={t.common.appName} className="h-8 w-auto" />
-
-          <div className="hidden rounded-field border border-border bg-surface px-3 py-2 md:block">
-            <p className="truncate text-xs font-medium text-ink">{t.nav.workspaceLabel}</p>
-            {user ? <p className="truncate text-[11.5px] text-muted">{user.email}</p> : null}
-          </div>
-
-          <nav
-            aria-label={t.nav.mainNavLabel}
-            className="flex items-center gap-1 md:flex-col md:items-stretch"
-          >
-            {navItems.map(({ to, label, icon: Icon }) => {
-              const active = isNavActive(to);
-              return (
-                <Link
-                  key={to}
-                  to={to}
-                  aria-current={active ? 'page' : undefined}
-                  className={`inline-flex items-center gap-2.5 rounded-control px-3 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                    active
-                      ? 'bg-raised text-ink'
-                      : 'text-muted hover:bg-surface hover:text-ink'
-                  }`}
-                >
-                  <Icon
-                    className={`h-4 w-4 shrink-0 ${active ? 'text-accent' : 'text-muted'}`}
-                    aria-hidden="true"
-                  />
-                  <span>{label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="mt-auto space-y-3 border-t border-border p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11.5px] font-medium text-muted">
-              {t.languageSwitch.groupLabel}
+    <SidebarProvider>
+      <div className="flex h-dvh bg-background text-foreground">
+        <Sidebar
+          nav={entries}
+          actions={[
+            { to: '/notes/new', label: t.notes.newNote, icon: FilePlus2 },
+            { to: '/tutor', label: t.nav.newChat },
+          ]}
+          settings={{ to: '/settings', label: t.nav.settings, active: isNavActive('/settings') }}
+          user={user}
+          isLoggingOut={isLoggingOut}
+          onLogout={() => void handleLogout()}
+        />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TopBar>
+            <span className="min-w-0 truncate font-title text-3xl tracking-tight">
+              {entries.find((e) => e.active)?.label ?? (isNavActive('/settings') ? t.nav.settings : t.common.appName)}
             </span>
-            <LanguageSwitch />
-          </div>
-
-          {user ? (
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <p className="truncate text-xs font-medium text-ink">{user.email}</p>
-                <p className="text-[11px] text-muted">{t.nav.activeSession}</p>
-              </div>
-              <button
-                type="button"
-                disabled={isLoggingOut}
-                onClick={() => void handleLogout()}
-                className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
-              >
-                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{isLoggingOut ? t.nav.signingOut : t.nav.signOut}</span>
-              </button>
+          </TopBar>
+          <main className="min-h-0 flex-1 overflow-y-auto px-4 py-7 sm:px-8 lg:px-10">
+            <div className="mx-auto max-w-6xl">
+              <Outlet />
             </div>
-          ) : null}
+          </main>
         </div>
-      </aside>
-
-      <main className="min-w-0 flex-1 px-4 py-7 sm:px-8 lg:px-10">
-        <div className="mx-auto max-w-6xl">
-          <Outlet />
-        </div>
-      </main>
-    </div>
+      </div>
+    </SidebarProvider>
   );
 }

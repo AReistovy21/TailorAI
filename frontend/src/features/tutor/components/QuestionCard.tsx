@@ -69,7 +69,7 @@ export function QuestionCard({ question, disabled = false, onSubmitAnswer }: Que
       noValidate
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold tracking-wider text-muted">
+        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground">
           {t.tutor.questionLabel}
         </span>
         {isAnswered ? (
@@ -93,7 +93,7 @@ export function QuestionCard({ question, disabled = false, onSubmitAnswer }: Que
               htmlFor={radioId}
               className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3.5 py-2.5 text-[13.5px] transition-colors ${
                 isSelected
-                  ? 'border-accent bg-accent/10 text-ink'
+                  ? 'border-ring bg-accent text-ink'
                   : 'border-border bg-elevated/50 text-ink hover:border-borderRaised'
               } ${isAnswered ? 'cursor-default' : ''}`}
             >
@@ -104,7 +104,7 @@ export function QuestionCard({ question, disabled = false, onSubmitAnswer }: Que
                 value={String(idx)}
                 checked={isSelected}
                 onChange={() => setSelection(idx)}
-                className="mt-1 h-4 w-4 shrink-0 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="mt-1 h-4 w-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
               <span className="min-w-0 flex-1">
                 <MarkdownView content={opt} />
@@ -117,8 +117,8 @@ export function QuestionCard({ question, disabled = false, onSubmitAnswer }: Que
           htmlFor={`${baseId}-dont-know`}
           className={`flex cursor-pointer items-center gap-3 rounded-lg border border-dashed px-3.5 py-2.5 text-[13.5px] transition-colors ${
             selectedValue === 'dont_know'
-              ? 'border-accent bg-accent/10 text-ink'
-              : 'border-borderRaised bg-transparent text-muted hover:border-muted hover:text-ink'
+              ? 'border-ring bg-accent text-ink'
+              : 'border-borderRaised bg-transparent text-muted-foreground hover:border-muted-foreground hover:text-ink'
           } ${isAnswered ? 'cursor-default' : ''}`}
         >
           <input
@@ -128,7 +128,7 @@ export function QuestionCard({ question, disabled = false, onSubmitAnswer }: Que
             value="dont_know"
             checked={selectedValue === 'dont_know'}
             onChange={() => setSelection('dont_know')}
-            className="h-4 w-4 shrink-0 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="h-4 w-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
           <span>{t.tutor.dontKnowOption}</span>
         </label>
@@ -138,7 +138,7 @@ export function QuestionCard({ question, disabled = false, onSubmitAnswer }: Que
         <div className="flex items-center justify-between gap-2">
           <label
             htmlFor={confidenceId}
-            className="text-[11px] font-semibold tracking-wider text-muted"
+            className="text-[11px] font-semibold tracking-wider text-muted-foreground"
           >
             {t.tutor.confidenceLabel}
           </label>
@@ -162,7 +162,7 @@ export function QuestionCard({ question, disabled = false, onSubmitAnswer }: Que
         <div className="space-y-1.5">
           <label
             htmlFor={thinkingId}
-            className="block text-[11px] font-semibold tracking-wider text-muted"
+            className="block text-[11px] font-semibold tracking-wider text-muted-foreground"
           >
             {t.tutor.thinkingLabel}
           </label>
@@ -179,7 +179,7 @@ export function QuestionCard({ question, disabled = false, onSubmitAnswer }: Que
               onChange={(e) => setThinking(e.target.value)}
               onKeyDown={handleThinkingKeyDown}
               placeholder={t.tutor.thinkingPlaceholder}
-              className="w-full resize-y rounded-lg border border-border bg-elevated/50 px-3 py-2 text-[13px] text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="w-full resize-y rounded-lg border border-border bg-elevated/50 px-3 py-2 text-[13px] text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           )}
         </div>
@@ -191,7 +191,7 @@ export function QuestionCard({ question, disabled = false, onSubmitAnswer }: Que
           <button
             type="submit"
             disabled={!canSubmit}
-            className="rounded-control bg-accent px-4 py-2 text-[13px] font-semibold text-page transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
+            className="rounded-control bg-primary px-4 py-2 text-[13px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
           >
             {isSubmitting ? t.tutor.submittingAnswer : t.tutor.submitAnswer}
           </button>

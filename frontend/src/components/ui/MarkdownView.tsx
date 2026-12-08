@@ -55,7 +55,7 @@ function renderInline(text: string): ReactNode[] {
       tokens.push(
         <code
           key={key++}
-          className="rounded bg-raised px-1.5 py-0.5 font-mono text-[12.5px] text-accent"
+          className="rounded bg-raised px-1.5 py-0.5 font-mono text-[12.5px] text-foreground"
         >
           {token.slice(1, -1)}
         </code>,
@@ -84,7 +84,7 @@ function renderInline(text: string): ReactNode[] {
               href={href}
               target={href.startsWith('http') ? '_blank' : undefined}
               rel={href.startsWith('http') ? 'noopener noreferrer' : undefined}
-              className="text-accent underline decoration-accent/50 underline-offset-2 hover:decoration-accent"
+              className="text-foreground underline decoration-foreground/50 underline-offset-2 hover:decoration-foreground"
             >
               {label}
             </a>,
@@ -111,7 +111,7 @@ export function MarkdownView({ content, emptyText, className = '' }: MarkdownVie
   const trimmed = content.trim();
   if (!trimmed) {
     return emptyText ? (
-      <p className={`text-[13px] italic text-muted ${className}`}>{emptyText}</p>
+      <p className={`text-[13px] italic text-muted-foreground ${className}`}>{emptyText}</p>
     ) : null;
   }
 

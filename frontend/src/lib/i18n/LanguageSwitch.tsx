@@ -38,8 +38,8 @@ export function LanguageSwitch() {
         tabIndex={language === 'it' ? 0 : -1}
         onClick={() => setLanguage('it')}
         onKeyDown={(event) => handleKeyDown('it', event)}
-        className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-          language === 'it' ? 'bg-raised text-ink' : 'text-muted hover:text-ink'
+        className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          language === 'it' ? 'bg-raised text-ink' : 'text-muted-foreground hover:text-ink'
         }`}
       >
         {t.languageSwitch.itLabel}
@@ -52,8 +52,8 @@ export function LanguageSwitch() {
         tabIndex={language === 'en' ? 0 : -1}
         onClick={() => setLanguage('en')}
         onKeyDown={(event) => handleKeyDown('en', event)}
-        className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-          language === 'en' ? 'bg-raised text-ink' : 'text-muted hover:text-ink'
+        className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+          language === 'en' ? 'bg-raised text-ink' : 'text-muted-foreground hover:text-ink'
         }`}
       >
         {t.languageSwitch.enLabel}

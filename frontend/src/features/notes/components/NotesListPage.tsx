@@ -37,20 +37,20 @@ export function NotesListPage() {
           <h1 id="notes-heading" className="text-xl font-semibold text-ink">
             {t.notes.heading}
           </h1>
-          <p className="text-[13px] text-muted">{t.notes.subtitle}</p>
+          <p className="text-[13px] text-muted-foreground">{t.notes.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/notes/import"
-            className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:border-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Upload className="h-4 w-4 text-accent" aria-hidden="true" />
+            <Upload className="h-4 w-4 text-foreground" aria-hidden="true" />
             <span>{t.notes.importNotes}</span>
           </Link>
           <Link
             to="/notes/new"
-            className="inline-flex items-center gap-1.5 rounded-control bg-accent px-3.5 py-2 text-[13px] font-semibold text-page transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="inline-flex items-center gap-1.5 rounded-control bg-primary px-3.5 py-2 text-[13px] font-semibold text-primary-foreground transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <FilePlus2 className="h-4 w-4" aria-hidden="true" />
             <span>{t.notes.newNote}</span>
@@ -64,20 +64,20 @@ export function NotesListPage() {
           <button
             type="button"
             onClick={() => void refresh()}
-            className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {t.common.retry}
           </button>
         </div>
       ) : status === 'loading' && data === null ? (
-        <p role="status" className="text-[13px] text-muted">
+        <p role="status" className="text-[13px] text-muted-foreground">
           {t.notes.loading}
         </p>
       ) : items.length === 0 ? (
         <div className="rounded-panel border border-border bg-surface p-8 text-center space-y-2">
-          <FileText className="mx-auto h-7 w-7 text-muted" aria-hidden="true" />
+          <FileText className="mx-auto h-7 w-7 text-muted-foreground" aria-hidden="true" />
           <h2 className="text-sm font-semibold text-ink">{t.notes.emptyTitle}</h2>
-          <p className="text-[13px] text-muted">{t.notes.emptyDescription}</p>
+          <p className="text-[13px] text-muted-foreground">{t.notes.emptyDescription}</p>
         </div>
       ) : (
         <div className="space-y-4">
@@ -86,11 +86,11 @@ export function NotesListPage() {
               <li key={note.id}>
                 <Link
                   to={`/notes/${note.id}`}
-                  className="flex items-center justify-between gap-4 rounded-field border border-border bg-surface px-4 py-3 transition-colors hover:border-borderRaised hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="flex items-center justify-between gap-4 rounded-field border border-border bg-surface px-4 py-3 transition-colors hover:border-borderRaised hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <div className="min-w-0 space-y-0.5">
                     <p className="truncate text-sm font-medium text-ink">{note.title}</p>
-                    <p className="text-[12px] text-muted tabular-nums">
+                    <p className="text-[12px] text-muted-foreground tabular-nums">
                       {t.notes.updatedLabel}: {dateFormatter.format(new Date(note.updatedAt))}
                     </p>
                   </div>
@@ -102,7 +102,7 @@ export function NotesListPage() {
 
           {total > PAGE_SIZE || offset > 0 ? (
             <div className="flex items-center justify-between gap-4 rounded-field border border-border bg-surface px-4 py-2.5">
-              <span className="text-[12.5px] text-muted tabular-nums">
+              <span className="text-[12.5px] text-muted-foreground tabular-nums">
                 {t.notes.totalLabel}: {total}
               </span>
               <div className="flex items-center gap-2">
@@ -110,7 +110,7 @@ export function NotesListPage() {
                   type="button"
                   disabled={!hasPrev}
                   onClick={() => setOffset((prev) => Math.max(0, prev - PAGE_SIZE))}
-                  className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
+                  className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:border-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
                 >
                   {t.common.previous}
                 </button>
@@ -118,7 +118,7 @@ export function NotesListPage() {
                   type="button"
                   disabled={!hasNext}
                   onClick={() => setOffset((prev) => prev + PAGE_SIZE)}
-                  className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
+                  className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:border-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
                 >
                   {t.common.next}
                 </button>

@@ -24,7 +24,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
           aria-pressed={shown}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setShown((value) => !value)}
-          className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-field text-faint transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-50"
+          className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-field text-faint transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {shown ? (
             <EyeOff className="h-4 w-4" aria-hidden="true" />

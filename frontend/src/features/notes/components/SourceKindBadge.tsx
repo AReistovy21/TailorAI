@@ -7,7 +7,7 @@ interface SourceKindBadgeProps {
 
 const BADGE_STYLES: Record<SourceKind, string> = {
   manual: 'border-borderRaised bg-elevated text-ink',
-  upload: 'border-accent/40 bg-accent/10 text-accent',
+  upload: 'border-ring/40 bg-accent text-foreground',
   samsung: 'border-ok/40 bg-ok/10 text-ok',
   drive: 'border-warn/40 bg-warn/10 text-warn',
 };

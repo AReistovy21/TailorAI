@@ -134,7 +134,7 @@ export function ExamsListPage() {
         <h1 id="exams-heading" className="text-xl font-semibold text-ink">
           {t.exams.heading}
         </h1>
-        <p className="text-[13px] text-muted">{t.exams.subtitle}</p>
+        <p className="text-[13px] text-muted-foreground">{t.exams.subtitle}</p>
       </header>
 
       <form
@@ -146,7 +146,7 @@ export function ExamsListPage() {
         <fieldset className="space-y-2">
           <legend className="text-[13px] font-medium text-ink">{t.exams.notesLabel}</legend>
           {notesQuery.status === 'loading' && notesQuery.data === null ? (
-            <p role="status" className="text-[12.5px] text-muted">
+            <p role="status" className="text-[12.5px] text-muted-foreground">
               {t.notes.loading}
             </p>
           ) : notesQuery.status === 'error' ? (
@@ -154,7 +154,7 @@ export function ExamsListPage() {
               {notesQuery.errorMessage}
             </p>
           ) : notes.length === 0 ? (
-            <p className="text-[12.5px] text-muted">{t.exams.notesEmpty}</p>
+            <p className="text-[12.5px] text-muted-foreground">{t.exams.notesEmpty}</p>
           ) : (
             <div className="grid max-h-48 grid-cols-1 gap-2 overflow-y-auto rounded-field border border-border bg-page p-3 sm:grid-cols-2">
               {notes.map((note) => {
@@ -170,7 +170,7 @@ export function ExamsListPage() {
                       checked={checked}
                       disabled={disabled || isCreating}
                       onChange={() => toggleNote(note.id)}
-                      className="h-4 w-4 rounded border-borderRaised bg-raised text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      className="h-4 w-4 rounded border-borderRaised bg-raised text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                     <span className="truncate">{note.title}</span>
                   </label>
@@ -196,7 +196,7 @@ export function ExamsListPage() {
               onChange={(event) => {
                 setQuestionCountInput(event.target.value);
               }}
-              className="w-full rounded-control border border-borderRaised bg-raised px-3 py-2 text-[13px] text-ink tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="w-full rounded-control border border-borderRaised bg-raised px-3 py-2 text-[13px] text-ink tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
 
@@ -209,7 +209,7 @@ export function ExamsListPage() {
                   checked={kinds.includes('multiple_choice')}
                   disabled={isCreating}
                   onChange={() => toggleKind('multiple_choice')}
-                  className="h-4 w-4 rounded border-borderRaised bg-raised text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="h-4 w-4 rounded border-borderRaised bg-raised text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
                 <span>{t.exams.kindMultipleChoice}</span>
               </label>
@@ -219,7 +219,7 @@ export function ExamsListPage() {
                   checked={kinds.includes('open')}
                   disabled={isCreating}
                   onChange={() => toggleKind('open')}
-                  className="h-4 w-4 rounded border-borderRaised bg-raised text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="h-4 w-4 rounded border-borderRaised bg-raised text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
                 <span>{t.exams.kindOpen}</span>
               </label>
@@ -235,7 +235,7 @@ export function ExamsListPage() {
             <span>{t.exams.aiNotConfiguredPrefix}</span>
             <Link
               to="/settings"
-              className="font-semibold text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="font-semibold text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {t.exams.aiNotConfiguredLink}
             </Link>
@@ -249,7 +249,7 @@ export function ExamsListPage() {
         ) : null}
 
         {isCreating ? (
-          <p role="status" className="flex items-center gap-2 text-[13px] text-accent">
+          <p role="status" className="flex items-center gap-2 text-[13px] text-foreground">
             <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
             <span>{t.exams.generatingStatus}</span>
           </p>
@@ -259,7 +259,7 @@ export function ExamsListPage() {
           <button
             type="submit"
             disabled={isCreating || notes.length === 0}
-            className="inline-flex items-center gap-2 rounded-control bg-accent px-4 py-2 text-[13px] font-semibold text-page transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-control bg-primary px-4 py-2 text-[13px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           >
             {isCreating ? (
               <>
@@ -285,20 +285,20 @@ export function ExamsListPage() {
           <button
             type="button"
             onClick={() => void examsQuery.refresh()}
-            className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {t.common.retry}
           </button>
         </div>
       ) : examsQuery.status === 'loading' && examsQuery.data === null ? (
-        <p role="status" className="text-[13px] text-muted">
+        <p role="status" className="text-[13px] text-muted-foreground">
           {t.exams.loading}
         </p>
       ) : exams.length === 0 ? (
         <div className="rounded-panel border border-border bg-surface p-8 text-center space-y-2">
-          <ClipboardCheck className="mx-auto h-7 w-7 text-muted" aria-hidden="true" />
+          <ClipboardCheck className="mx-auto h-7 w-7 text-muted-foreground" aria-hidden="true" />
           <h2 className="text-sm font-semibold text-ink">{t.exams.emptyTitle}</h2>
-          <p className="text-[13px] text-muted">{t.exams.emptyDescription}</p>
+          <p className="text-[13px] text-muted-foreground">{t.exams.emptyDescription}</p>
         </div>
       ) : (
         <ul aria-label={t.exams.listLabel} className="space-y-2">
@@ -313,17 +313,17 @@ export function ExamsListPage() {
                 <div className="min-w-0 space-y-1">
                   <Link
                     to={`/exams/${exam.id}`}
-                    className="block truncate text-sm font-medium text-ink hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    className="block truncate text-sm font-medium text-ink hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {exam.title}
                   </Link>
-                  <div className="flex flex-wrap items-center gap-3 text-[12px] text-muted tabular-nums">
+                  <div className="flex flex-wrap items-center gap-3 text-[12px] text-muted-foreground tabular-nums">
                     <span>
                       {t.exams.createdLabel}: {dateFormatter.format(new Date(exam.createdAt))}
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                        isSubmitted ? 'bg-ok/15 text-ok' : 'bg-accent/15 text-accent'
+                        isSubmitted ? 'bg-ok/15 text-ok' : 'bg-accent text-foreground'
                       }`}
                     >
                       {isSubmitted ? t.exams.statusSubmitted : t.exams.statusPending}
@@ -339,7 +339,7 @@ export function ExamsListPage() {
                 <div className="flex items-center gap-2">
                   <Link
                     to={`/exams/${exam.id}`}
-                    className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:border-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {isSubmitted ? t.exams.reviewExam : t.exams.openExam}
                   </Link>
@@ -349,7 +349,7 @@ export function ExamsListPage() {
                         type="button"
                         disabled={isDeleting}
                         onClick={() => void handleDelete(exam.id)}
-                        className="rounded-control bg-danger px-2.5 py-1.5 text-[12px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        className="rounded-control bg-danger px-2.5 py-1.5 text-[12px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {t.exams.confirmDelete}
                       </button>
@@ -357,7 +357,7 @@ export function ExamsListPage() {
                         type="button"
                         disabled={isDeleting}
                         onClick={() => setConfirmDeleteId(null)}
-                        className="rounded-control border border-borderRaised bg-raised px-2.5 py-1.5 text-[12px] text-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                        className="rounded-control border border-borderRaised bg-raised px-2.5 py-1.5 text-[12px] text-muted-foreground hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {t.exams.cancelDelete}
                       </button>
@@ -367,7 +367,7 @@ export function ExamsListPage() {
                       type="button"
                       aria-label={`${t.exams.deleteExam} ${exam.title}`}
                       onClick={() => setConfirmDeleteId(exam.id)}
-                      className="rounded-control p-1.5 text-muted hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      className="rounded-control p-1.5 text-muted-foreground hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>

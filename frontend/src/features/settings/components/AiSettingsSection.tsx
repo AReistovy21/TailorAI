@@ -72,14 +72,14 @@ function ProviderKeyCard({ provider, isConfigured, onUpdated }: ProviderCardProp
     <div className="rounded-field border border-border bg-elevated p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <KeyRound className="h-4 w-4 text-accent" aria-hidden="true" />
+          <KeyRound className="h-4 w-4 text-foreground" aria-hidden="true" />
           <h3 className="text-sm font-semibold text-ink">{label}</h3>
         </div>
         <span
           className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
             isConfigured
               ? 'border border-ok/40 bg-ok/10 text-ok'
-              : 'border border-borderRaised bg-surface text-muted'
+              : 'border border-borderRaised bg-surface text-muted-foreground'
           }`}
         >
           {isConfigured ? t.settings.ai.configuredBadge : t.settings.ai.notConfiguredBadge}
@@ -88,7 +88,7 @@ function ProviderKeyCard({ provider, isConfigured, onUpdated }: ProviderCardProp
 
       <form onSubmit={(e) => void handleSave(e)} className="space-y-2.5" noValidate>
         <div>
-          <label htmlFor={inputId} className="block text-xs font-medium text-muted mb-1">
+          <label htmlFor={inputId} className="block text-xs font-medium text-muted-foreground mb-1">
             {t.settings.ai.keyLabel}
           </label>
           <input
@@ -100,9 +100,9 @@ function ProviderKeyCard({ provider, isConfigured, onUpdated }: ProviderCardProp
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
             placeholder={t.settings.ai.keyPlaceholder}
-            className="w-full rounded-control border border-borderRaised bg-surface px-3 py-2 text-[13px] text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="w-full rounded-control border border-borderRaised bg-surface px-3 py-2 text-[13px] text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
-          <p className="mt-1 text-[11.5px] text-muted">{t.settings.ai.keyHint}</p>
+          <p className="mt-1 text-[11.5px] text-muted-foreground">{t.settings.ai.keyHint}</p>
         </div>
 
         {errorMessage ? (
@@ -115,7 +115,7 @@ function ProviderKeyCard({ provider, isConfigured, onUpdated }: ProviderCardProp
           <button
             type="submit"
             disabled={busyAction !== null}
-            className="rounded-control bg-accent px-3 py-1.5 text-[12.5px] font-semibold text-page transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+            className="rounded-control bg-primary px-3 py-1.5 text-[12.5px] font-semibold text-primary-foreground transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           >
             {busyAction === 'save' ? t.settings.ai.savingKey : t.settings.ai.saveKey}
           </button>
@@ -125,7 +125,7 @@ function ProviderKeyCard({ provider, isConfigured, onUpdated }: ProviderCardProp
               type="button"
               disabled={busyAction !== null}
               onClick={() => void handleRemove()}
-              className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-surface px-3 py-1.5 text-[12.5px] font-medium text-danger transition-colors hover:border-danger/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-surface px-3 py-1.5 text-[12.5px] font-medium text-danger transition-colors hover:border-danger/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
@@ -145,14 +145,14 @@ function ClaudeCodeCard() {
     <div className="rounded-field border border-border bg-elevated p-4 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Terminal className="h-4 w-4 text-accent" aria-hidden="true" />
+          <Terminal className="h-4 w-4 text-foreground" aria-hidden="true" />
           <h3 className="text-sm font-semibold text-ink">{t.settings.ai.providers.claude_code}</h3>
         </div>
         <span className="inline-flex items-center rounded-full border border-ok/40 bg-ok/10 px-2.5 py-0.5 text-[11px] font-medium text-ok">
           {t.settings.ai.configuredBadge}
         </span>
       </div>
-      <p className="text-[12.5px] text-muted">{t.settings.ai.claudeCodeNote}</p>
+      <p className="text-[12.5px] text-muted-foreground">{t.settings.ai.claudeCodeNote}</p>
     </div>
   );
 }
@@ -284,11 +284,11 @@ export function AiSettingsSection() {
         <h2 id="ai-settings-heading" className="text-base font-semibold text-ink">
           {t.settings.ai.title}
         </h2>
-        <p className="text-[13px] text-muted">{t.settings.ai.description}</p>
+        <p className="text-[13px] text-muted-foreground">{t.settings.ai.description}</p>
       </header>
 
       {status === 'loading' && settings === null ? (
-        <p role="status" className="text-[13px] text-muted">
+        <p role="status" className="text-[13px] text-muted-foreground">
           {t.settings.ai.loading}
         </p>
       ) : status === 'error' && settings === null ? (
@@ -297,7 +297,7 @@ export function AiSettingsSection() {
           <button
             type="button"
             onClick={() => void refresh()}
-            className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {t.common.retry}
           </button>
@@ -327,7 +327,7 @@ export function AiSettingsSection() {
               <div>
                 <label
                   htmlFor="ai-preference-provider"
-                  className="block text-xs font-medium text-muted mb-1"
+                  className="block text-xs font-medium text-muted-foreground mb-1"
                 >
                   {t.settings.ai.providerLabel}
                 </label>
@@ -341,7 +341,7 @@ export function AiSettingsSection() {
                     setPrefError(null);
                     setPrefSaved(false);
                   }}
-                  className="w-full rounded-control border border-borderRaised bg-surface px-3 py-2 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="w-full rounded-control border border-borderRaised bg-surface px-3 py-2 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {AI_PROVIDERS.map((p) => (
                     <option key={p} value={p} className="bg-surface text-ink">
@@ -354,7 +354,7 @@ export function AiSettingsSection() {
               <div>
                 <label
                   htmlFor="ai-preference-model"
-                  className="block text-xs font-medium text-muted mb-1"
+                  className="block text-xs font-medium text-muted-foreground mb-1"
                 >
                   {t.settings.ai.modelLabel}
                 </label>
@@ -371,13 +371,13 @@ export function AiSettingsSection() {
                     setPrefSaved(false);
                   }}
                   placeholder={t.settings.ai.modelPlaceholder}
-                  className="w-full rounded-control border border-borderRaised bg-surface px-3 py-2 font-mono text-[13px] text-ink placeholder:font-sans placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="w-full rounded-control border border-borderRaised bg-surface px-3 py-2 font-mono text-[13px] text-ink placeholder:font-sans placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11.5px] text-muted">
+              <span className="text-[11.5px] text-muted-foreground">
                 {t.settings.ai.modelSuggestionsLabel}:
               </span>
               {suggestions.map((suggestion) => (
@@ -389,7 +389,7 @@ export function AiSettingsSection() {
                     setPrefError(null);
                     setPrefSaved(false);
                   }}
-                  className="rounded-full border border-borderRaised bg-surface px-2.5 py-1 font-mono text-[11.5px] text-ink transition-colors hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="rounded-full border border-borderRaised bg-surface px-2.5 py-1 font-mono text-[11.5px] text-ink transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {suggestion}
                 </button>
@@ -417,7 +417,7 @@ export function AiSettingsSection() {
               <button
                 type="submit"
                 disabled={isSavingPref}
-                className="rounded-control bg-accent px-3.5 py-2 text-[13px] font-semibold text-page transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+                className="rounded-control bg-primary px-3.5 py-2 text-[13px] font-semibold text-primary-foreground transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               >
                 {isSavingPref ? t.settings.ai.savingPreference : t.settings.ai.savePreference}
               </button>
@@ -431,14 +431,14 @@ export function AiSettingsSection() {
           >
             <div className="space-y-0.5">
               <h3 className="text-sm font-semibold text-ink">{t.settings.ai.ocrTitle}</h3>
-              <p className="text-[12.5px] text-muted">{t.settings.ai.ocrDescription}</p>
+              <p className="text-[12.5px] text-muted-foreground">{t.settings.ai.ocrDescription}</p>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label
                   htmlFor="ai-ocr-provider"
-                  className="block text-xs font-medium text-muted mb-1"
+                  className="block text-xs font-medium text-muted-foreground mb-1"
                 >
                   {t.settings.ai.ocrProviderLabel}
                 </label>
@@ -452,7 +452,7 @@ export function AiSettingsSection() {
                     setOcrError(null);
                     setOcrSaved(false);
                   }}
-                  className="w-full rounded-control border border-borderRaised bg-surface px-3 py-2 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="w-full rounded-control border border-borderRaised bg-surface px-3 py-2 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="same_as_tutor" className="bg-surface text-ink">
                     {t.settings.ai.ocrSameAsTutor}
@@ -469,7 +469,7 @@ export function AiSettingsSection() {
                 <div>
                   <label
                     htmlFor="ai-ocr-model"
-                    className="block text-xs font-medium text-muted mb-1"
+                    className="block text-xs font-medium text-muted-foreground mb-1"
                   >
                     {t.settings.ai.ocrModelLabel}
                   </label>
@@ -486,19 +486,19 @@ export function AiSettingsSection() {
                       setOcrSaved(false);
                     }}
                     placeholder={t.settings.ai.modelPlaceholder}
-                    className="w-full rounded-control border border-borderRaised bg-surface px-3 py-2 font-mono text-[13px] text-ink placeholder:font-sans placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    className="w-full rounded-control border border-borderRaised bg-surface px-3 py-2 font-mono text-[13px] text-ink placeholder:font-sans placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                 </div>
               ) : (
                 <div className="flex items-end pb-2">
-                  <p className="text-[12.5px] text-muted">{t.settings.ai.ocrSameAsTutorHint}</p>
+                  <p className="text-[12.5px] text-muted-foreground">{t.settings.ai.ocrSameAsTutorHint}</p>
                 </div>
               )}
             </div>
 
             {ocrSuggestions.length > 0 ? (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11.5px] text-muted">
+                <span className="text-[11.5px] text-muted-foreground">
                   {t.settings.ai.modelSuggestionsLabel}:
                 </span>
                 {ocrSuggestions.map((suggestion) => (
@@ -510,7 +510,7 @@ export function AiSettingsSection() {
                       setOcrError(null);
                       setOcrSaved(false);
                     }}
-                    className="rounded-full border border-borderRaised bg-surface px-2.5 py-1 font-mono text-[11.5px] text-ink transition-colors hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    className="rounded-full border border-borderRaised bg-surface px-2.5 py-1 font-mono text-[11.5px] text-ink transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {suggestion}
                   </button>
@@ -539,7 +539,7 @@ export function AiSettingsSection() {
               <button
                 type="submit"
                 disabled={isSavingOcr}
-                className="rounded-control bg-accent px-3.5 py-2 text-[13px] font-semibold text-page transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+                className="rounded-control bg-primary px-3.5 py-2 text-[13px] font-semibold text-primary-foreground transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               >
                 {isSavingOcr ? t.settings.ai.ocrSaving : t.settings.ai.ocrSave}
               </button>

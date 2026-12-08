@@ -118,7 +118,7 @@ export function NoteEditorPage() {
 
   if (loadState === 'loading') {
     return (
-      <p role="status" className="text-[13px] text-muted">
+      <p role="status" className="text-[13px] text-muted-foreground">
         {t.notes.loading}
       </p>
     );
@@ -128,10 +128,10 @@ export function NoteEditorPage() {
     return (
       <div className="rounded-panel border border-border bg-surface p-6 space-y-3">
         <h1 className="text-lg font-semibold text-ink">{t.notes.editor.notFoundTitle}</h1>
-        <p className="text-[13px] text-muted">{t.notes.editor.notFoundDescription}</p>
+        <p className="text-[13px] text-muted-foreground">{t.notes.editor.notFoundDescription}</p>
         <Link
           to="/notes"
-          className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[13px] font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[13px] font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           <span>{t.notes.editor.backToList}</span>
@@ -147,7 +147,7 @@ export function NoteEditorPage() {
         <button
           type="button"
           onClick={() => void loadNote()}
-          className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {t.common.retry}
         </button>
@@ -161,7 +161,7 @@ export function NoteEditorPage() {
         <div className="flex flex-wrap items-center gap-3">
           <Link
             to="/notes"
-            className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-2.5 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-2.5 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:border-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{t.notes.editor.backToList}</span>
@@ -171,7 +171,7 @@ export function NoteEditorPage() {
           </h1>
           {note ? <SourceKindBadge sourceKind={note.sourceKind} /> : null}
           {note?.sourceRef ? (
-            <span className="rounded-full border border-border bg-elevated px-2.5 py-0.5 font-mono text-[11px] text-muted">
+            <span className="rounded-full border border-border bg-elevated px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground">
               {note.sourceRef}
             </span>
           ) : null}
@@ -182,7 +182,7 @@ export function NoteEditorPage() {
             type="button"
             disabled={isDeleting}
             onClick={() => setConfirmDeleteOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[12.5px] font-medium text-danger transition-colors hover:border-danger/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[12.5px] font-medium text-danger transition-colors hover:border-danger/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{t.notes.editor.deleteButton}</span>
@@ -200,7 +200,7 @@ export function NoteEditorPage() {
             <h2 id="confirm-delete-title" className="text-sm font-semibold text-ink">
               {t.notes.editor.confirmDeleteTitle}
             </h2>
-            <p className="text-[13px] text-muted">{t.notes.editor.confirmDeleteBody}</p>
+            <p className="text-[13px] text-muted-foreground">{t.notes.editor.confirmDeleteBody}</p>
           </div>
           {deleteError ? (
             <p role="alert" className="text-[12.5px] text-danger">
@@ -212,7 +212,7 @@ export function NoteEditorPage() {
               type="button"
               disabled={isDeleting}
               onClick={() => void handleDelete()}
-              className="rounded-control bg-danger px-3 py-1.5 text-[12.5px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+              className="rounded-control bg-danger px-3 py-1.5 text-[12.5px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
             >
               {isDeleting ? t.notes.editor.deletingButton : t.notes.editor.confirmDeleteAction}
             </button>
@@ -220,7 +220,7 @@ export function NoteEditorPage() {
               type="button"
               disabled={isDeleting}
               onClick={() => setConfirmDeleteOpen(false)}
-              className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[12.5px] font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[12.5px] font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {t.common.cancel}
             </button>
@@ -231,7 +231,7 @@ export function NoteEditorPage() {
       <form onSubmit={(e) => void handleSave(e)} className="space-y-4" noValidate>
         <div className="rounded-panel border border-border bg-surface p-5 space-y-4">
           <div>
-            <label htmlFor="note-title" className="block text-xs font-medium text-muted mb-1">
+            <label htmlFor="note-title" className="block text-xs font-medium text-muted-foreground mb-1">
               {t.notes.editor.titleLabel}
             </label>
             <input
@@ -246,13 +246,13 @@ export function NoteEditorPage() {
                 setSaveError(null);
               }}
               placeholder={t.notes.editor.titlePlaceholder}
-              className="w-full rounded-control border border-borderRaised bg-elevated px-3 py-2 text-sm font-medium text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="w-full rounded-control border border-borderRaised bg-elevated px-3 py-2 text-sm font-medium text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className="flex flex-col">
-              <label htmlFor="note-body" className="block text-xs font-medium text-muted mb-1">
+              <label htmlFor="note-body" className="block text-xs font-medium text-muted-foreground mb-1">
                 {t.notes.editor.bodyLabel}
               </label>
               <textarea
@@ -265,12 +265,12 @@ export function NoteEditorPage() {
                   setSavedNotice(false);
                 }}
                 placeholder={t.notes.editor.bodyPlaceholder}
-                className="min-h-[320px] w-full flex-1 resize-y rounded-control border border-borderRaised bg-elevated p-3 font-mono text-[13px] leading-relaxed text-ink placeholder:font-sans placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="min-h-[320px] w-full flex-1 resize-y rounded-control border border-borderRaised bg-elevated p-3 font-mono text-[13px] leading-relaxed text-ink placeholder:font-sans placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
 
             <div className="flex flex-col">
-              <span className="block text-xs font-medium text-muted mb-1">
+              <span className="block text-xs font-medium text-muted-foreground mb-1">
                 {t.notes.editor.previewHeading}
               </span>
               <div className="min-h-[320px] flex-1 rounded-control border border-border bg-elevated p-4">
@@ -301,7 +301,7 @@ export function NoteEditorPage() {
           <button
             type="submit"
             disabled={isSaving}
-            className="inline-flex items-center gap-1.5 rounded-control bg-accent px-4 py-2 text-[13px] font-semibold text-page transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-control bg-primary px-4 py-2 text-[13px] font-semibold text-primary-foreground transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           >
             <Save className="h-4 w-4" aria-hidden="true" />
             <span>{isSaving ? t.notes.editor.savingButton : t.notes.editor.saveButton}</span>

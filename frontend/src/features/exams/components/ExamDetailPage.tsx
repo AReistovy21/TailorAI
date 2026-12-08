@@ -105,7 +105,7 @@ export function ExamDetailPage() {
 
   if (loadState === 'loading') {
     return (
-      <p role="status" className="text-[13px] text-muted">
+      <p role="status" className="text-[13px] text-muted-foreground">
         {t.exams.detail.loading}
       </p>
     );
@@ -115,10 +115,10 @@ export function ExamDetailPage() {
     return (
       <div className="rounded-panel border border-border bg-surface p-8 text-center space-y-3">
         <h1 className="text-base font-semibold text-ink">{t.exams.detail.notFoundTitle}</h1>
-        <p className="text-[13px] text-muted">{t.exams.detail.notFoundDescription}</p>
+        <p className="text-[13px] text-muted-foreground">{t.exams.detail.notFoundDescription}</p>
         <Link
           to="/exams"
-          className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[13px] font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[13px] font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           <span>{t.exams.detail.backToList}</span>
@@ -134,7 +134,7 @@ export function ExamDetailPage() {
         <button
           type="button"
           onClick={() => void loadExam()}
-          className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {t.common.retry}
         </button>
@@ -150,7 +150,7 @@ export function ExamDetailPage() {
         <div className="space-y-1">
           <Link
             to="/exams"
-            className="inline-flex items-center gap-1.5 text-[12.5px] text-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="inline-flex items-center gap-1.5 text-[12.5px] text-muted-foreground hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{t.exams.detail.backToList}</span>
@@ -162,12 +162,12 @@ export function ExamDetailPage() {
 
         {isReviewMode ? (
           <div className="rounded-panel border border-border bg-surface px-4 py-3 text-right">
-            <p className="text-[12px] text-muted">{t.exams.detail.reviewHeading}</p>
+            <p className="text-[12px] text-muted-foreground">{t.exams.detail.reviewHeading}</p>
             <p className="flex items-center justify-end gap-2 font-mono text-2xl font-semibold tabular-nums text-ok">
               <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
               <span>{formatPercent(exam.score)}</span>
             </p>
-            <p className="text-[11px] text-muted">{t.exams.detail.totalScoreLabel}</p>
+            <p className="text-[11px] text-muted-foreground">{t.exams.detail.totalScoreLabel}</p>
           </div>
         ) : null}
       </header>
@@ -193,7 +193,7 @@ export function ExamDetailPage() {
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
-                    <span className="text-[12px] font-medium text-muted">
+                    <span className="text-[12px] font-medium text-muted-foreground">
                       {t.exams.detail.questionPrefix} {idx + 1} ·{' '}
                       {question.kind === 'multiple_choice'
                         ? t.exams.detail.multipleChoiceLabel
@@ -208,13 +208,13 @@ export function ExamDetailPage() {
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="rounded-field border border-border bg-page p-3 space-y-1">
-                    <p className="text-[11.5px] font-medium text-muted">
+                    <p className="text-[11.5px] font-medium text-muted-foreground">
                       {t.exams.detail.yourAnswerLabel}
                     </p>
                     {userChoice && userChoice.trim().length > 0 ? (
                       <MarkdownView content={userChoice} />
                     ) : (
-                      <p className="text-[13px] italic text-muted">
+                      <p className="text-[13px] italic text-muted-foreground">
                         {t.exams.detail.noAnswerLabel}
                       </p>
                     )}
@@ -238,7 +238,7 @@ export function ExamDetailPage() {
 
                 {question.feedback ? (
                   <div className="rounded-field border border-border bg-elevated p-3 space-y-1">
-                    <p className="text-[11.5px] font-medium text-muted">
+                    <p className="text-[11.5px] font-medium text-muted-foreground">
                       {t.exams.detail.feedbackLabel}
                     </p>
                     <MarkdownView content={question.feedback} />
@@ -257,7 +257,7 @@ export function ExamDetailPage() {
                 className="rounded-panel border border-border bg-surface p-5 space-y-3"
               >
                 <div className="space-y-1">
-                  <span className="text-[12px] font-medium text-muted">
+                  <span className="text-[12px] font-medium text-muted-foreground">
                     {t.exams.detail.questionPrefix} {idx + 1} ·{' '}
                     {question.kind === 'multiple_choice'
                       ? t.exams.detail.multipleChoiceLabel
@@ -279,7 +279,7 @@ export function ExamDetailPage() {
                           key={optIdx}
                           className={`flex cursor-pointer items-start gap-2.5 rounded-field border px-3 py-2.5 text-[13px] transition-colors ${
                             checked
-                              ? 'border-accent bg-accent/10 text-ink'
+                              ? 'border-ring bg-accent text-ink'
                               : 'border-border bg-page text-ink hover:border-borderRaised'
                           }`}
                         >
@@ -290,7 +290,7 @@ export function ExamDetailPage() {
                             checked={checked}
                             disabled={isSubmitting}
                             onChange={() => handleAnswerChange(question.id, optValue)}
-                            className="mt-0.5 h-4 w-4 border-borderRaised bg-raised text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                            className="mt-0.5 h-4 w-4 border-borderRaised bg-raised text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           />
                           <span className="min-w-0 flex-1">
                             <MarkdownView content={option} />
@@ -311,7 +311,7 @@ export function ExamDetailPage() {
                       disabled={isSubmitting}
                       placeholder={t.exams.detail.openPlaceholder}
                       onChange={(event) => handleAnswerChange(question.id, event.target.value)}
-                      className="w-full rounded-control border border-borderRaised bg-page px-3 py-2 text-[13px] text-ink placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      className="w-full rounded-control border border-borderRaised bg-page px-3 py-2 text-[13px] text-ink placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                   </div>
                 )}
@@ -327,7 +327,7 @@ export function ExamDetailPage() {
               <span>{t.exams.aiNotConfiguredPrefix}</span>
               <Link
                 to="/settings"
-                className="font-semibold text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="font-semibold text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {t.exams.aiNotConfiguredLink}
               </Link>
@@ -344,7 +344,7 @@ export function ExamDetailPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="inline-flex items-center gap-2 rounded-control bg-accent px-4 py-2 text-[13px] font-semibold text-page transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-control bg-primary px-4 py-2 text-[13px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
             >
               {isSubmitting ? (
                 <>
