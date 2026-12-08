@@ -85,6 +85,24 @@ async def resolve_ai(
     return found
 
 
+async def resolve_choice(
+    session: AsyncSession,
+    cipher: TokenCipher | None,
+    user_id: uuid.UUID,
+    claude_code: bool,
+    provider: AiProvider,
+    model: str,
+) -> ResolvedAi:
+    """A one-off provider and model, with the rules of the saved preference."""
+    if provider in await _configured(session, cipher, user_id, claude_code):
+        found = await _resolve(session, cipher, user_id, provider, model)
+        if found:
+            return found
+    raise ConflictError(
+        "ai_provider_not_configured", "This provider has no key or is not available"
+    )
+
+
 async def resolve_ocr(
     session: AsyncSession,
     cipher: TokenCipher | None,

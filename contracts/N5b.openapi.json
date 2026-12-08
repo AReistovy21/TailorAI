@@ -1,0 +1,34 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "N5b tutor: questions, model choice, usage", "version": "1.0.0", "description": "Changes on top of N5. Unchanged routes keep their N5 shape." },
+  "paths": {
+    "/api/lab/tutor/chats/{chatId}/messages": {
+      "parameters": [{ "name": "chatId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+      "post": {
+        "operationId": "sendMessage",
+        "description": "Exactly one of content (free text) or answer (reply to the open question of the chat) must be sent, else 422. Streams SSE like N5, plus the events question and usage.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageCreate" } } } },
+        "responses": {
+          "200": { "description": "text/event-stream. Events: text {delta}; tool {name,args}; citation {noteId,title}; question {questionId,prompt,options} (the tutor asked a multiple choice question: the turn ends right after, followed by usage and done); usage {inputTokens,outputTokens} (summed over the model calls of the turn); then done {messageId} or error {code,message}.", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
+          "404": { "description": "chat not found" },
+          "409": { "description": "ai_not_configured, ai_provider_not_configured (the chosen model.provider has no key / is not available), or question_not_open (answer sent but the chat has no open question or questionId does not match)" },
+          "422": { "description": "Validation error" }
+        }
+      }
+    },
+    "/api/lab/tutor/chats/{chatId}": {
+      "parameters": [{ "name": "chatId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+      "get": { "operationId": "getChat", "responses": { "200": { "description": "Chat with messages; assistant messages may carry the question and its answer", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChatDetail" } } } } } }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ModelChoice": { "type": "object", "required": ["provider", "model"], "description": "Overrides the saved preference for this message only. provider is one of the configured providers of GET /api/lab/settings/ai.", "properties": { "provider": { "type": "string", "enum": ["anthropic", "gemini", "claude_code"] }, "model": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[A-Za-z0-9_.:/-]+$" } } },
+      "QuestionAnswer": { "type": "object", "required": ["questionId", "choice", "confidence"], "properties": { "questionId": { "type": "string", "format": "uuid" }, "choice": { "type": ["integer", "null"], "minimum": 0, "description": "Index of the option; null = I don't know" }, "confidence": { "type": "integer", "minimum": 0, "maximum": 100 }, "thinking": { "type": "string", "maxLength": 4000, "default": "" } } },
+      "MessageCreate": { "type": "object", "properties": { "content": { "type": "string", "minLength": 1, "maxLength": 8000 }, "answer": { "$ref": "#/components/schemas/QuestionAnswer" }, "model": { "$ref": "#/components/schemas/ModelChoice" } } },
+      "Question": { "type": "object", "required": ["id", "prompt", "options", "answer"], "properties": { "id": { "type": "string", "format": "uuid" }, "prompt": { "type": "string", "description": "Markdown with LaTeX" }, "options": { "type": "array", "minItems": 2, "maxItems": 5, "items": { "type": "string" } }, "answer": { "anyOf": [{ "$ref": "#/components/schemas/QuestionAnswer" }, { "type": "null" }], "description": "null while the question is open" } } },
+      "Message": { "type": "object", "required": ["id", "role", "content", "citations", "question", "createdAt"], "properties": { "id": { "type": "string", "format": "uuid" }, "role": { "type": "string", "enum": ["user", "assistant"] }, "content": { "type": "string" }, "citations": { "type": "array", "items": { "type": "object", "required": ["noteId", "title"], "properties": { "noteId": { "type": "string", "format": "uuid" }, "title": { "type": "string" } } } }, "question": { "anyOf": [{ "$ref": "#/components/schemas/Question" }, { "type": "null" }] }, "createdAt": { "type": "string", "format": "date-time" } } },
+      "ChatDetail": { "type": "object", "required": ["id", "title", "createdAt", "updatedAt", "messages"], "properties": { "id": { "type": "string", "format": "uuid" }, "title": { "type": "string", "description": "Empty chats get the first 60 characters of the first user message" }, "createdAt": { "type": "string", "format": "date-time" }, "updatedAt": { "type": "string", "format": "date-time" }, "messages": { "type": "array", "items": { "$ref": "#/components/schemas/Message" } } } }
+    }
+  }
+}

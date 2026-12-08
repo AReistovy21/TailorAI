@@ -17,6 +17,14 @@ class ToolCall:
     args: dict[str, Any]
 
 
+@dataclass(frozen=True)
+class Usage:
+    """Tokens of one model call; an adapter may yield it last, or never."""
+
+    input_tokens: int
+    output_tokens: int
+
+
 class ChatModel(Protocol):
     """One model turn: text pieces and tool calls, as they arrive.
 
@@ -28,7 +36,7 @@ class ChatModel(Protocol):
 
     def stream(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
-    ) -> AsyncIterator[TextDelta | ToolCall]: ...
+    ) -> AsyncIterator[TextDelta | ToolCall | Usage]: ...
 
 
 def build_model(provider: str, model: str, api_key: str | None) -> ChatModel:

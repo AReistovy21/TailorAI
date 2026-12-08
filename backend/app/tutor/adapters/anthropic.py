@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator
 from typing import Any
 
-from app.tutor.model import TextDelta, ToolCall
+from app.tutor.model import TextDelta, ToolCall, Usage
 
 MAX_TOKENS = 4096
 
@@ -50,7 +50,7 @@ class AnthropicModel:
 
     async def stream(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
-    ) -> AsyncIterator[TextDelta | ToolCall]:
+    ) -> AsyncIterator[TextDelta | ToolCall | Usage]:
         from anthropic import AsyncAnthropic
 
         client = AsyncAnthropic(api_key=self._key)
@@ -76,3 +76,4 @@ class AnthropicModel:
             if block.type == "tool_use":
                 args = block.input if isinstance(block.input, dict) else {}
                 yield ToolCall(block.id, block.name, args)
+        yield Usage(final.usage.input_tokens, final.usage.output_tokens)

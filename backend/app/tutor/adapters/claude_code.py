@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core import claude_cli
-from app.tutor.model import TextDelta, ToolCall
+from app.tutor.model import TextDelta, ToolCall, Usage
 
 MARK = "TOOL_CALL"
 TOOL_RULES = (
@@ -70,16 +70,31 @@ def _delta(line: str) -> str | None:
     return None
 
 
+def _usage(line: str) -> Usage | None:
+    """The token counts of the final `result` event, when the CLI reports them."""
+    if '"result"' not in line:
+        return None
+    try:
+        event = json.loads(line)
+    except ValueError:
+        return None
+    used = event.get("usage") if event.get("type") == "result" else None
+    if not isinstance(used, dict):
+        return None
+    return Usage(int(used.get("input_tokens", 0)), int(used.get("output_tokens", 0)))
+
+
 class ClaudeCodeModel:
     def __init__(self, model: str, command: Sequence[str] | None = None) -> None:
         self._model, self._command = model, command
 
     async def stream(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
-    ) -> AsyncIterator[TextDelta | ToolCall]:
+    ) -> AsyncIterator[TextDelta | ToolCall | Usage]:
         if tools:
             system += "\n\n" + TOOL_RULES + json.dumps(tools)
         buffer, mode = "", "undecided"  # undecided -> text | call
+        used: Usage | None = None
         with (
             tempfile.TemporaryDirectory() as empty,
             tempfile.TemporaryDirectory() as aside,
@@ -103,6 +118,7 @@ class ClaudeCodeModel:
             async for line in claude_cli.run(
                 args, render(messages, tools), Path(empty), self._command
             ):
+                used = _usage(line) or used
                 piece = _delta(line)
                 if not piece:
                     continue
@@ -123,3 +139,5 @@ class ClaudeCodeModel:
             yield call or TextDelta(buffer)
         elif mode == "undecided" and buffer:
             yield TextDelta(buffer)
+        if used:
+            yield used

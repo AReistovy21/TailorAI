@@ -13,6 +13,7 @@ from app.tutor.model import ToolCall
 EXCERPT_CHARS = 300
 BODY_CHARS = 20000
 NOT_FOUND = "note not found"
+ASK = "ask_question"
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -37,9 +38,39 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["noteId"],
         },
     },
+    {
+        "name": ASK,
+        "description": "Ask the student one multiple choice question; the turn ends "
+        "and the student answers with his confidence.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "prompt": {"type": "string", "description": "Markdown with LaTeX"},
+                "options": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "minItems": 2,
+                    "maxItems": 5,
+                },
+            },
+            "required": ["prompt", "options"],
+        },
+    },
 ]
 
 type Cited = list[tuple[uuid.UUID, str]]  # note id and title
+
+
+def parse_question(args: dict[str, Any]) -> tuple[str, list[str]] | None:
+    """The prompt and 2-5 options of an ask_question call, or None if malformed."""
+    prompt, options = args.get("prompt"), args.get("options")
+    if not (isinstance(prompt, str) and prompt.strip()):
+        return None
+    if not (isinstance(options, list) and 2 <= len(options) <= 5):
+        return None
+    if not all(isinstance(o, str) and o.strip() for o in options):
+        return None
+    return prompt, options
 
 
 async def run_tool(
@@ -50,6 +81,8 @@ async def run_tool(
         return await _search(session, user_id, call.args.get("query"))
     if call.name == "read_note":
         return await _read(session, user_id, call.args.get("noteId"))
+    if call.name == ASK:  # a valid one ends the turn before it gets here
+        return "invalid arguments", []
     return "unknown tool", []
 
 
