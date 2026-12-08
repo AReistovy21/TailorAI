@@ -46,6 +46,8 @@ export interface TranslationDictionary {
     notes: string;
     noteImport: string;
     tutor: string;
+    exams: string;
+    graph: string;
     activeSession: string;
     signOut: string;
     signingOut: string;
@@ -1693,6 +1695,12 @@ export interface TranslationDictionary {
       ai_not_configured: string;
       too_many_steps: string;
       model_failed: string;
+      exam_not_found: string;
+      exam_already_submitted: string;
+      exam_generation_failed: string;
+      exam_grading_failed: string;
+      no_notes: string;
+      node_not_found: string;
     };
   };
   notes: {
@@ -1796,6 +1804,105 @@ export interface TranslationDictionary {
     aiNotConfiguredLink: string;
     streamError: string;
   };
+  exams: {
+    heading: string;
+    subtitle: string;
+    listLabel: string;
+    loading: string;
+    loadError: string;
+    emptyTitle: string;
+    emptyDescription: string;
+    createHeading: string;
+    notesLabel: string;
+    notesHint: string;
+    notesEmpty: string;
+    notesLoadError: string;
+    selectNoteError: string;
+    questionCountLabel: string;
+    kindsLabel: string;
+    kindMultipleChoice: string;
+    kindOpen: string;
+    selectKindError: string;
+    createButton: string;
+    creatingButton: string;
+    generatingStatus: string;
+    aiNotConfiguredPrefix: string;
+    aiNotConfiguredLink: string;
+    createError: string;
+    statusSubmitted: string;
+    statusPending: string;
+    scoreLabel: string;
+    createdLabel: string;
+    openExam: string;
+    reviewExam: string;
+    deleteExam: string;
+    confirmDelete: string;
+    cancelDelete: string;
+    deleteError: string;
+    detail: {
+      backToList: string;
+      loading: string;
+      notFoundTitle: string;
+      notFoundDescription: string;
+      loadError: string;
+      questionPrefix: string;
+      multipleChoiceLabel: string;
+      openLabel: string;
+      openPlaceholder: string;
+      submitButton: string;
+      submittingButton: string;
+      submitError: string;
+      reviewHeading: string;
+      totalScoreLabel: string;
+      yourAnswerLabel: string;
+      noAnswerLabel: string;
+      correctAnswerLabel: string;
+      referenceAnswerLabel: string;
+      feedbackLabel: string;
+      questionScoreLabel: string;
+    };
+  };
+  graph: {
+    heading: string;
+    subtitle: string;
+    buildButton: string;
+    buildingButton: string;
+    selectNotesToggle: string;
+    allNotesHint: string;
+    selectedNotesCount: string;
+    deleteButton: string;
+    confirmDeleteTitle: string;
+    confirmDeleteAction: string;
+    cancelDelete: string;
+    deletingButton: string;
+    deleteError: string;
+    loading: string;
+    loadError: string;
+    emptyTitle: string;
+    emptyDescription: string;
+    aiNotConfiguredPrefix: string;
+    aiNotConfiguredLink: string;
+    buildError: string;
+    logsHeading: string;
+    graphAriaLabel: string;
+    layerLabel: string;
+    nodeAriaPrefix: string;
+    edgeAriaPrefix: string;
+    chainsHeading: string;
+    chainJustificationLabel: string;
+    noChains: string;
+    clickEdgeHint: string;
+    panel: {
+      heading: string;
+      closeAria: string;
+      loading: string;
+      loadError: string;
+      quoteLabel: string;
+      sourcesLabel: string;
+      chainsLabel: string;
+      openNote: string;
+    };
+  };
 }
 
 export const it: TranslationDictionary = {
@@ -1846,6 +1953,8 @@ export const it: TranslationDictionary = {
     notes: 'Note',
     noteImport: 'Importa note',
     tutor: 'Tutor',
+    exams: 'Esami',
+    graph: 'Grafo',
     activeSession: 'Sessione attiva',
     signOut: 'Esci',
     signingOut: 'Uscita…',
@@ -3600,6 +3709,12 @@ export const it: TranslationDictionary = {
         'Configura un provider, un modello e una chiave API nelle Impostazioni AI prima di usare il Tutor.',
       too_many_steps: 'Il tutor ha raggiunto il limite massimo di passaggi per questa risposta.',
       model_failed: 'Il modello AI non ha risposto correttamente. Riprova.',
+      exam_not_found: 'Esame non trovato.',
+      exam_already_submitted: 'Questo esame è già stato consegnato.',
+      exam_generation_failed: 'Impossibile generare l’esame. Riprova.',
+      exam_grading_failed: 'Impossibile valutare le risposte. Riprova.',
+      no_notes: 'Crea almeno una nota prima di costruire il grafo.',
+      node_not_found: 'Proposizione non trovata.',
     },
   },
   notes: {
@@ -3703,5 +3818,104 @@ export const it: TranslationDictionary = {
     aiNotConfiguredPrefix: 'Il Tutor AI non è ancora configurato.',
     aiNotConfiguredLink: 'Vai alle Impostazioni AI',
     streamError: 'Si è verificato un errore durante la risposta del Tutor.',
+  },
+  exams: {
+    heading: 'Esami',
+    subtitle: 'Genera prove dalle tue note, rispondi alle domande e rivedi le correzioni.',
+    listLabel: 'Elenco esami',
+    loading: 'Caricamento esami…',
+    loadError: 'Impossibile caricare gli esami.',
+    emptyTitle: 'Nessun esame presente',
+    emptyDescription: 'Seleziona da 1 a 10 note qui sopra per generare il tuo primo esame.',
+    createHeading: 'Nuovo esame',
+    notesLabel: 'Note da includere (1-10)',
+    notesHint: 'Seleziona tra 1 e 10 note.',
+    notesEmpty: 'Non hai ancora note. Crea o importa almeno una nota prima di generare un esame.',
+    notesLoadError: 'Impossibile caricare le note.',
+    selectNoteError: 'Seleziona da 1 a 10 note.',
+    questionCountLabel: 'Numero di domande (1-20)',
+    kindsLabel: 'Tipi di domanda',
+    kindMultipleChoice: 'Scelta multipla',
+    kindOpen: 'Risposta aperta',
+    selectKindError: 'Seleziona almeno un tipo di domanda.',
+    createButton: 'Genera esame',
+    creatingButton: 'Generazione in corso…',
+    generatingStatus: 'Generazione delle domande dalle note selezionate…',
+    aiNotConfiguredPrefix: 'Il provider AI non è configurato.',
+    aiNotConfiguredLink: 'Vai alle Impostazioni AI',
+    createError: 'Impossibile generare l’esame.',
+    statusSubmitted: 'Consegnato',
+    statusPending: 'Da completare',
+    scoreLabel: 'Punteggio',
+    createdLabel: 'Creato',
+    openExam: 'Svolgi esame',
+    reviewExam: 'Rivedi risultati',
+    deleteExam: 'Elimina',
+    confirmDelete: 'Conferma eliminazione',
+    cancelDelete: 'Annulla',
+    deleteError: 'Impossibile eliminare l’esame.',
+    detail: {
+      backToList: 'Torna agli esami',
+      loading: 'Caricamento esame…',
+      notFoundTitle: 'Esame non trovato',
+      notFoundDescription: 'L’esame richiesto non esiste o è stato eliminato.',
+      loadError: 'Impossibile caricare l’esame.',
+      questionPrefix: 'Domanda',
+      multipleChoiceLabel: 'Scelta multipla',
+      openLabel: 'Risposta aperta',
+      openPlaceholder: 'Scrivi la tua risposta…',
+      submitButton: 'Consegna esame',
+      submittingButton: 'Valutazione in corso…',
+      submitError: 'Impossibile consegnare l’esame.',
+      reviewHeading: 'Risultato esame',
+      totalScoreLabel: 'Punteggio totale',
+      yourAnswerLabel: 'La tua risposta',
+      noAnswerLabel: 'Nessuna risposta',
+      correctAnswerLabel: 'Risposta corretta',
+      referenceAnswerLabel: 'Risposta di riferimento',
+      feedbackLabel: 'Feedback',
+      questionScoreLabel: 'Punteggio domanda',
+    },
+  },
+  graph: {
+    heading: 'Grafo della conoscenza',
+    subtitle: 'Estrai proposizioni e catene logiche dalle tue note.',
+    buildButton: 'Costruisci grafo',
+    buildingButton: 'Costruzione in corso…',
+    selectNotesToggle: 'Scegli note specifiche (opzionale)',
+    allNotesHint: 'Se non selezioni alcuna nota, il grafo viene costruito su tutte le note.',
+    selectedNotesCount: 'note selezionate',
+    deleteButton: 'Elimina grafo',
+    confirmDeleteTitle: 'Eliminare l’intero grafo?',
+    confirmDeleteAction: 'Conferma eliminazione',
+    cancelDelete: 'Annulla',
+    deletingButton: 'Eliminazione…',
+    deleteError: 'Impossibile eliminare il grafo.',
+    loading: 'Caricamento grafo…',
+    loadError: 'Impossibile caricare il grafo.',
+    emptyTitle: 'Nessun grafo presente',
+    emptyDescription: 'Avvia la costruzione del grafo per estrarre proposizioni e collegamenti logici dalle note.',
+    aiNotConfiguredPrefix: 'Il provider AI non è configurato.',
+    aiNotConfiguredLink: 'Vai alle Impostazioni AI',
+    buildError: 'Impossibile avviare la costruzione del grafo.',
+    logsHeading: 'Log di avanzamento',
+    graphAriaLabel: 'Grafo delle proposizioni e catene logiche',
+    layerLabel: 'Livello',
+    nodeAriaPrefix: 'Proposizione',
+    edgeAriaPrefix: 'Catena logica',
+    chainsHeading: 'Catene logiche',
+    chainJustificationLabel: 'Giustificazione',
+    noChains: 'Nessuna catena logica presente nel grafo.',
+    clickEdgeHint: 'Seleziona un arco o una catena per leggerne la giustificazione.',
+    panel: {
+      heading: 'Dettagli proposizione',
+      closeAria: 'Chiudi pannello dettagli',
+      loading: 'Caricamento dettagli…',
+      loadError: 'Impossibile caricare i dettagli della proposizione.',
+      quoteLabel: 'Citazione',
+      sourcesLabel: 'Note sorgente',
+      chainsLabel: 'Catene logiche collegate',
+      openNote: 'Apri nota',
+    },
   },
 };
