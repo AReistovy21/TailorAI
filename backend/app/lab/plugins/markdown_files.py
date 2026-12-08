@@ -16,6 +16,8 @@ MAX_FILE_BYTES: int = 65_536
 MAX_DESCRIPTION_CHARS: int = 1024
 _NAME_RE = re.compile(r"^[a-z0-9-]{1,64}$")
 _STEM_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,99}$")
+_SECTION_RE = re.compile(r"^## (role|node):(.*)$")
+_FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("AWS access key", re.compile(r"AKIA[0-9A-Z]{16}")),
     ("GitHub token", re.compile(r"ghp_[A-Za-z0-9]{36}")),
@@ -36,6 +38,7 @@ class ControlFile:
     description: str | None
     body: str
     sha256: str
+    body_start_line: int = 1
 
 
 @dataclass(frozen=True)
@@ -73,7 +76,7 @@ class ControlScan:
     files: list[ControlFile]
     errors: list[ValidationIssue]
 
-    def compose(self, scope: Scope) -> Composed:
+    def compose(self, scope: Scope, *, include_skills: bool = True) -> Composed:
         """AGENTS.md, then nodes/<node>.md, then prompts/<role>.md, then skill lines."""
         for value in (scope.node_id, scope.role):
             if value is not None and not _STEM_RE.fullmatch(value):
@@ -85,15 +88,94 @@ class ControlScan:
             by_path.get(f"prompts/{scope.role}.md") if scope.role else None,
         ]
         used = [f for f in picked if f is not None]
-        parts = [f.body.strip() for f in used]
-        skills = sorted(
-            (f for f in self.files if f.kind == "skill"), key=lambda f: f.name
+        parts: list[str] = []
+        for f in used:
+            text = (
+                _select_agents(f.body, scope) if f.kind == "agents" else f.body.strip()
+            )
+            if text:
+                parts.append(text)
+        skills = (
+            sorted((f for f in self.files if f.kind == "skill"), key=lambda f: f.name)
+            if include_skills
+            else []
         )
         if skills:
             parts.append(
                 "Skills:\n" + "\n".join(f"- {f.name}: {f.description}" for f in skills)
             )
         return Composed(text="\n\n".join(parts), files=[f.path for f in used + skills])
+
+
+def _parse_sections(body: str) -> tuple[str, list[tuple[str, str, str]]]:
+    """Split `AGENTS.md` into its common prefix and `(kind, name, text)` sections."""
+    common_lines: list[str] = []
+    sections: list[tuple[str, str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    current_key: tuple[str, str] | None = None
+    current_lines: list[str] = []
+    fence: tuple[str, int] | None = None
+    for line in body.splitlines():
+        if fence is not None:
+            char, length = fence
+            if re.match(rf"^ {{0,3}}{re.escape(char)}{{{length},}}\s*$", line):
+                fence = None
+            if current_key is None:
+                common_lines.append(line)
+            else:
+                current_lines.append(line)
+            continue
+        fence_match = _FENCE_OPEN_RE.match(line)
+        if fence_match:
+            marker, rest = fence_match.group(1), fence_match.group(2)
+            if marker[0] == "~" or "`" not in rest:
+                fence = (marker[0], len(marker))
+                if current_key is None:
+                    common_lines.append(line)
+                else:
+                    current_lines.append(line)
+                continue
+        match = _SECTION_RE.match(line)
+        if match:
+            kind, raw_name = match.group(1), match.group(2).strip()
+            if not _STEM_RE.fullmatch(raw_name):
+                raise _Invalid(f"invalid {kind} section name")
+            key = (kind, raw_name)
+            if key in seen:
+                raise _Invalid(f"duplicate {kind} section: {raw_name}")
+            seen.add(key)
+            if current_key is not None:
+                sections.append(
+                    (current_key[0], current_key[1], "\n".join(current_lines).strip())
+                )
+            current_key = key
+            current_lines = [line]
+        elif current_key is None:
+            common_lines.append(line)
+        else:
+            current_lines.append(line)
+    if current_key is not None:
+        sections.append(
+            (current_key[0], current_key[1], "\n".join(current_lines).strip())
+        )
+    return "\n".join(common_lines).strip(), sections
+
+
+def _select_agents(body: str, scope: Scope) -> str:
+    """Common prefix before the first section heading, plus matching sections."""
+    common, sections = _parse_sections(body)
+    if not sections:
+        return body.strip()
+    parts: list[str] = []
+    if common:
+        parts.append(common)
+    for kind, name, text in sections:
+        if (kind == "role" and name == scope.role) or (
+            kind == "node" and name == scope.node_id
+        ):
+            if text:
+                parts.append(text)
+    return "\n\n".join(parts)
 
 
 def _frontmatter(text: str) -> tuple[dict[str, str], str]:
@@ -140,6 +222,8 @@ def _load(root: Path, path: Path, kind: FileKind, name: str) -> ControlFile:
         raise _Invalid("description is over 1024 characters")
     if "name" in fields and not _NAME_RE.fullmatch(fields["name"]):
         raise _Invalid("name must be lowercase letters, digits and hyphens, at most 64")
+    if kind == "agents":
+        _parse_sections(body)
     if kind == "skill":
         if fields.get("name") != name:
             raise _Invalid("skill name must match its folder")
@@ -147,7 +231,8 @@ def _load(root: Path, path: Path, kind: FileKind, name: str) -> ControlFile:
             raise _Invalid("skill needs a description")
     rel = path.relative_to(root).as_posix()
     sha = hashlib.sha256(raw).hexdigest()
-    return ControlFile(rel, kind, name, description, body, sha)
+    frontmatter_lines = text[: len(text) - len(body)].count("\n")
+    return ControlFile(rel, kind, name, description, body, sha, 1 + frontmatter_lines)
 
 
 def _candidates(

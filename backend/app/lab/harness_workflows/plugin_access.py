@@ -27,6 +27,11 @@ from app.lab.plugins.broker import (
     SecretStore,
     redact,
 )
+from app.lab.plugins.control_files import (
+    CONTROL_FILES_PLUGIN_ID,
+    ControlFilesPlugin,
+    control_files_manifest,
+)
 from app.lab.plugins.http_api import HttpApiPlugin, Transport, urllib_transport
 from app.lab.plugins.manifest import PluginManifest
 from app.lab.plugins.mcp import DEFAULT_ENV_ALLOWLIST
@@ -251,6 +256,8 @@ class NativeLauncher:
             )
         if stored.manifest.kind != "native":
             return self._mcp.launch(stored, secrets, workdir)
+        if stored.manifest.id == CONTROL_FILES_PLUGIN_ID:
+            return ControlFilesPlugin(workdir.parent / "control")
         # the spec comes from the catalog by id: the stored row (hosts, paths,
         # nodes) is user data and is never used to build a call
         preset = get_preset(stored.manifest.id)
@@ -463,10 +470,13 @@ class StoredPlugins:
         manifest = found.manifest
         if manifest.kind == "native":
             # approval, secrets and redaction follow the catalog, like the call itself
-            preset = get_preset(plugin_id)
-            if preset is None:
-                return None
-            manifest = preset.manifest()
+            if plugin_id == CONTROL_FILES_PLUGIN_ID:
+                manifest = control_files_manifest()
+            else:
+                preset = get_preset(plugin_id)
+                if preset is None:
+                    return None
+                manifest = preset.manifest()
         return StoredPlugin(manifest, found.command, found.remote, found.tool_policies)
 
     def secrets(self, plugin_id: str) -> SecretStore:
