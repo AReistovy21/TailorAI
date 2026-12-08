@@ -1,4 +1,14 @@
 import { Fragment, type ReactNode } from 'react';
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
+
+function renderKatex(expr: string, displayMode: boolean): string {
+  return katex.renderToString(expr, {
+    displayMode,
+    throwOnError: false,
+    trust: false,
+  });
+}
 
 interface MarkdownViewProps {
   content: string;
@@ -17,7 +27,8 @@ function isSafeHref(href: string): boolean {
 
 function renderInline(text: string): ReactNode[] {
   const tokens: ReactNode[] = [];
-  const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
+  const pattern =
+    /(\$\$[^$\n]+\$\$|\$(?!\s)(?:[^$\\\n]|\\.)+?(?<!\s)\$|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let key = 0;
@@ -28,7 +39,19 @@ function renderInline(text: string): ReactNode[] {
     }
 
     const token = match[0];
-    if (token.startsWith('`') && token.endsWith('`')) {
+    if (token.startsWith('$$') && token.endsWith('$$') && token.length > 4) {
+      const html = renderKatex(token.slice(2, -2).trim(), true);
+      tokens.push(
+        <span
+          key={key++}
+          className="inline-block align-middle"
+          dangerouslySetInnerHTML={{ __html: html }}
+        />,
+      );
+    } else if (token.startsWith('$') && token.endsWith('$') && token.length > 2) {
+      const html = renderKatex(token.slice(1, -1), false);
+      tokens.push(<span key={key++} dangerouslySetInnerHTML={{ __html: html }} />);
+    } else if (token.startsWith('`') && token.endsWith('`')) {
       tokens.push(
         <code
           key={key++}
@@ -99,6 +122,52 @@ export function MarkdownView({ content, emptyText, className = '' }: MarkdownVie
 
   while (i < lines.length) {
     const line = lines[i] ?? '';
+
+    if (line.trim().startsWith('$$')) {
+      const trimmedLine = line.trim();
+      if (trimmedLine.length > 4 && trimmedLine.endsWith('$$')) {
+        const expr = trimmedLine.slice(2, -2).trim();
+        blocks.push(
+          <div
+            key={blockKey++}
+            className="overflow-x-auto py-1"
+            dangerouslySetInnerHTML={{ __html: renderKatex(expr, true) }}
+          />,
+        );
+        i += 1;
+        continue;
+      }
+
+      const mathLines: string[] = [];
+      const firstRest = trimmedLine.slice(2).trim();
+      if (firstRest) {
+        mathLines.push(firstRest);
+      }
+      i += 1;
+      while (i < lines.length) {
+        const current = lines[i] ?? '';
+        const currentTrimmed = current.trim();
+        if (currentTrimmed === '$$') {
+          i += 1;
+          break;
+        }
+        if (currentTrimmed.endsWith('$$')) {
+          mathLines.push(currentTrimmed.slice(0, -2).trim());
+          i += 1;
+          break;
+        }
+        mathLines.push(current);
+        i += 1;
+      }
+      blocks.push(
+        <div
+          key={blockKey++}
+          className="overflow-x-auto py-1"
+          dangerouslySetInnerHTML={{ __html: renderKatex(mathLines.join('\n').trim(), true) }}
+        />,
+      );
+      continue;
+    }
 
     if (line.trim().startsWith('```')) {
       const codeLines: string[] = [];
@@ -212,6 +281,7 @@ export function MarkdownView({ content, emptyText, className = '' }: MarkdownVie
       (lines[i] ?? '').trim() !== '' &&
       !/^(#{1,4})\s+/.test(lines[i] ?? '') &&
       !(lines[i] ?? '').trim().startsWith('```') &&
+      !(lines[i] ?? '').trim().startsWith('$$') &&
       !(lines[i] ?? '').trimStart().startsWith('> ') &&
       !/^\s*[-*]\s+/.test(lines[i] ?? '') &&
       !/^\s*\d+\.\s+/.test(lines[i] ?? '')
