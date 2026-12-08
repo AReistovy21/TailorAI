@@ -11,6 +11,7 @@ import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { deleteProject, deleteSecret, getHooks, getProject, listPlugins, updateProject, writeSecret } from '../api';
 import { AddPluginDialog } from './AddPluginDialog';
+import { HooksEditor } from './HooksEditor';
 import { PluginPermissionsDialog } from './PluginPermissionsDialog';
 import type { HooksDoc, Plugin, Project } from '../schemas';
 
@@ -376,18 +377,7 @@ function SettingsForm({ initial, onProjectChanged, onDeleted }: { initial: Loade
         ) : null}
         <p className="mt-3 rounded-2xl border border-amber-300/70 px-4 py-3 text-xs text-muted">{s.secretsNote}</p>
 
-        <h2 className={`${LABEL} mt-8`}>
-          {s.hooksHeading} <span className="font-normal normal-case text-muted">{s.hooksHelp}</span>
-        </h2>
-        {initial.hooks === null ? <p role="alert" className="mt-3 text-xs text-danger">{s.hooksError}</p> : null}
-        {initial.hooks?.hooks.length === 0 ? <p className="mt-3 text-xs text-muted">{s.hooksEmpty}</p> : null}
-        <ul className="mt-3 space-y-2">
-          {initial.hooks?.hooks.map((hook, i) => (
-            <li key={`${hook.event}-${i}`} className="quant-glass-inset px-3 py-2 font-mono text-xs text-ink">
-              {hook.event} <span className="text-muted">→ {hook.type}</span>
-            </li>
-          ))}
-        </ul>
+        <HooksEditor projectId={project.id} initialHooks={initial.hooks} />
       </GlassPanel>
     </div>
   );

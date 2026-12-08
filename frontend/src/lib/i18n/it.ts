@@ -759,6 +759,7 @@ export interface TranslationDictionary {
       saved: string;
       unsaved: string;
       saveError: string;
+      fixNodeErrors: string;
       removeSelected: string;
       run: string;
       starting: string;
@@ -907,6 +908,43 @@ export interface TranslationDictionary {
       networkTitle: string;
       network: string;
       retry: string;
+      helpLines: readonly string[];
+    };
+    nodeSettings: {
+      heading: string;
+      back: string;
+      titleLabel: string;
+      onErrorLabel: string;
+      onErrorFail: string;
+      onErrorContinue: string;
+      humanHint: string;
+      roleLabel: string;
+      rolePlaceholder: string;
+      roleHint: string;
+      roleInvalid: string;
+      taskLabel: string;
+      taskPlaceholder: string;
+      taskHint: string;
+      taskRequired: string;
+      taskNoAt: string;
+      otherNodesLabel: string;
+      maxMinutesLabel: string;
+      maxMinutesHint: string;
+      maxMinutesInvalid: string;
+      expressionLabel: string;
+      expressionPlaceholder: string;
+      expressionHint: string;
+      expressionRequired: string;
+      maxIterationsLabel: string;
+      maxIterationsInvalid: string;
+      exitLabel: string;
+      exitRequired: string;
+      argsLabel: string;
+      argsErrors: { invalidJson: string; notObject: string; tooLarge: string };
+      noExtraFields: string;
+      composedFiles: string;
+      openInstructions: string;
+      unsafeNodeIdHint: string;
     };
     settings: {
       heading: string;
@@ -948,6 +986,18 @@ export interface TranslationDictionary {
       hooksHelp: string;
       hooksEmpty: string;
       hooksError: string;
+      hooksEditorLabel: string;
+      hooksCount: string;
+      hooksInvalidJson: string;
+      hooksInvalidSchema: string;
+      hooksInvalidSize: string;
+      hooksCommandWarning: string;
+      hooksSecretsWarning: string;
+      hooksExampleDesc: string;
+      hooksInsertExample: string;
+      hooksSave: string;
+      hooksSaved: string;
+      hooksSaveError: string;
       dangerHeading: string;
       deleteTitle: string;
       deleteBody: string;
@@ -2392,6 +2442,7 @@ export const it: TranslationDictionary = {
       saved: 'Salvato',
       unsaved: 'Modifiche non salvate',
       saveError: 'Impossibile salvare il workflow.',
+      fixNodeErrors: 'Correggi i campi non validi del nodo prima di salvare.',
       removeSelected: 'Elimina selezione',
       run: 'Avvia',
       starting: 'Avvio…',
@@ -2546,6 +2597,53 @@ export const it: TranslationDictionary = {
       networkTitle: 'Server non raggiungibile',
       network: 'Il testo resta nell\'editor. Riprova quando la connessione torna.',
       retry: 'Riprova',
+      helpLines: [
+        'AGENTS.md è letto da ogni agente.',
+        'Al suo interno, ## role: <name> e ## node: <id> vanno solo all’agente con quel ruolo o nodo.',
+        'Il testo prima del primo titolo va a tutti.',
+        'prompts/<role>.md, nodes/<id>.md e skills vengono composti per ogni agente.',
+        'Le modifiche si applicano dal run successivo.',
+      ],
+    },
+    nodeSettings: {
+      heading: 'Impostazioni nodo',
+      back: 'Torna alla palette',
+      titleLabel: 'Titolo',
+      onErrorLabel: 'In caso di errore',
+      onErrorFail: 'Ferma il run',
+      onErrorContinue: 'Continua',
+      humanHint: 'Questo nodo non ha impostazioni e attende semplicemente l’approvazione.',
+      roleLabel: 'Ruolo',
+      rolePlaceholder: 'coder…',
+      roleHint: 'Corrisponde a ## role: <name> in AGENTS.md e prompts/<name>.md.',
+      roleInvalid: 'Usa a-z, 0-9, punto, trattino o underscore, iniziando con una lettera o cifra.',
+      taskLabel: 'Task',
+      taskPlaceholder: 'Descrivi il compito…',
+      taskHint: 'Puoi usare {{input.x}} e {{nodes.<id>.x}}.',
+      taskRequired: 'Il task è obbligatorio.',
+      taskNoAt: 'Il task non può iniziare con @.',
+      otherNodesLabel: 'Altri nodi',
+      maxMinutesLabel: 'Minuti massimi',
+      maxMinutesHint: 'Da 1 a 60 minuti (predefinito 10).',
+      maxMinutesInvalid: 'Inserisci un intero da 1 a 60.',
+      expressionLabel: 'Espressione',
+      expressionPlaceholder: 'True…',
+      expressionHint: 'Il risultato sceglie il ramo in uscita.',
+      expressionRequired: 'L’espressione è obbligatoria.',
+      maxIterationsLabel: 'Iterazioni massime',
+      maxIterationsInvalid: 'Inserisci un intero da 1 a 100.',
+      exitLabel: 'Condizione di uscita',
+      exitRequired: 'La condizione di uscita è obbligatoria.',
+      argsLabel: 'Argomenti (JSON)',
+      argsErrors: {
+        invalidJson: 'JSON non valido.',
+        notObject: 'Gli argomenti devono essere un oggetto JSON ({…}).',
+        tooLarge: 'Gli argomenti superano i 64 KB.',
+      },
+      noExtraFields: 'Nessun altro campo per questo tipo di nodo.',
+      composedFiles: 'File composti',
+      openInstructions: 'Istruzioni per questo nodo',
+      unsafeNodeIdHint: 'L’ID del nodo contiene caratteri non supportati per un percorso file.',
     },
     settings: {
       heading: 'Impostazioni del progetto',
@@ -2584,9 +2682,21 @@ export const it: TranslationDictionary = {
       secretErrorTitle: 'Segreto non salvato',
       secretError: '{name} non è stato salvato o rimosso. Riprova.',
       hooksHeading: 'Hook',
-      hooksHelp: 'Sola lettura: definiti in control/hooks.json.',
+      hooksHelp: 'Definiti in control/hooks.json.',
       hooksEmpty: 'Nessun hook definito.',
       hooksError: 'Impossibile leggere gli hook.',
+      hooksEditorLabel: 'JSON degli hook',
+      hooksCount: '{count} hook validi',
+      hooksInvalidJson: 'JSON non valido.',
+      hooksInvalidSchema: 'Il file deve essere {"hooks": [...]} con eventi e tipi validi (prompt, plugin, command).',
+      hooksInvalidSize: 'Il file supera i 64 KB.',
+      hooksCommandWarning: 'Gli hook di tipo command non vengono ancora eseguiti nei nodi agent.',
+      hooksSecretsWarning: 'Gli hook sono salvati in chiaro: non inserire mai segreti o token.',
+      hooksExampleDesc: 'Prima dell’avvio di ogni agente, cerca nei file di controllo e aggiungi le righe corrispondenti alle istruzioni.',
+      hooksInsertExample: 'Inserisci esempio',
+      hooksSave: 'Salva hook',
+      hooksSaved: 'Hook salvati.',
+      hooksSaveError: 'Impossibile salvare gli hook.',
       dangerHeading: 'Zona pericolosa',
       deleteTitle: 'Elimina questo progetto',
       deleteBody: 'Rimuove la sua cartella, i workflow e i segreti. I modelli scaricati restano.',

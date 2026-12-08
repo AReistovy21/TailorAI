@@ -5,7 +5,7 @@ import { ApiError } from '@/lib/http';
 import { useT } from '@/lib/i18n';
 import { createWorkflow, getProject, listPlugins, listWorkflows, updateWorkflow } from '../api';
 import { addNode, defaultGraph, fromFlow, type PluginNodeOptions, type StudioFlowNode, toFlow } from '../graph';
-import type { NodeType, Plugin, Project, Workflow } from '../schemas';
+import type { NodeType, Plugin, Project, Workflow, WorkflowNode } from '../schemas';
 
 export type EditorStatus = 'loading' | 'ready' | 'error' | 'not_found';
 
@@ -100,6 +100,13 @@ export function useWorkflowEditor(projectId: string) {
     setDirty(true);
   }, [nodes]);
 
+  const updateNode = useCallback((updated: WorkflowNode) => {
+    setNodes((current) =>
+      current.map((n) => (n.id === updated.id ? { ...n, data: { ...n.data, node: updated } } : n)),
+    );
+    setDirty(true);
+  }, []);
+
   const save = useCallback(async (): Promise<Workflow | null> => {
     setSaving(true);
     setSaveError(null);
@@ -119,5 +126,5 @@ export function useWorkflowEditor(projectId: string) {
     }
   }, [nodes, edges, workflow, projectId, t.studio.workspace.saveError]);
 
-  return { status, project, setProject, plugins, workflow, nodes, edges, dirty, saving, saveError, onNodesChange, onEdgesChange, onConnect, add, removeSelected, save };
+  return { status, project, setProject, plugins, workflow, nodes, edges, dirty, saving, saveError, onNodesChange, onEdgesChange, onConnect, add, removeSelected, updateNode, save };
 }
