@@ -1360,7 +1360,6 @@ export const en: TranslationDictionary = {
     },
     outputKindFile: 'Output: one file',
     outputKindFolder: 'Output: a folder of files',
-    selectedSummaryTemplate: '{format} runs on {engine}. Method: {method}.',
     typicalDurationPrefix: 'Typical duration:',
     durationSecondsUnit: 's',
     durationMinutesUnit: 'min',

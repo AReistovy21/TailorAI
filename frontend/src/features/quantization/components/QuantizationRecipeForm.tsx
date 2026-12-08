@@ -366,14 +366,6 @@ export function QuantizationRecipeForm({
       ? t.quantization.calibrationRequiredHint
       : t.quantization.calibrationOptionalHint;
 
-  const summaryText =
-    selectedOption && selectedOption.enabled
-      ? t.quantization.selectedSummaryTemplate
-          .replace('{format}', selectedOption.format)
-          .replace('{engine}', selectedEngine)
-          .replace('{method}', resolveMethodLabel(selectedOption.method, selectedOption.label))
-      : null;
-
   const selectedHardwareMachine = machines.find((machine) => machine.id === selectedMachineId);
   const hardwareMachineName = selectedHardwareMachine
     ? selectedHardwareMachine.isLocal
@@ -738,13 +730,6 @@ export function QuantizationRecipeForm({
           {outputKind === 'folder'
             ? t.quantization.outputKindFolder
             : t.quantization.outputKindFile}
-        </p>
-      ) : null}
-
-      {summaryText ? (
-        <p className="flex items-center gap-2 text-xs text-emerald-300">
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" aria-hidden="true" />
-          <span>{summaryText}</span>
         </p>
       ) : null}
 
