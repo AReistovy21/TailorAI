@@ -1,4 +1,13 @@
-import { BookOpen, LogOut, MessageSquare, Settings, Upload, UserCheck } from 'lucide-react';
+import {
+  BookOpen,
+  ClipboardCheck,
+  LogOut,
+  MessageSquare,
+  Network,
+  Settings,
+  Upload,
+  UserCheck,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { LanguageSwitch, useT } from '@/lib/i18n';
@@ -25,6 +34,8 @@ export function AppShell() {
     { to: '/notes', label: t.nav.notes, icon: BookOpen },
     { to: '/notes/import', label: t.nav.noteImport, icon: Upload },
     { to: '/tutor', label: t.nav.tutor, icon: MessageSquare },
+    { to: '/exams', label: t.nav.exams, icon: ClipboardCheck },
+    { to: '/graph', label: t.nav.graph, icon: Network },
     { to: '/settings', label: t.nav.settings, icon: Settings },
     ...(user?.isAdmin ? [{ to: '/approvals', label: t.nav.approvals, icon: UserCheck }] : []),
   ];
