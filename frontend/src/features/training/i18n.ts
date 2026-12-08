@@ -166,6 +166,7 @@ export interface TrainingTranslations {
     epochsDecisionLabel: string;
     durationLabel: string;
     finalLossLabel: string;
+    startedLabel: string;
     logsHeading: string;
     logsLoading: string;
     logsEmpty: string;
@@ -375,6 +376,7 @@ const itTraining: TrainingTranslations = {
     epochsDecisionLabel: 'Epoche',
     durationLabel: 'Durata',
     finalLossLabel: 'Loss finale',
+    startedLabel: 'Avviato',
     logsHeading: 'Log esecuzione',
     logsLoading: 'Recupero log dal flusso lavoro…',
     logsEmpty: 'Nessun log registrato per questa esecuzione.',
@@ -588,6 +590,7 @@ const enTraining: TrainingTranslations = {
     epochsDecisionLabel: 'Epochs',
     durationLabel: 'Duration',
     finalLossLabel: 'Final loss',
+    startedLabel: 'Started',
     logsHeading: 'Run Logs',
     logsLoading: 'Fetching logs from job stream…',
     logsEmpty: 'No logs recorded for this run.',

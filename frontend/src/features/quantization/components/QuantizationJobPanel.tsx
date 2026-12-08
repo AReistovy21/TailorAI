@@ -1,6 +1,6 @@
 import { AlertCircle, Terminal } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Progress } from '@/components/ui/progress';
+import { TapeProgress } from '@/components/ui/TapeProgress';
 import type { JobStatus } from '@/features/jobs/api';
 import type { UseJobStreamResult } from '@/features/jobs/hooks/useJobStream';
 import { useT } from '@/lib/i18n';
@@ -134,11 +134,7 @@ export function QuantizationJobPanel({
                 {clampedProgress}%
               </span>
             </div>
-            <Progress
-              value={clampedProgress}
-              label={t.jobs.progressLabel}
-              indicatorClassName="bg-accent"
-            />
+            <TapeProgress value={clampedProgress} label={t.jobs.progressLabel} />
           </div>
 
           {stream.logs.length === 0 ? (
