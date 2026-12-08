@@ -1852,6 +1852,21 @@ export interface TranslationDictionary {
     minutesAgo: string;
     hoursAgo: string;
     daysAgo: string;
+    copyCode: string;
+    copyTable: string;
+    copyEquation: string;
+    confidenceAria: string;
+    answeredDontKnow: string;
+    waitingForAnswer: string;
+    deleteDialogHeading: string;
+    deleteDialogBody: string;
+    deleteConfirm: string;
+    deleting: string;
+    deleteFailed: string;
+    dictate: string;
+    modelPickerLabel: string;
+    newSessionTitle: string;
+    newSessionHint: string;
   };
   exams: {
     heading: string;
@@ -3916,6 +3931,21 @@ export const it: TranslationDictionary = {
     minutesAgo: 'm fa',
     hoursAgo: 'h fa',
     daysAgo: 'g fa',
+    copyCode: 'Copia il codice',
+    copyTable: 'Copia la tabella',
+    copyEquation: "Copia il sorgente dell'equazione",
+    confidenceAria: 'Confidenza: la probabilità che la risposta scelta sia corretta',
+    answeredDontKnow: 'Hai risposto «Non lo so».',
+    waitingForAnswer: 'In attesa della tua risposta',
+    deleteDialogHeading: 'Eliminare la sessione?',
+    deleteDialogBody: "Elimina definitivamente la sessione e tutti i suoi messaggi. L'operazione non si può annullare.",
+    deleteConfirm: 'Elimina',
+    deleting: 'Eliminazione…',
+    deleteFailed: 'Eliminazione non riuscita. Riprova.',
+    dictate: 'Detta',
+    modelPickerLabel: 'Scegli il modello',
+    newSessionTitle: 'Nuova sessione',
+    newSessionHint: 'Scrivi il primo messaggio qui sotto: la sessione viene creata quando lo invii.',
   },
   exams: {
     heading: 'Esami',

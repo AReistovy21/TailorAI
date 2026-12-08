@@ -351,3 +351,183 @@ body {
 .wireframe-animate .tape-ticks line:nth-child(8) { animation-delay: calc(var(--anim-duration) * 0.72); }
 @keyframes drawWireframe { to { stroke-dashoffset: 0; } }
 @keyframes tickFade { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---- Teaching transcript (UI2): Markdown chrome ported from LearnHarness app/globals.css (AGPL-3.0, Amos Blomqvist) ---- */
+
+/* Streamdown styles its chrome with Tailwind utilities in its dist bundle; Tailwind v4 does not scan node_modules. */
+@source "../node_modules/streamdown/dist/*.js";
+
+
+/* Dock variant swap — quick fade/rise on content change; the shell's HEIGHT
+   morph is separate (WAAPI in DockOverlay). Re-applied via class toggling, no
+   remount, so collapsed-question state survives. */
+@keyframes dock-variant-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.dock-variant {
+	animation: dock-variant-in 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* ============================================================
+
+/* Display math: long equations scroll instead of overflowing the column. */
+.katex-display {
+	overflow-x: auto;
+	overflow-y: hidden;
+}
+
+/* Inline code and inline math never wrap on the session page (owner,
+ * session-appearance-layout): a split box or formula reads badly. A span
+ * moves to the next line whole; one wider than its column scrolls sideways
+ * as the last resort (the adaptive question layout widens the card first).
+ * inline-block + baseline-source:first keeps the text on the line's
+ * baseline; a scroller's baseline would otherwise drop to its bottom edge.
+ * (KaTeX's glyph room: below.) */
+[data-session-surface] [data-streamdown="inline-code"],
+[data-session-surface] :not(.katex-display) > .katex {
+	display: inline-block;
+	max-width: 100%;
+	overflow-x: auto;
+	overflow-y: hidden;
+	white-space: nowrap;
+	vertical-align: baseline;
+	baseline-source: first;
+}
+/* A table's wrapper scrolls sideways only. Inline formulas' glyph room
+ * (the padding above) may reach past the last row by a fraction of a pixel,
+ * which would otherwise make the wrapper scroll vertically. */
+[data-session-surface] [data-testid="md-table"] > .overflow-x-auto {
+	overflow-y: hidden;
+}
+
+/* Punctuation touching a span stays on its line (components/md-nobreak.ts):
+ * a line may otherwise break between an inline-block and a comma. The glued
+ * GROUP is then the unit that moves and, when wider than its column,
+ * scrolls — the punctuation included, never clipped outside it. Inside a
+ * group the spans themselves neither scroll nor cap their width. */
+[data-session-surface] .lh-nobreak {
+	display: inline-block;
+	max-width: 100%;
+	overflow-x: auto;
+	overflow-y: hidden;
+	white-space: nowrap;
+	vertical-align: baseline;
+	baseline-source: first;
+}
+[data-session-surface] .lh-nobreak [data-streamdown="inline-code"],
+[data-session-surface] .lh-nobreak .katex {
+	max-width: none;
+	overflow: visible;
+}
+/* KaTeX glyphs overhang their boxes: the padding (cancelled by the negative
+ * margin, so lines keep their height) keeps the clip and the scroller off
+ * them — on the formula's own scroller, or on its group's. */
+[data-session-surface] :not(.katex-display) > .katex,
+[data-session-surface] .lh-nobreak:has(.katex) {
+	padding: 0.5em 0.2em;
+	margin: -0.5em -0.2em;
+	/* The side margins shrink a shrink-to-fit parent (an option label) by
+	   0.4em; the cap gives that back so a formula never scrolls in its own
+	   label. The margin box still never exceeds the column. */
+	max-width: calc(100% + 0.4em);
+}
+/* (Display math is a block, never glued: every formula in a group is inline.) */
+[data-session-surface] .lh-nobreak .katex {
+	padding: 0;
+	margin: 0;
+}
+
+/* ============================================================
+ * Chrome melt (owner wave, 2026-09-19) — tables and code blocks stop
+ * being boxes: blocks read as part of the message. These rules override
+ * streamdown's Tailwind utilities (utilities live in a cascade LAYER;
+ * unlayered author CSS wins regardless of order).
+ * ============================================================ */
+
+/* Code blocks: no header bar — one quiet rounded tint so code reads as a
+   unit. The tint is DARKER than the page (muted #1c1c1c was LIGHTER than the
+   background #141414 and read as raised — owner note, chrome-melt tweaks
+   2026-09-19) plus a subtle hairline outline. (md-blocks renders its own
+   hover copy corner.) */
+/* Shared code-only policy. font-variant-ligatures survives Tailwind's
+   code/pre font-feature-settings reset; prose and rendered diagrams do not
+   consume this token. The fallback also disables code ligatures before the
+   Appearance provider loads an existing profile. */
+[data-streamdown="inline-code"],
+[data-streamdown="code-block"] :is(pre, code) {
+	font-variant-ligatures: var(--lh-code-ligatures, none);
+}
+/* Inline code shares only the block surface, keeping its inline geometry. */
+[data-streamdown="inline-code"],
+[data-streamdown="code-block"] {
+	border: 1px solid var(--border);
+	background: color-mix(in oklab, var(--background) 86%, black);
+}
+[data-streamdown="code-block"] {
+	border-radius: 0.75rem;
+	padding: 0.375rem;
+}
+/* The same well on the light page, gentler: 14% black over #f5f5f3 reads as
+   a heavy gray slab, 4% keeps it just darker than the page. Inline code
+   shares the well, so it takes the gentler tint too. */
+.light [data-streamdown="inline-code"],
+.light [data-streamdown="code-block"] {
+	background: color-mix(in oklab, var(--background) 96%, black);
+}
+[data-streamdown="code-block-header"] {
+	display: none;
+}
+[data-streamdown="code-block-body"] {
+	border: 0;
+	background: transparent;
+	padding: 0.75rem 1rem;
+}
+
+/* Tables: hairline row rules + header underline, and a full outer border
+   — actual RECTANGLES outlined on all four sides (owner note, chrome-melt
+   tweaks 2026-09-19: the melt left the shape missing its left/right/top
+   edges). border-collapse merges the outer border with the row rules, so
+   no edge doubles. (md-blocks supplies the wrapper + the copy corner.) */
+[data-streamdown="table"] {
+	border: 1px solid var(--border);
+	/* Tables HUG their contents (owner, callout round 2026-10-07): no more
+	   full-width stretch with dead space. fit-content = min(max-content,
+	   max(min-content, column)): a narrow table hugs its cells exactly as
+	   max-content did, a wide one wraps its body text to the column instead
+	   of being clipped at the edge (macOS hides the scrollbar, so clipped
+	   read as cut off). Only a table whose min-content still exceeds the
+	   column (long unbreakable code/URLs) falls to the md-blocks overflow-x
+	   scroller. No max-width cap — that would squish columns below their
+	   min-content. */
+	width: fit-content;
+	/* Tables run at the SESSION prose size (owner note, 2026-09-19: they
+	   visibly lagged the 16px chat text at streamdown's 12.5px text-sm).
+	   Unlayered CSS beats the cells' own utility-layer text-sm, and the
+	   :where keeps specificity zero — the override wins on layering alone. */
+	font-size: var(--lh-prose-size);
+}
+[data-streamdown="table"] :where(th, td) {
+	font-size: inherit;
+}
+/* Column separators: a hairline left rule on every cell but the first in
+   its row (owner ask, 2026-09-19) — border-collapse merges it with the row
+   rules and the outer border, no doubled lines anywhere. */
+[data-streamdown="table"] :where(th, td):not(:first-child) {
+	border-left: 1px solid var(--border);
+}
+[data-streamdown="table-header"] {
+	background: transparent;
+	border-bottom: 1px solid var(--border);
+}
+[data-streamdown="table-body"] [data-streamdown="table-row"] {
+	border-bottom: 1px solid var(--border);
+}
