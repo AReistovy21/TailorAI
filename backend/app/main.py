@@ -20,6 +20,7 @@ from app.core.sessions import RedisSessionStore, SessionStore
 from app.core.settings import Settings
 from app.db.core import build_core_sessionmaker
 from app.exams.router import blueprint as exams_blueprint
+from app.graph.router import blueprint as graph_blueprint
 from app.notes.importer.ocr import build_ocr
 from app.notes.importer.router import blueprint as notes_import_blueprint
 from app.notes.router import blueprint as notes_blueprint
@@ -87,4 +88,5 @@ def create_app(
     app.register_blueprint(exams_blueprint)
     app.register_blueprint(notes_blueprint)
     app.register_blueprint(notes_import_blueprint)
+    app.register_blueprint(graph_blueprint)
     return app
