@@ -1,3 +1,4 @@
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 export type TapeProgressTone = 'default' | 'success' | 'danger' | 'warning';
@@ -25,6 +26,31 @@ export function TapeProgress({
   className,
 }: TapeProgressProps) {
   const clamped = Math.min(100, Math.max(0, Math.round(value)));
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const [trackWidth, setTrackWidth] = useState<number | null>(null);
+
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) {
+        return;
+      }
+      setTrackWidth(entry.contentRect.width);
+    });
+    observer.observe(el);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+
+  const isVeryNarrow = trackWidth !== null && trackWidth < 360;
+  const isNarrow = trackWidth !== null && trackWidth < 480;
 
   return (
     <div
@@ -47,7 +73,7 @@ export function TapeProgress({
       </div>
 
       {/* Measuring band track (0% to 100%) */}
-      <div className="relative min-w-0 flex-1 overflow-hidden">
+      <div ref={trackRef} className="relative min-w-0 flex-1 overflow-hidden">
         {/* Saturated filled segment */}
         <div
           data-tape-fill=""
@@ -68,7 +94,7 @@ export function TapeProgress({
           className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-[#6B4F1D]/25"
         />
 
-        {/* Centimetre-style ticks and decade numbers (decorative) */}
+        {/* Centimetre-style ticks (bottom) and decade numbers (top, non-overlapping) */}
         <div
           data-tape-scale=""
           aria-hidden="true"
@@ -77,58 +103,58 @@ export function TapeProgress({
           {TICKS.map((tick) => {
             const isMajor = tick % 10 === 0;
             const isMedium = !isMajor && tick % 5 === 0;
-            const isOddDecade = isMajor && (tick / 10) % 2 === 1;
+            const showTick = isVeryNarrow ? isMajor : isNarrow ? isMajor || isMedium : true;
+            if (!showTick) {
+              return null;
+            }
+
+            const showNumber = isMajor && (!isVeryNarrow || tick === 0 || tick === 50 || tick === 100);
 
             return (
-              <div
-                key={tick}
-                className={cn(
-                  'absolute top-0',
-                  !isMajor && !isMedium && 'hidden sm:block',
-                )}
-                style={{ left: `${tick}%` }}
-              >
-                <span
-                  className={cn(
-                    'block -translate-x-1/2 bg-[#2D220E]',
-                    isMajor
-                      ? 'h-3 w-[1.5px] opacity-85'
-                      : isMedium
-                        ? 'h-2 w-px opacity-60'
-                        : 'h-1.5 w-px opacity-35',
-                  )}
-                />
-                {isMajor ? (
+              <Fragment key={tick}>
+                {showNumber ? (
                   <span
                     data-tape-number=""
                     aria-hidden="true"
                     className={cn(
-                      'mt-0.5 block font-mono text-[9px] font-semibold leading-none tabular-nums text-[#2D220E]/85',
-                      isOddDecade && 'hidden sm:block',
+                      'absolute top-1 font-mono text-[9px] font-semibold leading-none tabular-nums text-[#2D220E]/85',
                       tick === 0
                         ? 'translate-x-0.5'
                         : tick === 100
                           ? '-translate-x-full pr-0.5'
                           : '-translate-x-1/2',
                     )}
+                    style={{ left: `${tick}%` }}
                   >
                     {tick}
                   </span>
                 ) : null}
-              </div>
+                <span
+                  data-tape-tick=""
+                  className={cn(
+                    'absolute bottom-0 -translate-x-1/2 bg-[#2D220E]',
+                    isMajor
+                      ? 'h-3 w-[1.5px] opacity-85'
+                      : isMedium
+                        ? 'h-2 w-px opacity-60'
+                        : 'h-1.5 w-px opacity-35',
+                  )}
+                  style={{ left: `${tick}%` }}
+                />
+              </Fragment>
             );
           })}
         </div>
 
-        {/* Thin dark index line + brass cursor at current progress */}
+        {/* Thin dark index line + brass cursor at bottom edge (never covers top numbers) */}
         <div
           data-tape-cursor=""
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 z-20 -translate-x-1/2 transition-[left] duration-300 ease-out motion-reduce:transition-none"
+          className="pointer-events-none absolute bottom-0 z-20 flex -translate-x-1/2 flex-col items-center transition-[left] duration-300 ease-out motion-reduce:transition-none"
           style={{ left: `${clamped}%` }}
         >
-          <div className="mx-auto h-2 w-2.5 rounded-b-[2px] border border-[#6B4710] bg-gradient-to-b from-[#FDE68A] via-[#D97706] to-[#92400E] shadow-sm" />
-          <div className="mx-auto h-full w-[1.5px] bg-[#1C1407]/85" />
+          <div className="h-1.5 w-[1.5px] bg-[#1C1407]/85" />
+          <div className="h-2 w-2.5 rounded-t-[2px] border border-[#6B4710] bg-gradient-to-b from-[#FDE68A] via-[#D97706] to-[#92400E] shadow-sm" />
         </div>
       </div>
 

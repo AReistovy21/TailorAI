@@ -470,7 +470,7 @@ export function TrainingJobDetailPanel({
               </dd>
             </div>
             <div className={cn(GLASS_INSET_CLASS, 'p-3')}>
-              <dt className="text-[11px] text-muted">{tt.datasets.colCreated}</dt>
+              <dt className="text-[11px] text-muted">{tt.runs.startedLabel}</dt>
               <dd className="mt-0.5 tabular-nums text-ink">
                 {formatArtifactDate(selectedRun.createdAt, language, t)}
               </dd>
