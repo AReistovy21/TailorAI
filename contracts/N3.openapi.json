@@ -23,6 +23,7 @@
         },
         "responses": {
           "200": { "description": "Per-file outcome; one bad file does not stop the others", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ImportResult" } } } },
+          "413": { "description": "payload_too_large: the whole upload is over 25 MiB" },
           "422": { "description": "no_files, too_many_files or invalid_source_kind" }
         }
       }
@@ -35,7 +36,7 @@
         "required": ["items", "failed"],
         "properties": {
           "items": { "type": "array", "items": { "type": "object", "required": ["fileName", "noteId", "status"], "properties": { "fileName": { "type": "string" }, "noteId": { "type": "string", "format": "uuid" }, "status": { "type": "string", "enum": ["created", "updated"] } } } },
-          "failed": { "type": "array", "items": { "type": "object", "required": ["fileName", "code", "message"], "properties": { "fileName": { "type": "string" }, "code": { "type": "string", "description": "file_too_large, file_not_pdf, ocr_unavailable, unsupported file type, ..." }, "message": { "type": "string" } } } }
+          "failed": { "type": "array", "items": { "type": "object", "required": ["fileName", "code", "message"], "properties": { "fileName": { "type": "string" }, "code": { "type": "string", "description": "file_too_large, file_not_pdf, ocr_unavailable (no AI key and model saved), ocr_failed (the model could not read the file), unsupported file type, ..." }, "message": { "type": "string" } } } }
         }
       }
     }
