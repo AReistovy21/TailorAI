@@ -8,6 +8,15 @@ from enum import StrEnum
 API_STYLES = ("llama_cpp", "openai", "custom")
 PLACEHOLDERS = ("model_path", "port", "gpu_layers", "ctx_size")
 
+# Registry engine names (`engines/registry.py`) served by each installed `api_style`.
+# `"managed"` is the adapter that serves whatever the manager runs, so it matches every
+# installed engine; `"custom"` has no other registry adapter.
+_REGISTRY_ENGINES_BY_API_STYLE: dict[str, frozenset[str]] = {
+    "llama_cpp": frozenset({"llama.cpp", "managed"}),
+    "openai": frozenset({"vllm", "openai-compatible", "managed"}),
+    "custom": frozenset({"managed"}),
+}
+
 
 class Provider(StrEnum):
     GITHUB = "github"
@@ -72,3 +81,18 @@ class EngineSession:
     base_url: str  # OpenAI-compatible, http://127.0.0.1:<port>/v1
     port: int
     model_path: str
+    api_style: str | None = None
+
+
+def registry_engines_for_api_style(api_style: str) -> frozenset[str]:
+    """Return the registry engine names served by an installed engine's `api_style`."""
+    return _REGISTRY_ENGINES_BY_API_STYLE.get(api_style, frozenset())
+
+
+def session_matches_profile_engine(session: EngineSession, profile_engine: str) -> bool:
+    """Return True when the running session's engine serves `profile_engine`."""
+    if session.engine_id == profile_engine:
+        return True
+    if session.api_style is None:
+        return False
+    return profile_engine in registry_engines_for_api_style(session.api_style)
