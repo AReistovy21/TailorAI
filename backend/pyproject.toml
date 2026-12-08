@@ -12,6 +12,7 @@ dependencies = [
     "redis>=5.2",
     "cryptography>=50.0.2",
     "numpy>=2.5.5",
+    "pypdf>=5.0",
 ]
 
 [project.optional-dependencies]
