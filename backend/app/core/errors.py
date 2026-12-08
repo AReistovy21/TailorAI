@@ -91,6 +91,12 @@ def register_error_handlers(app: Flask) -> None:
         response.headers["Retry-After"] = str(error.retry_after)
         return response, status
 
+    @app.errorhandler(413)
+    def _too_large(_: Exception) -> tuple[Response, int]:
+        return jsonify(
+            detail={"code": "payload_too_large", "message": "Upload is too large"}
+        ), 413
+
     @app.errorhandler(RequestValidationError)
     def _validation(error: RequestValidationError) -> tuple[Response, int]:
         return jsonify(detail=error.detail), 422

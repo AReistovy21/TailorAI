@@ -1,18 +1,22 @@
 """HTTP route for importing notes from uploaded files."""
 
 import uuid
+from collections.abc import Callable
 from pathlib import PurePosixPath
 from typing import Literal
 
 from flask import Blueprint, Response, current_app, request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ai_settings.service import get_api_key, read_settings
 from app.core.auth.guard import current_user, require_login
+from app.core.crypto import TokenCipher
 from app.core.errors import UnprocessableError
 from app.core.schemas import ApiModel
 from app.db.core import get_core_session
 from app.notes import service
 from app.notes.importer.extract import OcrFn, extract_text
+from app.notes.importer.ocr import guarded
 
 blueprint = Blueprint("notes_import", __name__, url_prefix="/api/lab/notes")
 
@@ -110,17 +114,32 @@ async def _import_one(
     return ImportItem(file_name=filename, note_id=note.id, status="created")
 
 
+async def _user_ocr(session: AsyncSession, user_id: uuid.UUID) -> OcrFn | None:
+    """OCR through the user's configured model; None when none is configured."""
+    cipher: TokenCipher | None = current_app.extensions["credentials_cipher"]
+    prefs = await read_settings(session, cipher, user_id)
+    if not (prefs.provider and prefs.model):
+        return None
+    key = await get_api_key(session, cipher, user_id, prefs.provider)
+    if not key:
+        return None
+    factory: Callable[[str, str, str], OcrFn] = current_app.extensions[
+        "notes_ocr_factory"
+    ]
+    return guarded(factory(prefs.provider, prefs.model, key))
+
+
 @blueprint.post("/import")
 @require_login
 async def import_notes() -> tuple[Response, int]:
     """Import 1 to 20 uploaded files as notes for the current user."""
     source_kind = _validate_source_kind(request.form.get("sourceKind", "upload"))
     uploads = _read_uploaded_files()
-    ocr: OcrFn | None = current_app.extensions.get("notes_ocr")
     user_id = current_user().user_id
     items: list[ImportItem] = []
     failed: list[ImportFailure] = []
     async with get_core_session() as session:
+        ocr = await _user_ocr(session, user_id)
         for filename, data in uploads:
             try:
                 items.append(
