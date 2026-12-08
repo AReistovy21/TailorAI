@@ -21,6 +21,8 @@ from app.core.settings import Settings
 from app.db.core import build_core_sessionmaker
 from app.notes.importer.router import blueprint as notes_import_blueprint
 from app.notes.router import blueprint as notes_blueprint
+from app.tutor.model import build_model
+from app.tutor.router import blueprint as tutor_blueprint
 
 # The one machine this server runs on; jobs of the notes hub always run here.
 LOCAL_MACHINE_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
@@ -71,12 +73,14 @@ def create_app(
     )
     app.extensions["data_dir"] = settings.data_dir
     app.extensions["notes_ocr"] = None
+    app.extensions["tutor_model_factory"] = build_model
     register_error_handlers(app)
     register_cors(app, settings.allowed_origin)
     app.before_request(verify_csrf)
     app.register_blueprint(auth_blueprint)
     app.register_blueprint(jobs_blueprint)
     app.register_blueprint(ai_settings_blueprint)
+    app.register_blueprint(tutor_blueprint)
     app.register_blueprint(notes_blueprint)
     app.register_blueprint(notes_import_blueprint)
     return app
