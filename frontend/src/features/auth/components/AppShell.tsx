@@ -1,4 +1,4 @@
-import { LogOut, Settings, UserCheck } from 'lucide-react';
+import { BookOpen, LogOut, MessageSquare, Settings, Upload, UserCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { LanguageSwitch, useT } from '@/lib/i18n';
@@ -22,12 +22,22 @@ export function AppShell() {
   };
 
   const navItems = [
+    { to: '/notes', label: t.nav.notes, icon: BookOpen },
+    { to: '/notes/import', label: t.nav.noteImport, icon: Upload },
+    { to: '/tutor', label: t.nav.tutor, icon: MessageSquare },
     { to: '/settings', label: t.nav.settings, icon: Settings },
     ...(user?.isAdmin ? [{ to: '/approvals', label: t.nav.approvals, icon: UserCheck }] : []),
   ];
 
-  const isNavActive = (to: string) =>
-    location.pathname === to || location.pathname.startsWith(`${to}/`);
+  const isNavActive = (to: string) => {
+    if (to === '/notes') {
+      return (
+        location.pathname === '/notes' ||
+        (location.pathname.startsWith('/notes/') && !location.pathname.startsWith('/notes/import'))
+      );
+    }
+    return location.pathname === to || location.pathname.startsWith(`${to}/`);
+  };
 
   return (
     <div className="flex min-h-screen flex-col bg-page text-ink md:flex-row">

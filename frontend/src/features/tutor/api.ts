@@ -1,0 +1,175 @@
+import { z } from 'zod';
+import { apiFetch, apiRequest, apiRequestVoid, parseErrorResponse } from '@/lib/http';
+
+export const chatSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Chat = z.infer<typeof chatSchema>;
+
+export const chatListSchema = z.object({
+  items: z.array(chatSchema),
+  total: z.number().int(),
+});
+export type ChatList = z.infer<typeof chatListSchema>;
+
+export const citationSchema = z.object({
+  noteId: z.string(),
+  title: z.string(),
+});
+export type Citation = z.infer<typeof citationSchema>;
+
+export const messageSchema = z.object({
+  id: z.string(),
+  role: z.enum(['user', 'assistant']),
+  content: z.string(),
+  citations: z.array(citationSchema),
+  createdAt: z.string(),
+});
+export type Message = z.infer<typeof messageSchema>;
+
+export const chatDetailSchema = chatSchema.extend({
+  messages: z.array(messageSchema),
+});
+export type ChatDetail = z.infer<typeof chatDetailSchema>;
+
+export async function listChats(limit = 30, offset = 0): Promise<ChatList> {
+  return apiRequest(`/api/lab/tutor/chats?limit=${limit}&offset=${offset}`, chatListSchema, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+}
+
+export async function createChat(title?: string): Promise<Chat> {
+  return apiRequest('/api/lab/tutor/chats', chatSchema, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(title ? { title } : {}),
+  });
+}
+
+export async function getChat(chatId: string): Promise<ChatDetail> {
+  return apiRequest(`/api/lab/tutor/chats/${chatId}`, chatDetailSchema, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+}
+
+export async function deleteChat(chatId: string): Promise<void> {
+  return apiRequestVoid(`/api/lab/tutor/chats/${chatId}`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json' },
+  });
+}
+
+export interface TutorStreamHandlers {
+  onText: (delta: string) => void;
+  onTool: (name: string) => void;
+  onCitation: (citation: Citation) => void;
+  onDone: (messageId: string) => void;
+  onError: (err: { code: string; message: string }) => void;
+}
+
+const textEventSchema = z.object({ delta: z.string() });
+const toolEventSchema = z.object({ name: z.string() });
+const doneEventSchema = z.object({ messageId: z.string() });
+const errorEventSchema = z.object({ code: z.string(), message: z.string() });
+
+function dispatchSseFrame(frame: string, handlers: TutorStreamHandlers): void {
+  const lines = frame.split('\n');
+  let eventName = 'message';
+  const dataLines: string[] = [];
+
+  for (const rawLine of lines) {
+    const line = rawLine.replace(/\r$/, '');
+    if (line.startsWith('event:')) {
+      eventName = line.slice(6).trim();
+    } else if (line.startsWith('data:')) {
+      dataLines.push(line.slice(5).trimStart());
+    }
+  }
+
+  if (dataLines.length === 0) {
+    return;
+  }
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(dataLines.join('\n'));
+  } catch {
+    return;
+  }
+
+  if (eventName === 'text') {
+    const parsed = textEventSchema.safeParse(payload);
+    if (parsed.success) handlers.onText(parsed.data.delta);
+  } else if (eventName === 'tool') {
+    const parsed = toolEventSchema.safeParse(payload);
+    if (parsed.success) handlers.onTool(parsed.data.name);
+  } else if (eventName === 'citation') {
+    const parsed = citationSchema.safeParse(payload);
+    if (parsed.success) handlers.onCitation(parsed.data);
+  } else if (eventName === 'done') {
+    const parsed = doneEventSchema.safeParse(payload);
+    if (parsed.success) handlers.onDone(parsed.data.messageId);
+  } else if (eventName === 'error') {
+    const parsed = errorEventSchema.safeParse(payload);
+    if (parsed.success) handlers.onError(parsed.data);
+  }
+}
+
+export async function sendTutorMessage(
+  chatId: string,
+  content: string,
+  handlers: TutorStreamHandlers,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await apiFetch(`/api/lab/tutor/chats/${chatId}/messages`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+    },
+    body: JSON.stringify({ content }),
+    signal,
+  });
+
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+
+  if (!response.body) {
+    return;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+
+    let boundary = buffer.indexOf('\n\n');
+    while (boundary !== -1) {
+      const frame = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
+      if (frame.trim()) {
+        dispatchSseFrame(frame, handlers);
+      }
+      boundary = buffer.indexOf('\n\n');
+    }
+  }
+
+  const trailing = buffer + decoder.decode();
+  if (trailing.trim()) {
+    dispatchSseFrame(trailing, handlers);
+  }
+}
