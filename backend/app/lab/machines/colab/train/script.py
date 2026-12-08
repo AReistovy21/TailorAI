@@ -467,7 +467,8 @@ def _main() -> None:
         )
         train_dataset = Dataset.from_list(records)
 
-        use_bf16 = has_cuda and torch.cuda.is_bf16_supported()
+        # is_bf16_supported() is True on a T4 through emulation: ask the hardware
+        use_bf16 = has_cuda and torch.cuda.get_device_capability()[0] >= 8
         use_fp16 = has_cuda and not use_bf16
         compute_dtype = (
             torch.bfloat16

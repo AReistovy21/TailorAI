@@ -51,6 +51,7 @@ DOWNLOAD_CHUNK_BYTES: int = 64 * 1024
 PROXY_REFRESH_MARGIN_S: float = 60.0
 DEFAULT_RETRY_SLEEP_S: float = 1.0
 DEFAULT_CONNECTION_RESET_RETRIES: int = 2
+PROXY_PUT_ATTEMPTS: int = 5
 
 _LOOPBACK_HOSTS: frozenset[str] = frozenset({"127.0.0.1", "localhost"})
 _ID_RE: re.Pattern[str] = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
@@ -635,8 +636,9 @@ class HttpColabApi:
         body: bytes,
         accepted_statuses: tuple[int, ...],
     ) -> None:
-        for attempt in range(2):
-            conn = self._get_connection_info(runtime_id, force_refresh=(attempt == 1))
+        refresh = False
+        for attempt in range(PROXY_PUT_ATTEMPTS):
+            conn = self._get_connection_info(runtime_id, force_refresh=refresh)
             proxy_base = self._validated_proxy_base(conn)
             headers = {
                 "X-Colab-Runtime-Proxy-Token": conn.token,
@@ -661,6 +663,7 @@ class HttpColabApi:
                         status,
                         runtime_id,
                     )
+                    refresh = True
                     continue
                 raise _map_http_error(status) from None
             except (
@@ -675,6 +678,10 @@ class HttpColabApi:
                     runtime_id,
                     _safe_exc_label(err),
                 )
+                # A fresh runtime's proxy resets the first connections: wait and retry.
+                if attempt < PROXY_PUT_ATTEMPTS - 1:
+                    self._sleep(self._retry_sleep_s * (attempt + 1))
+                    continue
                 raise ColabUnavailableError() from None
 
             if status in accepted_statuses:
