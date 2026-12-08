@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
+import { TapeProgress } from '@/components/ui/TapeProgress';
 import type { ModelDownloadCreate, ModelDownloadRead } from '@/features/downloads/schemas';
 import type { JobStatus } from '@/features/jobs/api';
 import {
@@ -515,17 +515,17 @@ export function ModelInspectorPanel({
                 {clampedProgress}%
               </span>
             </div>
-            <Progress
+            <TapeProgress
               value={clampedProgress}
               label="Avanzamento download modello"
-              indicatorClassName={
+              tone={
                 downloadPhase === 'error'
-                  ? 'bg-statusDanger'
+                  ? 'danger'
                   : downloadPhase === 'cancelled'
-                    ? 'bg-statusWarning'
+                    ? 'warning'
                     : downloadPhase === 'succeeded'
-                      ? 'bg-statusSuccess'
-                      : 'bg-primary'
+                      ? 'success'
+                      : 'default'
               }
             />
           </div>

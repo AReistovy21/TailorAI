@@ -1,6 +1,6 @@
 import { AlertCircle, CheckCircle2, Clock, Loader2 } from 'lucide-react';
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
+import { TapeProgress, type TapeProgressTone } from '@/components/ui/TapeProgress';
 import type { JobStatus } from '@/features/jobs/api';
 import type { JobStreamError } from '@/features/jobs/hooks/useJobStream';
 import { formatEta, formatSpeed } from '@/lib/format';
@@ -87,11 +87,11 @@ export function JobProgressCard({
   const clampedProgress = Math.min(100, Math.max(0, Math.round(progress)));
   const speedText = formatSpeed(bytesPerSecond, language);
   const etaText = formatEta(etaSeconds, t);
-  const indicatorClassName = isError
-    ? 'bg-statusDanger'
+  const tapeTone: TapeProgressTone = isError
+    ? 'danger'
     : isComplete
-      ? 'bg-statusSuccess'
-      : 'bg-primary';
+      ? 'success'
+      : 'default';
 
   return (
     <section
@@ -152,10 +152,10 @@ export function JobProgressCard({
               {clampedProgress}%
             </span>
           </div>
-          <Progress
+          <TapeProgress
             value={clampedProgress}
             label={t.jobs.progressLabel}
-            indicatorClassName={indicatorClassName}
+            tone={tapeTone}
           />
           {speedText || etaText ? (
             <p className="flex flex-wrap items-center gap-x-2 font-mono text-xs tabular-nums text-accent">

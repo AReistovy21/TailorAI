@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
+import { TapeProgress } from '@/components/ui/TapeProgress';
 import type { ModelDownloadCreate, ModelDownloadRead } from '@/features/downloads/schemas';
 import type { JobStatus } from '@/features/jobs/api';
 import { formatEta, formatSpeed } from '@/lib/format';
@@ -174,7 +174,7 @@ export function WeightDownloadBanner({
                   ) : null}
                 </p>
               </div>
-              <Progress value={clampedProgress} label={t.setup.download.progressLabel} />
+              <TapeProgress value={clampedProgress} label={t.setup.download.progressLabel} />
             </div>
           </div>
 
