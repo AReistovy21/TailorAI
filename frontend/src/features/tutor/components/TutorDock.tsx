@@ -1,0 +1,91 @@
+// Derived from LearnHarness (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness) components/chat.tsx (DockOverlay) and stats-bar.tsx; see NOTICE.md.
+// The bottom dock: one rounded shell holding the composer or, while a question is open, the question card; beneath it the stats row
+// (token count, dictation strip, model pill).
+import { useCallback, useRef, useState } from 'react';
+import { useT } from '@/lib/i18n';
+import type { ModelChoice, QuestionAnswer, TutorQuestion } from '../api';
+import type { AiProvider } from '@/features/settings/aiApi';
+import { useVoiceDictation } from '../hooks/useVoiceDictation';
+import { Composer } from './Composer';
+import { DictationBar } from './DictationBar';
+import { ModelPill } from './ModelPill';
+import { QuestionCard } from './QuestionCard';
+
+/** "12.3k tokens": we know no context window, so there is no denominator. */
+export function formatTokens(tokens: number): string {
+  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1)}M`;
+  if (tokens >= 1000) return `${(tokens / 1000).toFixed(1)}k`;
+  return String(tokens);
+}
+
+interface TutorDockProps {
+  busy: boolean;
+  /** The open question that owns the dock, if any. */
+  question: TutorQuestion | null;
+  onSend: (content: string) => void;
+  onStop: () => void;
+  onSubmitAnswer: (answer: QuestionAnswer) => Promise<void> | void;
+  totalTokens: number;
+  configuredProviders: AiProvider[];
+  selectedModel: ModelChoice | null;
+  onModelChange: (next: ModelChoice) => void;
+}
+
+export function TutorDock({
+  busy,
+  question,
+  onSend,
+  onStop,
+  onSubmitAnswer,
+  totalTokens,
+  configuredProviders,
+  selectedModel,
+  onModelChange,
+}: TutorDockProps) {
+  const t = useT();
+  const [draft, setDraft] = useState('');
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+
+  const appendFinal = useCallback((chunk: string) => {
+    const cur = draftRef.current;
+    setDraft(cur.trim() ? `${cur.trimEnd()} ${chunk}` : chunk);
+  }, []);
+  const voice = useVoiceDictation(appendFinal);
+
+  const send = () => {
+    const content = draft.trim();
+    if (!content || busy) return;
+    if (voice.isRecording) voice.stop();
+    setDraft('');
+    onSend(content);
+  };
+
+  const shown = voice.interimText ? (draft.trim() ? `${draft.trimEnd()} ${voice.interimText}` : voice.interimText) : draft;
+
+  return (
+    <div className="mx-auto w-full max-w-[46rem] px-4">
+      <div data-attachment-composer="" className="overflow-hidden rounded-2xl border bg-card shadow-lg">
+        <div key={question ? `q-${question.id}` : 'composer'} className="dock-variant flow-root">
+          {question ? (
+            <QuestionCard question={question} disabled={busy} onSubmitAnswer={onSubmitAnswer} />
+          ) : (
+            <Composer busy={busy} value={shown} onChange={setDraft} onSend={send} onStop={onStop} autoFocus />
+          )}
+        </div>
+      </div>
+      <div
+        data-testid="stats-bar"
+        className="relative flex items-center justify-between gap-3 px-3 pt-2 text-xs text-muted-foreground"
+      >
+        <span data-testid="token-count" className="flex items-center gap-1.5 tabular-nums">
+          {totalTokens > 0 ? `${formatTokens(totalTokens)} ${t.tutor.tokensSuffix}` : ''}
+        </span>
+        <div className="flex min-w-0 flex-1 items-center justify-center">
+          {question ? null : <DictationBar dictation={voice} disabled={busy} />}
+        </div>
+        <ModelPill configured={configuredProviders} selected={selectedModel} onSelect={onModelChange} />
+      </div>
+    </div>
+  );
+}

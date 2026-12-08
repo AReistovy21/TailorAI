@@ -1,11 +1,22 @@
 import { BookOpen, ClipboardCheck, FilePlus2, MessageSquare, Network, Upload, UserCheck } from 'lucide-react';
 import { useState } from 'react';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { matchPath, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from '@/components/shell/Sidebar';
 import { SidebarProvider } from '@/components/shell/SidebarProvider';
 import { TopBar } from '@/components/shell/TopBar';
+import { TutorSessions } from '@/features/tutor/components/TutorSessions';
+import { TutorChatsProvider, useTutorChats } from '@/features/tutor/TutorChatsContext';
 import { useT } from '@/lib/i18n';
 import { useAuth } from '../useAuth';
+
+/** The top bar title: the open tutor chat's name (serif), else the section name. */
+function ShellTitle({ fallback }: { fallback: string }) {
+  const { pathname } = useLocation();
+  const { chats } = useTutorChats();
+  const chatId = matchPath('/tutor/:chatId', pathname)?.params.chatId;
+  const title = chatId ? chats.find((c) => c.id === chatId)?.title : undefined;
+  return <span className="min-w-0 truncate font-title text-3xl tracking-tight">{title || fallback}</span>;
+}
 
 export function AppShell() {
   const { user, logout } = useAuth();
@@ -41,7 +52,10 @@ export function AppShell() {
     ...(user?.isAdmin ? [{ to: '/approvals', label: t.nav.approvals, icon: UserCheck }] : []),
   ].map((item) => ({ ...item, active: isNavActive(item.to) }));
 
+  const fullBleed = path === '/tutor' || path.startsWith('/tutor/');
+
   return (
+    <TutorChatsProvider>
     <SidebarProvider>
       <div className="flex h-dvh bg-background text-foreground">
         <Sidebar
@@ -54,20 +68,28 @@ export function AppShell() {
           user={user}
           isLoggingOut={isLoggingOut}
           onLogout={() => void handleLogout()}
+          renderSessions={(query) => <TutorSessions query={query} />}
         />
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar>
-            <span className="min-w-0 truncate font-title text-3xl tracking-tight">
-              {entries.find((e) => e.active)?.label ?? (isNavActive('/settings') ? t.nav.settings : t.common.appName)}
-            </span>
+            <ShellTitle
+              fallback={entries.find((e) => e.active)?.label ?? (isNavActive('/settings') ? t.nav.settings : t.common.appName)}
+            />
           </TopBar>
-          <main className="min-h-0 flex-1 overflow-y-auto px-4 py-7 sm:px-8 lg:px-10">
-            <div className="mx-auto max-w-6xl">
+          {fullBleed ? (
+            <main className="min-h-0 flex-1 overflow-hidden">
               <Outlet />
-            </div>
-          </main>
+            </main>
+          ) : (
+            <main className="min-h-0 flex-1 overflow-y-auto px-4 py-7 sm:px-8 lg:px-10">
+              <div className="mx-auto max-w-6xl">
+                <Outlet />
+              </div>
+            </main>
+          )}
         </div>
       </div>
     </SidebarProvider>
+    </TutorChatsProvider>
   );
 }
