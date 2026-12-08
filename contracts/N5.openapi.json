@@ -1,0 +1,53 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "N5 tutor chat", "version": "1.0.0" },
+  "paths": {
+    "/api/lab/tutor/chats": {
+      "get": {
+        "operationId": "listChats",
+        "parameters": [{ "name": "limit", "in": "query", "schema": { "type": "integer" } }, { "name": "offset", "in": "query", "schema": { "type": "integer" } }],
+        "responses": { "200": { "description": "Chats", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChatList" } } } } }
+      },
+      "post": {
+        "operationId": "createChat",
+        "requestBody": { "content": { "application/json": { "schema": { "type": "object", "properties": { "title": { "type": "string", "maxLength": 200 } } } } } },
+        "responses": { "201": { "description": "Created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Chat" } } } } }
+      }
+    },
+    "/api/lab/tutor/chats/{chatId}": {
+      "parameters": [{ "name": "chatId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+      "get": {
+        "operationId": "getChat",
+        "description": "The chat with its visible messages (user and assistant only; tool steps are hidden).",
+        "responses": { "200": { "description": "Chat", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChatDetail" } } } }, "404": { "description": "chat not found" } }
+      },
+      "delete": { "operationId": "deleteChat", "responses": { "204": { "description": "Deleted" }, "404": { "description": "chat not found" } } }
+    },
+    "/api/lab/tutor/chats/{chatId}/messages": {
+      "parameters": [{ "name": "chatId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+      "post": {
+        "operationId": "sendMessage",
+        "description": "Saves the user message and streams the tutor's turn as Server-Sent Events. The client reads the response body with fetch (POST, so not EventSource). The turn is saved only when it ends with done.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["content"], "properties": { "content": { "type": "string", "minLength": 1, "maxLength": 8000 } } } } } },
+        "responses": {
+          "200": {
+            "description": "text/event-stream. Events: text {delta}, tool {name,args} (search_notes or read_note, show as 'searching your notes'), citation {noteId,title}, then done {messageId} or error {code,message}. error codes: too_many_steps, model_failed.",
+            "content": { "text/event-stream": { "schema": { "type": "string" } } }
+          },
+          "404": { "description": "chat not found" },
+          "409": { "description": "ai_not_configured: choose a provider, a model and save its key in the AI settings first" },
+          "422": { "description": "Validation error" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Chat": { "type": "object", "required": ["id", "title", "createdAt", "updatedAt"], "properties": { "id": { "type": "string", "format": "uuid" }, "title": { "type": "string" }, "createdAt": { "type": "string", "format": "date-time" }, "updatedAt": { "type": "string", "format": "date-time" } } },
+      "ChatList": { "type": "object", "required": ["items", "total"], "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/Chat" } }, "total": { "type": "integer" } } },
+      "Citation": { "type": "object", "required": ["noteId", "title"], "properties": { "noteId": { "type": "string", "format": "uuid" }, "title": { "type": "string" } } },
+      "Message": { "type": "object", "required": ["id", "role", "content", "citations", "createdAt"], "properties": { "id": { "type": "string", "format": "uuid" }, "role": { "type": "string", "enum": ["user", "assistant"] }, "content": { "type": "string", "description": "Markdown" }, "citations": { "type": "array", "items": { "$ref": "#/components/schemas/Citation" } }, "createdAt": { "type": "string", "format": "date-time" } } },
+      "ChatDetail": { "allOf": [{ "$ref": "#/components/schemas/Chat" }, { "type": "object", "required": ["messages"], "properties": { "messages": { "type": "array", "items": { "$ref": "#/components/schemas/Message" } } } }] }
+    }
+  }
+}
