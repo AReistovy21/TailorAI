@@ -19,6 +19,7 @@ from app.core.mail import Mailer, build_mailer
 from app.core.sessions import RedisSessionStore, SessionStore
 from app.core.settings import Settings
 from app.db.core import build_core_sessionmaker
+from app.notes.importer.ocr import build_ocr
 from app.notes.importer.router import blueprint as notes_import_blueprint
 from app.notes.router import blueprint as notes_blueprint
 from app.tutor.model import build_model
@@ -72,7 +73,8 @@ def create_app(
         TokenCipher(settings.credentials_key) if settings.credentials_key else None
     )
     app.extensions["data_dir"] = settings.data_dir
-    app.extensions["notes_ocr"] = None
+    app.extensions["notes_ocr_factory"] = build_ocr
+    app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
     app.extensions["tutor_model_factory"] = build_model
     register_error_handlers(app)
     register_cors(app, settings.allowed_origin)
