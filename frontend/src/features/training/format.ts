@@ -6,7 +6,11 @@ import {
 } from '@/features/quantization/format';
 import { getLocale, type Language } from '@/lib/i18n';
 import type { TrainingTranslations } from './i18n';
-import { trainingDoneLogSchema, trainingStepLogSchema } from './schemas';
+import {
+  trainingDoneLogSchema,
+  trainingElapsedLogSchema,
+  trainingStepLogSchema,
+} from './schemas';
 
 export { formatArtifactDate, formatBytes, formatDurationSeconds, shortenHashCompact };
 
@@ -24,9 +28,37 @@ export type ParsedTrainingLog =
       finalLoss: number | null;
     }
   | {
+      kind: 'elapsed';
+      elapsed: number;
+    }
+  | {
       kind: 'raw';
       text: string;
     };
+
+export function formatElapsedCompact(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  if (hours > 0) {
+    return `${hours}h ${String(minutes).padStart(2, '0')}m`;
+  }
+  if (minutes > 0) {
+    return `${minutes}m ${String(secs).padStart(2, '0')}s`;
+  }
+  return `${secs}s`;
+}
+
+export function extractLatestElapsedSeconds(logs: readonly { line: string }[]): number | null {
+  for (let i = logs.length - 1; i >= 0; i -= 1) {
+    const parsed = parseTrainingLogLine(logs[i]!.line);
+    if (parsed.kind === 'elapsed') {
+      return parsed.elapsed;
+    }
+  }
+  return null;
+}
 
 export function parseTrainingLogLine(line: string): ParsedTrainingLog {
   const trimmed = line.trim();
@@ -42,6 +74,10 @@ export function parseTrainingLogLine(line: string): ParsedTrainingLog {
     const doneResult = trainingDoneLogSchema.safeParse(parsed);
     if (doneResult.success) {
       return { kind: 'done', ...doneResult.data.done };
+    }
+    const elapsedResult = trainingElapsedLogSchema.safeParse(parsed);
+    if (elapsedResult.success) {
+      return { kind: 'elapsed', elapsed: elapsedResult.data.elapsed };
     }
     return { kind: 'raw', text: line };
   } catch {
@@ -63,6 +99,9 @@ export function formatTrainingLogLine(line: string, tt: TrainingTranslations): s
       return `${base} · ${tt.job.finalLossLabel} ${parsed.finalLoss.toFixed(4)}`;
     }
     return base;
+  }
+  if (parsed.kind === 'elapsed') {
+    return `${tt.job.elapsedLabel}: ${formatElapsedCompact(parsed.elapsed)}`;
   }
   return parsed.text;
 }

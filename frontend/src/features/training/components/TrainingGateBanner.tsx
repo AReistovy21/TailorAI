@@ -3,6 +3,7 @@ import { GLASS_INSET_CLASS, GlassPanel } from '@/components/ui/GlassPanel';
 import { StatusPill } from '@/components/ui/StatusPill';
 import type { Machine } from '@/features/machines/schemas';
 import { cn } from '@/lib/utils';
+import { COLAB_MACHINE_ID } from '../constants';
 import { formatVramGb } from '../format';
 import type { GateLoadStatus, TrainingErrorState } from '../hooks/useTrainingSetup';
 import { useTrainingT } from '../i18n';
@@ -11,6 +12,7 @@ import type { TrainingGate } from '../schemas';
 export interface TrainingGateBannerProps {
   machines: Machine[];
   machinesAvailable: boolean;
+  colabConnected?: boolean;
   selectedMachineId: string;
   onMachineChange: (machineId: string) => void;
   gateStatus: GateLoadStatus;
@@ -74,6 +76,7 @@ function GateMethodCard({
 export function TrainingGateBanner({
   machines,
   machinesAvailable,
+  colabConnected = false,
   selectedMachineId,
   onMachineChange,
   gateStatus,
@@ -83,6 +86,8 @@ export function TrainingGateBanner({
   onRetry,
 }: TrainingGateBannerProps) {
   const { t, tt } = useTrainingT();
+  const isColabSelected = colabConnected && selectedMachineId === COLAB_MACHINE_ID;
+  const hasAnyMachine = machinesAvailable || colabConnected;
 
   return (
     <GlassPanel aria-labelledby="training-gate-heading" className="space-y-4">
@@ -106,7 +111,7 @@ export function TrainingGateBanner({
           </label>
           <select
             id="training-gate-machine"
-            disabled={!machinesAvailable}
+            disabled={!hasAnyMachine}
             value={selectedMachineId}
             onChange={(event) => onMachineChange(event.target.value)}
             className={cn(
@@ -115,12 +120,17 @@ export function TrainingGateBanner({
             )}
             style={{ backgroundColor: '#0e0f12', color: '#f4f4f5' }}
           >
-            {machinesAvailable ? (
-              machines.map((machine) => (
-                <option key={machine.id} value={machine.id}>
-                  {machine.isLocal ? tt.gate.localMachineOption : machine.name}
-                </option>
-              ))
+            {hasAnyMachine ? (
+              <>
+                {machines.map((machine) => (
+                  <option key={machine.id} value={machine.id}>
+                    {machine.isLocal ? tt.gate.localMachineOption : machine.name}
+                  </option>
+                ))}
+                {colabConnected && !machines.some((m) => m.id === COLAB_MACHINE_ID) ? (
+                  <option value={COLAB_MACHINE_ID}>{tt.gate.colabMachineOption}</option>
+                ) : null}
+              </>
             ) : (
               <option value="">{tt.gate.localMachineOption}</option>
             )}
@@ -128,13 +138,19 @@ export function TrainingGateBanner({
         </div>
       </div>
 
-      {gateStatus === 'loading' ? (
+      {isColabSelected ? (
+        <div className={cn(GLASS_INSET_CLASS, 'px-4 py-3 text-xs text-muted')}>
+          {tt.gate.colabGateSkipped}
+        </div>
+      ) : null}
+
+      {!isColabSelected && gateStatus === 'loading' ? (
         <div className={cn(GLASS_INSET_CLASS, 'px-4 py-3 text-xs text-muted')}>
           {tt.gate.loading}
         </div>
       ) : null}
 
-      {gateStatus === 'error' && gateError ? (
+      {!isColabSelected && gateStatus === 'error' && gateError ? (
         <div
           role="alert"
           className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-bannerErrorBorder bg-bannerErrorBg p-4 text-xs text-bannerErrorTitle"
@@ -164,7 +180,7 @@ export function TrainingGateBanner({
         </div>
       ) : null}
 
-      {gateStatus === 'ready' && qloraGate && lora16Gate ? (
+      {!isColabSelected && gateStatus === 'ready' && qloraGate && lora16Gate ? (
         <div className="grid gap-3 md:grid-cols-2">
           <GateMethodCard
             title={tt.gate.qloraTitle}

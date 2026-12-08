@@ -28,6 +28,7 @@ export interface UseQuantizationJobResult {
   cancelledLocally: boolean;
   cancelError: string | null;
   submitError: QuantizationSubmitError | null;
+  submitAttempt: number;
   validationErrors: ValidationErrorItem[];
   stream: UseJobStreamResult;
   submitRecipe: (input: QuantizationCreate) => Promise<void>;
@@ -58,6 +59,7 @@ export function useQuantizationJob(
     error: unknown;
     forbidden: boolean;
   }>({ hasError: false, error: null, forbidden: false });
+  const [submitAttempt, setSubmitAttempt] = useState(0);
   const [validationErrors, setValidationErrors] = useState<ValidationErrorItem[]>([]);
 
   const stream = useJobStream(activeJobId);
@@ -94,6 +96,7 @@ export function useQuantizationJob(
   const submitRecipe = useCallback(
     async (input: QuantizationCreate) => {
       setIsSubmitting(true);
+      setSubmitAttempt((prev) => prev + 1);
       setRawSubmitError({ hasError: false, error: null, forbidden: false });
       setRawCancelError({ hasError: false, error: null, forbidden: false });
       setValidationErrors([]);
@@ -222,6 +225,7 @@ export function useQuantizationJob(
     cancelledLocally,
     cancelError,
     submitError,
+    submitAttempt,
     validationErrors,
     stream,
     submitRecipe,

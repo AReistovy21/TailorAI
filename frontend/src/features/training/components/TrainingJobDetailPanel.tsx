@@ -1,4 +1,4 @@
-import { AlertCircle, Check, Copy, Package, Terminal, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Check, Clock, Copy, Package, Terminal, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { GLASS_INSET_CLASS, GlassPanel } from '@/components/ui/GlassPanel';
@@ -8,9 +8,16 @@ import { useJobStream, type UseJobStreamResult } from '@/features/jobs/hooks/use
 import type { Artifact } from '@/features/quantization/schemas';
 import { cn } from '@/lib/utils';
 import {
+  COLAB_LONG_RUN_CRITICAL_SECONDS,
+  COLAB_LONG_RUN_WARNING_SECONDS,
+  COLAB_MACHINE_ID,
+} from '../constants';
+import {
+  extractLatestElapsedSeconds,
   formatArtifactDate,
   formatBytes,
   formatDurationSeconds,
+  formatElapsedCompact,
   formatLoss,
   formatTrainingLogLine,
   shortenHashCompact,
@@ -18,12 +25,13 @@ import {
 import type { ActiveTrainingJobMeta } from '../hooks/useTrainingJob';
 import type { RunDetailStatus } from '../hooks/useTrainingRuns';
 import type { TrainingErrorState } from '../hooks/useTrainingSetup';
-import { useTrainingT } from '../i18n';
+import { resolveTrainingErrorCodeMessage, useTrainingT } from '../i18n';
 import type { TrainingRun } from '../schemas';
 
 export interface TrainingJobDetailPanelProps {
   jobId: string | null;
   jobMeta: ActiveTrainingJobMeta | null;
+  activeRun?: TrainingRun | null;
   stream: UseJobStreamResult;
   isCancelling: boolean;
   cancelledLocally: boolean;
@@ -180,6 +188,7 @@ function AdapterArtifactCard({
 export function TrainingJobDetailPanel({
   jobId,
   jobMeta,
+  activeRun = null,
   stream,
   isCancelling,
   cancelledLocally,
@@ -198,6 +207,35 @@ export function TrainingJobDetailPanel({
     jobId !== null &&
     !cancelledLocally &&
     (effectiveStatus === 'queued' || effectiveStatus === 'running');
+  const matchedRun = activeRun ?? (selectedRun && selectedRun.jobId === jobId ? selectedRun : null);
+  const resolvedStreamError = stream.error
+    ? (() => {
+        const effectiveCode = stream.error.code ?? matchedRun?.errorCode ?? null;
+        const knownMessage = resolveTrainingErrorCodeMessage(effectiveCode, t, tt, null);
+        const isGenericStreamMsg =
+          stream.error.message === t.jobs.genericError || !stream.error.code;
+        const effectiveMessage =
+          knownMessage ??
+          (isGenericStreamMsg && matchedRun?.message
+            ? matchedRun.message
+            : stream.error.message);
+        return {
+          code: effectiveCode,
+          message: effectiveMessage,
+        };
+      })()
+    : null;
+  const isActiveJobLive = effectiveStatus === 'queued' || effectiveStatus === 'running';
+  const runMachineId = jobMeta?.machineId ?? matchedRun?.machineId;
+  const isColabRun = runMachineId === COLAB_MACHINE_ID;
+  const elapsedSeconds = extractLatestElapsedSeconds(stream.logs);
+  const showColabElapsedPanel = elapsedSeconds !== null && isColabRun && isActiveJobLive;
+  const isCriticalElapsed =
+    showColabElapsedPanel && elapsedSeconds >= COLAB_LONG_RUN_CRITICAL_SECONDS;
+  const isWarningElapsed =
+    showColabElapsedPanel &&
+    !isCriticalElapsed &&
+    elapsedSeconds >= COLAB_LONG_RUN_WARNING_SECONDS;
 
   return (
     <div className="space-y-4">
@@ -234,12 +272,48 @@ export function TrainingJobDetailPanel({
           message={stream.message}
           bytesPerSecond={stream.bytesPerSecond}
           etaSeconds={stream.etaSeconds}
-          error={stream.error}
+          error={resolvedStreamError}
           isLoading={stream.isLoading}
           isComplete={stream.isComplete}
           isError={stream.isError}
           isEmpty={stream.isEmpty}
         />
+
+        {showColabElapsedPanel ? (
+          <GlassPanel className="space-y-2.5 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-medium text-muted">
+                <Clock className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                <span>{tt.job.elapsedLabel}</span>
+              </span>
+              <span className="font-mono font-semibold tabular-nums text-ink">
+                {formatElapsedCompact(elapsedSeconds)}
+              </span>
+            </div>
+            <p className="text-xs text-muted">{tt.job.colabSessionNote}</p>
+            {isCriticalElapsed ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-[14px] border border-bannerErrorBorder bg-bannerErrorBg px-3.5 py-2.5 text-xs text-bannerErrorTitle"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />
+                <span className="font-medium text-ink">{tt.job.colabWarning4h}</span>
+              </div>
+            ) : isWarningElapsed ? (
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex items-start gap-2 rounded-[14px] border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200"
+              >
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-amber-300"
+                  aria-hidden="true"
+                />
+                <span className="font-medium">{tt.job.colabWarning2h}</span>
+              </div>
+            ) : null}
+          </GlassPanel>
+        ) : null}
 
         {cancelError ? (
           <div
@@ -413,7 +487,14 @@ export function TrainingJobDetailPanel({
                   {selectedRun.errorCode}:
                 </code>
               ) : null}
-              <span className="break-words">{selectedRun.message}</span>
+              <span className="break-words">
+                {resolveTrainingErrorCodeMessage(
+                  selectedRun.errorCode,
+                  t,
+                  tt,
+                  selectedRun.message,
+                )}
+              </span>
             </div>
           ) : null}
 

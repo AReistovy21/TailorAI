@@ -1,7 +1,9 @@
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ColabErrorToast } from '@/components/ui/ColabErrorToast';
 import { GlassPanel } from '@/components/ui/GlassPanel';
+import { useColabErrorNotification } from '@/features/machines/hooks/useColabErrorNotification';
 import { useTrainingDatasets } from '../hooks/useTrainingDatasets';
 import { useTrainingJob } from '../hooks/useTrainingJob';
 import { useTrainingRuns } from '../hooks/useTrainingRuns';
@@ -29,6 +31,15 @@ export function TrainingPage() {
   }, [resetRunsAndRefresh, refreshArtifacts]);
 
   const job = useTrainingJob(handleJobFinished);
+  const activeRun = runsState.runs.find((run) => run.jobId === job.activeJobId) ?? null;
+  const colabToast = useColabErrorNotification({
+    submitErrorCode: job.submitError?.code,
+    submitAttempt: job.submitAttempt,
+    streamErrorCode: job.stream.error?.code,
+    runErrorCode: activeRun?.errorCode,
+    jobId: job.activeJobId,
+    runId: activeRun?.id,
+  });
 
   const handleImportDataset = useCallback(
     async (input: { file: File; name?: string }) => {
@@ -51,6 +62,7 @@ export function TrainingPage() {
     job.stream.status !== 'cancelled';
 
   const hasFolders = setup.loadStatus === 'ready' && setup.folderDownloads.length > 0;
+  const showRunForm = hasFolders || setup.colabConnected;
 
   return (
     <section className="relative min-h-[calc(100vh-4rem)] overflow-hidden">
@@ -68,6 +80,13 @@ export function TrainingPage() {
           </h1>
           <p className="mt-1 text-sm text-muted">{tt.page.subtitle}</p>
         </header>
+
+        <ColabErrorToast
+          message={colabToast.notification?.message ?? null}
+          code={colabToast.notification?.code ?? null}
+          onDismiss={colabToast.dismiss}
+          dismissAriaLabel={t.machines.colab.dismissToastAria}
+        />
 
         {setup.loadStatus === 'loading' ? (
           <GlassPanel className="text-sm text-muted">{tt.page.loadingSetup}</GlassPanel>
@@ -106,6 +125,7 @@ export function TrainingPage() {
           <TrainingGateBanner
             machines={setup.machines}
             machinesAvailable={setup.machinesAvailable}
+            colabConnected={setup.colabConnected}
             selectedMachineId={setup.selectedMachineId}
             onMachineChange={setup.setSelectedMachineId}
             gateStatus={setup.gateStatus}
@@ -132,7 +152,7 @@ export function TrainingPage() {
           onRetry={datasetsState.refresh}
         />
 
-        {setup.loadStatus === 'ready' && !hasFolders ? (
+        {setup.loadStatus === 'ready' && !showRunForm ? (
           <GlassPanel className="space-y-3">
             <div className="space-y-1">
               <h2 className="text-[17px] font-semibold tracking-tight text-ink">
@@ -150,7 +170,7 @@ export function TrainingPage() {
         ) : null}
 
         <div className="grid gap-6 lg:grid-cols-12">
-          {hasFolders ? (
+          {showRunForm ? (
             <div className="lg:col-span-5">
               <TrainingRunForm
                 folderDownloads={setup.folderDownloads}
@@ -158,6 +178,9 @@ export function TrainingPage() {
                 preferredDatasetId={preferredDatasetId}
                 machines={setup.machines}
                 machinesAvailable={setup.machinesAvailable}
+                colabConnected={setup.colabConnected}
+                onColabNotConnected={setup.markColabNotConnected}
+                targets={setup.targets}
                 selectedMachineId={setup.selectedMachineId}
                 onMachineChange={setup.setSelectedMachineId}
                 qloraGate={setup.qloraGate}
@@ -171,10 +194,11 @@ export function TrainingPage() {
             </div>
           ) : null}
 
-          <div className={`space-y-6 ${hasFolders ? 'lg:col-span-7' : 'lg:col-span-12'}`}>
+          <div className={`space-y-6 ${showRunForm ? 'lg:col-span-7' : 'lg:col-span-12'}`}>
             <TrainingJobDetailPanel
               jobId={job.activeJobId}
               jobMeta={job.activeJobMeta}
+              activeRun={activeRun}
               stream={job.stream}
               isCancelling={job.isCancelling}
               cancelledLocally={job.cancelledLocally}

@@ -1668,7 +1668,11 @@ export const en: TranslationDictionary = {
       recipe_not_supported_on_colab:
         'This recipe is not supported on Colab: use plain GGUF (Q4_K_M, Q5_K_M, Q6_K, Q8_0) with no calibration or tensor overrides.',
       colab_quota_error:
-        "Colab isn't granting this GPU right now: retry or pick another one",
+        'Google Colab has no free GPU right now, or you already have a runtime open (close it in Colab and retry).',
+      colab_unavailable:
+        'Google Colab has no free GPU right now, or you already have a runtime open (close it in Colab and retry).',
+      colab_auth_error: 'Reconnect your Google account in Providers.',
+      colab_not_found: 'Google Colab runtime was not found: retry starting the job.',
     },
   },
 };

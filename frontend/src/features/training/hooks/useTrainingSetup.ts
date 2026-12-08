@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { listAllModelDownloads } from '@/features/downloads/api';
 import type { ModelDownloadRead } from '@/features/downloads/schemas';
-import { listMachines } from '@/features/machines/api';
-import type { Machine } from '@/features/machines/schemas';
+import { listMachines, listMachineTargets } from '@/features/machines/api';
+import { useColabOAuth } from '@/features/machines/hooks/useColabOAuth';
+import type { Machine, MachineTarget } from '@/features/machines/schemas';
 import { listArtifacts } from '@/features/quantization/api';
 import type { Artifact } from '@/features/quantization/schemas';
 import { ApiError } from '@/lib/http';
 import { getTrainingGate } from '../api';
+import { COLAB_MACHINE_ID } from '../constants';
 import { mapTrainingErrorMessage, useTrainingT } from '../i18n';
 import type { TrainingGate } from '../schemas';
 
@@ -26,6 +28,9 @@ export interface UseTrainingSetupResult {
   folderDownloads: ModelDownloadRead[];
   machines: Machine[];
   machinesAvailable: boolean;
+  targets: MachineTarget[];
+  colabConnected: boolean;
+  markColabNotConnected: () => void;
   selectedMachineId: string;
   setSelectedMachineId: (machineId: string) => void;
   gateStatus: GateLoadStatus;
@@ -97,12 +102,14 @@ export function useTrainingSetup(): UseTrainingSetupResult {
   const navigate = useNavigate();
   const location = useLocation();
   const { t, tt } = useTrainingT();
+  const colabOAuth = useColabOAuth();
 
   const [loadStatus, setLoadStatus] = useState<SetupLoadStatus>('loading');
   const [rawLoadError, setRawLoadError] = useState<RawErrorSource>(EMPTY_RAW_ERROR);
   const [folderDownloads, setFolderDownloads] = useState<ModelDownloadRead[]>([]);
   const [machines, setMachines] = useState<Machine[]>([]);
   const [machinesAvailable, setMachinesAvailable] = useState(false);
+  const [targets, setTargets] = useState<MachineTarget[]>([]);
   const [selectedMachineId, setSelectedMachineId] = useState('');
   const [artifactsById, setArtifactsById] = useState<Record<string, Artifact>>({});
 
@@ -148,10 +155,18 @@ export function useTrainingSetup(): UseTrainingSetupResult {
         return null;
       });
 
-      const [downloadsRes, machinesRes, artifactsRes] = await Promise.all([
+      const targetsPromise = listMachineTargets('lora').catch((err: unknown) => {
+        if (err instanceof ApiError && err.status === 401) {
+          throw err;
+        }
+        return null;
+      });
+
+      const [downloadsRes, machinesRes, artifactsRes, targetsRes] = await Promise.all([
         listAllModelDownloads(),
         machinesPromise,
         artifactsPromise,
+        targetsPromise,
       ]);
 
       if (setupReqRef.current !== requestId) {
@@ -160,11 +175,20 @@ export function useTrainingSetup(): UseTrainingSetupResult {
 
       setFolderDownloads(deduplicateFolderDownloads(downloadsRes.items));
 
+      if (targetsRes) {
+        setTargets(targetsRes.items);
+      } else {
+        setTargets([]);
+      }
+
       if (machinesRes && machinesRes.items.length > 0) {
         setMachines(machinesRes.items);
         setMachinesAvailable(true);
         setSelectedMachineId((prev) => {
-          if (prev && machinesRes.items.some((m) => m.id === prev)) {
+          if (
+            prev &&
+            (prev === COLAB_MACHINE_ID || machinesRes.items.some((m) => m.id === prev))
+          ) {
             return prev;
           }
           const local = machinesRes.items.find((m) => m.isLocal);
@@ -173,7 +197,7 @@ export function useTrainingSetup(): UseTrainingSetupResult {
       } else {
         setMachines([]);
         setMachinesAvailable(false);
-        setSelectedMachineId('');
+        setSelectedMachineId((prev) => (prev === COLAB_MACHINE_ID ? prev : ''));
       }
 
       if (artifactsRes) {
@@ -202,8 +226,28 @@ export function useTrainingSetup(): UseTrainingSetupResult {
     void reloadSetup();
   }, [reloadSetup]);
 
+  const colabConnected = colabOAuth.status === 'connected';
+
+  useEffect(() => {
+    if (colabOAuth.status === 'loading' || colabConnected) {
+      return;
+    }
+    if (selectedMachineId === COLAB_MACHINE_ID) {
+      const local = machines.find((m) => m.isLocal);
+      setSelectedMachineId(local?.id ?? machines[0]?.id ?? '');
+    }
+  }, [colabOAuth.status, colabConnected, selectedMachineId, machines]);
+
   const reloadGate = useCallback(async () => {
     if (loadStatus !== 'ready') {
+      return;
+    }
+    if (selectedMachineId === COLAB_MACHINE_ID) {
+      gateReqRef.current += 1;
+      setQloraGate(null);
+      setLora16Gate(null);
+      setRawGateError(EMPTY_RAW_ERROR);
+      setGateStatus('ready');
       return;
     }
     const requestId = ++gateReqRef.current;
@@ -261,6 +305,9 @@ export function useTrainingSetup(): UseTrainingSetupResult {
     folderDownloads,
     machines,
     machinesAvailable,
+    targets,
+    colabConnected,
+    markColabNotConnected: colabOAuth.markNotConnected,
     selectedMachineId,
     setSelectedMachineId,
     gateStatus,

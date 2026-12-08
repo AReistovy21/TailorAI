@@ -17,6 +17,8 @@ export interface TrainingTranslations {
     subtitle: string;
     machineLabel: string;
     localMachineOption: string;
+    colabMachineOption: string;
+    colabGateSkipped: string;
     loading: string;
     errorFallback: string;
     allowedPill: string;
@@ -63,10 +65,16 @@ export interface TrainingTranslations {
     heading: string;
     subtitle: string;
     baseModelLabel: string;
+    colabBaseModelLabel: string;
+    colabBaseModelPlaceholder: string;
+    colabBaseModelHint: string;
+    localFoldersDisabledLabel: string;
     datasetLabel: string;
     noDatasetOption: string;
     machineLabel: string;
     localMachineOption: string;
+    colabMachineOption: string;
+    connectColabLink: string;
     methodLabel: string;
     methodQlora: string;
     methodLora16: string;
@@ -87,6 +95,7 @@ export interface TrainingTranslations {
     errorCodeLabel: string;
     validation: {
       baseModelRequired: string;
+      baseModelColabRepo: string;
       datasetRequired: string;
       methodRequired: string;
       rankInt: string;
@@ -127,6 +136,10 @@ export interface TrainingTranslations {
     doneStepsLabel: string;
     finalLossLabel: string;
     errorCodeLabel: string;
+    elapsedLabel: string;
+    colabSessionNote: string;
+    colabWarning2h: string;
+    colabWarning4h: string;
   };
   runs: {
     heading: string;
@@ -179,6 +192,14 @@ export interface TrainingTranslations {
     alpha_rank_invalid: string;
     training_failed: string;
     interrupted: string;
+    colab_not_connected: string;
+    colab_unavailable: string;
+    colab_quota_error: string;
+    colab_auth_error: string;
+    colab_not_found: string;
+    machine_offline: string;
+    base_model_not_supported_on_colab: string;
+    job_type_not_supported_on_machine: string;
   };
 }
 
@@ -199,6 +220,8 @@ const itTraining: TrainingTranslations = {
     subtitle: 'Controllo locale dei requisiti minimi di memoria per QLoRA (4-bit) e LoRA 16-bit.',
     machineLabel: 'Macchina',
     localMachineOption: 'Macchina locale',
+    colabMachineOption: 'Google Colab',
+    colabGateSkipped: 'Il gate hardware locale non si applica a Google Colab.',
     loading: 'Verifica dei requisiti hardware in corso…',
     errorFallback: 'Impossibile verificare i requisiti hardware per questa macchina.',
     allowedPill: 'Consentito',
@@ -246,10 +269,17 @@ const itTraining: TrainingTranslations = {
     heading: 'Nuovo addestramento',
     subtitle: 'Configura il modello base, il dataset e gli iperparametri LoRA o QLoRA.',
     baseModelLabel: 'Modello base (cartella)',
+    colabBaseModelLabel: 'Modello base (ID repository Hugging Face)',
+    colabBaseModelPlaceholder: 'es. Qwen/Qwen2.5-1.5B…',
+    colabBaseModelHint:
+      'Su Colab il modello base deve essere un repository pubblico Hugging Face (org/name). I modelli in cartella locale sono disabilitati.',
+    localFoldersDisabledLabel: 'Modelli locali (disabilitati su Colab)',
     datasetLabel: 'Dataset',
     noDatasetOption: 'Nessun dataset disponibile',
     machineLabel: 'Macchina di destinazione',
     localMachineOption: 'Macchina locale',
+    colabMachineOption: 'Google Colab',
+    connectColabLink: 'Collega Google Colab',
     methodLabel: 'Metodo',
     methodQlora: 'QLoRA (4-bit)',
     methodLora16: 'LoRA 16-bit',
@@ -270,6 +300,7 @@ const itTraining: TrainingTranslations = {
     errorCodeLabel: 'Codice errore',
     validation: {
       baseModelRequired: 'Seleziona un modello base.',
+      baseModelColabRepo: 'Inserisci un ID repository Hugging Face pubblico valido (org/name).',
       datasetRequired: 'Seleziona o importa un dataset.',
       methodRequired: 'Seleziona un metodo di addestramento.',
       rankInt: 'Il rank deve essere un numero intero.',
@@ -311,6 +342,13 @@ const itTraining: TrainingTranslations = {
     doneStepsLabel: 'Completato in',
     finalLossLabel: 'Loss finale',
     errorCodeLabel: 'Codice errore',
+    elapsedLabel: 'Tempo trascorso',
+    colabSessionNote:
+      'I runtime Colab si disconnettono dopo alcune ore e si applica un costo di calcolo (le unità esatte non sono esposte da Colab).',
+    colabWarning2h:
+      'Avviso durata (2+ ore): il runtime Colab potrebbe disconnettersi presto.',
+    colabWarning4h:
+      'Avviso critico (4+ ore): rischio elevato di disconnessione imminente del runtime Colab e costi aggiuntivi.',
   },
   runs: {
     heading: 'Cronologia esecuzioni',
@@ -364,6 +402,18 @@ const itTraining: TrainingTranslations = {
     alpha_rank_invalid: 'Alpha non può superare 8 volte il rank.',
     training_failed: 'L’addestramento è fallito durante l’esecuzione.',
     interrupted: 'L’esecuzione è stata interrotta prima del completamento.',
+    colab_not_connected: 'Google Colab non è collegato.',
+    colab_unavailable:
+      'Google Colab non ha GPU libere al momento, oppure hai già un runtime aperto (chiudilo in Colab e riprova).',
+    colab_quota_error:
+      'Google Colab non ha GPU libere al momento, oppure hai già un runtime aperto (chiudilo in Colab e riprova).',
+    colab_auth_error: 'Ricollega il tuo account Google in Provider.',
+    colab_not_found: 'Runtime Google Colab non trovato: riprova ad avviare il lavoro.',
+    machine_offline: 'La macchina selezionata non è in linea.',
+    base_model_not_supported_on_colab:
+      'Su Colab è supportato solo un repository pubblico Hugging Face (org/name).',
+    job_type_not_supported_on_machine:
+      'Questo tipo di lavoro non è supportato sulla macchina selezionata.',
   },
 };
 
@@ -384,6 +434,8 @@ const enTraining: TrainingTranslations = {
     subtitle: 'Local check of minimum memory requirements for QLoRA (4-bit) and 16-bit LoRA.',
     machineLabel: 'Machine',
     localMachineOption: 'Local machine',
+    colabMachineOption: 'Google Colab',
+    colabGateSkipped: 'The local hardware gate does not apply to Google Colab.',
     loading: 'Checking hardware eligibility…',
     errorFallback: 'Unable to check hardware eligibility for this machine.',
     allowedPill: 'Allowed',
@@ -431,10 +483,17 @@ const enTraining: TrainingTranslations = {
     heading: 'Start Training Run',
     subtitle: 'Configure the base model, dataset, and LoRA or QLoRA hyperparameters.',
     baseModelLabel: 'Base model (folder)',
+    colabBaseModelLabel: 'Base model (Hugging Face repo id)',
+    colabBaseModelPlaceholder: 'e.g. Qwen/Qwen2.5-1.5B…',
+    colabBaseModelHint:
+      'On Colab the base model must be a public Hugging Face repo id (org/name). Local-folder models are disabled.',
+    localFoldersDisabledLabel: 'Local-folder models (disabled on Colab)',
     datasetLabel: 'Dataset',
     noDatasetOption: 'No dataset available',
     machineLabel: 'Target machine',
     localMachineOption: 'Local machine',
+    colabMachineOption: 'Google Colab',
+    connectColabLink: 'Connect Google Colab',
     methodLabel: 'Method',
     methodQlora: 'QLoRA (4-bit)',
     methodLora16: 'LoRA 16-bit',
@@ -455,6 +514,7 @@ const enTraining: TrainingTranslations = {
     errorCodeLabel: 'Error code',
     validation: {
       baseModelRequired: 'Select a base model.',
+      baseModelColabRepo: 'Enter a valid public Hugging Face repo id (org/name).',
       datasetRequired: 'Select or import a dataset.',
       methodRequired: 'Select a training method.',
       rankInt: 'Rank must be an integer.',
@@ -496,6 +556,12 @@ const enTraining: TrainingTranslations = {
     doneStepsLabel: 'Completed in',
     finalLossLabel: 'Final loss',
     errorCodeLabel: 'Error code',
+    elapsedLabel: 'Elapsed time',
+    colabSessionNote:
+      'Colab runtimes disconnect after some hours and a compute cost applies (exact compute units are not exposed by Colab).',
+    colabWarning2h: 'Long-run warning (2+ hours): the runtime may disconnect soon.',
+    colabWarning4h:
+      'Critical warning (4+ hours): high risk that the Colab runtime disconnects imminently and additional cost applies.',
   },
   runs: {
     heading: 'Training Runs History',
@@ -549,6 +615,18 @@ const enTraining: TrainingTranslations = {
     alpha_rank_invalid: 'Alpha cannot exceed 8 times the rank.',
     training_failed: 'Training failed during execution.',
     interrupted: 'Training was interrupted before completion.',
+    colab_not_connected: 'Google Colab is not connected.',
+    colab_unavailable:
+      'Google Colab has no free GPU right now, or you already have a runtime open (close it in Colab and retry).',
+    colab_quota_error:
+      'Google Colab has no free GPU right now, or you already have a runtime open (close it in Colab and retry).',
+    colab_auth_error: 'Reconnect your Google account in Providers.',
+    colab_not_found: 'Google Colab runtime was not found: retry starting the job.',
+    machine_offline: 'The selected machine is offline.',
+    base_model_not_supported_on_colab:
+      'Only a public Hugging Face repo id (org/name) is supported on Colab.',
+    job_type_not_supported_on_machine:
+      'This job type is not supported on the selected machine.',
   },
 };
 
@@ -572,6 +650,25 @@ export function useTrainingT(): {
     t,
     tt: getTrainingTranslations(language),
   };
+}
+
+export function resolveTrainingErrorCodeMessage(
+  code: string | null | undefined,
+  t: TranslationDictionary,
+  tt: TrainingTranslations,
+  fallback: string | null = null,
+): string | null {
+  if (code) {
+    const trainingCodes: Record<string, string> = tt.errors;
+    if (Object.prototype.hasOwnProperty.call(trainingCodes, code)) {
+      return trainingCodes[code] ?? fallback;
+    }
+    const globalCodes: Record<string, string> = t.errors.codes;
+    if (Object.prototype.hasOwnProperty.call(globalCodes, code)) {
+      return globalCodes[code] ?? fallback;
+    }
+  }
+  return fallback;
 }
 
 export function mapTrainingErrorMessage(

@@ -1594,6 +1594,9 @@ export interface TranslationDictionary {
       colab_oauth_not_configured: string;
       recipe_not_supported_on_colab: string;
       colab_quota_error: string;
+      colab_unavailable: string;
+      colab_auth_error: string;
+      colab_not_found: string;
     };
   };
 }
@@ -3286,7 +3289,11 @@ export const it: TranslationDictionary = {
       recipe_not_supported_on_colab:
         'Questa ricetta non è supportata su Colab: usa GGUF standard (Q4_K_M, Q5_K_M, Q6_K, Q8_0) senza calibrazione né override dei tensori.',
       colab_quota_error:
-        "Colab non ti concede questa GPU ora: riprova o scegline un'altra",
+        'Google Colab non ha GPU libere al momento, oppure hai già un runtime aperto (chiudilo in Colab e riprova).',
+      colab_unavailable:
+        'Google Colab non ha GPU libere al momento, oppure hai già un runtime aperto (chiudilo in Colab e riprova).',
+      colab_auth_error: 'Ricollega il tuo account Google in Provider.',
+      colab_not_found: 'Runtime Google Colab non trovato: riprova ad avviare il lavoro.',
     },
   },
 };

@@ -1,7 +1,9 @@
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { ColabErrorToast } from '@/components/ui/ColabErrorToast';
 import { GlassPanel } from '@/components/ui/GlassPanel';
+import { useColabErrorNotification } from '@/features/machines/hooks/useColabErrorNotification';
 import { LayersPage } from '@/features/layers/components/LayersPage';
 import { SectionTabs, type SectionTabItem } from '@/components/ui/SectionTabs';
 import { useT } from '@/lib/i18n';
@@ -32,6 +34,15 @@ function QuantizationWorkspace() {
   }, [historyState]);
 
   const job = useQuantizationJob(handleJobSucceeded, handleJobFinished);
+  const activeRun = historyState.runs.find((run) => run.jobId === job.activeJobId) ?? null;
+  const colabToast = useColabErrorNotification({
+    submitErrorCode: job.submitError?.code,
+    submitAttempt: job.submitAttempt,
+    streamErrorCode: job.stream.error?.code,
+    runErrorCode: activeRun?.errorCode,
+    jobId: job.activeJobId,
+    runId: activeRun?.id,
+  });
 
   const scrollToArtifacts = useCallback((artifactId?: string) => {
     if (artifactId) {
@@ -57,6 +68,13 @@ function QuantizationWorkspace() {
 
   return (
     <div className="space-y-6">
+      <ColabErrorToast
+        message={colabToast.notification?.message ?? null}
+        code={colabToast.notification?.code ?? null}
+        onDismiss={colabToast.dismiss}
+        dismissAriaLabel={t.machines.colab.dismissToastAria}
+      />
+
       {setup.loadStatus === 'loading' ? (
         <GlassPanel className="text-sm text-muted">{t.quantization.loadingSetup}</GlassPanel>
       ) : null}
