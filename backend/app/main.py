@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from flask import Flask
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+from app.core.ai_settings.router import blueprint as ai_settings_blueprint
 from app.core.auth.csrf import verify_csrf
 from app.core.auth.oauth_providers import OAuthProvider, build_oauth_providers
 from app.core.auth.router import blueprint as auth_blueprint
@@ -72,4 +73,5 @@ def create_app(
     app.before_request(verify_csrf)
     app.register_blueprint(auth_blueprint)
     app.register_blueprint(jobs_blueprint)
+    app.register_blueprint(ai_settings_blueprint)
     return app

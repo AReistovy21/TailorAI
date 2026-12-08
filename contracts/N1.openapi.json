@@ -1,0 +1,66 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "N1 tutor model settings", "version": "1.0.0" },
+  "paths": {
+    "/api/lab/settings/ai": {
+      "get": {
+        "operationId": "getAiSettings",
+        "responses": {
+          "200": { "description": "Current settings", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AiSettings" } } } },
+          "401": { "description": "Not logged in" }
+        }
+      }
+    },
+    "/api/lab/settings/ai/keys/{provider}": {
+      "parameters": [{ "name": "provider", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/AiProvider" } }],
+      "put": {
+        "operationId": "putAiKey",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "required": ["apiKey"], "properties": { "apiKey": { "type": "string", "minLength": 8, "maxLength": 512 } } } } }
+        },
+        "responses": {
+          "200": { "description": "Settings after saving; the key is never returned", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AiSettings" } } } },
+          "404": { "description": "ai_provider_not_found" },
+          "422": { "description": "Validation error" },
+          "503": { "description": "credentials_unavailable: the server has no encryption key" }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAiKey",
+        "responses": {
+          "200": { "description": "Settings after removing; clears the preference if it used this provider", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AiSettings" } } } },
+          "404": { "description": "ai_key_not_found or ai_provider_not_found" }
+        }
+      }
+    },
+    "/api/lab/settings/ai/preference": {
+      "put": {
+        "operationId": "putAiPreference",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "required": ["provider", "model"], "properties": { "provider": { "$ref": "#/components/schemas/AiProvider" }, "model": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[\\w.:/-]+$" } } } } }
+        },
+        "responses": {
+          "200": { "description": "Settings after saving", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AiSettings" } } } },
+          "409": { "description": "ai_provider_not_configured: save a key for this provider first" },
+          "422": { "description": "Validation error" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AiProvider": { "type": "string", "enum": ["anthropic", "gemini"] },
+      "AiSettings": {
+        "type": "object",
+        "required": ["configured", "provider", "model"],
+        "properties": {
+          "configured": { "type": "array", "items": { "$ref": "#/components/schemas/AiProvider" } },
+          "provider": { "anyOf": [{ "$ref": "#/components/schemas/AiProvider" }, { "type": "null" }] },
+          "model": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}
