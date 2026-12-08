@@ -69,8 +69,10 @@ export interface TranslationDictionary {
     tabListLabel: string;
     accountTabLabel: string;
     inferenceProfilesTabLabel: string;
+    generalTitle: string;
     pageTransition: { label: string; description: string };
     ai: {
+      keysGroup: string;
       title: string;
       description: string;
       loading: string;
@@ -1795,6 +1797,9 @@ export interface TranslationDictionary {
     openNote: string;
     statusCreated: string;
     statusUpdated: string;
+    statusQueued: string;
+    statusImporting: string;
+    statusFailed: string;
     reasonCol: string;
     ocrHint: string;
     submitError: string;
@@ -2025,12 +2030,14 @@ export const it: TranslationDictionary = {
     tabListLabel: 'Sezioni Impostazioni',
     accountTabLabel: 'Account e token',
     inferenceProfilesTabLabel: 'Profili di inferenza',
+    generalTitle: 'Generale',
     pageTransition: {
       label: 'Animazione al cambio pagina',
       description: 'Mostra il logo disegnato a schermo intero quando cambi pagina. Si disattiva da sola se il sistema chiede meno movimento.',
     },
     ai: {
-      title: 'Impostazioni AI per il Tutor',
+      keysGroup: 'Chiavi API dei modelli',
+      title: 'Provider',
       description:
         'Salva la chiave API del tuo provider e scegli il modello predefinito per il Tutor.',
       loading: 'Caricamento impostazioni AI…',
@@ -3858,6 +3865,9 @@ export const it: TranslationDictionary = {
     openNote: 'Apri nota',
     statusCreated: 'Creata',
     statusUpdated: 'Aggiornata',
+    statusQueued: 'In coda',
+    statusImporting: 'Importazione…',
+    statusFailed: 'Fallita',
     reasonCol: 'Motivo',
     ocrHint:
       'Questo file richiede il riconoscimento ottico (OCR) perché è un’immagine o un PDF senza testo, ma l’OCR non è disponibile sul server.',
