@@ -79,21 +79,27 @@ class ClaudeCodeModel:
     ) -> AsyncIterator[TextDelta | ToolCall]:
         if tools:
             system += "\n\n" + TOOL_RULES + json.dumps(tools)
-        args = [
-            *claude_cli.BASE_ARGS,
-            "--output-format",
-            "stream-json",
-            "--include-partial-messages",
-            "--verbose",
-            "--tools",
-            "",
-            "--model",
-            self._model,
-            "--system-prompt",
-            system,
-        ]
         buffer, mode = "", "undecided"  # undecided -> text | call
-        with tempfile.TemporaryDirectory() as empty:
+        with (
+            tempfile.TemporaryDirectory() as empty,
+            tempfile.TemporaryDirectory() as aside,
+        ):
+            # A file, not an argument: claude.CMD on Windows cuts multi-line arguments.
+            prompt_file = Path(aside) / "system.md"
+            prompt_file.write_text(system, encoding="utf-8")
+            args = [
+                *claude_cli.BASE_ARGS,
+                "--output-format",
+                "stream-json",
+                "--include-partial-messages",
+                "--verbose",
+                "--tools",
+                "",
+                "--model",
+                self._model,
+                "--system-prompt-file",
+                str(prompt_file),
+            ]
             async for line in claude_cli.run(
                 args, render(messages, tools), Path(empty), self._command
             ):
