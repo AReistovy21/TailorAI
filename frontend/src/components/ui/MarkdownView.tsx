@@ -230,7 +230,7 @@ export function MarkdownView({ content, emptyText, className = '' }: MarkdownVie
       blocks.push(
         <blockquote
           key={blockKey++}
-          className="border-l-2 border-accent/60 pl-3 text-[13.5px] text-muted"
+          className="rounded-lg border border-border bg-elevated/60 px-4 py-3 text-[13.5px] leading-relaxed text-ink"
         >
           {quoteLines.map((q, idx) => (
             <Fragment key={idx}>

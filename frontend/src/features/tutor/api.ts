@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { AiProvider } from '@/features/settings/aiApi';
 import { apiFetch, apiRequest, apiRequestVoid, parseErrorResponse } from '@/lib/http';
 
 export const chatSchema = z.object({
@@ -21,14 +22,42 @@ export const citationSchema = z.object({
 });
 export type Citation = z.infer<typeof citationSchema>;
 
+export const questionAnswerSchema = z.object({
+  questionId: z.string(),
+  choice: z.number().int().min(0).nullable(),
+  confidence: z.number().int().min(0).max(100),
+  thinking: z.string().optional().default(''),
+});
+export type QuestionAnswer = z.infer<typeof questionAnswerSchema>;
+
+export const questionSchema = z.object({
+  id: z.string(),
+  prompt: z.string(),
+  options: z.array(z.string()),
+  answer: questionAnswerSchema.nullable(),
+});
+export type TutorQuestion = z.infer<typeof questionSchema>;
+
 export const messageSchema = z.object({
   id: z.string(),
   role: z.enum(['user', 'assistant']),
   content: z.string(),
   citations: z.array(citationSchema),
+  question: questionSchema.nullable().optional().default(null),
   createdAt: z.string(),
 });
 export type Message = z.infer<typeof messageSchema>;
+
+export interface ModelChoice {
+  provider: AiProvider;
+  model: string;
+}
+
+export interface SendTutorMessagePayload {
+  content?: string;
+  answer?: QuestionAnswer;
+  model?: ModelChoice;
+}
 
 export const chatDetailSchema = chatSchema.extend({
   messages: z.array(messageSchema),
@@ -67,16 +96,38 @@ export async function deleteChat(chatId: string): Promise<void> {
   });
 }
 
+export interface TutorQuestionEvent {
+  questionId: string;
+  prompt: string;
+  options: string[];
+}
+
+export interface TutorUsageEvent {
+  inputTokens: number;
+  outputTokens: number;
+}
+
 export interface TutorStreamHandlers {
   onText: (delta: string) => void;
   onTool: (name: string) => void;
   onCitation: (citation: Citation) => void;
+  onQuestion?: (question: TutorQuestionEvent) => void;
+  onUsage?: (usage: TutorUsageEvent) => void;
   onDone: (messageId: string) => void;
   onError: (err: { code: string; message: string }) => void;
 }
 
 const textEventSchema = z.object({ delta: z.string() });
 const toolEventSchema = z.object({ name: z.string() });
+const questionEventSchema = z.object({
+  questionId: z.string(),
+  prompt: z.string(),
+  options: z.array(z.string()),
+});
+const usageEventSchema = z.object({
+  inputTokens: z.number().int().min(0),
+  outputTokens: z.number().int().min(0),
+});
 const doneEventSchema = z.object({ messageId: z.string() });
 const errorEventSchema = z.object({ code: z.string(), message: z.string() });
 
@@ -114,6 +165,12 @@ function dispatchSseFrame(frame: string, handlers: TutorStreamHandlers): void {
   } else if (eventName === 'citation') {
     const parsed = citationSchema.safeParse(payload);
     if (parsed.success) handlers.onCitation(parsed.data);
+  } else if (eventName === 'question') {
+    const parsed = questionEventSchema.safeParse(payload);
+    if (parsed.success) handlers.onQuestion?.(parsed.data);
+  } else if (eventName === 'usage') {
+    const parsed = usageEventSchema.safeParse(payload);
+    if (parsed.success) handlers.onUsage?.(parsed.data);
   } else if (eventName === 'done') {
     const parsed = doneEventSchema.safeParse(payload);
     if (parsed.success) handlers.onDone(parsed.data.messageId);
@@ -125,7 +182,7 @@ function dispatchSseFrame(frame: string, handlers: TutorStreamHandlers): void {
 
 export async function sendTutorMessage(
   chatId: string,
-  content: string,
+  payload: SendTutorMessagePayload,
   handlers: TutorStreamHandlers,
   signal?: AbortSignal,
 ): Promise<void> {
@@ -135,7 +192,7 @@ export async function sendTutorMessage(
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
     },
-    body: JSON.stringify({ content }),
+    body: JSON.stringify(payload),
     signal,
   });
 
