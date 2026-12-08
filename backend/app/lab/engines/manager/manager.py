@@ -237,7 +237,16 @@ class EngineManager:
         argv, stop_argv = self._command(engine, model, config, port, session_id)
         process = self._launch(argv, boot_log)
         pending = _Live(
-            EngineSession(session_id, engine.id, "", port, ""), process, stop_argv
+            EngineSession(
+                session_id,
+                engine.id,
+                "",
+                port,
+                "",
+                api_style=engine.api_style,
+            ),
+            process,
+            stop_argv,
         )
         self._starting = pending  # so stop_engine() can end an engine still booting
         try:
@@ -256,7 +265,12 @@ class EngineManager:
             self._starting = None
             boot_log.open = False
         session = EngineSession(
-            session_id, engine.id, f"http://127.0.0.1:{port}/v1", port, str(model)
+            session_id,
+            engine.id,
+            f"http://127.0.0.1:{port}/v1",
+            port,
+            str(model),
+            api_style=engine.api_style,
         )
         with self._lock:
             self._live[session_id] = _Live(session, process, stop_argv)

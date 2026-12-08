@@ -12,7 +12,10 @@ from app.lab.downloads import service as downloads
 from app.lab.downloads.domain import DownloadRecord
 from app.lab.downloads.paths import UnsafePathError, safe_destination, safe_folder
 from app.lab.downloads.store import DownloadStore
-from app.lab.engines.manager.domain import EngineSession
+from app.lab.engines.manager.domain import (
+    EngineSession,
+    session_matches_profile_engine,
+)
 from app.lab.harness_projects.models import HarnessProject
 from app.lab.inference_profiles.service import get_profile
 from app.lab.workflows.engine import NodeFailure
@@ -74,7 +77,9 @@ def check_model(model: ProjectModel, sessions: Sequence[EngineSession]) -> None:
     if not sessions:
         return  # the engine check of the node reports it
     session = sessions[-1]
-    if model.engine is not None and session.engine_id != model.engine:
+    if model.engine is not None and not session_matches_profile_engine(
+        session, model.engine
+    ):
         raise NodeFailure(CODE, "The running engine is not the profile's engine.")
     if Path(session.model_path).resolve() != model.path.resolve():
         raise NodeFailure(CODE, "The running engine did not load the project's model.")
