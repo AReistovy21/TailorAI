@@ -193,6 +193,8 @@ export interface TrainingTranslations {
     training_failed: string;
     interrupted: string;
     colab_not_connected: string;
+    colab_unavailable: string;
+    colab_quota_error: string;
     machine_offline: string;
     base_model_not_supported_on_colab: string;
     job_type_not_supported_on_machine: string;
@@ -399,6 +401,10 @@ const itTraining: TrainingTranslations = {
     training_failed: 'L’addestramento è fallito durante l’esecuzione.',
     interrupted: 'L’esecuzione è stata interrotta prima del completamento.',
     colab_not_connected: 'Google Colab non è collegato.',
+    colab_unavailable:
+      'Google Colab non ha GPU libere o la tua quota è esaurita: scegli un’altra GPU o riprova più tardi.',
+    colab_quota_error:
+      'Google Colab non ha GPU libere o la tua quota è esaurita: scegli un’altra GPU o riprova più tardi.',
     machine_offline: 'La macchina selezionata non è in linea.',
     base_model_not_supported_on_colab:
       'Su Colab è supportato solo un repository pubblico Hugging Face (org/name).',
@@ -606,6 +612,10 @@ const enTraining: TrainingTranslations = {
     training_failed: 'Training failed during execution.',
     interrupted: 'Training was interrupted before completion.',
     colab_not_connected: 'Google Colab is not connected.',
+    colab_unavailable:
+      'Google Colab has no free GPU or your quota is used up: choose another GPU or retry later.',
+    colab_quota_error:
+      'Google Colab has no free GPU or your quota is used up: choose another GPU or retry later.',
     machine_offline: 'The selected machine is offline.',
     base_model_not_supported_on_colab:
       'Only a public Hugging Face repo id (org/name) is supported on Colab.',
@@ -634,6 +644,25 @@ export function useTrainingT(): {
     t,
     tt: getTrainingTranslations(language),
   };
+}
+
+export function resolveTrainingErrorCodeMessage(
+  code: string | null | undefined,
+  t: TranslationDictionary,
+  tt: TrainingTranslations,
+  fallback: string | null = null,
+): string | null {
+  if (code) {
+    const trainingCodes: Record<string, string> = tt.errors;
+    if (Object.prototype.hasOwnProperty.call(trainingCodes, code)) {
+      return trainingCodes[code] ?? fallback;
+    }
+    const globalCodes: Record<string, string> = t.errors.codes;
+    if (Object.prototype.hasOwnProperty.call(globalCodes, code)) {
+      return globalCodes[code] ?? fallback;
+    }
+  }
+  return fallback;
 }
 
 export function mapTrainingErrorMessage(

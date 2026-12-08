@@ -228,6 +228,16 @@ export function useTrainingSetup(): UseTrainingSetupResult {
 
   const colabConnected = colabOAuth.status === 'connected';
 
+  useEffect(() => {
+    if (colabOAuth.status === 'loading' || colabConnected) {
+      return;
+    }
+    if (selectedMachineId === COLAB_MACHINE_ID) {
+      const local = machines.find((m) => m.isLocal);
+      setSelectedMachineId(local?.id ?? machines[0]?.id ?? '');
+    }
+  }, [colabOAuth.status, colabConnected, selectedMachineId, machines]);
+
   const reloadGate = useCallback(async () => {
     if (loadStatus !== 'ready') {
       return;

@@ -13,6 +13,7 @@ export interface ActiveTrainingJobMeta {
   method: TrainingMethod;
   rank: number;
   alpha: number;
+  machineId?: string;
 }
 
 export interface UseTrainingJobResult {
@@ -89,6 +90,7 @@ export function useTrainingJob(
           method: input.method,
           rank: input.rank ?? 16,
           alpha: input.alpha ?? 32,
+          machineId: input.machineId,
         });
         setActiveJobId(job.id);
       } catch (error) {

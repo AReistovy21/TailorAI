@@ -180,6 +180,7 @@ export function TrainingPage() {
             <TrainingJobDetailPanel
               jobId={job.activeJobId}
               jobMeta={job.activeJobMeta}
+              activeRun={runsState.runs.find((run) => run.jobId === job.activeJobId) ?? null}
               stream={job.stream}
               isCancelling={job.isCancelling}
               cancelledLocally={job.cancelledLocally}

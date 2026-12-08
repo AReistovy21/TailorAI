@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import {
   COLAB_LONG_RUN_CRITICAL_SECONDS,
   COLAB_LONG_RUN_WARNING_SECONDS,
+  COLAB_MACHINE_ID,
 } from '../constants';
 import {
   extractLatestElapsedSeconds,
@@ -24,12 +25,13 @@ import {
 import type { ActiveTrainingJobMeta } from '../hooks/useTrainingJob';
 import type { RunDetailStatus } from '../hooks/useTrainingRuns';
 import type { TrainingErrorState } from '../hooks/useTrainingSetup';
-import { useTrainingT } from '../i18n';
+import { resolveTrainingErrorCodeMessage, useTrainingT } from '../i18n';
 import type { TrainingRun } from '../schemas';
 
 export interface TrainingJobDetailPanelProps {
   jobId: string | null;
   jobMeta: ActiveTrainingJobMeta | null;
+  activeRun?: TrainingRun | null;
   stream: UseJobStreamResult;
   isCancelling: boolean;
   cancelledLocally: boolean;
@@ -186,6 +188,7 @@ function AdapterArtifactCard({
 export function TrainingJobDetailPanel({
   jobId,
   jobMeta,
+  activeRun = null,
   stream,
   isCancelling,
   cancelledLocally,
@@ -204,11 +207,33 @@ export function TrainingJobDetailPanel({
     jobId !== null &&
     !cancelledLocally &&
     (effectiveStatus === 'queued' || effectiveStatus === 'running');
+  const matchedRun = activeRun ?? (selectedRun && selectedRun.jobId === jobId ? selectedRun : null);
+  const resolvedStreamError = stream.error
+    ? (() => {
+        const effectiveCode = stream.error.code ?? matchedRun?.errorCode ?? null;
+        const knownMessage = resolveTrainingErrorCodeMessage(effectiveCode, t, tt, null);
+        const isGenericStreamMsg =
+          stream.error.message === t.jobs.genericError || !stream.error.code;
+        const effectiveMessage =
+          knownMessage ??
+          (isGenericStreamMsg && matchedRun?.message
+            ? matchedRun.message
+            : stream.error.message);
+        return {
+          code: effectiveCode,
+          message: effectiveMessage,
+        };
+      })()
+    : null;
+  const isActiveJobLive = effectiveStatus === 'queued' || effectiveStatus === 'running';
+  const runMachineId = jobMeta?.machineId ?? matchedRun?.machineId;
+  const isColabRun = runMachineId === COLAB_MACHINE_ID;
   const elapsedSeconds = extractLatestElapsedSeconds(stream.logs);
+  const showColabElapsedPanel = elapsedSeconds !== null && isColabRun && isActiveJobLive;
   const isCriticalElapsed =
-    elapsedSeconds !== null && elapsedSeconds >= COLAB_LONG_RUN_CRITICAL_SECONDS;
+    showColabElapsedPanel && elapsedSeconds >= COLAB_LONG_RUN_CRITICAL_SECONDS;
   const isWarningElapsed =
-    elapsedSeconds !== null &&
+    showColabElapsedPanel &&
     !isCriticalElapsed &&
     elapsedSeconds >= COLAB_LONG_RUN_WARNING_SECONDS;
 
@@ -247,14 +272,14 @@ export function TrainingJobDetailPanel({
           message={stream.message}
           bytesPerSecond={stream.bytesPerSecond}
           etaSeconds={stream.etaSeconds}
-          error={stream.error}
+          error={resolvedStreamError}
           isLoading={stream.isLoading}
           isComplete={stream.isComplete}
           isError={stream.isError}
           isEmpty={stream.isEmpty}
         />
 
-        {elapsedSeconds !== null ? (
+        {showColabElapsedPanel ? (
           <GlassPanel className="space-y-2.5 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="inline-flex items-center gap-1.5 font-medium text-muted">
@@ -462,7 +487,14 @@ export function TrainingJobDetailPanel({
                   {selectedRun.errorCode}:
                 </code>
               ) : null}
-              <span className="break-words">{selectedRun.message}</span>
+              <span className="break-words">
+                {resolveTrainingErrorCodeMessage(
+                  selectedRun.errorCode,
+                  t,
+                  tt,
+                  selectedRun.message,
+                )}
+              </span>
             </div>
           ) : null}
 

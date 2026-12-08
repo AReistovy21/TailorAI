@@ -159,6 +159,13 @@ export function TrainingRunForm({
   }, [datasets, preferredDatasetId, getValues, setValue]);
 
   useEffect(() => {
+    if (!colabConnected && selectedMachineId === COLAB_MACHINE_ID) {
+      const local = machines.find((m) => m.isLocal);
+      onMachineChange(local?.id ?? machines[0]?.id ?? '');
+    }
+  }, [colabConnected, selectedMachineId, machines, onMachineChange]);
+
+  useEffect(() => {
     setValue('machineId', selectedMachineId, { shouldValidate: false });
   }, [selectedMachineId, setValue]);
 
@@ -194,8 +201,15 @@ export function TrainingRunForm({
       if (colabGpu.selectedAccelerator) {
         payload.accelerator = colabGpu.selectedAccelerator;
       }
-    } else if (machinesAvailable && values.machineId.trim().length > 0) {
-      payload.machineId = values.machineId.trim();
+    } else if (machinesAvailable) {
+      const trimmedMachine = values.machineId.trim();
+      const safeMachineId =
+        trimmedMachine.length > 0 && trimmedMachine !== COLAB_MACHINE_ID
+          ? trimmedMachine
+          : (machines.find((m) => m.isLocal)?.id ?? machines[0]?.id ?? '');
+      if (safeMachineId.length > 0) {
+        payload.machineId = safeMachineId;
+      }
     }
     await onSubmitRun(payload);
   };
@@ -207,6 +221,8 @@ export function TrainingRunForm({
   });
 
   const isBusy = isSubmitting || isJobRunning;
+  const isColabSubmitBlocked =
+    isColabSelected && (colabSpecs.status !== 'ready' || !colabGpu.selectedAccelerator);
 
   return (
     <section aria-labelledby="training-form-heading">
@@ -626,7 +642,7 @@ export function TrainingRunForm({
 
         <button
           type="submit"
-          disabled={isBusy || datasets.length === 0}
+          disabled={isBusy || datasets.length === 0 || isColabSubmitBlocked}
           className="inline-flex w-full items-center justify-center gap-2 rounded-[14px] bg-accent px-4 py-3 text-xs font-semibold text-page transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Play className="h-3.5 w-3.5" aria-hidden="true" />
