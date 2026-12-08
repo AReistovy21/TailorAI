@@ -1299,7 +1299,6 @@ export interface TranslationDictionary {
     formatDescriptions: Record<string, string>;
     outputKindFile: string;
     outputKindFolder: string;
-    selectedSummaryTemplate: string;
     typicalDurationPrefix: string;
     durationSecondsUnit: string;
     durationMinutesUnit: string;
@@ -2978,7 +2977,6 @@ export const it: TranslationDictionary = {
     },
     outputKindFile: 'Output: un file',
     outputKindFolder: 'Output: una cartella di file',
-    selectedSummaryTemplate: '{format} gira su {engine}. Metodo: {method}.',
     typicalDurationPrefix: 'Durata tipica:',
     durationSecondsUnit: 's',
     durationMinutesUnit: 'min',
