@@ -4,10 +4,9 @@ from collections.abc import Callable
 
 from flask import Blueprint, Response, current_app, request
 
-from app.core.ai_settings.service import get_api_key, read_settings
+from app.core.ai_settings.deps import user_ai
 from app.core.auth.guard import current_user, require_login
-from app.core.crypto import TokenCipher
-from app.core.errors import ConflictError, UnprocessableError
+from app.core.errors import UnprocessableError
 from app.core.jobs.models import Job
 from app.core.jobs.runner import JobRunner
 from app.core.jobs.schemas import JobRead
@@ -41,22 +40,12 @@ def _json(
 async def build() -> tuple[Response, int]:
     data = parse(BuildCreate, request.get_json(silent=True) or {}, "body")
     user_id = current_user().user_id
-    cipher: TokenCipher | None = current_app.extensions["credentials_cipher"]
     async with get_core_session() as session:
-        prefs = await read_settings(session, cipher, user_id)
-        key = (
-            await get_api_key(session, cipher, user_id, prefs.provider)
-            if prefs.provider
-            else None
-        )
-        if not (prefs.provider and prefs.model and key):
-            raise ConflictError(
-                "ai_not_configured", "Choose a provider, a model and save its key first"
-            )
+        ai = await user_ai(session)
         notes = await service.load_notes(session, user_id, data.note_ids)
         if not notes:
             raise UnprocessableError("no_notes", "There are no notes to read")
-        factory: Callable[[str, str, str], ChatModel] = current_app.extensions[
+        factory: Callable[[str, str, str | None], ChatModel] = current_app.extensions[
             "tutor_model_factory"
         ]
         job = Job(
@@ -69,7 +58,7 @@ async def build() -> tuple[Response, int]:
         await session.refresh(job)
     handler = make_handler(
         current_app.extensions["core_sessionmaker"],
-        factory(prefs.provider, prefs.model, key),
+        factory(ai.provider, ai.model, ai.key),
         user_id,
         [n.id for n in notes],
     )

@@ -6,10 +6,8 @@ from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator
 
 from flask import Blueprint, Response, current_app, request, stream_with_context
 
-from app.core.ai_settings.service import get_api_key, read_settings
+from app.core.ai_settings.deps import user_ai
 from app.core.auth.guard import current_user, require_login
-from app.core.crypto import TokenCipher
-from app.core.errors import ConflictError
 from app.core.schemas import PageQuery, parse, parse_query, parse_uuid
 from app.db.core import get_core_session
 from app.tutor import service, turn
@@ -100,23 +98,13 @@ async def send_message(chatId: str) -> Response:  # noqa: N803  # matches the co
     chat_id = parse_uuid(chatId, "chatId")
     data = parse(MessageCreate, request.get_json(silent=True), "body")
     user_id = current_user().user_id
-    cipher: TokenCipher | None = current_app.extensions["credentials_cipher"]
     async with get_core_session() as session:
         await service.get_chat(session, user_id, chat_id)
-        prefs = await read_settings(session, cipher, user_id)
-        key = (
-            await get_api_key(session, cipher, user_id, prefs.provider)
-            if prefs.provider
-            else None
-        )
-        if not (prefs.provider and prefs.model and key):
-            raise ConflictError(
-                "ai_not_configured", "Choose a provider, a model and save its key first"
-            )
-        factory: Callable[[str, str, str], ChatModel] = current_app.extensions[
+        ai = await user_ai(session)
+        factory: Callable[[str, str, str | None], ChatModel] = current_app.extensions[
             "tutor_model_factory"
         ]
-        model = factory(prefs.provider, prefs.model, key)
+        model = factory(ai.provider, ai.model, ai.key)
         await service.add_messages(
             session, user_id, chat_id, [("user", data.content, {})]
         )

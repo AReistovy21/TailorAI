@@ -1,13 +1,19 @@
-"""OCR through the user's own AI model (Anthropic or Gemini)."""
+"""OCR through the user's own AI model (Anthropic, Gemini or their Claude Code CLI)."""
 
 import base64
+import mimetypes
+import tempfile
+from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
+from app.core import claude_cli
 from app.core.errors import UnprocessableError
 from app.notes.importer.extract import OcrFn
 
 PROMPT = (
     "Transcribe all the text of this document faithfully as Markdown. "
+    "Write math formulas in LaTeX, as $...$ inline and $$...$$ for display. "
     "Reply with the transcription only, no commentary."
 )
 MAX_TOKENS = 8192
@@ -53,7 +59,37 @@ class GeminiOcr:
         return reply.text or ""
 
 
-def build_ocr(provider: str, model: str, api_key: str) -> OcrFn:
+class ClaudeCodeOcr:
+    """The file goes to a fresh temp dir; the CLI may only Read inside it."""
+
+    def __init__(self, model: str, command: Sequence[str] | None = None) -> None:
+        self._model, self._command = model, command
+
+    async def __call__(self, data: bytes, mime: str) -> str:
+        ext = mimetypes.guess_extension(mime) or ".bin"
+        args = [
+            *claude_cli.BASE_ARGS,
+            "--output-format",
+            "text",
+            "--tools",
+            "Read",
+            "--allowedTools",
+            "Read",
+            "--model",
+            self._model,
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / f"page{ext}").write_bytes(data)
+            prompt = f"Read the file page{ext} and transcribe it. {PROMPT}"
+            lines = claude_cli.run(args, prompt, Path(folder), self._command)
+            return "".join([line async for line in lines]).strip()
+
+
+def build_ocr(provider: str, model: str, api_key: str | None) -> OcrFn:
+    if provider == "claude_code":
+        return ClaudeCodeOcr(model)
+    if api_key is None:
+        raise ValueError("missing key")
     if provider == "anthropic":
         return AnthropicOcr(model, api_key)
     if provider == "gemini":
