@@ -1,7 +1,9 @@
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ColabErrorToast } from '@/components/ui/ColabErrorToast';
 import { GlassPanel } from '@/components/ui/GlassPanel';
+import { useColabErrorNotification } from '@/features/machines/hooks/useColabErrorNotification';
 import { useTrainingDatasets } from '../hooks/useTrainingDatasets';
 import { useTrainingJob } from '../hooks/useTrainingJob';
 import { useTrainingRuns } from '../hooks/useTrainingRuns';
@@ -29,6 +31,15 @@ export function TrainingPage() {
   }, [resetRunsAndRefresh, refreshArtifacts]);
 
   const job = useTrainingJob(handleJobFinished);
+  const activeRun = runsState.runs.find((run) => run.jobId === job.activeJobId) ?? null;
+  const colabToast = useColabErrorNotification({
+    submitErrorCode: job.submitError?.code,
+    submitAttempt: job.submitAttempt,
+    streamErrorCode: job.stream.error?.code,
+    runErrorCode: activeRun?.errorCode,
+    jobId: job.activeJobId,
+    runId: activeRun?.id,
+  });
 
   const handleImportDataset = useCallback(
     async (input: { file: File; name?: string }) => {
@@ -69,6 +80,13 @@ export function TrainingPage() {
           </h1>
           <p className="mt-1 text-sm text-muted">{tt.page.subtitle}</p>
         </header>
+
+        <ColabErrorToast
+          message={colabToast.notification?.message ?? null}
+          code={colabToast.notification?.code ?? null}
+          onDismiss={colabToast.dismiss}
+          dismissAriaLabel={t.machines.colab.dismissToastAria}
+        />
 
         {setup.loadStatus === 'loading' ? (
           <GlassPanel className="text-sm text-muted">{tt.page.loadingSetup}</GlassPanel>
@@ -180,7 +198,7 @@ export function TrainingPage() {
             <TrainingJobDetailPanel
               jobId={job.activeJobId}
               jobMeta={job.activeJobMeta}
-              activeRun={runsState.runs.find((run) => run.jobId === job.activeJobId) ?? null}
+              activeRun={activeRun}
               stream={job.stream}
               isCancelling={job.isCancelling}
               cancelledLocally={job.cancelledLocally}

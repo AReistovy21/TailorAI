@@ -24,6 +24,7 @@ export interface UseTrainingJobResult {
   cancelledLocally: boolean;
   cancelError: string | null;
   submitError: TrainingErrorState | null;
+  submitAttempt: number;
   validationErrors: ValidationErrorItem[];
   stream: UseJobStreamResult;
   submitRun: (input: TrainingCreate) => Promise<void>;
@@ -51,6 +52,7 @@ export function useTrainingJob(
   const [isCancelling, setIsCancelling] = useState(false);
   const [cancelledLocally, setCancelledLocally] = useState(false);
   const [rawSubmitError, setRawSubmitError] = useState<RawErrorSource>(EMPTY_RAW_ERROR);
+  const [submitAttempt, setSubmitAttempt] = useState(0);
   const [rawCancelError, setRawCancelError] = useState<RawErrorSource>(EMPTY_RAW_ERROR);
   const [validationErrors, setValidationErrors] = useState<ValidationErrorItem[]>([]);
 
@@ -77,6 +79,7 @@ export function useTrainingJob(
   const submitRun = useCallback(
     async (input: TrainingCreate) => {
       setIsSubmitting(true);
+      setSubmitAttempt((prev) => prev + 1);
       setRawSubmitError(EMPTY_RAW_ERROR);
       setRawCancelError(EMPTY_RAW_ERROR);
       setValidationErrors([]);
@@ -183,6 +186,7 @@ export function useTrainingJob(
     cancelledLocally,
     cancelError,
     submitError,
+    submitAttempt,
     validationErrors,
     stream,
     submitRun,

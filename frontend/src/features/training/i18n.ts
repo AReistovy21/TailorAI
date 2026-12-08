@@ -195,6 +195,8 @@ export interface TrainingTranslations {
     colab_not_connected: string;
     colab_unavailable: string;
     colab_quota_error: string;
+    colab_auth_error: string;
+    colab_not_found: string;
     machine_offline: string;
     base_model_not_supported_on_colab: string;
     job_type_not_supported_on_machine: string;
@@ -402,9 +404,11 @@ const itTraining: TrainingTranslations = {
     interrupted: 'L’esecuzione è stata interrotta prima del completamento.',
     colab_not_connected: 'Google Colab non è collegato.',
     colab_unavailable:
-      'Google Colab non ha GPU libere o la tua quota è esaurita: scegli un’altra GPU o riprova più tardi.',
+      'Google Colab non ha GPU libere al momento, oppure hai già un runtime aperto (chiudilo in Colab e riprova).',
     colab_quota_error:
-      'Google Colab non ha GPU libere o la tua quota è esaurita: scegli un’altra GPU o riprova più tardi.',
+      'Google Colab non ha GPU libere al momento, oppure hai già un runtime aperto (chiudilo in Colab e riprova).',
+    colab_auth_error: 'Ricollega il tuo account Google in Provider.',
+    colab_not_found: 'Runtime Google Colab non trovato: riprova ad avviare il lavoro.',
     machine_offline: 'La macchina selezionata non è in linea.',
     base_model_not_supported_on_colab:
       'Su Colab è supportato solo un repository pubblico Hugging Face (org/name).',
@@ -613,9 +617,11 @@ const enTraining: TrainingTranslations = {
     interrupted: 'Training was interrupted before completion.',
     colab_not_connected: 'Google Colab is not connected.',
     colab_unavailable:
-      'Google Colab has no free GPU or your quota is used up: choose another GPU or retry later.',
+      'Google Colab has no free GPU right now, or you already have a runtime open (close it in Colab and retry).',
     colab_quota_error:
-      'Google Colab has no free GPU or your quota is used up: choose another GPU or retry later.',
+      'Google Colab has no free GPU right now, or you already have a runtime open (close it in Colab and retry).',
+    colab_auth_error: 'Reconnect your Google account in Providers.',
+    colab_not_found: 'Google Colab runtime was not found: retry starting the job.',
     machine_offline: 'The selected machine is offline.',
     base_model_not_supported_on_colab:
       'Only a public Hugging Face repo id (org/name) is supported on Colab.',
