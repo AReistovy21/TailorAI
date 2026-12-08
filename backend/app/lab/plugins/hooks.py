@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Literal, Protocol, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from app.lab.plugins.protocols import ToolResult
 
@@ -30,6 +30,7 @@ MAX_HOOKS: int = 50
 MAX_INJECT_BYTES: int = 8192
 MAX_TOTAL_INJECT_BYTES: int = 65_536
 MAX_HOOKS_FILE_BYTES: int = 65_536
+MAX_HOOK_ARGS_BYTES: int = 4096
 DEFAULT_TIMEOUT_S: float = 10.0
 MAX_TIMEOUT_S: float = 60.0
 BLOCK_EXIT_CODE: int = 2
@@ -66,11 +67,27 @@ class PromptHook(_Hook):
 
 
 class PluginHook(_Hook):
-    """Call a plugin tool with the event payload as arguments."""
+    """Call a plugin tool with the event payload merged with static arguments."""
 
     type: Literal["plugin"]
     plugin: str = Field(min_length=1, max_length=100)
     tool: str = Field(min_length=1, max_length=100)
+    arguments: dict[str, JsonValue] | None = None
+
+    @field_validator("arguments")
+    @classmethod
+    def _arguments_at_most_4_kib(
+        cls, arguments: dict[str, JsonValue] | None
+    ) -> dict[str, JsonValue] | None:
+        if arguments is None:
+            return None
+        try:
+            encoded = json.dumps(arguments, allow_nan=False).encode()
+        except ValueError as exc:
+            raise ValueError("plugin hook arguments must be valid JSON") from exc
+        if len(encoded) > MAX_HOOK_ARGS_BYTES:
+            raise ValueError("plugin hook arguments are over 4 KiB")
+        return arguments
 
 
 type Hook = Annotated[
@@ -135,28 +152,42 @@ class HookTools(Protocol):
 
 
 @dataclass(frozen=True)
+class HookInjection:
+    """Metadata of one injected text (never carries the text itself)."""
+
+    plugin: str | None
+    tool: str | None
+    bytes: int
+
+
+@dataclass(frozen=True)
 class HookDecision:
     """Whether the event's action is blocked, why, and text to inject."""
 
     block: bool
     reason: str | None
     inject: list[str] = field(default_factory=list)
+    injections: list[HookInjection] = field(default_factory=list)
 
 
 def _cut(text: str) -> str:
     return text.encode()[:MAX_INJECT_BYTES].decode(errors="ignore")
 
 
-def _capped(inject: list[str]) -> list[str]:
+def _capped(
+    entries: list[tuple[str, HookInjection]],
+) -> tuple[list[str], list[HookInjection]]:
     """Drop what goes over `MAX_TOTAL_INJECT_BYTES` in total."""
-    kept: list[str] = []
+    kept_text: list[str] = []
+    kept_meta: list[HookInjection] = []
     total = 0
-    for text in inject:
+    for text, meta in entries:
         total += len(text.encode())
         if total > MAX_TOTAL_INJECT_BYTES:
             break
-        kept.append(text)
-    return kept
+        kept_text.append(text)
+        kept_meta.append(meta)
+    return kept_text, kept_meta
 
 
 class HookDispatcher:
@@ -173,30 +204,39 @@ class HookDispatcher:
         """Dispatch `event`; stops at the first hook that blocks."""
         if event not in EVENTS:
             raise ValueError(f"unknown hook event {event}")
-        inject: list[str] = []
+        entries: list[tuple[str, HookInjection]] = []
         for index, hook in enumerate(self._hooks):
             if hook.event != event:
                 continue
             if isinstance(hook, PromptHook):
-                inject.append(hook.text)
+                meta = HookInjection(None, None, len(hook.text.encode()))
+                entries.append((hook.text, meta))
                 continue
             if isinstance(hook, PluginHook):
-                result = self._tools.call_tool(hook.plugin, hook.tool, dict(payload))
+                args = {**payload, **(hook.arguments or {})}
+                result = self._tools.call_tool(hook.plugin, hook.tool, args)
                 if result.ok:
-                    inject.append(_cut(result.content))
+                    text = _cut(result.content)
+                    meta = HookInjection(hook.plugin, hook.tool, len(text.encode()))
+                    entries.append((text, meta))
                     continue
                 failure = f"plugin hook failed: {result.error}"
             else:
                 outcome = self._run_command(hook, event, payload)
                 if isinstance(outcome, HookDecision):
-                    return HookDecision(True, outcome.reason, _capped(inject))
+                    kept_text, kept_meta = _capped(entries)
+                    return HookDecision(True, outcome.reason, kept_text, kept_meta)
                 if outcome is None:
                     continue
                 failure = outcome
             if event in FAIL_CLOSED_EVENTS:
-                return HookDecision(True, f"hook {index} {failure}", _capped(inject))
+                kept_text, kept_meta = _capped(entries)
+                return HookDecision(
+                    True, f"hook {index} {failure}", kept_text, kept_meta
+                )
             logger.warning("hook %d on %s ignored: %s", index, event, failure)
-        return HookDecision(False, None, _capped(inject))
+        kept_text, kept_meta = _capped(entries)
+        return HookDecision(False, None, kept_text, kept_meta)
 
     def _run_command(
         self, hook: CommandHook, event: str, payload: Mapping[str, object]

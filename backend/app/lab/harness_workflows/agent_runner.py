@@ -37,6 +37,7 @@ from app.lab.harness_projects import folders
 from app.lab.harness_workflows.model_binding import ProjectModel, check_model
 from app.lab.harness_workflows.plugin_access import RunPlugins
 from app.lab.harness_workflows.templates import TemplateError, render
+from app.lab.plugins.control_files import CONTROL_FILES_PLUGIN_ID
 from app.lab.plugins.hooks import (
     CommandResult,
     CommandRunner,
@@ -44,7 +45,7 @@ from app.lab.plugins.hooks import (
     HookDispatcher,
     load_hooks,
 )
-from app.lab.plugins.markdown_files import Scope, scan_control
+from app.lab.plugins.markdown_files import ControlScan, Scope, scan_control
 from app.lab.sandbox.service import validate_workdir
 from app.lab.workflows.engine import NodeContext, NodeFailure, NodeResult, NodeWaiting
 from app.lab.workflows.schema import Node
@@ -201,10 +202,13 @@ class AgentRunner:
             check_model(model, self._settings.engines.list_sessions())
         project = folders.project_dir(self._scope.data_dir, self._scope.project_id)
         hooks = self._hooks(project / "control")
-        before = self._hook(
-            hooks, "run.before_start", {"nodeId": node.id, "task": task}
+        payload: dict[str, object] = {"nodeId": node.id, "task": task}
+        if role is not None:
+            payload["role"] = role
+        before = self._hook(hooks, "run.before_start", payload)
+        instructions = self._instructions(
+            project / "control", node.id, role, before, ctx
         )
-        instructions = self._instructions(project / "control", node.id, role, before)
         output = self._run_pi(
             project / "work", engine, task, instructions, minutes, ctx
         )
@@ -244,16 +248,60 @@ class AgentRunner:
         return decision
 
     def _instructions(
-        self, control: Path, node_id: str, role: str | None, before: HookDecision
+        self,
+        control: Path,
+        node_id: str,
+        role: str | None,
+        before: HookDecision,
+        ctx: NodeContext,
     ) -> str:
+        scan = scan_control(control)
         try:
-            composed = scan_control(control).compose(Scope(node_id, role))
+            composed = scan.compose(Scope(node_id, role))
         except ValueError:
             raise NodeFailure(
                 "instructions_invalid", "The node id or role is not a valid file name."
             ) from None
-        injected = [self._plugins.redact(text) for text in before.inject]
+        composed_stripped = composed.text.strip()
+        injected: list[str] = []
+        redacted_entries: list[tuple[str, bool]] = []
+        for text in before.inject:
+            redacted = self._plugins.redact(text)
+            is_duplicate = bool(
+                composed_stripped and redacted.strip() == composed_stripped
+            )
+            redacted_entries.append((redacted, is_duplicate))
+            if not is_duplicate:
+                injected.append(redacted)
+        self._log_hook_injections(before, redacted_entries, scan, node_id, role, ctx)
         return "\n\n".join(t for t in (composed.text, *injected) if t.strip())
+
+    def _log_hook_injections(
+        self,
+        decision: HookDecision,
+        redacted_entries: list[tuple[str, bool]],
+        scan: ControlScan,
+        node_id: str,
+        role: str | None,
+        ctx: NodeContext,
+    ) -> None:
+        for idx, inj in enumerate(decision.injections):
+            if inj.plugin is None:
+                continue
+            redacted_text, is_duplicate = (
+                redacted_entries[idx] if idx < len(redacted_entries) else ("", False)
+            )
+            if is_duplicate:
+                line = f"hook {inj.plugin}: section already in the instructions"
+            elif inj.plugin == CONTROL_FILES_PLUGIN_ID and inj.tool == "grep_control":
+                line = f"hook {inj.plugin}: {_grep_match_count(redacted_text)} matches"
+            elif inj.plugin == CONTROL_FILES_PLUGIN_ID:
+                paths = scan.compose(Scope(node_id, role), include_skills=False).files
+                source = ", ".join(paths) if paths else "none"
+                line = f"hook {inj.plugin}: injected {inj.bytes} bytes from {source}"
+            else:
+                line = f"hook {inj.plugin}: injected {inj.bytes} bytes"
+            ctx.log(self._plugins.redact(line)[:MAX_LOG_CHARS])
 
     def _run_pi(
         self,
@@ -320,3 +368,12 @@ def _set_context_window(models: dict[str, object], context_size: int) -> None:
         for model in provider.get("models", []) if isinstance(provider, dict) else ():
             if isinstance(model, dict):
                 model["contextWindow"] = context_size
+
+
+def _grep_match_count(text: str) -> int:
+    """Count hits in `grep_control` JSON output, tolerating 8 KiB truncation."""
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        return text.count('"path":')
+    return len(parsed) if isinstance(parsed, list) else 0

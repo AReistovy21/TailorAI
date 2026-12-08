@@ -37,6 +37,11 @@ from app.lab.harness_plugins.schemas import (
 from app.lab.harness_projects import folders
 from app.lab.harness_projects import service as projects
 from app.lab.harness_projects.models import HarnessProject
+from app.lab.plugins.control_files import (
+    CONTROL_FILES_DESCRIPTION,
+    CONTROL_FILES_PLUGIN_ID,
+    control_files_manifest,
+)
 from app.lab.plugins.hooks import load_hooks, parse_hooks
 from app.lab.plugins.manifest import (
     ManifestTooLargeError,
@@ -76,14 +81,21 @@ def _read(manifest: PluginManifest, secrets_set: list[str], source: str) -> Plug
     )
 
 
+def _native_manifest(plugin_id: str) -> PluginManifest | None:
+    if plugin_id == CONTROL_FILES_PLUGIN_ID:
+        return control_files_manifest()
+    preset = get_preset(plugin_id)
+    return preset.manifest() if preset is not None else None
+
+
 def _manifest_of(row: HarnessPlugin) -> PluginManifest:
     stored = PluginManifest.model_validate(row.manifest)
     if stored.kind == "native":
         # the catalog is the source of truth: a preset installed before a
         # catalog update must show (and be configurable for) its new tools
-        preset = get_preset(stored.id)
-        if preset is not None:
-            return preset.manifest()
+        manifest = _native_manifest(stored.id)
+        if manifest is not None:
+            return manifest
     return stored
 
 
@@ -200,6 +212,25 @@ async def list_presets(session: AsyncSession, owner_id: UUID) -> PresetList:
         )
         for p in load_presets()
     ]
+    cf_manifest = control_files_manifest()
+    items.append(
+        PresetRead(
+            preset_id=cf_manifest.id,
+            group="tools",
+            name=cf_manifest.name,
+            description=CONTROL_FILES_DESCRIPTION,
+            capabilities=list(cf_manifest.capabilities),
+            required_secrets=list(cf_manifest.required_secrets),
+            network_hosts=list(cf_manifest.permissions.network_hosts),
+            tools=[
+                PresetTool(
+                    id=n.id, title=n.title, writes=n.writes, destructive=n.destructive
+                )
+                for n in cf_manifest.nodes
+            ],
+            installed=cf_manifest.id in ids,
+        )
+    )
     return PresetList(items=items, total=len(items))
 
 
@@ -207,10 +238,9 @@ async def install_preset(
     session: AsyncSession, owner_id: UUID, preset_id: str
 ) -> PluginRead:
     """Store the preset's manifest as a native plugin; nothing is called."""
-    preset = get_preset(preset_id)
-    if preset is None:
+    manifest = _native_manifest(preset_id)
+    if manifest is None:
         raise NotFoundError("preset_not_found", "Preset not found.")
-    manifest = preset.manifest()
     session.add(
         HarnessPlugin(
             owner_id=owner_id,
