@@ -43,6 +43,9 @@ export interface TranslationDictionary {
     evaluation: string;
     harness: string;
     settings: string;
+    notes: string;
+    noteImport: string;
+    tutor: string;
     activeSession: string;
     signOut: string;
     signingOut: string;
@@ -56,6 +59,35 @@ export interface TranslationDictionary {
     accountTabLabel: string;
     inferenceProfilesTabLabel: string;
     pageTransition: { label: string; description: string };
+    ai: {
+      title: string;
+      description: string;
+      loading: string;
+      loadError: string;
+      providers: {
+        anthropic: string;
+        gemini: string;
+      };
+      configuredBadge: string;
+      notConfiguredBadge: string;
+      keyLabel: string;
+      keyPlaceholder: string;
+      keyHint: string;
+      saveKey: string;
+      savingKey: string;
+      removeKey: string;
+      removingKey: string;
+      keyValidationError: string;
+      preferenceTitle: string;
+      providerLabel: string;
+      modelLabel: string;
+      modelPlaceholder: string;
+      modelSuggestionsLabel: string;
+      savePreference: string;
+      savingPreference: string;
+      preferenceSaved: string;
+      modelValidationError: string;
+    };
     loadingStatus: string;
     loadErrorFallback: string;
     hfToken: {
@@ -1646,7 +1678,123 @@ export interface TranslationDictionary {
       colab_unavailable: string;
       colab_auth_error: string;
       colab_not_found: string;
+      ai_provider_not_configured: string;
+      ai_provider_not_found: string;
+      ai_key_not_found: string;
+      credentials_unavailable: string;
+      note_not_found: string;
+      no_files: string;
+      too_many_files: string;
+      invalid_source_kind: string;
+      file_too_large: string;
+      file_not_pdf: string;
+      ocr_unavailable: string;
+      chat_not_found: string;
+      ai_not_configured: string;
+      too_many_steps: string;
+      model_failed: string;
     };
+  };
+  notes: {
+    heading: string;
+    subtitle: string;
+    newNote: string;
+    importNotes: string;
+    loading: string;
+    loadError: string;
+    emptyTitle: string;
+    emptyDescription: string;
+    updatedLabel: string;
+    totalLabel: string;
+    listLabel: string;
+    sourceKinds: {
+      manual: string;
+      upload: string;
+      samsung: string;
+      drive: string;
+    };
+    editor: {
+      newHeading: string;
+      editHeading: string;
+      backToList: string;
+      titleLabel: string;
+      titlePlaceholder: string;
+      bodyLabel: string;
+      bodyPlaceholder: string;
+      previewHeading: string;
+      previewEmpty: string;
+      saveButton: string;
+      savingButton: string;
+      savedBanner: string;
+      deleteButton: string;
+      deletingButton: string;
+      confirmDeleteTitle: string;
+      confirmDeleteBody: string;
+      confirmDeleteAction: string;
+      notFoundTitle: string;
+      notFoundDescription: string;
+      titleRequiredError: string;
+      saveError: string;
+      deleteError: string;
+      sourceRefLabel: string;
+    };
+  };
+  noteImport: {
+    heading: string;
+    subtitle: string;
+    backToNotes: string;
+    dropzoneTitle: string;
+    dropzoneSubtitle: string;
+    browseButton: string;
+    sourceKindLabel: string;
+    sourceUpload: string;
+    sourceSamsung: string;
+    selectedFilesHeading: string;
+    removeFile: string;
+    tooManyFilesError: string;
+    clearFiles: string;
+    submitButton: string;
+    submittingButton: string;
+    resultsHeading: string;
+    importedHeading: string;
+    failedHeading: string;
+    fileCol: string;
+    statusCol: string;
+    actionCol: string;
+    openNote: string;
+    statusCreated: string;
+    statusUpdated: string;
+    reasonCol: string;
+    ocrHint: string;
+    submitError: string;
+  };
+  tutor: {
+    heading: string;
+    subtitle: string;
+    newChat: string;
+    creatingChat: string;
+    chatsListLabel: string;
+    loadingChats: string;
+    loadChatsError: string;
+    emptyChats: string;
+    deleteChat: string;
+    confirmDeleteChat: string;
+    selectChatPrompt: string;
+    loadingChat: string;
+    loadChatError: string;
+    notFoundChat: string;
+    emptyMessages: string;
+    youLabel: string;
+    assistantLabel: string;
+    searchingNotes: string;
+    citationsLabel: string;
+    inputLabel: string;
+    inputPlaceholder: string;
+    sendButton: string;
+    sendingButton: string;
+    aiNotConfiguredPrefix: string;
+    aiNotConfiguredLink: string;
+    streamError: string;
   };
 }
 
@@ -1695,6 +1843,9 @@ export const it: TranslationDictionary = {
     evaluation: 'Valutazione',
     harness: 'Harness',
     settings: 'Impostazioni',
+    notes: 'Note',
+    noteImport: 'Importa note',
+    tutor: 'Tutor',
     activeSession: 'Sessione attiva',
     signOut: 'Esci',
     signingOut: 'Uscita…',
@@ -1710,6 +1861,36 @@ export const it: TranslationDictionary = {
     pageTransition: {
       label: 'Animazione al cambio pagina',
       description: 'Mostra il logo disegnato a schermo intero quando cambi pagina. Si disattiva da sola se il sistema chiede meno movimento.',
+    },
+    ai: {
+      title: 'Impostazioni AI per il Tutor',
+      description:
+        'Salva la chiave API del tuo provider e scegli il modello predefinito per il Tutor.',
+      loading: 'Caricamento impostazioni AI…',
+      loadError: 'Impossibile caricare le impostazioni AI.',
+      providers: {
+        anthropic: 'Anthropic',
+        gemini: 'Google Gemini',
+      },
+      configuredBadge: 'Configurato',
+      notConfiguredBadge: 'Non configurato',
+      keyLabel: 'Chiave API',
+      keyPlaceholder: 'Incolla la chiave API…',
+      keyHint: 'La chiave viene salvata cifrata sul server e non viene più mostrata.',
+      saveKey: 'Salva chiave',
+      savingKey: 'Salvataggio…',
+      removeKey: 'Rimuovi chiave',
+      removingKey: 'Rimozione…',
+      keyValidationError: 'La chiave API deve contenere almeno 8 caratteri.',
+      preferenceTitle: 'Provider e modello predefiniti',
+      providerLabel: 'Provider',
+      modelLabel: 'Modello',
+      modelPlaceholder: 'Es. claude-sonnet-4-20250514 o gemini-2.5-flash…',
+      modelSuggestionsLabel: 'Suggerimenti rapidi',
+      savePreference: 'Salva preferenza',
+      savingPreference: 'Salvataggio…',
+      preferenceSaved: 'Preferenza AI salvata.',
+      modelValidationError: 'Inserisci un identificativo modello valido (lettere, numeri, . : / -).',
     },
     loadingStatus: 'Verifica dello stato del token…',
     loadErrorFallback: 'Impossibile leggere lo stato del token Hugging Face.',
@@ -3402,6 +3583,125 @@ export const it: TranslationDictionary = {
         'Google Colab non ha GPU libere al momento, oppure hai già un runtime aperto (chiudilo in Colab e riprova).',
       colab_auth_error: 'Ricollega il tuo account Google in Provider.',
       colab_not_found: 'Runtime Google Colab non trovato: riprova ad avviare il lavoro.',
+      ai_provider_not_configured: 'Salva prima una chiave API per questo provider.',
+      ai_provider_not_found: 'Provider AI non trovato.',
+      ai_key_not_found: 'Nessuna chiave salvata per questo provider.',
+      credentials_unavailable: 'Il server non ha una chiave di cifratura configurata.',
+      note_not_found: 'Nota non trovata.',
+      no_files: 'Seleziona almeno un file da importare.',
+      too_many_files: 'Puoi importare al massimo 20 file alla volta.',
+      invalid_source_kind: 'Origine selezionata non valida.',
+      file_too_large: 'Il file supera il limite di 10 MB.',
+      file_not_pdf: 'Il file non è un PDF valido.',
+      ocr_unavailable:
+        'Questo file è un’immagine o un PDF scansionato senza testo selezionabile e il servizio OCR non è attivo sul server.',
+      chat_not_found: 'Chat non trovata.',
+      ai_not_configured:
+        'Configura un provider, un modello e una chiave API nelle Impostazioni AI prima di usare il Tutor.',
+      too_many_steps: 'Il tutor ha raggiunto il limite massimo di passaggi per questa risposta.',
+      model_failed: 'Il modello AI non ha risposto correttamente. Riprova.',
     },
+  },
+  notes: {
+    heading: 'Note',
+    subtitle: 'I tuoi appunti in Markdown, ordinati dal più recente.',
+    newNote: 'Nuova nota',
+    importNotes: 'Importa note',
+    loading: 'Caricamento note…',
+    loadError: 'Impossibile caricare le note.',
+    emptyTitle: 'Nessuna nota presente',
+    emptyDescription: 'Crea una nuova nota o importa file e appunti per iniziare.',
+    updatedLabel: 'Aggiornata',
+    totalLabel: 'Note totali',
+    listLabel: 'Elenco note',
+    sourceKinds: {
+      manual: 'Manuale',
+      upload: 'Upload',
+      samsung: 'Samsung Notes',
+      drive: 'Google Drive',
+    },
+    editor: {
+      newHeading: 'Nuova nota',
+      editHeading: 'Modifica nota',
+      backToList: 'Torna alle note',
+      titleLabel: 'Titolo',
+      titlePlaceholder: 'Titolo della nota…',
+      bodyLabel: 'Contenuto Markdown',
+      bodyPlaceholder: 'Scrivi i tuoi appunti in Markdown…',
+      previewHeading: 'Anteprima',
+      previewEmpty: 'Nessun contenuto da visualizzare.',
+      saveButton: 'Salva',
+      savingButton: 'Salvataggio…',
+      savedBanner: 'Nota salvata.',
+      deleteButton: 'Elimina',
+      deletingButton: 'Eliminazione…',
+      confirmDeleteTitle: 'Eliminare questa nota?',
+      confirmDeleteBody: 'L’operazione è definitiva e non può essere annullata.',
+      confirmDeleteAction: 'Conferma eliminazione',
+      notFoundTitle: 'Nota non trovata',
+      notFoundDescription: 'La nota richiesta non esiste o è stata eliminata.',
+      titleRequiredError: 'Inserisci un titolo per la nota.',
+      saveError: 'Impossibile salvare la nota.',
+      deleteError: 'Impossibile eliminare la nota.',
+      sourceRefLabel: 'Origine',
+    },
+  },
+  noteImport: {
+    heading: 'Importa note',
+    subtitle: 'Carica fino a 20 file (txt, md, pdf, png, jpg) da convertire in note.',
+    backToNotes: 'Torna alle note',
+    dropzoneTitle: 'Trascina qui i file oppure selezionali dal dispositivo',
+    dropzoneSubtitle: 'Formati supportati: .txt, .md, .pdf, .png, .jpg (max 20 file, 10 MB ciascuno).',
+    browseButton: 'Scegli file',
+    sourceKindLabel: 'Origine dei file',
+    sourceUpload: 'Upload',
+    sourceSamsung: 'Samsung Notes',
+    selectedFilesHeading: 'File selezionati',
+    removeFile: 'Rimuovi',
+    tooManyFilesError: 'Puoi selezionare al massimo 20 file alla volta.',
+    clearFiles: 'Svuota elenco',
+    submitButton: 'Avvia importazione',
+    submittingButton: 'Importazione in corso…',
+    resultsHeading: 'Risultato importazione',
+    importedHeading: 'Note importate',
+    failedHeading: 'File non importati',
+    fileCol: 'File',
+    statusCol: 'Stato',
+    actionCol: 'Azione',
+    openNote: 'Apri nota',
+    statusCreated: 'Creata',
+    statusUpdated: 'Aggiornata',
+    reasonCol: 'Motivo',
+    ocrHint:
+      'Questo file richiede il riconoscimento ottico (OCR) perché è un’immagine o un PDF senza testo, ma l’OCR non è disponibile sul server.',
+    submitError: 'Impossibile completare l’importazione.',
+  },
+  tutor: {
+    heading: 'Tutor AI',
+    subtitle: 'Fai domande sui tuoi appunti con risposte basate sulle tue note.',
+    newChat: 'Nuova chat',
+    creatingChat: 'Creazione…',
+    chatsListLabel: 'Conversazioni del Tutor',
+    loadingChats: 'Caricamento conversazioni…',
+    loadChatsError: 'Impossibile caricare le conversazioni.',
+    emptyChats: 'Nessuna conversazione ancora.',
+    deleteChat: 'Elimina chat',
+    confirmDeleteChat: 'Conferma eliminazione',
+    selectChatPrompt: 'Seleziona una chat o creane una nuova per iniziare.',
+    loadingChat: 'Caricamento conversazione…',
+    loadChatError: 'Impossibile caricare la conversazione.',
+    notFoundChat: 'Conversazione non trovata.',
+    emptyMessages: 'Scrivi un messaggio per chiedere aiuto al Tutor sui tuoi appunti.',
+    youLabel: 'Tu',
+    assistantLabel: 'Tutor',
+    searchingNotes: 'Sto cercando nelle tue note…',
+    citationsLabel: 'Fonti dalle note',
+    inputLabel: 'Messaggio per il Tutor',
+    inputPlaceholder: 'Fai una domanda sui tuoi appunti…',
+    sendButton: 'Invia',
+    sendingButton: 'Invio…',
+    aiNotConfiguredPrefix: 'Il Tutor AI non è ancora configurato.',
+    aiNotConfiguredLink: 'Vai alle Impostazioni AI',
+    streamError: 'Si è verificato un errore durante la risposta del Tutor.',
   },
 };

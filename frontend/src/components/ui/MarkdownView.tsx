@@ -1,0 +1,236 @@
+import { Fragment, type ReactNode } from 'react';
+
+interface MarkdownViewProps {
+  content: string;
+  emptyText?: string;
+  className?: string;
+}
+
+function isSafeHref(href: string): boolean {
+  const trimmed = href.trim().toLowerCase();
+  return (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('/')
+  );
+}
+
+function renderInline(text: string): ReactNode[] {
+  const tokens: ReactNode[] = [];
+  const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      tokens.push(text.slice(lastIndex, match.index));
+    }
+
+    const token = match[0];
+    if (token.startsWith('`') && token.endsWith('`')) {
+      tokens.push(
+        <code
+          key={key++}
+          className="rounded bg-raised px-1.5 py-0.5 font-mono text-[12.5px] text-accent"
+        >
+          {token.slice(1, -1)}
+        </code>,
+      );
+    } else if (token.startsWith('**') && token.endsWith('**')) {
+      tokens.push(
+        <strong key={key++} className="font-semibold text-ink">
+          {token.slice(2, -2)}
+        </strong>,
+      );
+    } else if (token.startsWith('*') && token.endsWith('*')) {
+      tokens.push(
+        <em key={key++} className="italic">
+          {token.slice(1, -1)}
+        </em>,
+      );
+    } else if (token.startsWith('[')) {
+      const closeBracket = token.indexOf('](');
+      if (closeBracket !== -1) {
+        const label = token.slice(1, closeBracket);
+        const href = token.slice(closeBracket + 2, -1);
+        if (isSafeHref(href)) {
+          tokens.push(
+            <a
+              key={key++}
+              href={href}
+              target={href.startsWith('http') ? '_blank' : undefined}
+              rel={href.startsWith('http') ? 'noopener noreferrer' : undefined}
+              className="text-accent underline decoration-accent/50 underline-offset-2 hover:decoration-accent"
+            >
+              {label}
+            </a>,
+          );
+        } else {
+          tokens.push(label);
+        }
+      } else {
+        tokens.push(token);
+      }
+    }
+
+    lastIndex = pattern.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    tokens.push(text.slice(lastIndex));
+  }
+
+  return tokens;
+}
+
+export function MarkdownView({ content, emptyText, className = '' }: MarkdownViewProps) {
+  const trimmed = content.trim();
+  if (!trimmed) {
+    return emptyText ? (
+      <p className={`text-[13px] italic text-muted ${className}`}>{emptyText}</p>
+    ) : null;
+  }
+
+  const lines = content.replace(/\r\n/g, '\n').split('\n');
+  const blocks: ReactNode[] = [];
+  let i = 0;
+  let blockKey = 0;
+
+  while (i < lines.length) {
+    const line = lines[i] ?? '';
+
+    if (line.trim().startsWith('```')) {
+      const codeLines: string[] = [];
+      i += 1;
+      while (i < lines.length && !(lines[i] ?? '').trim().startsWith('```')) {
+        codeLines.push(lines[i] ?? '');
+        i += 1;
+      }
+      if (i < lines.length) {
+        i += 1;
+      }
+      blocks.push(
+        <pre
+          key={blockKey++}
+          className="overflow-x-auto rounded-field border border-border bg-page p-3 font-mono text-[12.5px] leading-relaxed text-ink"
+        >
+          <code>{codeLines.join('\n')}</code>
+        </pre>,
+      );
+      continue;
+    }
+
+    if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+
+    if (/^---+$|^\*\*\*+$/.test(line.trim())) {
+      blocks.push(<hr key={blockKey++} className="border-border" />);
+      i += 1;
+      continue;
+    }
+
+    const headingMatch = /^(#{1,4})\s+(.*)$/.exec(line);
+    if (headingMatch) {
+      const level = headingMatch[1]?.length ?? 1;
+      const text = headingMatch[2] ?? '';
+      const headingClasses =
+        level === 1
+          ? 'text-lg font-semibold text-ink'
+          : level === 2
+            ? 'text-base font-semibold text-ink'
+            : 'text-sm font-semibold text-ink';
+      const Tag = level === 1 ? 'h1' : level === 2 ? 'h2' : level === 3 ? 'h3' : 'h4';
+      blocks.push(
+        <Tag key={blockKey++} className={headingClasses}>
+          {renderInline(text)}
+        </Tag>,
+      );
+      i += 1;
+      continue;
+    }
+
+    if (line.trimStart().startsWith('> ')) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && (lines[i] ?? '').trimStart().startsWith('> ')) {
+        quoteLines.push((lines[i] ?? '').trimStart().slice(2));
+        i += 1;
+      }
+      blocks.push(
+        <blockquote
+          key={blockKey++}
+          className="border-l-2 border-accent/60 pl-3 text-[13.5px] text-muted"
+        >
+          {quoteLines.map((q, idx) => (
+            <Fragment key={idx}>
+              {idx > 0 ? <br /> : null}
+              {renderInline(q)}
+            </Fragment>
+          ))}
+        </blockquote>,
+      );
+      continue;
+    }
+
+    if (/^\s*[-*]\s+/.test(line)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\s*[-*]\s+/.test(lines[i] ?? '')) {
+        items.push((lines[i] ?? '').replace(/^\s*[-*]\s+/, ''));
+        i += 1;
+      }
+      blocks.push(
+        <ul key={blockKey++} className="list-disc space-y-1 pl-5 text-[13.5px] text-ink">
+          {items.map((item, idx) => (
+            <li key={idx}>{renderInline(item)}</li>
+          ))}
+        </ul>,
+      );
+      continue;
+    }
+
+    if (/^\s*\d+\.\s+/.test(line)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i] ?? '')) {
+        items.push((lines[i] ?? '').replace(/^\s*\d+\.\s+/, ''));
+        i += 1;
+      }
+      blocks.push(
+        <ol key={blockKey++} className="list-decimal space-y-1 pl-5 text-[13.5px] text-ink">
+          {items.map((item, idx) => (
+            <li key={idx}>{renderInline(item)}</li>
+          ))}
+        </ol>,
+      );
+      continue;
+    }
+
+    const paraLines: string[] = [];
+    while (
+      i < lines.length &&
+      (lines[i] ?? '').trim() !== '' &&
+      !/^(#{1,4})\s+/.test(lines[i] ?? '') &&
+      !(lines[i] ?? '').trim().startsWith('```') &&
+      !(lines[i] ?? '').trimStart().startsWith('> ') &&
+      !/^\s*[-*]\s+/.test(lines[i] ?? '') &&
+      !/^\s*\d+\.\s+/.test(lines[i] ?? '')
+    ) {
+      paraLines.push(lines[i] ?? '');
+      i += 1;
+    }
+
+    blocks.push(
+      <p key={blockKey++} className="text-[13.5px] leading-relaxed text-ink">
+        {paraLines.map((pLine, idx) => (
+          <Fragment key={idx}>
+            {idx > 0 ? <br /> : null}
+            {renderInline(pLine)}
+          </Fragment>
+        ))}
+      </p>,
+    );
+  }
+
+  return <div className={`space-y-2.5 break-words ${className}`}>{blocks}</div>;
+}
