@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, KeyRound, Trash2 } from 'lucide-react';
+import { CheckCircle2, KeyRound, Terminal, Trash2 } from 'lucide-react';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { useLabQuery } from '@/lib/useLabQuery';
 import {
+  AI_KEY_PROVIDERS,
   AI_MODEL_SUGGESTIONS,
   AI_PROVIDERS,
   aiKeyInputSchema,
@@ -11,6 +12,7 @@ import {
   deleteAiKey,
   getAiSettings,
   putAiKey,
+  putAiOcrPreference,
   putAiPreference,
   type AiProvider,
   type AiSettings,
@@ -137,6 +139,24 @@ function ProviderKeyCard({ provider, isConfigured, onUpdated }: ProviderCardProp
   );
 }
 
+function ClaudeCodeCard() {
+  const t = useT();
+  return (
+    <div className="rounded-field border border-border bg-elevated p-4 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Terminal className="h-4 w-4 text-accent" aria-hidden="true" />
+          <h3 className="text-sm font-semibold text-ink">{t.settings.ai.providers.claude_code}</h3>
+        </div>
+        <span className="inline-flex items-center rounded-full border border-ok/40 bg-ok/10 px-2.5 py-0.5 text-[11px] font-medium text-ok">
+          {t.settings.ai.configuredBadge}
+        </span>
+      </div>
+      <p className="text-[12.5px] text-muted">{t.settings.ai.claudeCodeNote}</p>
+    </div>
+  );
+}
+
 export function AiSettingsSection() {
   const t = useT();
   const { data, status, errorMessage, refresh } = useLabQuery(
@@ -152,11 +172,19 @@ export function AiSettingsSection() {
   const [prefError, setPrefError] = useState<string | null>(null);
   const [prefSaved, setPrefSaved] = useState(false);
 
+  const [ocrSelection, setOcrSelection] = useState<AiProvider | 'same_as_tutor'>('same_as_tutor');
+  const [ocrModel, setOcrModel] = useState('');
+  const [isSavingOcr, setIsSavingOcr] = useState(false);
+  const [ocrError, setOcrError] = useState<string | null>(null);
+  const [ocrSaved, setOcrSaved] = useState(false);
+
   useEffect(() => {
     if (data) {
       setSettings(data);
       setProvider(data.provider ?? 'anthropic');
       setModel(data.model ?? '');
+      setOcrSelection(data.ocrProvider ?? 'same_as_tutor');
+      setOcrModel(data.ocrModel ?? '');
     }
   }, [data]);
 
@@ -170,7 +198,10 @@ export function AiSettingsSection() {
     } else if (next.provider === null) {
       setModel('');
     }
+    setOcrSelection(next.ocrProvider ?? 'same_as_tutor');
+    setOcrModel(next.ocrModel ?? '');
     setPrefSaved(false);
+    setOcrSaved(false);
   };
 
   const handleSavePreference = async (event: FormEvent<HTMLFormElement>) => {
@@ -200,8 +231,49 @@ export function AiSettingsSection() {
     }
   };
 
+  const handleSaveOcr = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setOcrError(null);
+    setOcrSaved(false);
+
+    const targetProvider = ocrSelection === 'same_as_tutor' ? settings?.provider ?? null : ocrSelection;
+    const targetModel = ocrSelection === 'same_as_tutor' ? settings?.model ?? '' : ocrModel;
+
+    if (ocrSelection === 'same_as_tutor' && (!targetProvider || !targetModel)) {
+      setOcrError(t.settings.ai.ocrRequiresTutorPref);
+      return;
+    }
+
+    const parsed = aiPreferenceInputSchema.safeParse({
+      provider: targetProvider,
+      model: targetModel,
+    });
+    if (!parsed.success) {
+      setOcrError(t.settings.ai.modelValidationError);
+      return;
+    }
+
+    setIsSavingOcr(true);
+    try {
+      const next = await putAiOcrPreference(parsed.data.provider, parsed.data.model);
+      setSettings(next);
+      setOcrSelection(next.ocrProvider ?? 'same_as_tutor');
+      setOcrModel(next.ocrModel ?? '');
+      setOcrSaved(true);
+    } catch (error) {
+      if (error instanceof ApiError && error.validationErrors?.length) {
+        setOcrError(t.settings.ai.modelValidationError);
+      } else {
+        setOcrError(mapDomainErrorMessage(error, t, t.errors.generic));
+      }
+    } finally {
+      setIsSavingOcr(false);
+    }
+  };
+
   const configuredSet = new Set(settings?.configured ?? []);
   const suggestions = AI_MODEL_SUGGESTIONS[provider];
+  const ocrSuggestions = ocrSelection === 'same_as_tutor' ? [] : AI_MODEL_SUGGESTIONS[ocrSelection];
 
   return (
     <section
@@ -233,7 +305,7 @@ export function AiSettingsSection() {
       ) : (
         <div className="space-y-5">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {AI_PROVIDERS.map((p) => (
+            {AI_KEY_PROVIDERS.map((p) => (
               <ProviderKeyCard
                 key={p}
                 provider={p}
@@ -241,6 +313,7 @@ export function AiSettingsSection() {
                 onUpdated={handleSettingsUpdated}
               />
             ))}
+            {configuredSet.has('claude_code') ? <ClaudeCodeCard /> : null}
           </div>
 
           <form
@@ -347,6 +420,128 @@ export function AiSettingsSection() {
                 className="rounded-control bg-accent px-3.5 py-2 text-[13px] font-semibold text-page transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
               >
                 {isSavingPref ? t.settings.ai.savingPreference : t.settings.ai.savePreference}
+              </button>
+            </div>
+          </form>
+
+          <form
+            onSubmit={(e) => void handleSaveOcr(e)}
+            className="rounded-field border border-border bg-elevated p-4 space-y-4"
+            noValidate
+          >
+            <div className="space-y-0.5">
+              <h3 className="text-sm font-semibold text-ink">{t.settings.ai.ocrTitle}</h3>
+              <p className="text-[12.5px] text-muted">{t.settings.ai.ocrDescription}</p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="ai-ocr-provider"
+                  className="block text-xs font-medium text-muted mb-1"
+                >
+                  {t.settings.ai.ocrProviderLabel}
+                </label>
+                <select
+                  id="ai-ocr-provider"
+                  name="ocrProvider"
+                  value={ocrSelection}
+                  onChange={(e) => {
+                    const nextSel = e.target.value as AiProvider | 'same_as_tutor';
+                    setOcrSelection(nextSel);
+                    setOcrError(null);
+                    setOcrSaved(false);
+                  }}
+                  className="w-full rounded-control border border-borderRaised bg-surface px-3 py-2 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <option value="same_as_tutor" className="bg-surface text-ink">
+                    {t.settings.ai.ocrSameAsTutor}
+                  </option>
+                  {AI_PROVIDERS.map((p) => (
+                    <option key={p} value={p} className="bg-surface text-ink">
+                      {t.settings.ai.providers[p]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {ocrSelection !== 'same_as_tutor' ? (
+                <div>
+                  <label
+                    htmlFor="ai-ocr-model"
+                    className="block text-xs font-medium text-muted mb-1"
+                  >
+                    {t.settings.ai.ocrModelLabel}
+                  </label>
+                  <input
+                    id="ai-ocr-model"
+                    name="ocrModel"
+                    type="text"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={ocrModel}
+                    onChange={(e) => {
+                      setOcrModel(e.target.value);
+                      setOcrError(null);
+                      setOcrSaved(false);
+                    }}
+                    placeholder={t.settings.ai.modelPlaceholder}
+                    className="w-full rounded-control border border-borderRaised bg-surface px-3 py-2 font-mono text-[13px] text-ink placeholder:font-sans placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  />
+                </div>
+              ) : (
+                <div className="flex items-end pb-2">
+                  <p className="text-[12.5px] text-muted">{t.settings.ai.ocrSameAsTutorHint}</p>
+                </div>
+              )}
+            </div>
+
+            {ocrSuggestions.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11.5px] text-muted">
+                  {t.settings.ai.modelSuggestionsLabel}:
+                </span>
+                {ocrSuggestions.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    onClick={() => {
+                      setOcrModel(suggestion);
+                      setOcrError(null);
+                      setOcrSaved(false);
+                    }}
+                    className="rounded-full border border-borderRaised bg-surface px-2.5 py-1 font-mono text-[11.5px] text-ink transition-colors hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            {ocrError ? (
+              <p role="alert" className="text-[12.5px] text-danger">
+                {ocrError}
+              </p>
+            ) : null}
+
+            {ocrSaved ? (
+              <p
+                role="status"
+                aria-live="polite"
+                className="inline-flex items-center gap-1.5 text-[12.5px] text-ok"
+              >
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                <span>{t.settings.ai.ocrSaved}</span>
+              </p>
+            ) : null}
+
+            <div>
+              <button
+                type="submit"
+                disabled={isSavingOcr}
+                className="rounded-control bg-accent px-3.5 py-2 text-[13px] font-semibold text-page transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+              >
+                {isSavingOcr ? t.settings.ai.ocrSaving : t.settings.ai.ocrSave}
               </button>
             </div>
           </form>

@@ -69,7 +69,9 @@ export interface TranslationDictionary {
       providers: {
         anthropic: string;
         gemini: string;
+        claude_code: string;
       };
+      claudeCodeNote: string;
       configuredBadge: string;
       notConfiguredBadge: string;
       keyLabel: string;
@@ -89,6 +91,16 @@ export interface TranslationDictionary {
       savingPreference: string;
       preferenceSaved: string;
       modelValidationError: string;
+      ocrTitle: string;
+      ocrDescription: string;
+      ocrSameAsTutor: string;
+      ocrSameAsTutorHint: string;
+      ocrProviderLabel: string;
+      ocrModelLabel: string;
+      ocrSave: string;
+      ocrSaving: string;
+      ocrSaved: string;
+      ocrRequiresTutorPref: string;
     };
     loadingStatus: string;
     loadErrorFallback: string;
@@ -1682,6 +1694,7 @@ export interface TranslationDictionary {
       colab_not_found: string;
       ai_provider_not_configured: string;
       ai_provider_not_found: string;
+      ai_provider_has_no_key: string;
       ai_key_not_found: string;
       credentials_unavailable: string;
       note_not_found: string;
@@ -1693,6 +1706,7 @@ export interface TranslationDictionary {
       ocr_unavailable: string;
       chat_not_found: string;
       ai_not_configured: string;
+      question_not_open: string;
       too_many_steps: string;
       model_failed: string;
       exam_not_found: string;
@@ -1803,6 +1817,32 @@ export interface TranslationDictionary {
     aiNotConfiguredPrefix: string;
     aiNotConfiguredLink: string;
     streamError: string;
+    searchChatsPlaceholder: string;
+    noMatchingChats: string;
+    collapseSidebar: string;
+    expandSidebar: string;
+    stopStreaming: string;
+    questionLabel: string;
+    dontKnowOption: string;
+    confidenceLabel: string;
+    thinkingLabel: string;
+    thinkingPlaceholder: string;
+    submitAnswer: string;
+    submittingAnswer: string;
+    enterSubmitsHint: string;
+    answeredBadge: string;
+    modelProviderLabel: string;
+    modelNameLabel: string;
+    modelNamePlaceholder: string;
+    tokensSuffix: string;
+    voiceStart: string;
+    voiceStop: string;
+    voiceUnsupported: string;
+    voiceRecording: string;
+    justNow: string;
+    minutesAgo: string;
+    hoursAgo: string;
+    daysAgo: string;
   };
   exams: {
     heading: string;
@@ -1980,7 +2020,9 @@ export const it: TranslationDictionary = {
       providers: {
         anthropic: 'Anthropic',
         gemini: 'Google Gemini',
+        claude_code: 'Claude Code',
       },
+      claudeCodeNote: 'Usa il login di Claude Code su questo PC (nessuna chiave API necessaria).',
       configuredBadge: 'Configurato',
       notConfiguredBadge: 'Non configurato',
       keyLabel: 'Chiave API',
@@ -2000,6 +2042,16 @@ export const it: TranslationDictionary = {
       savingPreference: 'Salvataggio…',
       preferenceSaved: 'Preferenza AI salvata.',
       modelValidationError: 'Inserisci un identificativo modello valido (lettere, numeri, . : / -).',
+      ocrTitle: 'Modello OCR',
+      ocrDescription: 'Scegli il modello usato per leggere file scansionati e immagini.',
+      ocrSameAsTutor: 'Stesso del Tutor',
+      ocrSameAsTutorHint: 'Usa automaticamente il provider e il modello predefiniti del Tutor.',
+      ocrProviderLabel: 'Provider OCR',
+      ocrModelLabel: 'Modello OCR',
+      ocrSave: 'Salva modello OCR',
+      ocrSaving: 'Salvataggio…',
+      ocrSaved: 'Preferenza OCR salvata.',
+      ocrRequiresTutorPref: 'Configura prima un provider e un modello predefiniti per il Tutor.',
     },
     loadingStatus: 'Verifica dello stato del token…',
     loadErrorFallback: 'Impossibile leggere lo stato del token Hugging Face.',
@@ -3694,6 +3746,7 @@ export const it: TranslationDictionary = {
       colab_not_found: 'Runtime Google Colab non trovato: riprova ad avviare il lavoro.',
       ai_provider_not_configured: 'Salva prima una chiave API per questo provider.',
       ai_provider_not_found: 'Provider AI non trovato.',
+      ai_provider_has_no_key: 'Questo provider non usa una chiave API.',
       ai_key_not_found: 'Nessuna chiave salvata per questo provider.',
       credentials_unavailable: 'Il server non ha una chiave di cifratura configurata.',
       note_not_found: 'Nota non trovata.',
@@ -3707,6 +3760,7 @@ export const it: TranslationDictionary = {
       chat_not_found: 'Chat non trovata.',
       ai_not_configured:
         'Configura un provider, un modello e una chiave API nelle Impostazioni AI prima di usare il Tutor.',
+      question_not_open: 'Questa domanda non è più aperta per una risposta.',
       too_many_steps: 'Il tutor ha raggiunto il limite massimo di passaggi per questa risposta.',
       model_failed: 'Il modello AI non ha risposto correttamente. Riprova.',
       exam_not_found: 'Esame non trovato.',
@@ -3818,6 +3872,32 @@ export const it: TranslationDictionary = {
     aiNotConfiguredPrefix: 'Il Tutor AI non è ancora configurato.',
     aiNotConfiguredLink: 'Vai alle Impostazioni AI',
     streamError: 'Si è verificato un errore durante la risposta del Tutor.',
+    searchChatsPlaceholder: 'Cerca conversazioni…',
+    noMatchingChats: 'Nessuna chat trovata.',
+    collapseSidebar: 'Comprimi barra laterale',
+    expandSidebar: 'Espandi barra laterale',
+    stopStreaming: 'Ferma',
+    questionLabel: 'DOMANDA',
+    dontKnowOption: 'Non lo so',
+    confidenceLabel: 'CONFIDENZA',
+    thinkingLabel: 'IL TUO RAGIONAMENTO',
+    thinkingPlaceholder: 'Perché questa risposta? Scrivi ciò che ti viene in mente…',
+    submitAnswer: 'Invia risposta',
+    submittingAnswer: 'Invio…',
+    enterSubmitsHint: 'Invio per spedire · Shift+Invio a capo',
+    answeredBadge: 'Risposto',
+    modelProviderLabel: 'Provider',
+    modelNameLabel: 'Modello',
+    modelNamePlaceholder: 'Modello…',
+    tokensSuffix: 'token',
+    voiceStart: 'Dettatura vocale',
+    voiceStop: 'Ferma dettatura',
+    voiceUnsupported: 'Dettatura vocale non supportata da questo browser.',
+    voiceRecording: 'Ascolto in corso…',
+    justNow: 'adesso',
+    minutesAgo: 'm fa',
+    hoursAgo: 'h fa',
+    daysAgo: 'g fa',
   },
   exams: {
     heading: 'Esami',
