@@ -19,6 +19,7 @@ from app.core.mail import Mailer, build_mailer
 from app.core.sessions import RedisSessionStore, SessionStore
 from app.core.settings import Settings
 from app.db.core import build_core_sessionmaker
+from app.notes.router import blueprint as notes_blueprint
 
 # The one machine this server runs on; jobs of the notes hub always run here.
 LOCAL_MACHINE_ID = uuid.UUID("00000000-0000-0000-0000-000000000001")
@@ -74,4 +75,5 @@ def create_app(
     app.register_blueprint(auth_blueprint)
     app.register_blueprint(jobs_blueprint)
     app.register_blueprint(ai_settings_blueprint)
+    app.register_blueprint(notes_blueprint)
     return app
