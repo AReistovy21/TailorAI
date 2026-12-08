@@ -12,6 +12,8 @@ dependencies = [
     "redis>=5.2",
     "cryptography>=50.0.2",
     "numpy>=2.5.5",
+    "anthropic>=2.18.0",
+    "google-genai>=3.8.0",
 ]
 
 [project.optional-dependencies]
