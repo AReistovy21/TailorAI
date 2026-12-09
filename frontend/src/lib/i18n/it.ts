@@ -2078,6 +2078,9 @@ export interface TranslationDictionary {
     default: string;
     progress: string;
     noSpeech: string;
+    cloudVoices: string;
+    cloudNotice: string;
+    cloudError: string;
     transcript: string;
     minutes: string;
     area: string;
@@ -4676,6 +4679,9 @@ export const it: TranslationDictionary = {
     default: 'Predefinita',
     progress: '{n} / {m}',
     noSpeech: 'Il tuo browser non supporta la lettura vocale: puoi leggere la trascrizione.',
+    cloudVoices: 'Voci AWS (Amazon Polly)',
+    cloudNotice: 'Le voci AWS sono migliori ma costano: ogni segmento si genera una volta sola, al primo ascolto (circa 16 $ per milione di caratteri).',
+    cloudError: 'Audio AWS non disponibile: riprova o usa le voci del browser.',
     transcript: 'Trascrizione',
     minutes: '~{n} min',
     area: 'Materia',
