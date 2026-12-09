@@ -43,11 +43,25 @@ export interface TranslationDictionary {
     evaluation: string;
     harness: string;
     settings: string;
+    notes: string;
+    noteImport: string;
+    tutor: string;
+    exams: string;
+    graph: string;
     activeSession: string;
     signOut: string;
     signingOut: string;
     checkingSession: string;
     sessionVerifyError: string;
+    openSidebar: string;
+    closeSidebar: string;
+    home: string;
+    sessions: string;
+    searchPlaceholder: string;
+    searchSessions: string;
+    newChat: string;
+    noSessions: string;
+    noSessionMatch: string;
   };
   settings: {
     heading: string;
@@ -56,6 +70,47 @@ export interface TranslationDictionary {
     accountTabLabel: string;
     inferenceProfilesTabLabel: string;
     pageTransition: { label: string; description: string };
+    ai: {
+      title: string;
+      description: string;
+      loading: string;
+      loadError: string;
+      providers: {
+        anthropic: string;
+        gemini: string;
+        claude_code: string;
+      };
+      claudeCodeNote: string;
+      configuredBadge: string;
+      notConfiguredBadge: string;
+      keyLabel: string;
+      keyPlaceholder: string;
+      keyHint: string;
+      saveKey: string;
+      savingKey: string;
+      removeKey: string;
+      removingKey: string;
+      keyValidationError: string;
+      preferenceTitle: string;
+      providerLabel: string;
+      modelLabel: string;
+      modelPlaceholder: string;
+      modelSuggestionsLabel: string;
+      savePreference: string;
+      savingPreference: string;
+      preferenceSaved: string;
+      modelValidationError: string;
+      ocrTitle: string;
+      ocrDescription: string;
+      ocrSameAsTutor: string;
+      ocrSameAsTutorHint: string;
+      ocrProviderLabel: string;
+      ocrModelLabel: string;
+      ocrSave: string;
+      ocrSaving: string;
+      ocrSaved: string;
+      ocrRequiresTutorPref: string;
+    };
     loadingStatus: string;
     loadErrorFallback: string;
     hfToken: {
@@ -1646,6 +1701,255 @@ export interface TranslationDictionary {
       colab_unavailable: string;
       colab_auth_error: string;
       colab_not_found: string;
+      ai_provider_not_configured: string;
+      ai_provider_not_found: string;
+      ai_provider_has_no_key: string;
+      ai_key_not_found: string;
+      credentials_unavailable: string;
+      note_not_found: string;
+      no_files: string;
+      too_many_files: string;
+      invalid_source_kind: string;
+      file_too_large: string;
+      file_not_pdf: string;
+      ocr_unavailable: string;
+      chat_not_found: string;
+      ai_not_configured: string;
+      question_not_open: string;
+      too_many_steps: string;
+      model_failed: string;
+      exam_not_found: string;
+      exam_already_submitted: string;
+      exam_generation_failed: string;
+      exam_grading_failed: string;
+      no_notes: string;
+      node_not_found: string;
+    };
+  };
+  notes: {
+    heading: string;
+    subtitle: string;
+    newNote: string;
+    importNotes: string;
+    loading: string;
+    loadError: string;
+    emptyTitle: string;
+    emptyDescription: string;
+    updatedLabel: string;
+    totalLabel: string;
+    listLabel: string;
+    sourceKinds: {
+      manual: string;
+      upload: string;
+      samsung: string;
+      drive: string;
+    };
+    editor: {
+      newHeading: string;
+      editHeading: string;
+      backToList: string;
+      titleLabel: string;
+      titlePlaceholder: string;
+      bodyLabel: string;
+      bodyPlaceholder: string;
+      previewHeading: string;
+      previewEmpty: string;
+      saveButton: string;
+      savingButton: string;
+      savedBanner: string;
+      deleteButton: string;
+      deletingButton: string;
+      confirmDeleteTitle: string;
+      confirmDeleteBody: string;
+      confirmDeleteAction: string;
+      notFoundTitle: string;
+      notFoundDescription: string;
+      titleRequiredError: string;
+      saveError: string;
+      deleteError: string;
+      sourceRefLabel: string;
+    };
+  };
+  noteImport: {
+    heading: string;
+    subtitle: string;
+    backToNotes: string;
+    dropzoneTitle: string;
+    dropzoneSubtitle: string;
+    browseButton: string;
+    sourceKindLabel: string;
+    sourceUpload: string;
+    sourceSamsung: string;
+    selectedFilesHeading: string;
+    removeFile: string;
+    tooManyFilesError: string;
+    clearFiles: string;
+    submitButton: string;
+    submittingButton: string;
+    resultsHeading: string;
+    importedHeading: string;
+    failedHeading: string;
+    fileCol: string;
+    statusCol: string;
+    actionCol: string;
+    openNote: string;
+    statusCreated: string;
+    statusUpdated: string;
+    reasonCol: string;
+    ocrHint: string;
+    submitError: string;
+  };
+  tutor: {
+    heading: string;
+    subtitle: string;
+    newChat: string;
+    creatingChat: string;
+    chatsListLabel: string;
+    loadingChats: string;
+    loadChatsError: string;
+    emptyChats: string;
+    deleteChat: string;
+    confirmDeleteChat: string;
+    selectChatPrompt: string;
+    loadingChat: string;
+    loadChatError: string;
+    notFoundChat: string;
+    emptyMessages: string;
+    youLabel: string;
+    assistantLabel: string;
+    searchingNotes: string;
+    citationsLabel: string;
+    inputLabel: string;
+    inputPlaceholder: string;
+    sendButton: string;
+    sendingButton: string;
+    aiNotConfiguredPrefix: string;
+    aiNotConfiguredLink: string;
+    streamError: string;
+    searchChatsPlaceholder: string;
+    noMatchingChats: string;
+    collapseSidebar: string;
+    expandSidebar: string;
+    stopStreaming: string;
+    questionLabel: string;
+    dontKnowOption: string;
+    confidenceLabel: string;
+    thinkingLabel: string;
+    thinkingPlaceholder: string;
+    submitAnswer: string;
+    submittingAnswer: string;
+    enterSubmitsHint: string;
+    answeredBadge: string;
+    modelProviderLabel: string;
+    modelNameLabel: string;
+    modelNamePlaceholder: string;
+    tokensSuffix: string;
+    voiceStart: string;
+    voiceStop: string;
+    voiceUnsupported: string;
+    voiceRecording: string;
+    justNow: string;
+    minutesAgo: string;
+    hoursAgo: string;
+    daysAgo: string;
+  };
+  exams: {
+    heading: string;
+    subtitle: string;
+    listLabel: string;
+    loading: string;
+    loadError: string;
+    emptyTitle: string;
+    emptyDescription: string;
+    createHeading: string;
+    notesLabel: string;
+    notesHint: string;
+    notesEmpty: string;
+    notesLoadError: string;
+    selectNoteError: string;
+    questionCountLabel: string;
+    kindsLabel: string;
+    kindMultipleChoice: string;
+    kindOpen: string;
+    selectKindError: string;
+    createButton: string;
+    creatingButton: string;
+    generatingStatus: string;
+    aiNotConfiguredPrefix: string;
+    aiNotConfiguredLink: string;
+    createError: string;
+    statusSubmitted: string;
+    statusPending: string;
+    scoreLabel: string;
+    createdLabel: string;
+    openExam: string;
+    reviewExam: string;
+    deleteExam: string;
+    confirmDelete: string;
+    cancelDelete: string;
+    deleteError: string;
+    detail: {
+      backToList: string;
+      loading: string;
+      notFoundTitle: string;
+      notFoundDescription: string;
+      loadError: string;
+      questionPrefix: string;
+      multipleChoiceLabel: string;
+      openLabel: string;
+      openPlaceholder: string;
+      submitButton: string;
+      submittingButton: string;
+      submitError: string;
+      reviewHeading: string;
+      totalScoreLabel: string;
+      yourAnswerLabel: string;
+      noAnswerLabel: string;
+      correctAnswerLabel: string;
+      referenceAnswerLabel: string;
+      feedbackLabel: string;
+      questionScoreLabel: string;
+    };
+  };
+  graph: {
+    heading: string;
+    subtitle: string;
+    buildButton: string;
+    buildingButton: string;
+    selectNotesToggle: string;
+    allNotesHint: string;
+    selectedNotesCount: string;
+    deleteButton: string;
+    confirmDeleteTitle: string;
+    confirmDeleteAction: string;
+    cancelDelete: string;
+    deletingButton: string;
+    deleteError: string;
+    loading: string;
+    loadError: string;
+    emptyTitle: string;
+    emptyDescription: string;
+    aiNotConfiguredPrefix: string;
+    aiNotConfiguredLink: string;
+    buildError: string;
+    logsHeading: string;
+    graphAriaLabel: string;
+    layerLabel: string;
+    nodeAriaPrefix: string;
+    edgeAriaPrefix: string;
+    chainsHeading: string;
+    chainJustificationLabel: string;
+    noChains: string;
+    clickEdgeHint: string;
+    panel: {
+      heading: string;
+      closeAria: string;
+      loading: string;
+      loadError: string;
+      quoteLabel: string;
+      sourcesLabel: string;
+      chainsLabel: string;
+      openNote: string;
     };
   };
 }
@@ -1695,11 +1999,25 @@ export const it: TranslationDictionary = {
     evaluation: 'Valutazione',
     harness: 'Harness',
     settings: 'Impostazioni',
+    notes: 'Note',
+    noteImport: 'Importa note',
+    tutor: 'Tutor',
+    exams: 'Esami',
+    graph: 'Grafo',
     activeSession: 'Sessione attiva',
     signOut: 'Esci',
     signingOut: 'Uscita…',
     checkingSession: 'Verifica della sessione…',
     sessionVerifyError: 'Impossibile verificare la sessione.',
+    openSidebar: 'Apri la barra laterale',
+    closeSidebar: 'Chiudi la barra laterale',
+    home: 'Home',
+    sessions: 'Sessioni',
+    searchPlaceholder: 'Cerca…',
+    searchSessions: 'Cerca nelle sessioni',
+    newChat: 'Nuova chat',
+    noSessions: 'Ancora nessuna sessione.',
+    noSessionMatch: 'Nessuna sessione corrisponde.',
   },
   settings: {
     heading: 'Impostazioni',
@@ -1710,6 +2028,48 @@ export const it: TranslationDictionary = {
     pageTransition: {
       label: 'Animazione al cambio pagina',
       description: 'Mostra il logo disegnato a schermo intero quando cambi pagina. Si disattiva da sola se il sistema chiede meno movimento.',
+    },
+    ai: {
+      title: 'Impostazioni AI per il Tutor',
+      description:
+        'Salva la chiave API del tuo provider e scegli il modello predefinito per il Tutor.',
+      loading: 'Caricamento impostazioni AI…',
+      loadError: 'Impossibile caricare le impostazioni AI.',
+      providers: {
+        anthropic: 'Anthropic',
+        gemini: 'Google Gemini',
+        claude_code: 'Claude Code',
+      },
+      claudeCodeNote: 'Usa il login di Claude Code su questo PC (nessuna chiave API necessaria).',
+      configuredBadge: 'Configurato',
+      notConfiguredBadge: 'Non configurato',
+      keyLabel: 'Chiave API',
+      keyPlaceholder: 'Incolla la chiave API…',
+      keyHint: 'La chiave viene salvata cifrata sul server e non viene più mostrata.',
+      saveKey: 'Salva chiave',
+      savingKey: 'Salvataggio…',
+      removeKey: 'Rimuovi chiave',
+      removingKey: 'Rimozione…',
+      keyValidationError: 'La chiave API deve contenere almeno 8 caratteri.',
+      preferenceTitle: 'Provider e modello predefiniti',
+      providerLabel: 'Provider',
+      modelLabel: 'Modello',
+      modelPlaceholder: 'Es. claude-sonnet-4-20250514 o gemini-2.5-flash…',
+      modelSuggestionsLabel: 'Suggerimenti rapidi',
+      savePreference: 'Salva preferenza',
+      savingPreference: 'Salvataggio…',
+      preferenceSaved: 'Preferenza AI salvata.',
+      modelValidationError: 'Inserisci un identificativo modello valido (lettere, numeri, . : / -).',
+      ocrTitle: 'Modello OCR',
+      ocrDescription: 'Scegli il modello usato per leggere file scansionati e immagini.',
+      ocrSameAsTutor: 'Stesso del Tutor',
+      ocrSameAsTutorHint: 'Usa automaticamente il provider e il modello predefiniti del Tutor.',
+      ocrProviderLabel: 'Provider OCR',
+      ocrModelLabel: 'Modello OCR',
+      ocrSave: 'Salva modello OCR',
+      ocrSaving: 'Salvataggio…',
+      ocrSaved: 'Preferenza OCR salvata.',
+      ocrRequiresTutorPref: 'Configura prima un provider e un modello predefiniti per il Tutor.',
     },
     loadingStatus: 'Verifica dello stato del token…',
     loadErrorFallback: 'Impossibile leggere lo stato del token Hugging Face.',
@@ -3402,6 +3762,258 @@ export const it: TranslationDictionary = {
         'Google Colab non ha GPU libere al momento, oppure hai già un runtime aperto (chiudilo in Colab e riprova).',
       colab_auth_error: 'Ricollega il tuo account Google in Provider.',
       colab_not_found: 'Runtime Google Colab non trovato: riprova ad avviare il lavoro.',
+      ai_provider_not_configured: 'Salva prima una chiave API per questo provider.',
+      ai_provider_not_found: 'Provider AI non trovato.',
+      ai_provider_has_no_key: 'Questo provider non usa una chiave API.',
+      ai_key_not_found: 'Nessuna chiave salvata per questo provider.',
+      credentials_unavailable: 'Il server non ha una chiave di cifratura configurata.',
+      note_not_found: 'Nota non trovata.',
+      no_files: 'Seleziona almeno un file da importare.',
+      too_many_files: 'Puoi importare al massimo 20 file alla volta.',
+      invalid_source_kind: 'Origine selezionata non valida.',
+      file_too_large: 'Il file supera il limite di 10 MB.',
+      file_not_pdf: 'Il file non è un PDF valido.',
+      ocr_unavailable:
+        'Questo file è un’immagine o un PDF scansionato senza testo selezionabile e il servizio OCR non è attivo sul server.',
+      chat_not_found: 'Chat non trovata.',
+      ai_not_configured:
+        'Configura un provider, un modello e una chiave API nelle Impostazioni AI prima di usare il Tutor.',
+      question_not_open: 'Questa domanda non è più aperta per una risposta.',
+      too_many_steps: 'Il tutor ha raggiunto il limite massimo di passaggi per questa risposta.',
+      model_failed: 'Il modello AI non ha risposto correttamente. Riprova.',
+      exam_not_found: 'Esame non trovato.',
+      exam_already_submitted: 'Questo esame è già stato consegnato.',
+      exam_generation_failed: 'Impossibile generare l’esame. Riprova.',
+      exam_grading_failed: 'Impossibile valutare le risposte. Riprova.',
+      no_notes: 'Crea almeno una nota prima di costruire il grafo.',
+      node_not_found: 'Proposizione non trovata.',
+    },
+  },
+  notes: {
+    heading: 'Note',
+    subtitle: 'I tuoi appunti in Markdown, ordinati dal più recente.',
+    newNote: 'Nuova nota',
+    importNotes: 'Importa note',
+    loading: 'Caricamento note…',
+    loadError: 'Impossibile caricare le note.',
+    emptyTitle: 'Nessuna nota presente',
+    emptyDescription: 'Crea una nuova nota o importa file e appunti per iniziare.',
+    updatedLabel: 'Aggiornata',
+    totalLabel: 'Note totali',
+    listLabel: 'Elenco note',
+    sourceKinds: {
+      manual: 'Manuale',
+      upload: 'Upload',
+      samsung: 'Samsung Notes',
+      drive: 'Google Drive',
+    },
+    editor: {
+      newHeading: 'Nuova nota',
+      editHeading: 'Modifica nota',
+      backToList: 'Torna alle note',
+      titleLabel: 'Titolo',
+      titlePlaceholder: 'Titolo della nota…',
+      bodyLabel: 'Contenuto Markdown',
+      bodyPlaceholder: 'Scrivi i tuoi appunti in Markdown…',
+      previewHeading: 'Anteprima',
+      previewEmpty: 'Nessun contenuto da visualizzare.',
+      saveButton: 'Salva',
+      savingButton: 'Salvataggio…',
+      savedBanner: 'Nota salvata.',
+      deleteButton: 'Elimina',
+      deletingButton: 'Eliminazione…',
+      confirmDeleteTitle: 'Eliminare questa nota?',
+      confirmDeleteBody: 'L’operazione è definitiva e non può essere annullata.',
+      confirmDeleteAction: 'Conferma eliminazione',
+      notFoundTitle: 'Nota non trovata',
+      notFoundDescription: 'La nota richiesta non esiste o è stata eliminata.',
+      titleRequiredError: 'Inserisci un titolo per la nota.',
+      saveError: 'Impossibile salvare la nota.',
+      deleteError: 'Impossibile eliminare la nota.',
+      sourceRefLabel: 'Origine',
+    },
+  },
+  noteImport: {
+    heading: 'Importa note',
+    subtitle: 'Carica fino a 20 file (txt, md, pdf, png, jpg) da convertire in note.',
+    backToNotes: 'Torna alle note',
+    dropzoneTitle: 'Trascina qui i file oppure selezionali dal dispositivo',
+    dropzoneSubtitle: 'Formati supportati: .txt, .md, .pdf, .png, .jpg (max 20 file, 10 MB ciascuno).',
+    browseButton: 'Scegli file',
+    sourceKindLabel: 'Origine dei file',
+    sourceUpload: 'Upload',
+    sourceSamsung: 'Samsung Notes',
+    selectedFilesHeading: 'File selezionati',
+    removeFile: 'Rimuovi',
+    tooManyFilesError: 'Puoi selezionare al massimo 20 file alla volta.',
+    clearFiles: 'Svuota elenco',
+    submitButton: 'Avvia importazione',
+    submittingButton: 'Importazione in corso…',
+    resultsHeading: 'Risultato importazione',
+    importedHeading: 'Note importate',
+    failedHeading: 'File non importati',
+    fileCol: 'File',
+    statusCol: 'Stato',
+    actionCol: 'Azione',
+    openNote: 'Apri nota',
+    statusCreated: 'Creata',
+    statusUpdated: 'Aggiornata',
+    reasonCol: 'Motivo',
+    ocrHint:
+      'Questo file richiede il riconoscimento ottico (OCR) perché è un’immagine o un PDF senza testo, ma l’OCR non è disponibile sul server.',
+    submitError: 'Impossibile completare l’importazione.',
+  },
+  tutor: {
+    heading: 'Tutor AI',
+    subtitle: 'Fai domande sui tuoi appunti con risposte basate sulle tue note.',
+    newChat: 'Nuova chat',
+    creatingChat: 'Creazione…',
+    chatsListLabel: 'Conversazioni del Tutor',
+    loadingChats: 'Caricamento conversazioni…',
+    loadChatsError: 'Impossibile caricare le conversazioni.',
+    emptyChats: 'Nessuna conversazione ancora.',
+    deleteChat: 'Elimina chat',
+    confirmDeleteChat: 'Conferma eliminazione',
+    selectChatPrompt: 'Seleziona una chat o creane una nuova per iniziare.',
+    loadingChat: 'Caricamento conversazione…',
+    loadChatError: 'Impossibile caricare la conversazione.',
+    notFoundChat: 'Conversazione non trovata.',
+    emptyMessages: 'Scrivi un messaggio per chiedere aiuto al Tutor sui tuoi appunti.',
+    youLabel: 'Tu',
+    assistantLabel: 'Tutor',
+    searchingNotes: 'Sto cercando nelle tue note…',
+    citationsLabel: 'Fonti dalle note',
+    inputLabel: 'Messaggio per il Tutor',
+    inputPlaceholder: 'Fai una domanda sui tuoi appunti…',
+    sendButton: 'Invia',
+    sendingButton: 'Invio…',
+    aiNotConfiguredPrefix: 'Il Tutor AI non è ancora configurato.',
+    aiNotConfiguredLink: 'Vai alle Impostazioni AI',
+    streamError: 'Si è verificato un errore durante la risposta del Tutor.',
+    searchChatsPlaceholder: 'Cerca conversazioni…',
+    noMatchingChats: 'Nessuna chat trovata.',
+    collapseSidebar: 'Comprimi barra laterale',
+    expandSidebar: 'Espandi barra laterale',
+    stopStreaming: 'Ferma',
+    questionLabel: 'DOMANDA',
+    dontKnowOption: 'Non lo so',
+    confidenceLabel: 'CONFIDENZA',
+    thinkingLabel: 'IL TUO RAGIONAMENTO',
+    thinkingPlaceholder: 'Perché questa risposta? Scrivi ciò che ti viene in mente…',
+    submitAnswer: 'Invia risposta',
+    submittingAnswer: 'Invio…',
+    enterSubmitsHint: 'Invio per spedire · Shift+Invio a capo',
+    answeredBadge: 'Risposto',
+    modelProviderLabel: 'Provider',
+    modelNameLabel: 'Modello',
+    modelNamePlaceholder: 'Modello…',
+    tokensSuffix: 'token',
+    voiceStart: 'Dettatura vocale',
+    voiceStop: 'Ferma dettatura',
+    voiceUnsupported: 'Dettatura vocale non supportata da questo browser.',
+    voiceRecording: 'Ascolto in corso…',
+    justNow: 'adesso',
+    minutesAgo: 'm fa',
+    hoursAgo: 'h fa',
+    daysAgo: 'g fa',
+  },
+  exams: {
+    heading: 'Esami',
+    subtitle: 'Genera prove dalle tue note, rispondi alle domande e rivedi le correzioni.',
+    listLabel: 'Elenco esami',
+    loading: 'Caricamento esami…',
+    loadError: 'Impossibile caricare gli esami.',
+    emptyTitle: 'Nessun esame presente',
+    emptyDescription: 'Seleziona da 1 a 10 note qui sopra per generare il tuo primo esame.',
+    createHeading: 'Nuovo esame',
+    notesLabel: 'Note da includere (1-10)',
+    notesHint: 'Seleziona tra 1 e 10 note.',
+    notesEmpty: 'Non hai ancora note. Crea o importa almeno una nota prima di generare un esame.',
+    notesLoadError: 'Impossibile caricare le note.',
+    selectNoteError: 'Seleziona da 1 a 10 note.',
+    questionCountLabel: 'Numero di domande (1-20)',
+    kindsLabel: 'Tipi di domanda',
+    kindMultipleChoice: 'Scelta multipla',
+    kindOpen: 'Risposta aperta',
+    selectKindError: 'Seleziona almeno un tipo di domanda.',
+    createButton: 'Genera esame',
+    creatingButton: 'Generazione in corso…',
+    generatingStatus: 'Generazione delle domande dalle note selezionate…',
+    aiNotConfiguredPrefix: 'Il provider AI non è configurato.',
+    aiNotConfiguredLink: 'Vai alle Impostazioni AI',
+    createError: 'Impossibile generare l’esame.',
+    statusSubmitted: 'Consegnato',
+    statusPending: 'Da completare',
+    scoreLabel: 'Punteggio',
+    createdLabel: 'Creato',
+    openExam: 'Svolgi esame',
+    reviewExam: 'Rivedi risultati',
+    deleteExam: 'Elimina',
+    confirmDelete: 'Conferma eliminazione',
+    cancelDelete: 'Annulla',
+    deleteError: 'Impossibile eliminare l’esame.',
+    detail: {
+      backToList: 'Torna agli esami',
+      loading: 'Caricamento esame…',
+      notFoundTitle: 'Esame non trovato',
+      notFoundDescription: 'L’esame richiesto non esiste o è stato eliminato.',
+      loadError: 'Impossibile caricare l’esame.',
+      questionPrefix: 'Domanda',
+      multipleChoiceLabel: 'Scelta multipla',
+      openLabel: 'Risposta aperta',
+      openPlaceholder: 'Scrivi la tua risposta…',
+      submitButton: 'Consegna esame',
+      submittingButton: 'Valutazione in corso…',
+      submitError: 'Impossibile consegnare l’esame.',
+      reviewHeading: 'Risultato esame',
+      totalScoreLabel: 'Punteggio totale',
+      yourAnswerLabel: 'La tua risposta',
+      noAnswerLabel: 'Nessuna risposta',
+      correctAnswerLabel: 'Risposta corretta',
+      referenceAnswerLabel: 'Risposta di riferimento',
+      feedbackLabel: 'Feedback',
+      questionScoreLabel: 'Punteggio domanda',
+    },
+  },
+  graph: {
+    heading: 'Grafo della conoscenza',
+    subtitle: 'Estrai proposizioni e catene logiche dalle tue note.',
+    buildButton: 'Costruisci grafo',
+    buildingButton: 'Costruzione in corso…',
+    selectNotesToggle: 'Scegli note specifiche (opzionale)',
+    allNotesHint: 'Se non selezioni alcuna nota, il grafo viene costruito su tutte le note.',
+    selectedNotesCount: 'note selezionate',
+    deleteButton: 'Elimina grafo',
+    confirmDeleteTitle: 'Eliminare l’intero grafo?',
+    confirmDeleteAction: 'Conferma eliminazione',
+    cancelDelete: 'Annulla',
+    deletingButton: 'Eliminazione…',
+    deleteError: 'Impossibile eliminare il grafo.',
+    loading: 'Caricamento grafo…',
+    loadError: 'Impossibile caricare il grafo.',
+    emptyTitle: 'Nessun grafo presente',
+    emptyDescription: 'Avvia la costruzione del grafo per estrarre proposizioni e collegamenti logici dalle note.',
+    aiNotConfiguredPrefix: 'Il provider AI non è configurato.',
+    aiNotConfiguredLink: 'Vai alle Impostazioni AI',
+    buildError: 'Impossibile avviare la costruzione del grafo.',
+    logsHeading: 'Log di avanzamento',
+    graphAriaLabel: 'Grafo delle proposizioni e catene logiche',
+    layerLabel: 'Livello',
+    nodeAriaPrefix: 'Proposizione',
+    edgeAriaPrefix: 'Catena logica',
+    chainsHeading: 'Catene logiche',
+    chainJustificationLabel: 'Giustificazione',
+    noChains: 'Nessuna catena logica presente nel grafo.',
+    clickEdgeHint: 'Seleziona un arco o una catena per leggerne la giustificazione.',
+    panel: {
+      heading: 'Dettagli proposizione',
+      closeAria: 'Chiudi pannello dettagli',
+      loading: 'Caricamento dettagli…',
+      loadError: 'Impossibile caricare i dettagli della proposizione.',
+      quoteLabel: 'Citazione',
+      sourcesLabel: 'Note sorgente',
+      chainsLabel: 'Catene logiche collegate',
+      openNote: 'Apri nota',
     },
   },
 };

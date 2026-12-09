@@ -34,7 +34,7 @@ export const AuthNotice = forwardRef<HTMLDivElement, AuthNoticeProps>(function A
       role="alert"
       aria-live="polite"
       tabIndex={-1}
-      className={`flex items-center justify-between gap-3 rounded-field border px-3.5 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${containerClasses}`}
+      className={`flex items-center justify-between gap-3 rounded-field border px-3.5 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring ${containerClasses}`}
     >
       <div className="flex items-start gap-2.5">
         {isSuccess ? (
@@ -49,9 +49,9 @@ export const AuthNotice = forwardRef<HTMLDivElement, AuthNoticeProps>(function A
           <p className={`text-[13px] font-semibold ${titleClasses}`}>
             {notice.title}
           </p>
-          <p className="text-[12px] leading-snug text-muted">{notice.description}</p>
+          <p className="text-[12px] leading-snug text-muted-foreground">{notice.description}</p>
           {footnote ? (
-            <p className="font-mono text-[11.5px] tabular-nums text-muted">{footnote}</p>
+            <p className="font-mono text-[11.5px] tabular-nums text-muted-foreground">{footnote}</p>
           ) : null}
         </div>
       </div>
@@ -61,7 +61,7 @@ export const AuthNotice = forwardRef<HTMLDivElement, AuthNoticeProps>(function A
           type="button"
           disabled={actionDisabled}
           onClick={onAction}
-          className="shrink-0 rounded-control px-2.5 py-1 text-[12.5px] font-medium text-accent transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
+          className="shrink-0 rounded-control px-2.5 py-1 text-[12.5px] font-medium text-foreground transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
         >
           {notice.actionLabel}
         </button>

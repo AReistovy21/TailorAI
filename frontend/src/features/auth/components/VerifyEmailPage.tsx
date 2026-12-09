@@ -5,7 +5,7 @@ import { useT } from '@/lib/i18n';
 import { resendCode } from '../api';
 import { createCodeExpiredNotice, mapAuthErrorToNotice } from '../notice-mapping';
 import { useAuth } from '../useAuth';
-import { AuthGlassFrame } from './AuthGlassFrame';
+import { AuthFrame } from './AuthFrame';
 import { AuthNotice } from './AuthNotice';
 import { OTP_CODE_LENGTH, OtpCodeInput, type OtpCodeInputHandle } from './OtpCodeInput';
 
@@ -246,33 +246,33 @@ export function VerifyEmailPage() {
 
   if (!email) {
     return (
-      <AuthGlassFrame subtitle={t.auth.verifySubtitle}>
+      <AuthFrame subtitle={t.auth.verifySubtitle}>
         <div className="space-y-4">
           <h1 className="text-[20px] font-semibold tracking-tight text-ink">
             {t.auth.verify.heading}
           </h1>
-          <p className="text-[13px] leading-relaxed text-muted">
+          <p className="text-[13px] leading-relaxed text-muted-foreground">
             {t.auth.verify.noEmailDescription}
           </p>
           <Link
             to="/signup"
-            className="inline-flex w-full items-center justify-center rounded-field bg-accent px-4 py-2.5 text-[13px] font-semibold text-page transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="inline-flex w-full items-center justify-center rounded-field bg-primary px-4 py-2.5 text-[13px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {t.auth.verify.backToSignUp}
           </Link>
         </div>
-      </AuthGlassFrame>
+      </AuthFrame>
     );
   }
 
   return (
-    <AuthGlassFrame subtitle={t.auth.verifySubtitle}>
+    <AuthFrame subtitle={t.auth.verifySubtitle}>
       <form onSubmit={(event) => void handleSubmit(event)} noValidate className="space-y-5">
         <div className="space-y-1.5">
           <h1 className="text-[20px] font-semibold tracking-tight text-ink">
             {t.auth.verify.heading}
           </h1>
-          <p className="text-[13px] leading-relaxed text-muted">
+          <p className="text-[13px] leading-relaxed text-muted-foreground">
             {t.auth.verify.sentLead}
             <span translate="no" className="text-ink">
               {email}
@@ -306,26 +306,26 @@ export function VerifyEmailPage() {
               {inlineError}
             </p>
           ) : (
-            <p className="text-[11.5px] text-muted">{t.auth.verify.expiryFootnote}</p>
+            <p className="text-[11.5px] text-muted-foreground">{t.auth.verify.expiryFootnote}</p>
           )}
         </div>
 
         <button
           type="submit"
           disabled={boxesDisabled}
-          className="inline-flex w-full items-center justify-center rounded-field bg-accent px-4 py-2.5 text-[13px] font-semibold text-page transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex w-full items-center justify-center rounded-field bg-primary px-4 py-2.5 text-[13px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isSubmitting ? t.auth.verify.submittingButton : t.auth.verify.submitButton}
         </button>
 
-        <div className="space-y-2 text-center text-[12.5px] text-muted">
+        <div className="space-y-2 text-center text-[12.5px] text-muted-foreground">
           <p>
             {t.auth.verify.didntGetCode}{' '}
             <button
               type="button"
               disabled={resendSeconds > 0 || isResending}
               onClick={() => void handleResend()}
-              className="font-medium text-accent transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:text-faint disabled:no-underline"
+              className="font-medium text-foreground transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:text-faint disabled:no-underline"
             >
               {resendSeconds > 0
                 ? `${t.auth.verify.resendInPrefix} ${formatCountdown(resendSeconds)}`
@@ -337,13 +337,13 @@ export function VerifyEmailPage() {
           <p>
             <Link
               to="/signup"
-              className="font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {t.auth.verify.useDifferentEmail}
             </Link>
           </p>
         </div>
       </form>
-    </AuthGlassFrame>
+    </AuthFrame>
   );
 }

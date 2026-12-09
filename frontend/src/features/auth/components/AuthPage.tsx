@@ -17,7 +17,7 @@ import {
   createPasswordResetSuccessNotice,
   mapAuthErrorToNotice,
 } from '../notice-mapping';
-import { AuthGlassFrame } from './AuthGlassFrame';
+import { AuthFrame } from './AuthFrame';
 import { AuthNotice } from './AuthNotice';
 import { PasswordInput } from './PasswordInput';
 import { PasswordPolicyHints } from './PasswordPolicyHints';
@@ -342,7 +342,7 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
   const passwordHasError = Boolean(errors.password) || credentialsInvalid;
 
   return (
-    <AuthGlassFrame subtitle={isSignup ? t.auth.signUpSubtitle : t.auth.signInSubtitle}>
+    <AuthFrame subtitle={isSignup ? t.auth.signUpSubtitle : t.auth.signInSubtitle}>
       <h1 className="sr-only">{isSignup ? t.auth.signUpTitle : t.auth.signInTitle}</h1>
 
       <nav
@@ -352,8 +352,8 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
         <Link
           to="/login"
           aria-current={!isSignup ? 'page' : undefined}
-          className={`rounded-control px-3 py-1.5 text-center text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-            !isSignup ? 'bg-raised text-ink' : 'text-muted hover:text-ink'
+          className={`rounded-control px-3 py-1.5 text-center text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            !isSignup ? 'bg-raised text-ink' : 'text-muted-foreground hover:text-ink'
           }`}
         >
           {t.auth.signInTitle}
@@ -361,8 +361,8 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
         <Link
           to="/signup"
           aria-current={isSignup ? 'page' : undefined}
-          className={`rounded-control px-3 py-1.5 text-center text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-            isSignup ? 'bg-raised text-ink' : 'text-muted hover:text-ink'
+          className={`rounded-control px-3 py-1.5 text-center text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            isSignup ? 'bg-raised text-ink' : 'text-muted-foreground hover:text-ink'
           }`}
         >
           {t.auth.signUpTitle}
@@ -393,10 +393,10 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
             aria-describedby={errors.email ? 'auth-email-error' : undefined}
             {...register('email')}
             placeholder={t.auth.emailPlaceholder}
-            className={`w-full rounded-field border bg-page px-3.5 py-2.5 text-[13px] text-ink placeholder:text-faint transition-colors focus:outline-none focus:ring-2 focus:ring-accent/30 ${
+            className={`w-full rounded-field border bg-page px-3.5 py-2.5 text-[13px] text-ink placeholder:text-faint transition-colors focus:outline-none focus:ring-2 focus:ring-ring/30 ${
               emailHasError
                 ? 'border-danger focus:border-danger'
-                : 'border-border focus:border-accent'
+                : 'border-border focus:border-ring'
             }`}
           />
           {errors.email ? (
@@ -414,7 +414,7 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
             {!isSignup ? (
               <Link
                 to="/forgot-password"
-                className="text-[12px] font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="text-[12px] font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {t.auth.forgotPasswordLink}
               </Link>
@@ -435,10 +435,10 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
             placeholder={
               isSignup ? t.auth.passwordSignupPlaceholder : t.auth.passwordLoginPlaceholder
             }
-            className={`w-full rounded-field border bg-page px-3.5 py-2.5 text-[13px] text-ink placeholder:text-faint transition-colors focus:outline-none focus:ring-2 focus:ring-accent/30 ${
+            className={`w-full rounded-field border bg-page px-3.5 py-2.5 text-[13px] text-ink placeholder:text-faint transition-colors focus:outline-none focus:ring-2 focus:ring-ring/30 ${
               passwordHasError
                 ? 'border-danger focus:border-danger'
-                : 'border-border focus:border-accent'
+                : 'border-border focus:border-ring'
             }`}
           />
           {errors.password ? (
@@ -455,13 +455,13 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
         {!isSignup ? (
           <label
             htmlFor="auth-remember-me"
-            className="flex cursor-pointer items-center gap-2.5 text-[12.5px] text-muted select-none"
+            className="flex cursor-pointer items-center gap-2.5 text-[12.5px] text-muted-foreground select-none"
           >
             <input
               id="auth-remember-me"
               type="checkbox"
               {...register('rememberMe')}
-              className="h-4 w-4 rounded border border-border bg-page accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="h-4 w-4 rounded border border-border bg-page accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             <span>{t.auth.rememberMeLabel}</span>
           </label>
@@ -470,7 +470,7 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
         <button
           type="submit"
           disabled={isSubmitting || isRateLimited}
-          className="inline-flex w-full items-center justify-center rounded-field bg-accent px-4 py-2.5 text-[13px] font-semibold text-page transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex w-full items-center justify-center rounded-field bg-primary px-4 py-2.5 text-[13px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isSubmitting
             ? t.auth.submitting
@@ -485,7 +485,7 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
                 <button
                   type="button"
                   onClick={() => window.location.assign(getOAuthStartUrl('github'))}
-                  className="inline-flex w-full items-center justify-center gap-2.5 rounded-field border border-borderRaised bg-raised px-4 py-2.5 text-[13px] font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="inline-flex w-full items-center justify-center gap-2.5 rounded-field border border-borderRaised bg-raised px-4 py-2.5 text-[13px] font-medium text-ink transition-colors hover:border-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <GithubMark />
                   <span>{t.auth.continueWithGithub}</span>
@@ -495,7 +495,7 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
                 <button
                   type="button"
                   onClick={() => window.location.assign(getOAuthStartUrl('google'))}
-                  className="inline-flex w-full items-center justify-center gap-2.5 rounded-field border border-borderRaised bg-raised px-4 py-2.5 text-[13px] font-medium text-ink transition-colors hover:border-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="inline-flex w-full items-center justify-center gap-2.5 rounded-field border border-borderRaised bg-raised px-4 py-2.5 text-[13px] font-medium text-ink transition-colors hover:border-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <GoogleMark />
                   <span>{t.auth.continueWithGoogle}</span>
@@ -504,13 +504,13 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
             </div>
         ) : null}
 
-        <p className="pt-1 text-center text-[12.5px] text-muted">
+        <p className="pt-1 text-center text-[12.5px] text-muted-foreground">
           {isSignup ? (
             <>
               {t.auth.alreadyHaveAccount}{' '}
               <Link
                 to="/login"
-                className="font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {t.auth.signInLink}
               </Link>
@@ -520,7 +520,7 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
               {t.auth.noAccount}{' '}
               <Link
                 to="/signup"
-                className="font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {t.auth.createAccountLink}
               </Link>
@@ -528,6 +528,6 @@ export function AuthPage({ initialMode = 'login' }: AuthPageProps) {
           )}
         </p>
       </form>
-    </AuthGlassFrame>
+    </AuthFrame>
   );
 }

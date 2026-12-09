@@ -4,8 +4,8 @@ import { cn } from '@/lib/utils';
 export type BadgeVariant = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 
 const VARIANT_CLASSES: Record<BadgeVariant, string> = {
-  neutral: 'border-border bg-raised text-muted',
-  info: 'border-accent/30 bg-accent/10 text-accent',
+  neutral: 'border-border bg-raised text-muted-foreground',
+  info: 'border-ring/30 bg-accent text-foreground',
   success: 'border-ok/30 bg-ok/10 text-ok',
   warning: 'border-warn/30 bg-warn/10 text-warn',
   danger: 'border-danger/30 bg-danger/10 text-danger',

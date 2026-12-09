@@ -45,7 +45,7 @@ export function ApprovalsPage() {
         <h1 id="approvals-heading" className="text-xl font-semibold text-ink">
           {t.approvals.heading}
         </h1>
-        <p className="text-[13px] text-muted">{t.approvals.subtitle}</p>
+        <p className="text-[13px] text-muted-foreground">{t.approvals.subtitle}</p>
       </header>
 
       {actionError ? (
@@ -60,17 +60,17 @@ export function ApprovalsPage() {
           <button
             type="button"
             onClick={() => void refresh()}
-            className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {t.common.retry}
           </button>
         </div>
       ) : status === 'loading' && data === null ? (
-        <p role="status" className="text-[13px] text-muted">
+        <p role="status" className="text-[13px] text-muted-foreground">
           {t.approvals.loading}
         </p>
       ) : items.length === 0 ? (
-        <p className="text-[13px] text-muted">{t.approvals.empty}</p>
+        <p className="text-[13px] text-muted-foreground">{t.approvals.empty}</p>
       ) : (
         <ul aria-label={t.approvals.listLabel} className="space-y-2">
           {items.map((item) => (
@@ -80,7 +80,7 @@ export function ApprovalsPage() {
             >
               <div className="min-w-0">
                 <p className="truncate text-[13px] font-medium text-ink">{item.email}</p>
-                <p className="text-[12px] text-muted">
+                <p className="text-[12px] text-muted-foreground">
                   {t.approvals.askedAgo} {timeAgo(item.createdAt, language)}
                 </p>
               </div>
@@ -89,7 +89,7 @@ export function ApprovalsPage() {
                 disabled={busyEmail !== null}
                 aria-label={`${t.approvals.approve} ${item.email}`}
                 onClick={() => void approve(item.email)}
-                className="rounded-control bg-accent px-3 py-1.5 text-[12.5px] font-semibold text-page focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:opacity-50"
+                className="rounded-control bg-primary px-3 py-1.5 text-[12.5px] font-semibold text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:opacity-50"
               >
                 {busyEmail === item.email ? t.approvals.approving : t.approvals.approve}
               </button>

@@ -142,10 +142,10 @@ export const OtpCodeInput = forwardRef<OtpCodeInputHandle, OtpCodeInputProps>(
             onChange={(event) => handleDigitChange(index, event.target.value)}
             onKeyDown={(event) => handleKeyDown(index, event)}
             onPaste={(event) => handlePaste(index, event)}
-            className={`h-12 w-full rounded-field border bg-page text-center font-mono text-lg font-semibold tabular-nums text-ink transition-colors focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`h-12 w-full rounded-field border bg-page text-center font-mono text-lg font-semibold tabular-nums text-ink transition-colors focus:outline-none focus:ring-2 focus:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50 ${
               hasError
                 ? 'border-danger focus:border-danger'
-                : 'border-border focus:border-accent'
+                : 'border-border focus:border-ring'
             }`}
           />
         ))}

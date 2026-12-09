@@ -6,7 +6,14 @@ import { AuthPage } from '@/features/auth/components/AuthPage';
 import { ForgotPasswordPage } from '@/features/auth/components/ForgotPasswordPage';
 import { RequireAuth } from '@/features/auth/components/RequireAuth';
 import { VerifyEmailPage } from '@/features/auth/components/VerifyEmailPage';
+import { ExamDetailPage } from '@/features/exams/components/ExamDetailPage';
+import { ExamsListPage } from '@/features/exams/components/ExamsListPage';
+import { GraphPage } from '@/features/graph/components/GraphPage';
+import { NoteEditorPage } from '@/features/notes/components/NoteEditorPage';
+import { NoteImportPage } from '@/features/notes/components/NoteImportPage';
+import { NotesListPage } from '@/features/notes/components/NotesListPage';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
+import { TutorPage } from '@/features/tutor/components/TutorPage';
 import { TransitionRoutes } from '@/features/page-transition/PageTransition';
 import { I18nProvider } from '@/lib/i18n';
 
@@ -22,6 +29,13 @@ export function AppRoutes() {
           <Route element={<RequireAuth />}>
             <Route element={<AppShell />}>
               <Route path="/approvals" element={<ApprovalsPage />} />
+              <Route path="/notes" element={<NotesListPage />} />
+              <Route path="/notes/import" element={<NoteImportPage />} />
+              <Route path="/notes/:id" element={<NoteEditorPage />} />
+              <Route path="/tutor/:chatId?" element={<TutorPage />} />
+              <Route path="/exams" element={<ExamsListPage />} />
+              <Route path="/exams/:id" element={<ExamDetailPage />} />
+              <Route path="/graph" element={<GraphPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>
           </Route>
