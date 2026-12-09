@@ -1,13 +1,14 @@
 """OCR through the user's own AI model (Anthropic, Gemini or their Claude Code CLI)."""
 
 import base64
+import json
 import mimetypes
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from app.core import claude_cli
+from app.core import agy_cli, claude_cli
 from app.core.errors import UnprocessableError
 from app.notes.importer.extract import OcrFn
 from app.tutor.model import check_model_id
@@ -93,9 +94,46 @@ class ClaudeCodeOcr:
             return "".join([line async for line in lines]).strip()
 
 
+class AgyOcr:
+    """Gemini through the user's `agy` CLI, run in a fresh temp dir."""
+
+    def __init__(self, model: str, command: Sequence[str] | None = None) -> None:
+        self._model, self._command = check_model_id(model), command
+
+    async def __call__(self, data: bytes, mime: str) -> str:
+        ext = mimetypes.guess_extension(mime) or ".bin"
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / f"page{ext}").write_bytes(data)
+            prompt = f"Read the file page{ext} and transcribe it. {PROMPT}"
+            args = [*agy_cli.BASE_ARGS, f"--model={self._model}", f"-p={prompt}"]
+            run = claude_cli.run(
+                args, "", Path(folder), self._command or agy_cli.command()
+            )
+            text = ""
+            async for line in run:
+                text += _agy_delta(line)
+            return text.strip()
+
+
+def _agy_delta(line: str) -> str:
+    try:
+        event = json.loads(line)
+    except ValueError:
+        return ""
+    step = event.get("step_update") or {} if isinstance(event, dict) else {}
+    if (
+        event.get("event") == "step_update"
+        and step.get("step_type") == "agent_response"
+    ):
+        return step.get("text_delta") or ""
+    return ""
+
+
 def build_ocr(provider: str, model: str, api_key: str | None) -> OcrFn:
     if provider == "claude_code":
         return ClaudeCodeOcr(model)
+    if provider == "agy_gemini":
+        return AgyOcr(model)
     if api_key is None:
         raise ValueError("missing key")
     if provider == "anthropic":
