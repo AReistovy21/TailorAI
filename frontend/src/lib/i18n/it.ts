@@ -2019,6 +2019,20 @@ export interface TranslationDictionary {
     heading: string;
     subtitle: string;
     generateHeading: string;
+    examType: string;
+    typeChoice: string;
+    typeOpen: string;
+    typeMixed: string;
+    typeSimulation: string;
+    materialLabel: string;
+    mouldLabel: string;
+    useSuggested: string;
+    sourceSearch: string;
+    showAll: string;
+    sourcesEmpty: string;
+    simulationHint: string;
+    generateExamButton: string;
+    areaExams: string;
     areasHeading: string;
     addArea: string;
     pickFolderTitle: string;
@@ -4400,7 +4414,21 @@ export const it: TranslationDictionary = {
   study: {
     heading: 'Esami',
     subtitle: 'Le tue materie, il programma studiato, il calendario degli esami e la cronologia.',
-    generateHeading: 'Genera esami',
+    generateHeading: 'Esami generati',
+    examType: 'Tipo di esame',
+    typeChoice: 'Scelta multipla',
+    typeOpen: 'Domande aperte',
+    typeMixed: 'Misto',
+    typeSimulation: 'Simulazione d’esame',
+    materialLabel: 'Materiale per le domande',
+    mouldLabel: 'Prove d’esame (stampo)',
+    useSuggested: 'Usa «{name}»',
+    sourceSearch: 'Cerca file o cartelle',
+    showAll: 'Mostra tutto',
+    sourcesEmpty: 'Nessun file o cartella.',
+    simulationHint: 'La simulazione richiede almeno una prova d’esame passata come stampo.',
+    generateExamButton: 'Genera esame',
+    areaExams: 'Esami dell’area',
     areasHeading: 'Materie',
     addArea: 'Aggiungi area',
     pickFolderTitle: 'Scegli la cartella dell’area',

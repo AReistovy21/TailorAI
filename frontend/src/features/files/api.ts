@@ -42,6 +42,17 @@ export async function listFolderFiles(limit = 200): Promise<{ id: string; title:
   return page.items.map((f) => ({ id: f.id, title: f.relPath })).sort((x, y) => x.title.localeCompare(y.title));
 }
 
+/** Folders, md and pdf of the user (source picker of an exam); title is the path. */
+export async function listSourceFiles(limit = 200): Promise<{ id: string; title: string; isFolder: boolean }[]> {
+  const pages = await Promise.all(
+    ['folder', 'md', 'pdf'].map((kind) => {
+      const q = new URLSearchParams({ recursive: 'true', kind, limit: String(limit), offset: '0' });
+      return apiRequest(`${BASE}?${q.toString()}`, fileListSchema, { method: 'GET', headers: { Accept: 'application/json' } });
+    }),
+  );
+  return pages.flatMap((p) => p.items).map((f) => ({ id: f.id, title: f.relPath, isFolder: f.kind === 'folder' })).sort((x, y) => x.title.localeCompare(y.title));
+}
+
 /** Every md and pdf of the user, any depth, as {id, title} pickers (Exams and Graph); title is the path. */
 export async function listNoteFiles(limit = 200): Promise<{ items: { id: string; title: string }[]; total: number }> {
   const pages = await Promise.all(

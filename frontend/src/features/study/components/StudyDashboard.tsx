@@ -45,14 +45,8 @@ function AreaCard({ area, index, busy, onOpen, onChangeProgram, onExtract, onRem
     : null;
 
   return (
-    <li className="relative rounded-2xl border bg-card/60 p-5 backdrop-blur transition-colors hover:bg-card/80">
-      <button type="button" onClick={onOpen} aria-label={`${t.study.openArea}: ${area.name}`} className="flex w-full items-center gap-5 rounded-xl text-left focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring">
-        <AreaDonut
-          percent={area.percent}
-          color={areaColor(index)}
-          emptyText={t.study.addProgram}
-          ariaLabel={area.percent === null ? t.study.addProgram : `${percentLabel(area.percent)} ${t.study.programDone}`}
-        />
+    <li className="relative border-b border-r bg-card/60 p-5 backdrop-blur transition-colors focus-within:bg-card/80 hover:bg-card/80">
+      <button type="button" onClick={onOpen} aria-label={`${t.study.openArea}: ${area.name}`} className="flex w-full items-center justify-between gap-5 text-left focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring">
         <span className="min-w-0 flex-1 space-y-2">
           <span className="block truncate text-xl font-semibold">{area.name}</span>
           {area.percent !== null ? <span className="block text-xs tabular-nums text-muted-foreground">{area.topicsDone}/{area.topicsTotal} {t.study.topics}</span> : null}
@@ -60,6 +54,12 @@ function AreaCard({ area, index, busy, onOpen, onChangeProgram, onExtract, onRem
           <span className="block text-xs text-muted-foreground">
             {t.study.lastStudied}: {area.lastStudiedAt ? timeAgo(area.lastStudiedAt, t) : t.study.neverStudied} · <span className="tabular-nums">{area.sessions7d}</span> {t.study.sessions7d}
           </span>
+        <AreaDonut
+          percent={area.percent}
+          color={areaColor(index)}
+          emptyText={t.study.addProgram}
+          ariaLabel={area.percent === null ? t.study.addProgram : `${percentLabel(area.percent)} ${t.study.programDone}`}
+        />
         </span>
       </button>
 
@@ -93,8 +93,8 @@ function AreaCard({ area, index, busy, onOpen, onChangeProgram, onExtract, onRem
   );
 }
 
-/** Areas with progress, the calendar and the last 30 study sessions; "Genera esame" hands the area to the page. */
-export function StudyDashboard({ onGenerate }: { onGenerate: (area: Area) => void }) {
+/** Areas with progress, the calendar and the last 30 study sessions; exams are generated from the side panel of an area. */
+export function StudyDashboard() {
   const t = useT();
   const areasQuery = useLabQuery(useCallback(() => listAreas(), []), t.errors.forbidden, t.study.loadError);
   const sessionsQuery = useLabQuery(useCallback(() => listSessions(30), []), t.errors.forbidden, t.study.loadError);
@@ -142,7 +142,7 @@ export function StudyDashboard({ onGenerate }: { onGenerate: (area: Area) => voi
         ) : areas.length === 0 ? (
           <EmptyState title={t.study.noAreasTitle} description={t.study.noAreasDescription} />
         ) : (
-          <ul className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <div className="overflow-hidden rounded-2xl border"><ul className="-mb-px -mr-px grid grid-cols-1 gap-0 md:grid-cols-2 xl:grid-cols-3">
             {areas.map((area, i) => (
               <AreaCard
                 key={area.folderId}
@@ -155,7 +155,7 @@ export function StudyDashboard({ onGenerate }: { onGenerate: (area: Area) => voi
                 onRemove={() => setRemoving(area)}
               />
             ))}
-          </ul>
+          </ul></div>
         )}
         {busyId ? <Notice role="status">{t.study.extracting}</Notice> : null}
       </section>
@@ -244,10 +244,6 @@ export function StudyDashboard({ onGenerate }: { onGenerate: (area: Area) => voi
           area={openArea}
           onClose={() => setOpenId(null)}
           onChanged={refresh}
-          onGenerate={(a) => {
-            setOpenId(null);
-            onGenerate(a);
-          }}
         />
       ) : null}
     </div>

@@ -97,5 +97,5 @@ export const updateEvent = (eventId: string, input: EventInput) =>
 export const deleteEvent = (eventId: string) => apiRequestVoid(`${BASE}/events/${id(eventId)}`, send('DELETE'));
 
 export const listSessions = (limit = 30) => apiRequest(`${BASE}/sessions?limit=${limit}`, sessionListSchema, GET);
-export const logSession = (areaFolderId: string, kind: SessionKind, label: string | null = null) =>
-  apiRequest(`${BASE}/sessions`, sessionSchema, send('POST', { areaFolderId, kind, label }));
+export const logSession = (areaFolderId: string, kind: SessionKind, label: string | null = null, refId: string | null = null) =>
+  apiRequest(`${BASE}/sessions`, sessionSchema, send('POST', { areaFolderId, kind, label, ...(refId ? { refId } : {}) }));

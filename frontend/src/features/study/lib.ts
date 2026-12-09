@@ -46,3 +46,34 @@ export function groupEventsByDay(events: StudyEvent[]): Record<string, StudyEven
 /** One colour per area, from the theme variables, stable by position in the area list. */
 const PALETTE = ['var(--lh-success)', 'var(--lh-warning)', 'var(--lh-error)', 'var(--primary)', 'var(--lh-accent)'];
 export const areaColor = (index: number): string => PALETTE[(index < 0 ? PALETTE.length - 1 : index) % PALETTE.length] ?? PALETTE[0]!;
+
+export type ExamType = 'choice' | 'open' | 'mixed' | 'simulation';
+export const EXAM_TYPES: ExamType[] = ['choice', 'open', 'mixed', 'simulation'];
+
+export const examTypeKinds = (type: ExamType): ('multiple_choice' | 'open')[] =>
+  type === 'choice' ? ['multiple_choice'] : type === 'open' ? ['open'] : ['multiple_choice', 'open'];
+
+/** The simulation copies a real exam, so it needs at least one past exam. */
+export const examTypeNeedsMould = (type: ExamType): boolean => type === 'simulation';
+
+export interface SourceItem {
+  id: string;
+  title: string; // relative path
+  isFolder: boolean;
+}
+
+/** Items under `<areaPath>/` unless `showAll`; then a case-insensitive search on the path. */
+export function filterSources(items: SourceItem[], areaPath: string, showAll: boolean, query: string): SourceItem[] {
+  const q = query.trim().toLowerCase();
+  return items.filter((i) => (showAll || i.title.startsWith(`${areaPath}/`)) && (q === '' || i.title.toLowerCase().includes(q)));
+}
+
+/** A direct subfolder of the area whose name contains a pattern; earlier patterns win. */
+export function suggestFolder(items: SourceItem[], areaPath: string, patterns: string[]): SourceItem | null {
+  const direct = items.filter((i) => i.isFolder && i.title.startsWith(`${areaPath}/`) && !i.title.slice(areaPath.length + 1).includes('/'));
+  for (const p of patterns) {
+    const hit = direct.find((i) => i.title.slice(areaPath.length + 1).toLowerCase().includes(p));
+    if (hit) return hit;
+  }
+  return null;
+}

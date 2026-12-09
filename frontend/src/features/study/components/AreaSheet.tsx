@@ -2,14 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { ErrorLine, Notice } from '@/components/ui/page-kit';
-import { useT } from '@/lib/i18n';
+import { listSourceFiles } from '@/features/files/api';
+import { createExam, examCreateInputSchema, listExams, type Exam } from '@/features/exams/api';
+import { ApiError } from '@/lib/http';
+import { mapDomainErrorMessage, useT } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 import { timeAgo } from '@/features/tutor/time-ago';
 import { getProgram, listSessions, logSession, setProgramItem, type Area, type Program, type StudySession } from '../api';
 import { studyError } from '../errors';
-import { percentLabel } from '../lib';
+import { EXAM_TYPES, examTypeKinds, examTypeNeedsMould, percentLabel, type ExamType, type SourceItem } from '../lib';
+import { SourcePicker } from './SourcePicker';
 
 /** Side panel of one area: checklist with optimistic ticks, quick actions, its own history. */
-export function AreaSheet({ area, onClose, onChanged, onGenerate }: { area: Area; onClose: () => void; onChanged: () => void; onGenerate: (area: Area) => void }) {
+export function AreaSheet({ area, onClose, onChanged }: { area: Area; onClose: () => void; onChanged: () => void }) {
   const t = useT();
   const navigate = useNavigate();
   const [program, setProgram] = useState<Program | null>(null);
@@ -18,6 +23,15 @@ export function AreaSheet({ area, onClose, onChanged, onGenerate }: { area: Area
   const [toggleError, setToggleError] = useState(false);
   const [pending, setPending] = useState(false);
   const [reload, setReload] = useState(0);
+  const [sources, setSources] = useState<SourceItem[]>([]);
+  const [areaExams, setAreaExams] = useState<Exam[]>([]);
+  const [examType, setExamType] = useState<ExamType>('mixed');
+  const [countInput, setCountInput] = useState('8');
+  const [material, setMaterial] = useState<string[]>([]);
+  const [mould, setMould] = useState<string[]>([]);
+  const [genError, setGenError] = useState<string | null>(null);
+  const [aiMissing, setAiMissing] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => titleRef.current?.focus(), []);
@@ -39,6 +53,43 @@ export function AreaSheet({ area, onClose, onChanged, onGenerate }: { area: Area
       live = false;
     };
   }, [area.folderId, area.programFileId, reload, t]);
+  useEffect(() => {
+    let live = true;
+    listSourceFiles().then((r) => live && setSources(r), () => undefined);
+    listExams(50, 0, area.folderId).then((r) => live && setAreaExams(r.items), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [area.folderId]);
+
+  const generate = async () => {
+    setGenError(null);
+    setAiMissing(false);
+    const parsed = examCreateInputSchema.safeParse({
+      noteIds: material,
+      questionCount: Number.parseInt(countInput, 10) || 0,
+      kinds: examTypeKinds(examType),
+      areaFolderId: area.folderId,
+      styleIds: mould,
+    });
+    if (!parsed.success) {
+      setGenError(material.length === 0 ? t.exams.selectNoteError : t.exams.createError);
+      return;
+    }
+    setGenerating(true);
+    try {
+      const created = await createExam(parsed.data);
+      await logSession(area.folderId, 'exam', typeLabel[examType], created.id).catch(() => undefined);
+      onChanged();
+      navigate(`/exams/${created.id}`);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) navigate('/login', { replace: true });
+      else if (e instanceof ApiError && e.code === 'ai_not_configured') setAiMissing(true);
+      else setGenError(mapDomainErrorMessage(e, t, t.exams.createError));
+    } finally {
+      setGenerating(false);
+    }
+  };
 
   const toggle = async (index: number, done: boolean) => {
     if (!program || pending) return;
@@ -62,6 +113,8 @@ export function AreaSheet({ area, onClose, onChanged, onGenerate }: { area: Area
     navigate(`/tutor?area=${encodeURIComponent(area.folderId)}`);
   };
 
+  const typeLabel: Record<ExamType, string> = { choice: t.study.typeChoice, open: t.study.typeOpen, mixed: t.study.typeMixed, simulation: t.study.typeSimulation };
+  const needsMould = examTypeNeedsMould(examType) && mould.length === 0;
   const done = program?.items.filter((i) => i.done).length ?? 0;
   const total = program?.items.length ?? 0;
   const percent = total === 0 ? null : Math.round((done / total) * 100);
@@ -85,7 +138,6 @@ export function AreaSheet({ area, onClose, onChanged, onGenerate }: { area: Area
 
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => void studyWithTutor()}>{t.study.studyWithTutor}</Button>
-          <Button size="sm" variant="outline" onClick={() => onGenerate(area)}>{t.study.generateExam}</Button>
           <Button asChild size="sm" variant="outline">
             <Link to={`/files?folder=${encodeURIComponent(area.folderId)}`}>{t.study.openFolder}</Link>
           </Button>
@@ -113,6 +165,46 @@ export function AreaSheet({ area, onClose, onChanged, onGenerate }: { area: Area
                 ))}
               </ul>
             </>
+          )}
+        </section>
+
+        <section aria-labelledby="area-generate" className="space-y-3">
+          <h3 id="area-generate" className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t.study.generateExam}</h3>
+          <div role="radiogroup" aria-label={t.study.examType} className="flex flex-wrap gap-2">
+            {EXAM_TYPES.map((type) => (
+              <button key={type} type="button" role="radio" aria-checked={examType === type} disabled={generating} onClick={() => setExamType(type)} className={cn('rounded-full border px-3 py-1 text-xs focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring', examType === type ? 'border-primary bg-accent' : 'hover:bg-accent/50')}>
+                {typeLabel[type]}
+              </button>
+            ))}
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="area-exam-count" className="block text-xs font-medium uppercase tracking-wide text-muted-foreground">{t.exams.questionCountLabel}</label>
+            <input id="area-exam-count" type="number" min={1} max={20} value={countInput} disabled={generating} onChange={(e) => setCountInput(e.target.value)} className="lh-input w-24 rounded-lg border bg-background px-2 py-1 text-sm tabular-nums outline-none focus:ring-1 focus:ring-ring" />
+          </div>
+          <SourcePicker legend={t.study.materialLabel} items={sources} areaPath={area.path} patterns={['material', 'dispens']} selected={material} onChange={setMaterial} disabled={generating} />
+          <SourcePicker legend={t.study.mouldLabel} items={sources} areaPath={area.path} patterns={['prov', 'esam']} selected={mould} onChange={setMould} disabled={generating} />
+          {needsMould ? <p className="text-xs text-muted-foreground">{t.study.simulationHint}</p> : null}
+          {aiMissing ? (
+            <Notice>
+              {t.exams.aiNotConfiguredPrefix}{' '}
+              <Link to="/settings" className="text-foreground underline underline-offset-2">{t.exams.aiNotConfiguredLink}</Link>
+            </Notice>
+          ) : null}
+          {genError ? <Notice>{genError}</Notice> : null}
+          {generating ? <Notice role="status">{t.exams.generatingStatus}</Notice> : null}
+          <Button size="sm" disabled={generating || needsMould} onClick={() => void generate()}>{generating ? t.exams.creatingButton : t.study.generateExamButton}</Button>
+          <h4 className="pt-1 text-xs font-medium text-muted-foreground">{t.study.areaExams}</h4>
+          {areaExams.length === 0 ? (
+            <p className="text-xs text-muted-foreground">{t.exams.emptyTitle}</p>
+          ) : (
+            <ul className="flex flex-col gap-1 text-xs">
+              {areaExams.map((x) => (
+                <li key={x.id} className="flex justify-between gap-2 px-2">
+                  <Link to={`/exams/${x.id}`} className="truncate hover:underline">{x.title}</Link>
+                  <span className="tabular-nums text-muted-foreground">{x.score !== null ? `${Math.round(x.score * 100)}%` : '—'}</span>
+                </li>
+              ))}
+            </ul>
           )}
         </section>
 
