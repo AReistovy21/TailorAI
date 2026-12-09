@@ -1,7 +1,7 @@
 // Derived from LearnHarness (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness) components/model-picker-pill.tsx and model-picker.tsx; see NOTICE.md.
-// The model pill: provider + model from the providers configured in Settings (N1). No effort pill: our backend has no thinking level.
+// The model pill: provider + model from the providers configured in Settings (N1). The effort pill is EffortPill.tsx.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { AI_MODEL_SUGGESTIONS, type AiProvider } from '@/features/settings/aiApi';
+import { AI_MODEL_SUGGESTIONS, modelLabel, type AiProvider } from '@/features/settings/aiApi';
 import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { ModelChoice } from '../api';
@@ -61,7 +61,7 @@ export function ModelPill({ configured, selected, onSelect }: ModelPillProps) {
         onClick={() => setOpen((v) => !v)}
         className="flex items-center gap-1.5 rounded-full border bg-card/85 px-2.5 py-1 font-ui text-xs shadow-lg backdrop-blur transition-colors hover:border-border hover:bg-muted"
       >
-        <span className="text-card-foreground">{selected.model}</span>
+        <span className="text-card-foreground">{modelLabel(selected.model)}</span>
         <span aria-hidden className="text-xs text-muted-foreground">▾</span>
       </button>
       {open ? (
@@ -93,7 +93,7 @@ export function ModelPill({ configured, selected, onSelect }: ModelPillProps) {
                         active && 'bg-accent',
                       )}
                     >
-                      <span className="truncate">{model}</span>
+                      <span className="truncate">{modelLabel(model)}</span>
                     </button>
                   );
                 })}

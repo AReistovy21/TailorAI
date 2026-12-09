@@ -1,17 +1,35 @@
 import { z } from 'zod';
 import { apiRequest } from '@/lib/http';
 
-export const aiProviderSchema = z.enum(['anthropic', 'gemini', 'claude_code']);
+export const aiProviderSchema = z.enum(['anthropic', 'gemini', 'claude_code', 'agy_gemini']);
 export type AiProvider = z.infer<typeof aiProviderSchema>;
 
-export const AI_PROVIDERS: readonly AiProvider[] = ['anthropic', 'gemini', 'claude_code'] as const;
+export const AI_PROVIDERS: readonly AiProvider[] = ['anthropic', 'gemini', 'claude_code', 'agy_gemini'] as const;
 export const AI_KEY_PROVIDERS: readonly ('anthropic' | 'gemini')[] = ['anthropic', 'gemini'] as const;
 
+const CLAUDE_MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'] as const;
+
 export const AI_MODEL_SUGGESTIONS: Record<AiProvider, readonly string[]> = {
-  anthropic: ['claude-sonnet-4-20250514', 'claude-3-5-haiku-20241022'],
-  gemini: ['gemini-2.5-flash', 'gemini-2.5-pro'],
-  claude_code: ['sonnet', 'haiku', 'opus'],
+  anthropic: CLAUDE_MODELS,
+  gemini: ['gemini-3-pro-preview', 'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-2.5-flash'],
+  claude_code: CLAUDE_MODELS,
+  // From `agy models`; the picker also accepts any other id the CLI lists.
+  agy_gemini: ['gemini-4-neon-high', 'gemini-4-neon-medium', 'gemini-4-carbon-high', 'gemini-4-hydrogen-medium'],
 };
+
+/** Providers that use the user's own CLI login and accept an effort level. */
+export const EFFORT_PROVIDERS: readonly AiProvider[] = ['claude_code', 'agy_gemini'];
+
+const MODEL_LABELS: Record<string, string> = {
+  'claude-sonnet-5-5': 'Sonnet 5.5',
+  'claude-opus-5-5': 'Opus 5.5',
+  'claude-haiku-5-5': 'Haiku 5.5',
+};
+
+/** The name shown for a model id; unknown ids are shown as they are. */
+export function modelLabel(id: string): string {
+  return MODEL_LABELS[id] ?? id;
+}
 
 export const aiSettingsSchema = z.object({
   configured: z.array(aiProviderSchema),

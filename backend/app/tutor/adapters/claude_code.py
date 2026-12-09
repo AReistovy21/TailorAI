@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core import claude_cli
-from app.tutor.model import TextDelta, ToolCall, Usage
+from app.tutor.model import TextDelta, ToolCall, Usage, check_model_id
 
 MARK = "TOOL_CALL"
 TOOL_RULES = (
@@ -112,8 +112,14 @@ class _LineGate:
 
 
 class ClaudeCodeModel:
-    def __init__(self, model: str, command: Sequence[str] | None = None) -> None:
-        self._model, self._command = model, command
+    def __init__(
+        self,
+        model: str,
+        command: Sequence[str] | None = None,
+        effort: str | None = None,
+    ) -> None:
+        self._model, self._command = check_model_id(model), command
+        self._effort = effort
 
     async def stream(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
@@ -137,8 +143,8 @@ class ClaudeCodeModel:
                 "--verbose",
                 "--tools",
                 "",
-                "--model",
-                self._model,
+                f"--model={self._model}",
+                *([f"--effort={self._effort}"] if self._effort else []),
                 "--system-prompt-file",
                 str(prompt_file),
             ]

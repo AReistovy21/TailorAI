@@ -5,6 +5,7 @@ import { BookOpen } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { BrailleSpinner } from '@/components/shell/BrailleSpinner';
 import { MessageResponse } from '@/components/markdown/MessageResponse';
+import { EFFORT_PROVIDERS } from '@/features/settings/aiApi';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, mapErrorCodeMessage, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -135,6 +136,7 @@ export function TutorPage() {
       const fullPayload: SendTutorMessagePayload = {
         ...payload,
         ...(chosen && chosen.model.trim() ? { model: { provider: chosen.provider, model: chosen.model.trim() } } : {}),
+        ...(chosen && model.effort && EFFORT_PROVIDERS.includes(chosen.provider) ? { effort: model.effort } : {}),
       };
 
       try {
@@ -205,7 +207,7 @@ export function TutorPage() {
         void refreshChats();
       }
     },
-    [model.selected, navigate, refreshChats, t],
+    [model.selected, model.effort, navigate, refreshChats, t],
   );
 
   // Open a chat; a chat created from the new-session view carries its first message in the navigation state.
@@ -288,6 +290,8 @@ export function TutorPage() {
         configuredProviders={model.configured}
         selectedModel={model.selected}
         onModelChange={model.select}
+        effort={model.effort}
+        onEffortChange={model.setEffort}
       />
     </div>
   );

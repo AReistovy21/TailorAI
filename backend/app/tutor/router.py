@@ -109,10 +109,11 @@ async def send_message(chatId: str) -> Response:  # noqa: N803  # matches the co
             if data.model
             else await user_ai(session)
         )
-        factory: Callable[[str, str, str | None], ChatModel] = current_app.extensions[
+        factory: Callable[..., ChatModel] = current_app.extensions[
             "tutor_model_factory"
         ]
-        model = factory(ai.provider, ai.model, ai.key)
+        extra = {"effort": data.effort} if data.effort else {}
+        model = factory(ai.provider, ai.model, ai.key, **extra)
         if data.answer:
             await service.answer_question(session, user_id, chat_id, data.answer)
         else:

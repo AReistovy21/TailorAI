@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from flask import Flask
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from app.core import claude_cli
+from app.core import agy_cli, claude_cli
 from app.core.ai_settings.router import blueprint as ai_settings_blueprint
 from app.core.auth.csrf import verify_csrf
 from app.core.auth.oauth_providers import OAuthProvider, build_oauth_providers
@@ -80,7 +80,9 @@ def create_app(
     app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
     app.extensions["tutor_model_factory"] = build_model
     app.extensions["claude_code_available"] = (
-        claude_cli.is_available if settings.claude_code_enabled else lambda: False
+        (lambda: claude_cli.is_available() or agy_cli.is_available())
+        if settings.claude_code_enabled
+        else lambda: False
     )
     register_error_handlers(app)
     register_cors(app, settings.allowed_origin)

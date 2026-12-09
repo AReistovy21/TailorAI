@@ -53,10 +53,14 @@ export interface ModelChoice {
   model: string;
 }
 
+export const EFFORTS = ['low', 'medium', 'high'] as const;
+export type Effort = (typeof EFFORTS)[number];
+
 export interface SendTutorMessagePayload {
   content?: string;
   answer?: QuestionAnswer;
   model?: ModelChoice;
+  effort?: Effort;
 }
 
 export const chatDetailSchema = chatSchema.extend({
