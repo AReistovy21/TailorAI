@@ -2,14 +2,16 @@
 import asyncio
 import os
 
-import asyncpg
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
 
 
 async def main() -> None:
-    url = os.environ["CORE_DATABASE_URL"].replace("+asyncpg", "")
-    conn = await asyncpg.connect(url)
-    await conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
-    await conn.close()
+    engine = create_async_engine(os.environ["CORE_DATABASE_URL"], isolation_level="AUTOCOMMIT")
+    async with engine.connect() as conn:
+        await conn.execute(text("DROP SCHEMA public CASCADE"))
+        await conn.execute(text("CREATE SCHEMA public"))
+    await engine.dispose()
 
 
 asyncio.run(main())
