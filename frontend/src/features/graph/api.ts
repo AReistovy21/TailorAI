@@ -7,6 +7,7 @@ export const nodeReadSchema = z.object({
   text: z.string(),
   quote: z.string(),
   noteIds: z.array(z.string()),
+  tags: z.array(z.string()).default([]),
 });
 export type NodeRead = z.infer<typeof nodeReadSchema>;
 

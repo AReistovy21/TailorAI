@@ -20,6 +20,7 @@ import { pastedImageName } from '../editor/syntax';
 import { fileErrorMessage } from '../errors';
 import { useUnsavedGuard } from '../useUnsavedGuard';
 import { MarkdownEditor } from './MarkdownEditor';
+import { TagEditor } from './TagEditor';
 
 type Save = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -141,6 +142,14 @@ export function FileViewer({ entryId }: { entryId: string }) {
             </Button>
             </div>
           </div>
+          {entry.kind === 'md' || entry.kind === 'pdf' ? (
+            <TagEditor
+              entryId={entry.id}
+              tags={entry.tags}
+              folderNames={entry.relPath.split('/').slice(0, -1)}
+              onChange={(tags) => setEntry({ ...entry, tags })}
+            />
+          ) : null}
           {entry.kind === 'md' ? (
             <>
               {reading ? (

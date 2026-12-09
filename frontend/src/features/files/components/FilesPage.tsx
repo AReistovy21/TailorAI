@@ -15,6 +15,7 @@ import {
   downloadFile,
   getFile,
   listFiles,
+  listTags,
   moveFile,
   renameFile,
   uploadImage,
@@ -30,6 +31,7 @@ import { canDrop, DRAG_MIME, dropFileKind, encodeDragPayload, menuItemIds, parse
 import { ContextMenu } from './ContextMenu';
 import { FileViewer } from './FileViewer';
 import { MoveDialog } from './MoveDialog';
+import { TagBar, TagChips } from './TagBar';
 import { NoteSearch } from './NoteSearch';
 import { SyncWheel } from './SyncWheel';
 import { VaultResultPanel } from './VaultResultPanel';
@@ -122,6 +124,7 @@ export function FilesPage() {
   const [params, setParams] = useSearchParams();
   const folderId = params.get('folder');
   const openId = params.get('open');
+  const tag = params.get('tag');
 
   const [offset, setOffset] = useState(0);
   const [form, setForm] = useState<Form | null>(null);
@@ -141,7 +144,15 @@ export function FilesPage() {
 
   useEffect(() => setOffset(0), [folderId]);
 
-  const fetcher = useCallback(() => listFiles(folderId, PAGE_SIZE, offset), [folderId, offset]);
+  const fetcher = useCallback(() => listFiles(folderId, PAGE_SIZE, offset, tag), [folderId, offset, tag]);
+  const tagsFetcher = useCallback(() => listTags(), []);
+  const tagsQuery = useLabQuery(tagsFetcher, t.errors.forbidden, t.tags.loadError);
+  const pickTag = (next: string | null) => {
+    const p = new URLSearchParams(params);
+    if (next) p.set('tag', next);
+    else p.delete('tag');
+    setParams(p);
+  };
   const { data, status, errorMessage, refresh } = useLabQuery(fetcher, t.errors.forbidden, t.files.loadError);
 
   if (openId) return (
@@ -378,6 +389,8 @@ export function FilesPage() {
       {busy && !vaultResult ? <p role="status" className="text-xs text-muted-foreground">{t.files.vault.busy}</p> : null}
       {vaultResult ? <VaultResultPanel result={vaultResult} /> : null}
 
+      <TagBar tags={(tagsQuery.data ?? []).map((i) => i.tag)} active={tag} onPick={pickTag} />
+
       <NoteSearch>
       {status === 'error' ? (
         <ErrorLine message={errorMessage ?? ''} retryLabel={t.common.retry} onRetry={() => void refresh()} />
@@ -432,6 +445,7 @@ export function FilesPage() {
                       {entry.size !== null ? ` · ${formatSize(entry.size)}` : ''}
                     </span>
                   </button>
+                  <TagChips tags={entry.tags} />
                   <span className="hidden shrink-0 text-xs tabular-nums text-muted-foreground sm:inline">
                     {dateFormatter.format(new Date(entry.updatedAt))}
                   </span>

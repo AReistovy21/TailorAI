@@ -39,6 +39,13 @@ export function NodeCard({ state, detail, error, chains, labels, onSelectNode, o
       ) : (
         <div className="space-y-3 pr-5">
           <p className="text-sm font-medium text-foreground">{detail.text}</p>
+          {detail.tags.length > 0 ? (
+            <div className="flex flex-wrap gap-1">
+              {detail.tags.map((tag) => (
+                <span key={tag} className="rounded-full bg-muted px-1.5 text-[10px] text-muted-foreground">{tag}</span>
+              ))}
+            </div>
+          ) : null}
           <div>
             <div className="text-xs text-muted-foreground">{t.graph.panel.quoteLabel}</div>
             <blockquote className="mt-1 border-l border-border pl-2 text-xs italic text-foreground/80">

@@ -12,6 +12,7 @@ export const fileReadSchema = z.object({
   kind: fileKindSchema,
   size: z.number().int().nullable(),
   sha256: z.string().nullable(),
+  tags: z.array(z.string()).default([]),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -29,9 +30,10 @@ const textSchema = z.object({ text: z.string() });
 const BASE = '/api/lab/files';
 const JSON_HEADERS = { 'Content-Type': 'application/json', Accept: 'application/json' };
 
-export function listFiles(parentId: string | null, limit = 50, offset = 0): Promise<FileList> {
+export function listFiles(parentId: string | null, limit = 50, offset = 0, tag?: string | null): Promise<FileList> {
   const q = new URLSearchParams({ limit: String(limit), offset: String(offset) });
   if (parentId) q.set('parentId', parentId);
+  if (tag) q.set('tag', tag);
   return apiRequest(`${BASE}?${q.toString()}`, fileListSchema, { method: 'GET', headers: { Accept: 'application/json' } });
 }
 
@@ -150,4 +152,22 @@ export function importVault(parentId: string | null, files: File[], paths: strin
   });
   if (parentId) form.append('parentId', parentId);
   return apiRequest(`${BASE}/vault-import`, vaultResultSchema, { method: 'POST', headers: { Accept: 'application/json' }, body: form });
+}
+
+export const tagItemSchema = z.object({ tag: z.string(), count: z.number().int(), source: z.enum(['user', 'auto', 'folder']) });
+export type TagItem = z.infer<typeof tagItemSchema>;
+const tagListSchema = z.object({ items: z.array(tagItemSchema) });
+const fileTagsSchema = z.object({ entryId: z.string(), tags: z.array(z.string()) });
+
+export function listTags(): Promise<TagItem[]> {
+  return apiRequest('/api/lab/tags', tagListSchema, { method: 'GET', headers: { Accept: 'application/json' } }).then((r) => r.items);
+}
+
+/** Replaces the user tags of a file; returns every tag of the file (stored + folder-derived). */
+export function setFileTags(id: string, tags: string[]): Promise<string[]> {
+  return apiRequest(`${BASE}/${id}/tags`, fileTagsSchema, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ tags }) }).then((r) => r.tags);
+}
+
+export function suggestFileTags(id: string): Promise<string[]> {
+  return apiRequest(`${BASE}/${id}/tags/suggest`, fileTagsSchema, { method: 'POST', headers: { Accept: 'application/json' } }).then((r) => r.tags);
 }
