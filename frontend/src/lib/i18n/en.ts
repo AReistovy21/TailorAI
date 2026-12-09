@@ -2026,6 +2026,7 @@ export const en: TranslationDictionary = {
     buildError: 'Unable to start graph build.',
     logsHeading: 'Progress logs',
     graphAriaLabel: 'Propositions and logical chains graph',
+    fitView: 'Fit',
     noChains: 'No logical chains in the graph.',
     chainJustificationLabel: 'Justification',
     countNodes: 'propositions',

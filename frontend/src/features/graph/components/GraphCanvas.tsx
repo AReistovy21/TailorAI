@@ -6,7 +6,7 @@ import { zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
 import { useT } from '@/lib/i18n';
 import type { ChainRead, NodeRead } from '../api';
 import { drawGraph, pickNode, type GraphColors } from '../draw';
-import { computeGeometry, reachableFrom } from '../force';
+import { computeGeometry, LABEL_FONT, reachableFrom } from '../force';
 import { fitGraphView, fitZoomFor, ZOOM_MAX } from '../pan-zoom';
 
 export interface GraphCanvasProps {
@@ -20,8 +20,9 @@ function readColors(el: HTMLElement): GraphColors {
   const css = getComputedStyle(el);
   const get = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
   return {
-    node: get('--primary', '#e6e6e6'),
-    edge: get('--muted-foreground', '#8d8d8d'),
+    box: get('--card', '#1c1c1c'),
+    border: get('--border', '#3a3a3a'),
+    edge: get('--muted-foreground', '#a0a0a0'),
     label: get('--foreground', '#e6e6e6'),
     selected: get('--lh-warning', '#facc15'),
   };
@@ -31,13 +32,19 @@ export function GraphCanvas({ nodes, chains, selectedNodeId, onSelectNode }: Gra
   const t = useT();
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const geometry = useMemo(() => computeGeometry(nodes, chains), [nodes, chains]);
-  const labels = useMemo(() => new Map(nodes.map((n) => [n.id, n.text])), [nodes]);
-  const view = useRef({ k: 1, x: 0, y: 0, fitK: 1 });
+  const geometry = useMemo(() => {
+    // the real font gives the real wrap; without a canvas the estimate is used
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!ctx) return computeGeometry(nodes, chains);
+    ctx.font = LABEL_FONT;
+    return computeGeometry(nodes, chains, (t) => ctx.measureText(t).width);
+  }, [nodes, chains]);
+  const view = useRef({ k: 1, x: 0, y: 0 });
   const hover = useRef<string | null>(null);
   const live = useRef({ selectedNodeId, onSelectNode });
   live.current = { selectedNodeId, onSelectNode };
   const redraw = useRef<() => void>(() => {});
+  const fitRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     const wrap = wrapRef.current;
@@ -55,7 +62,6 @@ export function GraphCanvas({ nodes, chains, selectedNodeId, onSelectNode }: Gra
         : null;
       drawGraph(ctx, size.w, size.h, {
         geometry,
-        labels,
         colors: readColors(wrap),
         ...view.current,
         selectedId: sel,
@@ -80,10 +86,12 @@ export function GraphCanvas({ nodes, chains, selectedNodeId, onSelectNode }: Gra
       const box = { w: geometry.width, h: geometry.height };
       const fitK = fitZoomFor(box, size);
       const v = fitGraphView(box, size, fitK);
-      view.current = { ...v, k: v.zoom, fitK };
+      view.current = { k: v.zoom, x: v.x, y: v.y };
       behavior.scaleExtent([fitK, ZOOM_MAX]);
       sel.call(behavior.transform, zoomIdentity.translate(v.x, v.y).scale(v.zoom));
     };
+
+    fitRef.current = fit;
 
     const resize = () => {
       const r = wrap.getBoundingClientRect();
@@ -105,7 +113,7 @@ export function GraphCanvas({ nodes, chains, selectedNodeId, onSelectNode }: Gra
     };
     const onMove = (e: MouseEvent) => {
       const { wx, wy } = worldAt(e);
-      const id = pickNode(geometry, wx, wy, view.current.k);
+      const id = pickNode(geometry, wx, wy);
       if (id !== hover.current) {
         hover.current = id;
         canvas.style.cursor = id ? 'pointer' : 'grab';
@@ -114,7 +122,7 @@ export function GraphCanvas({ nodes, chains, selectedNodeId, onSelectNode }: Gra
     };
     const onClick = (e: MouseEvent) => {
       const { wx, wy } = worldAt(e);
-      live.current.onSelectNode(pickNode(geometry, wx, wy, view.current.k));
+      live.current.onSelectNode(pickNode(geometry, wx, wy));
     };
     canvas.addEventListener('mousemove', onMove);
     canvas.addEventListener('click', onClick);
@@ -124,7 +132,7 @@ export function GraphCanvas({ nodes, chains, selectedNodeId, onSelectNode }: Gra
       canvas.removeEventListener('click', onClick);
       sel.on('.zoom', null);
     };
-  }, [geometry, labels, chains]);
+  }, [geometry, chains]);
 
   useEffect(() => {
     redraw.current();
@@ -138,6 +146,13 @@ export function GraphCanvas({ nodes, chains, selectedNodeId, onSelectNode }: Gra
         aria-label={t.graph.graphAriaLabel}
         className="block h-full w-full cursor-grab touch-none"
       />
+      <button
+        type="button"
+        onClick={() => fitRef.current()}
+        className="absolute right-3 top-3 rounded-md border border-border bg-card px-2.5 py-1 text-xs text-foreground hover:bg-accent"
+      >
+        {t.graph.fitView}
+      </button>
     </div>
   );
 }

@@ -2,7 +2,7 @@
 // Pan/zoom viewport math: fully zoomed out is the fit, wheel zooms to the cursor.
 
 export const ZOOM_MAX = 4;
-export const FIT_PAD = 16;
+export const FIT_PAD = 24;
 export const FIT_ZOOM_MAX = 1.5;
 
 export interface Viewport {

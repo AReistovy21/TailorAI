@@ -1936,6 +1936,7 @@ export interface TranslationDictionary {
     buildError: string;
     logsHeading: string;
     graphAriaLabel: string;
+    fitView: string;
     noChains: string;
     chainJustificationLabel: string;
     countNodes: string;
@@ -4009,6 +4010,7 @@ export const it: TranslationDictionary = {
     buildError: 'Impossibile avviare la costruzione del grafo.',
     logsHeading: 'Log di avanzamento',
     graphAriaLabel: 'Grafo di proposizioni e catene logiche',
+    fitView: 'Adatta',
     noChains: 'Nessuna catena logica nel grafo.',
     chainJustificationLabel: 'Giustificazione',
     countNodes: 'proposizioni',
