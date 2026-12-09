@@ -6,7 +6,7 @@ import { zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
 import { useT } from '@/lib/i18n';
 import type { ChainRead, NodeRead } from '../api';
 import { drawGraph, pickNode, type GraphColors } from '../draw';
-import { computeGeometry, LABEL_FONT, reachableFrom } from '../force';
+import { computeGeometry, reachableFrom } from '../force';
 import { fitGraphView, fitZoomFor, ZOOM_MAX } from '../pan-zoom';
 
 export interface GraphCanvasProps {
@@ -20,8 +20,6 @@ function readColors(el: HTMLElement): GraphColors {
   const css = getComputedStyle(el);
   const get = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
   return {
-    box: get('--card', '#1c1c1c'),
-    border: get('--border', '#3a3a3a'),
     edge: get('--muted-foreground', '#a0a0a0'),
     label: get('--foreground', '#e6e6e6'),
     selected: get('--lh-warning', '#facc15'),
@@ -33,11 +31,7 @@ export function GraphCanvas({ nodes, chains, selectedNodeId, onSelectNode }: Gra
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const geometry = useMemo(() => {
-    // the real font gives the real wrap; without a canvas the estimate is used
-    const ctx = document.createElement('canvas').getContext('2d');
-    if (!ctx) return computeGeometry(nodes, chains);
-    ctx.font = LABEL_FONT;
-    return computeGeometry(nodes, chains, (t) => ctx.measureText(t).width);
+    return computeGeometry(nodes, chains);
   }, [nodes, chains]);
   const view = useRef({ k: 1, x: 0, y: 0 });
   const hover = useRef<string | null>(null);
@@ -57,9 +51,6 @@ export function GraphCanvas({ nodes, chains, selectedNodeId, onSelectNode }: Gra
     const paint = () => {
       const sel = live.current.selectedNodeId;
       const reachable = sel ? reachableFrom(sel, chains) : null;
-      const dimmedChains = reachable
-        ? new Set(chains.filter((c) => !reachable.has(c.conclusionId)).map((c) => c.id))
-        : null;
       drawGraph(ctx, size.w, size.h, {
         geometry,
         colors: readColors(wrap),
@@ -67,7 +58,6 @@ export function GraphCanvas({ nodes, chains, selectedNodeId, onSelectNode }: Gra
         selectedId: sel,
         hoverId: hover.current,
         reachable,
-        dimmedChains,
       });
     };
     redraw.current = paint;

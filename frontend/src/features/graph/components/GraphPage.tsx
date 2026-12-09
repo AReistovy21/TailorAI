@@ -2,12 +2,13 @@
 // github.com/amosblomqvist/learnharness); see NOTICE.md. Wired to the TailorAI graph API.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ListTree, Loader2, Trash2, Waypoints } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useJobStream } from '@/features/jobs/hooks/useJobStream';
 import { listNotes } from '@/features/notes/api';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { useLabQuery } from '@/lib/useLabQuery';
+import { generateDemoGraph } from '../demo';
 import { buildGraph, deleteGraph, getGraph, getGraphNode, type NodeDetail } from '../api';
 import { ChainTable } from './ChainTable';
 import { DeleteGraphDialog } from './DeleteGraphDialog';
@@ -50,8 +51,11 @@ export function GraphPage() {
     if (stream.isComplete && activeJobId) void refreshGraph();
   }, [stream.isComplete, activeJobId, refreshGraph]);
 
-  const nodes = useMemo(() => graphQuery.data?.nodes ?? [], [graphQuery.data]);
-  const chains = useMemo(() => graphQuery.data?.chains ?? [], [graphQuery.data]);
+  // ?demo=1 shows generated data (about 150 nodes) to judge the look; nothing is saved
+  const [params] = useSearchParams();
+  const demo = useMemo(() => (params.get('demo') === '1' ? generateDemoGraph() : null), [params]);
+  const nodes = useMemo(() => demo?.nodes ?? graphQuery.data?.nodes ?? [], [demo, graphQuery.data]);
+  const chains = useMemo(() => demo?.chains ?? graphQuery.data?.chains ?? [], [demo, graphQuery.data]);
   const labels = useMemo(() => new Map(nodes.map((n) => [n.id, n.text])), [nodes]);
   const notes = notesQuery.data?.items ?? [];
 
@@ -82,6 +86,16 @@ export function GraphPage() {
   const selectNode = async (id: string | null) => {
     setSelectedNodeId(id);
     if (id === null) return;
+    const demoNode = demo?.nodes.find((n) => n.id === id);
+    if (demoNode) {
+      setNodeDetail({
+        ...demoNode,
+        sources: [{ noteId: demoNode.noteIds[0], noteTitle: demoNode.noteIds[0], quote: demoNode.quote }],
+        chainIds: chains.filter((c) => c.conclusionId === id || c.premiseIds.includes(id)).map((c) => c.id),
+      });
+      setNodeState('ready');
+      return;
+    }
     setNodeState('loading');
     setNodeError(null);
     try {
