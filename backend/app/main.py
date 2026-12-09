@@ -28,6 +28,7 @@ from app.graph.router import blueprint as graph_blueprint
 from app.notes.importer.ocr import build_ocr
 from app.notes.importer.router import blueprint as notes_import_blueprint
 from app.notes.router import blueprint as notes_blueprint
+from app.search.router import blueprint as search_blueprint
 from app.tutor.model import build_model
 from app.tutor.router import blueprint as tutor_blueprint
 
@@ -102,4 +103,5 @@ def create_app(
     app.register_blueprint(files_blueprint)
     app.register_blueprint(drive_blueprint)
     app.register_blueprint(graph_blueprint)
+    app.register_blueprint(search_blueprint)
     return app

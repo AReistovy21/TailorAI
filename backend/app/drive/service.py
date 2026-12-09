@@ -5,8 +5,10 @@ import hmac
 import json
 import secrets
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -306,3 +308,50 @@ async def new_sync_job(
     await session.commit()
     await session.refresh(job)
     return job
+
+
+@dataclass(frozen=True)
+class DriveHit:
+    id: str
+    name: str
+    is_folder: bool
+    web_url: str | None
+
+
+_WEB_HOSTS = frozenset({"drive.google.com", "docs.google.com"})
+
+
+def _safe_web_url(url: str | None) -> str | None:
+    """The link only if it is https on a Google Drive or Docs host."""
+    if not url:
+        return None
+    parts = urlsplit(url)
+    return url if parts.scheme == "https" and parts.hostname in _WEB_HOSTS else None
+
+
+async def search(
+    session: AsyncSession,
+    cipher: TokenCipher | None,
+    config: DriveConfig,
+    http: DriveHttp,
+    user_id: uuid.UUID,
+    query: str,
+    folders_only: bool,
+    limit: int,
+) -> list[DriveHit]:
+    token = await access_token(session, cipher, config, http, user_id)
+    try:
+        items = await asyncio.to_thread(
+            client.search_files, http, token, query, folders_only, limit
+        )
+    except DriveHttpError:
+        raise DriveApiError("drive_api_error", "Google Drive did not answer") from None
+    return [
+        DriveHit(
+            id=i["id"],
+            name=i.get("name", ""),
+            is_folder=i.get("mimeType") == client.FOLDER_MIME,
+            web_url=_safe_web_url(i.get("webViewLink")),
+        )
+        for i in items
+    ]

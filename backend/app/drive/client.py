@@ -244,3 +244,27 @@ def download_url(file_id: str, export_as: str | None) -> str:
     if export_as:
         return f"{FILES_URL}/{file_id}/export?mimeType={quote(export_as, safe='')}"
     return f"{FILES_URL}/{file_id}?alt=media"
+
+
+def search_files(
+    http: DriveHttp, access: str, query: str, folders_only: bool, limit: int
+) -> list[dict[str, str]]:
+    """Live Drive files and folders whose name contains the text (one page)."""
+    literal = query.replace("\\", "\\\\").replace("'", "\\'")
+    q = f"name contains '{literal}' and trashed = false"
+    if folders_only:
+        q += f" and mimeType = '{FOLDER_MIME}'"
+    params = {
+        "q": q,
+        "pageSize": str(limit),
+        "fields": "files(id,name,mimeType,webViewLink)",
+        "orderBy": "name",
+    }
+    answer = http.get_json(f"{FILES_URL}?{urlencode(params)}", access)
+    raw = answer.get("files")
+    items = [
+        {k: v for k, v in f.items() if isinstance(v, str)}
+        for f in (raw if isinstance(raw, list) else [])
+        if isinstance(f, dict)
+    ]
+    return [i for i in items if DRIVE_ID.fullmatch(i.get("id", ""))][:limit]
