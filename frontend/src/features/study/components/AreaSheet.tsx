@@ -9,6 +9,7 @@ import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { timeAgo } from '@/features/tutor/time-ago';
 import { getProgram, listSessions, logSession, setProgramItem, type Area, type Program, type StudySession } from '../api';
+import { AreaStats } from '@/features/stats/components/AreaStats';
 import { studyError } from '../errors';
 import { EXAM_TYPES, examTypeKinds, examTypeNeedsMould, percentLabel, type ExamType, type SourceItem } from '../lib';
 import { SourcePicker } from './SourcePicker';
@@ -167,6 +168,8 @@ export function AreaSheet({ area, onClose, onChanged }: { area: Area; onClose: (
             </>
           )}
         </section>
+
+        <AreaStats areaFolderId={area.folderId} />
 
         <section aria-labelledby="area-generate" className="space-y-3">
           <h3 id="area-generate" className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t.study.generateExam}</h3>

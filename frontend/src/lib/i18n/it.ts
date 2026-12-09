@@ -2381,6 +2381,65 @@ export interface TranslationDictionary {
       noSources: string;
     };
   };
+  stats: {
+    tab: string;
+    readiness: string;
+    accuracy: string;
+    reviews: string;
+    cardsLabel: string;
+    newCards: string;
+    learning: string;
+    mature: string;
+    examScores: string;
+    nextExam: string;
+    topics: string;
+    attention: string;
+    hardCards: string;
+    againTimes: string;
+    lowData: string;
+    noReviews: string;
+    noData: string;
+    loadError: string;
+    focusHeading: string;
+    focusEmpty: string;
+    lowConfidence: string;
+    mapHeading: string;
+    mapHint: string;
+    levelWeak: string;
+    levelMid: string;
+    levelStrong: string;
+    levelNew: string;
+    topicLine: string;
+    overdueN: string;
+    examsDone: string;
+    noExamsYet: string;
+    trendUp: string;
+    trendDown: string;
+    trendFlat: string;
+    readinessLabel: string;
+    moreTopics: string;
+    mapEmpty: string;
+    studyThese: string;
+    streak: string;
+    streakDays: string;
+    reviewsPerDay: string;
+    dueNext7: string;
+    dueNow: string;
+    lowAccuracy: string;
+    overdueOne: string;
+    overdueMany: string;
+    weakExam: string;
+    examSoonOne: string;
+    examSoonMany: string;
+    neverReviewedOne: string;
+    neverReviewedMany: string;
+    fromExam: string;
+    fromExamCreated: string;
+    fromExamNone: string;
+    fromExamError: string;
+    fromExamNotSubmitted: string;
+    openFlashcards: string;
+  };
 }
 
 export const it: TranslationDictionary = {
@@ -4891,5 +4950,64 @@ export const it: TranslationDictionary = {
       openNote: 'Apri la nota',
       noSources: 'Nessuna nota di origine.',
     },
+  },
+  stats: {
+    tab: 'Statistiche',
+    readiness: 'Preparazione',
+    accuracy: 'Risposte giuste',
+    reviews: 'ripassi',
+    cardsLabel: 'carte',
+    newCards: 'Nuove',
+    learning: 'In apprendimento',
+    mature: 'Consolidate',
+    examScores: 'Voti delle ultime simulazioni (%)',
+    nextExam: 'Prossimo esame',
+    topics: 'Argomenti, dal più urgente',
+    attention: 'attenzione',
+    hardCards: 'Carte da rivedere',
+    againTimes: 'errori',
+    lowData: 'Pochi dati: servono almeno 20 ripassi',
+    noReviews: 'Le statistiche partono dai ripassi fatti da ora',
+    noData: 'Nessun dato',
+    loadError: 'Non riesco a caricare le statistiche.',
+    focusHeading: 'Dove studiare adesso',
+    focusEmpty: 'Niente da segnalare: ripassa qualche carta o fai una simulazione per avere consigli.',
+    lowConfidence: 'pochi dati',
+    mapHeading: 'Mappa degli argomenti',
+    mapHint: 'Dal più carente al più solido, in base ai ripassi delle flashcard.',
+    levelWeak: 'Carente',
+    levelMid: 'Da rinforzare',
+    levelStrong: 'Solido',
+    levelNew: 'Non ancora studiato',
+    topicLine: '{r} ripassi · {c} carte',
+    overdueN: '{n} in ritardo',
+    examsDone: 'Prove fatte',
+    noExamsYet: 'Nessuna simulazione ancora.',
+    trendUp: '↑ in crescita',
+    trendDown: '↓ in calo',
+    trendFlat: '→ stabile',
+    readinessLabel: 'Preparazione',
+    moreTopics: '+{n} altri argomenti nel pannello',
+    mapEmpty: 'Nessun argomento ancora: crea o genera delle flashcard collegate ai tuoi file.',
+    studyThese: 'Studia queste carte',
+    streak: 'Giorni di fila',
+    streakDays: '{n} giorni',
+    reviewsPerDay: 'Ripassi al giorno (30 giorni)',
+    dueNext7: 'Carte in scadenza nei prossimi 7 giorni',
+    dueNow: 'Da ripassare ora',
+    lowAccuracy: 'rispondi bene solo al {n}%',
+    overdueOne: '{n} carta in ritardo',
+    overdueMany: '{n} carte in ritardo',
+    weakExam: 'media esami {n}%',
+    examSoonOne: 'esame tra {n} giorno',
+    examSoonMany: 'esame tra {n} giorni',
+    neverReviewedOne: '{n} carta mai ripassata',
+    neverReviewedMany: '{n} carte mai ripassate',
+    fromExam: 'Crea flashcard dalle domande sbagliate',
+    fromExamCreated: 'Flashcard create: {n}',
+    fromExamNone: 'Nessuna domanda sbagliata: niente da creare.',
+    fromExamError: 'Non riesco a creare le flashcard.',
+    fromExamNotSubmitted: 'Consegna prima l\'esame.',
+    openFlashcards: 'Apri le flashcard',
   },
 };
