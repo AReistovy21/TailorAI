@@ -87,7 +87,8 @@ async def extract_note(
     model: ChatModel, note: NoteText
 ) -> tuple[list[Item], list[ChainItem]]:
     """Propositions and chains of one note, after the audit."""
-    body = f"Titolo: {note.title}\n\n{note.body[:NOTE_CHARS]}"
+    text = note.body[:NOTE_CHARS]
+    body = f'<note id="{note.id}">\nTitolo: {note.title}\n\n{text}\n</note>'
     raw = await ask_json(model, "20", body, Extraction)
     props = {p.ref: p for p in raw.propositions}
     chains = [

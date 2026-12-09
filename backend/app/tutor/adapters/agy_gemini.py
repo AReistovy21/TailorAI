@@ -13,6 +13,35 @@ from app.core import agy_cli, claude_cli
 from app.tutor.adapters.claude_code import TOOL_RULES, _LineGate, parse_call, render
 from app.tutor.model import TextDelta, ToolCall, Usage, check_model_id
 
+# The prompt travels in argv (`-p=...`); Windows allows about 32k characters.
+MAX_PROMPT_CHARS = 24_000
+CUT_MARK = "\n[...cut...]"
+
+
+class PromptTooLongError(Exception):
+    """Even the system text and the last turn do not fit in argv."""
+
+    code = "prompt_too_long"
+
+
+def fit_prompt(
+    system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
+) -> str:
+    """The prompt under the cap: oldest turns go first, then the last text is cut."""
+    msgs = list(messages)
+    while True:
+        prompt = system + "\n\n" + render(msgs, tools)
+        if len(prompt) <= MAX_PROMPT_CHARS:
+            return prompt
+        if len(msgs) > 1:
+            msgs.pop(0)
+            continue
+        over = len(prompt) - MAX_PROMPT_CHARS + len(CUT_MARK)
+        content = msgs[0].get("content") if msgs else None
+        if not isinstance(content, str) or over >= len(content):
+            raise PromptTooLongError("The conversation is too long for the model")
+        msgs = [{**msgs[0], "content": content[:-over] + CUT_MARK}]
+
 
 def _event(line: str) -> dict[str, Any]:
     try:
@@ -50,7 +79,7 @@ class AgyGeminiModel:
     ) -> AsyncIterator[TextDelta | ToolCall | Usage]:
         if tools:
             system += "\n\n" + TOOL_RULES + json.dumps(tools)
-        prompt = system + "\n\n" + render(messages, tools)
+        prompt = fit_prompt(system, messages, tools)
         gate = _LineGate()
         used: Usage | None = None
         with tempfile.TemporaryDirectory() as empty:

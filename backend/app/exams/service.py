@@ -30,7 +30,10 @@ def _prompt(*names: str) -> str:
 
 
 def _notes_text(notes: Sequence[Note]) -> str:
-    return "\n\n".join(f"# {n.title}\n{n.body[:NOTE_CHARS]}" for n in notes)
+    return "\n\n".join(
+        f'<note id="{n.id}">\n# {n.title}\n{n.body[:NOTE_CHARS]}\n</note>'
+        for n in notes
+    )
 
 
 async def _ask[M: BaseModel](

@@ -8,6 +8,7 @@ from typing import Any
 
 from app.db.core import get_core_session
 from app.tutor import service
+from app.tutor.adapters.agy_gemini import PromptTooLongError
 from app.tutor.model import ChatModel, TextDelta, ToolCall, Usage
 from app.tutor.tools import ASK, TOOLS, parse_question, run_tool
 
@@ -107,6 +108,8 @@ async def run_turn(
             "error",
             {"code": "too_many_steps", "message": "The tutor needed too many steps"},
         )
+    except PromptTooLongError as error:
+        yield "error", {"code": error.code, "message": str(error)}
     except Exception as error:  # noqa: BLE001 - the stream must end with an error event
         log.warning(
             "tutor turn failed: %s", type(error).__name__

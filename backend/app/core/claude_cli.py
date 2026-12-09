@@ -1,4 +1,8 @@
-"""Run the user's own `claude` CLI (subscription login) as a locked-down subprocess."""
+"""Run the user's own `claude` CLI (subscription login) as a locked-down subprocess.
+
+`CLAUDE_CODE_ENABLED` is for single-owner local use only: every user of the app
+shares the one CLI login and its 2 slots.
+"""
 
 import asyncio
 import logging
@@ -11,6 +15,8 @@ from pathlib import Path
 TIMEOUT_S = 120
 MAX_PROCESSES = 2
 LINE_LIMIT = 16 * 1024 * 1024
+OUTPUT_LIMIT = 4 * 1024 * 1024
+SLOT_WAIT_S = 60
 # Only what the CLI needs to find its login; no secret of the server gets in.
 ENV_KEYS = ("PATH", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "SYSTEMROOT")
 # Flags of every call: no skills, no user or project settings, no saved session.
@@ -51,8 +57,12 @@ async def run(
     """Stdout lines of one CLI call; the process dies on timeout, cancel or close."""
     argv = [*(command or _command()), *args]
     env = {k: os.environ[k] for k in ENV_KEYS if k in os.environ}
+    waited = 0.0
     while not _slots.acquire(blocking=False):
+        if waited >= SLOT_WAIT_S:
+            raise ClaudeCliError("claude CLI is busy")
         await asyncio.sleep(0.05)
+        waited += 0.05
     proc: asyncio.subprocess.Process | None = None
     try:
         proc = await asyncio.create_subprocess_exec(
@@ -69,7 +79,11 @@ async def run(
         await proc.stdin.drain()
         proc.stdin.close()
         async with asyncio.timeout(TIMEOUT_S):
+            total = 0
             async for raw in proc.stdout:
+                total += len(raw)
+                if total > OUTPUT_LIMIT:
+                    raise ClaudeCliError("claude CLI output too large")
                 yield raw.decode(errors="replace")
             code = await proc.wait()
         if code != 0:
