@@ -3,7 +3,7 @@ import { Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CARD, Notice } from '@/components/ui/page-kit';
 import { useT } from '@/lib/i18n';
-import type { Podcast } from '../api';
+import { getVoices, segmentAudioUrl, type Podcast } from '../api';
 import { clampSegment, filterVoices, loadPrefs, savePrefs, voiceForSpeaker, type Prefs } from '../lib';
 
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
@@ -16,8 +16,16 @@ export function Player({ podcast, onBack }: { podcast: Podcast; onBack: () => vo
   const [playing, setPlaying] = useState(false);
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [cloudAvailable, setCloudAvailable] = useState(false);
+  const [cloud, setCloud] = useState(false);
+  const [cloudFailed, setCloudFailed] = useState(false);
+  const audio = useRef<HTMLAudioElement | null>(null);
   const token = useRef(0); // a stale `onend` of a cancelled utterance must not advance
   const lineRefs = useRef<(HTMLLIElement | null)[]>([]);
+
+  useEffect(() => {
+    getVoices().then((v) => setCloudAvailable(v.cloud), () => undefined);
+  }, []);
 
   useEffect(() => {
     if (!synth) return;
@@ -29,9 +37,30 @@ export function Player({ podcast, onBack }: { podcast: Podcast; onBack: () => vo
 
   const speak = useCallback(
     (i: number) => {
-      if (!synth) return;
       token.current += 1;
       const mine = token.current;
+      if (cloud) {
+        audio.current?.pause();
+        const a = new Audio(segmentAudioUrl(podcast.id, i));
+        a.playbackRate = prefs.speed;
+        a.onended = () => {
+          if (token.current !== mine) return;
+          if (i + 1 < count) {
+            setIndex(i + 1);
+            speak(i + 1);
+          } else setPlaying(false);
+        };
+        a.onerror = () => {
+          if (token.current !== mine) return;
+          setCloudFailed(true);
+          setPlaying(false);
+        };
+        audio.current = a;
+        setCloudFailed(false);
+        void a.play().catch(() => a.onerror?.(new Event('error')));
+        return;
+      }
+      if (!synth) return;
       synth.cancel();
       const seg = podcast.segments[i];
       const u = new SpeechSynthesisUtterance(seg.text);
@@ -51,12 +80,13 @@ export function Player({ podcast, onBack }: { podcast: Podcast; onBack: () => vo
       };
       synth.speak(u);
     },
-    [podcast, prefs, voices, count],
+    [podcast, prefs, voices, count, cloud],
   );
 
   const stop = () => {
     token.current += 1;
     synth?.cancel();
+    audio.current?.pause();
   };
   useEffect(() => () => stop(), []);
   useEffect(() => {
@@ -105,7 +135,7 @@ export function Player({ podcast, onBack }: { podcast: Podcast; onBack: () => vo
         <h2 className="font-title text-xl">{podcast.title}</h2>
         <Button size="sm" variant="ghost" onClick={onBack}>{t.podcasts.back}</Button>
       </div>
-      {synth ? (
+      {synth || cloudAvailable ? (
         <div className={`${CARD} space-y-3`}>
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant="outline" aria-label={t.podcasts.prev} onClick={() => jump(index - 1)}><SkipBack className="h-4 w-4" /></Button>
@@ -115,13 +145,23 @@ export function Player({ podcast, onBack }: { podcast: Podcast; onBack: () => vo
             <Button size="sm" variant="outline" aria-label={t.podcasts.next} onClick={() => jump(index + 1)}><SkipForward className="h-4 w-4" /></Button>
             <span className="text-xs tabular-nums text-muted-foreground">{t.podcasts.progress.replace('{n}', String(index + 1)).replace('{m}', String(count))}</span>
           </div>
+          {cloudAvailable ? (
+            <div className="space-y-1">
+              <label className="flex items-center gap-2 text-xs">
+                <input type="checkbox" checked={cloud} onChange={(e) => { stop(); setPlaying(false); setCloud(e.target.checked); }} />
+                {t.podcasts.cloudVoices}
+              </label>
+              <Notice role="status">{t.podcasts.cloudNotice}</Notice>
+              {cloudFailed ? <Notice>{t.podcasts.cloudError}</Notice> : null}
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-center gap-4">
             <label className="flex items-center gap-2 text-xs">
               {t.podcasts.speed} {prefs.speed.toFixed(1)}x
               <input type="range" min={0.8} max={1.5} step={0.1} value={prefs.speed} onChange={(e) => update({ ...prefs, speed: Number(e.target.value) })} />
             </label>
-            {voiceSelect('A', t.podcasts.voiceA)}
-            {podcast.style === 'dialogue' ? voiceSelect('B', t.podcasts.voiceB) : null}
+            {cloud ? null : voiceSelect('A', t.podcasts.voiceA)}
+            {!cloud && podcast.style === 'dialogue' ? voiceSelect('B', t.podcasts.voiceB) : null}
           </div>
         </div>
       ) : (

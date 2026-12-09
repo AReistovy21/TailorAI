@@ -35,3 +35,6 @@ export const getPodcast = (id: string) => apiRequest(`${BASE}/${encodeURICompone
 export const deletePodcast = (id: string) => apiRequestVoid(`${BASE}/${encodeURIComponent(id)}`, send('DELETE'));
 export const generatePodcast = (input: { noteIds: string[]; style: Style; length: Length; areaFolderId?: string }) =>
   apiRequest(`${BASE}/generate`, podcastSchema, send('POST', input));
+
+export const getVoices = () => apiRequest(`${BASE}/voices`, z.object({ cloud: z.boolean() }), GET);
+export const segmentAudioUrl = (id: string, index: number) => `${BASE}/${encodeURIComponent(id)}/audio/${index}`;
