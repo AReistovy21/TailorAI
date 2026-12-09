@@ -15,6 +15,8 @@ export const fileReadSchema = z.object({
   tags: z.array(z.string()).default([]),
   createdAt: z.string(),
   updatedAt: z.string(),
+  hidden: z.boolean().default(false),
+  effectivelyHidden: z.boolean().default(false),
 });
 export type FileRead = z.infer<typeof fileReadSchema>;
 
@@ -44,7 +46,7 @@ const MAX_ITEMS = 500;
 async function listAllOfKind(kind: 'folder' | 'md' | 'pdf'): Promise<FileList['items']> {
   const items: FileList['items'] = [];
   for (let offset = 0; offset < MAX_ITEMS; offset += PAGE) {
-    const q = new URLSearchParams({ recursive: 'true', kind, limit: String(PAGE), offset: String(offset) });
+    const q = new URLSearchParams({ recursive: 'true', visible: 'true', kind, limit: String(PAGE), offset: String(offset) });
     const page = await apiRequest(`${BASE}?${q.toString()}`, fileListSchema, { method: 'GET', headers: { Accept: 'application/json' } });
     items.push(...page.items);
     if (items.length >= page.total || page.items.length < PAGE) break;
@@ -84,6 +86,8 @@ function post(path: string, body: unknown): Promise<FileRead> {
 export const createFolder = (parentId: string | null, name: string) => post('/folders', { parentId, name });
 export const createDocument = (parentId: string | null, name: string, content = '') => post('/documents', { parentId, name, content });
 export const renameFile = (id: string, name: string) => post(`/${id}/rename`, { name });
+export const setVisibility = (id: string, hidden: boolean) =>
+  apiRequest(`${BASE}/${id}/visibility`, fileReadSchema, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify({ hidden }) });
 export const moveFile = (id: string, parentId: string | null) => post(`/${id}/move`, { parentId });
 
 export function deleteFile(id: string): Promise<void> {
