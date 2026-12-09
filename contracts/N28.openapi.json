@@ -1,0 +1,75 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "N28 visibility",
+    "version": "1",
+    "description": "FileRead additions: hidden (boolean, own flag), effectivelyHidden (boolean, own or inherited from a hidden ancestor folder)."
+  },
+  "paths": {
+    "/api/lab/files/{entryId}/visibility": {
+      "patch": {
+        "summary": "Hide or show a file or folder",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisibilityBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "FileRead with hidden and effectivelyHidden"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "file_not_found"
+          }
+        }
+      }
+    },
+    "/api/lab/files": {
+      "get": {
+        "summary": "Existing route: new query visible=true returns only visible items; FileRead gets hidden and effectivelyHidden",
+        "parameters": [
+          {
+            "name": "visible",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "VisibilityBody": {
+        "type": "object",
+        "required": [
+          "hidden"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

@@ -22,6 +22,7 @@ from app.files.schemas import (
     RenameBody,
     TextBody,
     VaultResult,
+    VisibilityBody,
 )
 from app.tags import service as tags
 
@@ -43,8 +44,13 @@ def _data_dir() -> Path:
     return data_dir
 
 
-def _read(entry: FileEntry, status: int = 200) -> tuple[Response, int]:
-    return _json(FileRead.model_validate(entry), status)
+async def _read(entry: FileEntry, status: int = 200) -> tuple[Response, int]:
+    async with get_core_session() as session:
+        hidden = await service.hidden_ids(session, entry.user_id, [entry.id])
+    read = FileRead.model_validate(entry)
+    return _json(
+        read.model_copy(update={"effectively_hidden": entry.id in hidden}), status
+    )
 
 
 @blueprint.get("")
@@ -54,6 +60,11 @@ async def list_children() -> tuple[Response, int]:
     raw_parent = request.args.get("parentId")
     parent_id = parse_uuid(raw_parent, "parentId") if raw_parent else None
     async with get_core_session() as session:
+        user_id = current_user().user_id
+        extra = tags.tag_filter(tags.normalize(query.tag)) if query.tag else None
+        if query.visible or query.tag:  # a tag filter never shows hidden files
+            visible = service.visible_clause(user_id)
+            extra = visible if extra is None else extra & visible
         rows, total = await service.list_children(
             session,
             current_user().user_id,
@@ -62,11 +73,14 @@ async def list_children() -> tuple[Response, int]:
             query.offset,
             query.kind,
             query.recursive,
-            tags.tag_filter(tags.normalize(query.tag)) if query.tag else None,
+            extra,
         )
-        by_id = await tags.tags_for(session, current_user().user_id, rows)
+        by_id = await tags.tags_for(session, user_id, rows)
+        hidden = await service.hidden_ids(session, user_id, [r.id for r in rows])
     items = [
-        FileRead.model_validate(r).model_copy(update={"tags": by_id.get(r.id, [])})
+        FileRead.model_validate(r).model_copy(
+            update={"tags": by_id.get(r.id, []), "effectively_hidden": r.id in hidden}
+        )
         for r in rows
     ]
     return _json(FileList(items=items, total=total))
@@ -80,7 +94,7 @@ async def create_folder() -> tuple[Response, int]:
         entry = await service.create_folder(
             session, current_user().user_id, _data_dir(), data.parent_id, data.name
         )
-    return _read(entry, 201)
+    return await _read(entry, 201)
 
 
 @blueprint.post("/documents")
@@ -96,7 +110,7 @@ async def create_document() -> tuple[Response, int]:
             data.name,
             data.content,
         )
-    return _read(entry, 201)
+    return await _read(entry, 201)
 
 
 @blueprint.post("/upload")
@@ -118,7 +132,7 @@ async def upload_pdf() -> tuple[Response, int]:
             name,
             cast(BinaryIO, upload.stream),
         )
-    return _read(entry, 201)
+    return await _read(entry, 201)
 
 
 @blueprint.post("/images")
@@ -139,7 +153,7 @@ async def upload_image() -> tuple[Response, int]:
             name,
             cast(BinaryIO, upload.stream),
         )
-    return _read(entry, 201)
+    return await _read(entry, 201)
 
 
 def _read_vault_files() -> list[tuple[PurePosixPath, bytes]]:
@@ -179,7 +193,18 @@ async def get_entry(entry_id: str) -> tuple[Response, int]:
         entry = await service.get_entry(
             session, current_user().user_id, parse_uuid(entry_id, "id")
         )
-    return _read(entry)
+    return await _read(entry)
+
+
+@blueprint.patch("/<entry_id>/visibility")
+@require_login
+async def set_visibility(entry_id: str) -> tuple[Response, int]:
+    data = parse(VisibilityBody, request.get_json(silent=True), "body")
+    async with get_core_session() as session:
+        entry = await service.set_hidden(
+            session, current_user().user_id, parse_uuid(entry_id, "id"), data.hidden
+        )
+    return await _read(entry)
 
 
 @blueprint.post("/<entry_id>/rename")
@@ -194,7 +219,7 @@ async def rename(entry_id: str) -> tuple[Response, int]:
             parse_uuid(entry_id, "id"),
             data.name,
         )
-    return _read(entry)
+    return await _read(entry)
 
 
 @blueprint.post("/<entry_id>/move")
@@ -209,7 +234,7 @@ async def move(entry_id: str) -> tuple[Response, int]:
             parse_uuid(entry_id, "id"),
             data.parent_id,
         )
-    return _read(entry)
+    return await _read(entry)
 
 
 @blueprint.delete("/<entry_id>")
@@ -244,7 +269,7 @@ async def write_content(entry_id: str) -> tuple[Response, int]:
             parse_uuid(entry_id, "id"),
             data.content,
         )
-    return _read(entry)
+    return await _read(entry)
 
 
 @blueprint.get("/<entry_id>/text")

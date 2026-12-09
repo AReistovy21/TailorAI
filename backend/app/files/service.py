@@ -11,6 +11,7 @@ from typing import BinaryIO
 
 from sqlalchemy import ColumnElement, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.like import BACKSLASH, contains_pattern
@@ -78,6 +79,58 @@ async def get_entry(
     entry = await session.get(FileEntry, entry_id)
     if entry is None or entry.user_id != user_id:
         raise NotFoundError("file_not_found", "File or folder not found")
+    return entry
+
+
+def visible_clause(user_id: uuid.UUID) -> ColumnElement[bool]:
+    """Own flag off and no hidden ancestor folder; the one rule every consumer uses."""
+    ancestor = aliased(FileEntry)
+    hidden_above = (
+        select(ancestor.id)
+        .where(
+            ancestor.user_id == user_id,
+            ancestor.kind == "folder",
+            ancestor.hidden.is_(True),
+            func.starts_with(FileEntry.rel_path, ancestor.rel_path + "/"),
+        )
+        .exists()
+    )
+    return FileEntry.hidden.is_(False) & ~hidden_above
+
+
+async def hidden_ids(
+    session: AsyncSession, user_id: uuid.UUID, ids: list[uuid.UUID]
+) -> set[uuid.UUID]:
+    """Those of `ids` that are effectively hidden (own flag or a hidden ancestor)."""
+    if not ids:
+        return set()
+    rows = await session.scalars(
+        select(FileEntry.id).where(
+            FileEntry.user_id == user_id,
+            FileEntry.id.in_(ids),
+            ~visible_clause(user_id),
+        )
+    )
+    return set(rows)
+
+
+async def get_visible_entry(
+    session: AsyncSession, user_id: uuid.UUID, entry_id: uuid.UUID
+) -> FileEntry:
+    """`get_entry` for consumers other than the Files page: hidden is not found."""
+    entry = await get_entry(session, user_id, entry_id)
+    if await hidden_ids(session, user_id, [entry.id]):
+        raise NotFoundError("file_not_found", "File or folder not found")
+    return entry
+
+
+async def set_hidden(
+    session: AsyncSession, user_id: uuid.UUID, entry_id: uuid.UUID, hidden: bool
+) -> FileEntry:
+    entry = await get_entry(session, user_id, entry_id)
+    entry.hidden = hidden
+    await session.commit()
+    await session.refresh(entry)
     return entry
 
 
@@ -561,6 +614,7 @@ async def search_names(
     where = [
         FileEntry.user_id == user_id,
         FileEntry.name.ilike(pattern, escape=BACKSLASH),
+        visible_clause(user_id),
     ]
     if folders_only:
         where.append(FileEntry.kind == "folder")
@@ -631,6 +685,7 @@ async def _files_under(
             FileEntry.user_id == user_id,
             FileEntry.kind.in_(("md", "pdf")),
             FileEntry.rel_path.startswith(f"{entry.rel_path}/", autoescape=True),
+            visible_clause(user_id),
         )
         .order_by(func.lower(FileEntry.rel_path))
     )
@@ -649,13 +704,18 @@ async def load_sources(
     """Text of the user's md and pdf files: all of them, or the listed ids.
 
     A folder id stands for the md and pdf files under it. An id that is not the
-    user's, or is an image, is `file_not_found`; with `strict=False` such ids are
-    skipped (a file deleted after an exam was made). A .md missing on disk is skipped.
+    user's, is hidden, or is an image, is `file_not_found`; with `strict=False` such
+    ids are skipped (a file deleted after an exam was made). A .md missing on disk
+    is skipped.
     """
     if ids is None:
         rows = await session.scalars(
             select(FileEntry)
-            .where(FileEntry.user_id == user_id, FileEntry.kind.in_(("md", "pdf")))
+            .where(
+                FileEntry.user_id == user_id,
+                FileEntry.kind.in_(("md", "pdf")),
+                visible_clause(user_id),
+            )
             .order_by(FileEntry.created_at, FileEntry.id)
         )
         entries = list(rows)
@@ -664,7 +724,9 @@ async def load_sources(
         for entry_id in dict.fromkeys(ids):
             try:
                 found = await _files_under(
-                    session, user_id, await get_entry(session, user_id, entry_id)
+                    session,
+                    user_id,
+                    await get_visible_entry(session, user_id, entry_id),
                 )
             except NotFoundError:
                 if strict:
@@ -696,13 +758,18 @@ async def search_sources(
             select(FileEntry.id).where(
                 FileEntry.user_id == user_id,
                 FileEntry.kind == "pdf",
+                visible_clause(user_id),
                 or_(*(FileEntry.doc_text.ilike(p, escape=BACKSLASH) for p in patterns)),
             )
         )
     )
     rows = await session.scalars(
         select(FileEntry)
-        .where(FileEntry.user_id == user_id, FileEntry.kind.in_(("md", "pdf")))
+        .where(
+            FileEntry.user_id == user_id,
+            FileEntry.kind.in_(("md", "pdf")),
+            visible_clause(user_id),
+        )
         .order_by(FileEntry.updated_at.desc())
         .limit(_SCAN_LIMIT)
     )
@@ -740,6 +807,7 @@ async def search_content(
             FileEntry.user_id == user_id,
             FileEntry.kind == "md",
             FileEntry.id.not_in(skip),
+            visible_clause(user_id),
         )
         .order_by(FileEntry.updated_at.desc())
         .limit(_SCAN_LIMIT)
