@@ -1,10 +1,12 @@
 // Form rows, lists and the delete dialog in the look of LearnHarness (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness): settings rows, question-dock option rows, delete-source-dialog; see NOTICE.md.
-import { useCallback, useState, type FormEvent } from 'react';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { ConfirmDeleteDialog, EmptyState, ErrorLine, EYEBROW, Notice, PageHeader } from '@/components/ui/page-kit';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { listNoteFiles } from '@/features/files/api';
+import type { Area } from '@/features/study/api';
+import { StudyDashboard } from '@/features/study/components/StudyDashboard';
 import { ApiError } from '@/lib/http';
 import { getLocale, mapDomainErrorMessage, useLanguage, useT } from '@/lib/i18n';
 import { useLabQuery } from '@/lib/useLabQuery';
@@ -33,6 +35,7 @@ export function ExamsListPage() {
     t.exams.notesLoadError,
   );
 
+  const generateRef = useRef<HTMLFormElement>(null);
   const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>([]);
   const [questionCountInput, setQuestionCountInput] = useState('8');
   const [kinds, setKinds] = useState<QuestionKind[]>(['multiple_choice', 'open']);
@@ -48,6 +51,13 @@ export function ExamsListPage() {
     dateStyle: 'medium',
     timeStyle: 'short',
   });
+
+  // From an area block: preselect the notes inside that folder (at most 10) and jump to the form.
+  const generateForArea = (area: Area) => {
+    const inside = (notesQuery.data?.items ?? []).filter((n) => n.title.startsWith(`${area.path}/`));
+    setSelectedNoteIds(inside.slice(0, 10).map((n) => n.id));
+    generateRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
 
   const toggleNote = (noteId: string) => {
     setSelectedNoteIds((prev) => {
@@ -149,11 +159,13 @@ export function ExamsListPage() {
   );
 
   return (
-    <section aria-labelledby="exams-heading" className="mx-auto max-w-3xl space-y-8">
-      <PageHeader id="exams-heading" title={t.exams.heading} subtitle={t.exams.subtitle} />
+    <section aria-labelledby="exams-heading" className="mx-auto max-w-6xl space-y-10">
+      <PageHeader id="exams-heading" title={t.study.heading} subtitle={t.study.subtitle} />
 
-      <form onSubmit={(event) => void handleCreate(event)} className="space-y-5">
-        <h2 className="text-sm uppercase tracking-widest text-foreground">{t.exams.createHeading}</h2>
+      <StudyDashboard onGenerate={generateForArea} />
+
+      <form ref={generateRef} onSubmit={(event) => void handleCreate(event)} className="mx-auto max-w-3xl scroll-mt-6 space-y-5">
+        <h2 className="text-sm uppercase tracking-widest text-foreground">{t.study.generateHeading}</h2>
 
         <fieldset className="space-y-2">
           <legend className={cn('mb-2', EYEBROW)}>{t.exams.notesLabel}</legend>
@@ -253,6 +265,7 @@ export function ExamsListPage() {
         </div>
       </form>
 
+      <div className="mx-auto max-w-3xl space-y-8">
       {confirmDeleteId ? (
         <ConfirmDeleteDialog
           title={t.exams.deleteExam}
@@ -332,6 +345,7 @@ export function ExamsListPage() {
           </ul>
         </div>
       )}
+      </div>
     </section>
   );
 }

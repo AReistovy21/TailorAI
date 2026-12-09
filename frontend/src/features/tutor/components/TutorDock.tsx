@@ -1,7 +1,7 @@
 // Derived from LearnHarness (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness) components/chat.tsx (DockOverlay) and stats-bar.tsx; see NOTICE.md.
 // The bottom dock: one rounded shell holding the composer or, while a question is open, the question card; beneath it the stats row
 // (token count, dictation strip, model pill).
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '@/lib/i18n';
 import type { Effort, ModelChoice, QuestionAnswer, TutorQuestion } from '../api';
 import type { AiProvider } from '@/features/settings/aiApi';
@@ -32,6 +32,8 @@ interface TutorDockProps {
   onModelChange: (next: ModelChoice) => void;
   effort: Effort | null;
   onEffortChange: (next: Effort) => void;
+  /** Text put in the empty input once (study dashboard link). */
+  initialDraft?: string;
 }
 
 export function TutorDock({
@@ -46,9 +48,13 @@ export function TutorDock({
   onModelChange,
   effort,
   onEffortChange,
+  initialDraft,
 }: TutorDockProps) {
   const t = useT();
   const [draft, setDraft] = useState('');
+  useEffect(() => {
+    if (initialDraft) setDraft((cur) => cur || initialDraft);
+  }, [initialDraft]);
   const draftRef = useRef(draft);
   draftRef.current = draft;
 

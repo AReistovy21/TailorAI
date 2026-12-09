@@ -2015,6 +2015,79 @@ export interface TranslationDictionary {
       questionScoreLabel: string;
     };
   };
+  study: {
+    heading: string;
+    subtitle: string;
+    generateHeading: string;
+    areasHeading: string;
+    addArea: string;
+    pickFolderTitle: string;
+    pickFolderEmpty: string;
+    pickProgramTitle: string;
+    pickProgramEmpty: string;
+    pickLoading: string;
+    noAreasTitle: string;
+    noAreasDescription: string;
+    loadError: string;
+    actionError: string;
+    addProgram: string;
+    programDone: string;
+    topics: string;
+    nextExam: string;
+    lastStudied: string;
+    neverStudied: string;
+    sessions7d: string;
+    areaMenu: string;
+    changeProgram: string;
+    extractChecklist: string;
+    extracting: string;
+    removeArea: string;
+    removeAreaBody: string;
+    confirmRemove: string;
+    openArea: string;
+    close: string;
+    checklist: string;
+    checklistEmpty: string;
+    needsExtraction: string;
+    toggleError: string;
+    studyWithTutor: string;
+    generateExam: string;
+    openFolder: string;
+    areaHistory: string;
+    historyHeading: string;
+    historyEmpty: string;
+    kindTutor: string;
+    kindExam: string;
+    kindManual: string;
+    tutorPrefill: string;
+    calendarHeading: string;
+    prevMonth: string;
+    nextMonth: string;
+    today: string;
+    addEvent: string;
+    addEventOn: string;
+    newEvent: string;
+    editEvent: string;
+    eventTitle: string;
+    eventDate: string;
+    eventTime: string;
+    eventArea: string;
+    eventNoArea: string;
+    eventNote: string;
+    eventSave: string;
+    eventDelete: string;
+    eventSaveError: string;
+    upcomingHeading: string;
+    upcomingEmpty: string;
+    errors: {
+      ai_not_configured: string;
+      ai_failed: string;
+      no_text: string;
+      name_taken: string;
+      study_area_exists: string;
+      program_not_supported: string;
+    };
+  };
   driveBrowser: {
     heading: string;
     rootLabel: string;
@@ -4322,6 +4395,79 @@ export const it: TranslationDictionary = {
       referenceAnswerLabel: 'Risposta di riferimento',
       feedbackLabel: 'Feedback',
       questionScoreLabel: 'Punteggio domanda',
+    },
+  },
+  study: {
+    heading: 'Esami',
+    subtitle: 'Le tue materie, il programma studiato, il calendario degli esami e la cronologia.',
+    generateHeading: 'Genera esami',
+    areasHeading: 'Materie',
+    addArea: 'Aggiungi area',
+    pickFolderTitle: 'Scegli la cartella dell’area',
+    pickFolderEmpty: 'Nessuna cartella disponibile.',
+    pickProgramTitle: 'Scegli il file del programma',
+    pickProgramEmpty: 'Nessun file md o pdf.',
+    pickLoading: 'Caricamento…',
+    noAreasTitle: 'Nessuna area',
+    noAreasDescription: 'Un’area è una cartella di una materia. Aggiungine una per vedere il programma studiato.',
+    loadError: 'Impossibile caricare la dashboard.',
+    actionError: 'Operazione non riuscita.',
+    addProgram: 'Aggiungi il programma',
+    programDone: 'del programma studiato',
+    topics: 'argomenti',
+    nextExam: 'Prossimo esame',
+    lastStudied: 'Ultimo studio',
+    neverStudied: 'mai',
+    sessions7d: 'sessioni negli ultimi 7 giorni',
+    areaMenu: 'Azioni area',
+    changeProgram: 'Cambia programma',
+    extractChecklist: 'Estrai checklist',
+    extracting: 'Estrazione in corso…',
+    removeArea: 'Rimuovi area',
+    removeAreaBody: 'La cartella e i file restano, sparisce solo l’area dalla dashboard.',
+    confirmRemove: 'Rimuovi',
+    openArea: 'Apri area',
+    close: 'Chiudi',
+    checklist: 'Programma',
+    checklistEmpty: 'Nessun argomento: scegli un programma o estrai la checklist.',
+    needsExtraction: 'Il file non ha una checklist. Estraila con la tua AI.',
+    toggleError: 'Impossibile salvare l’argomento, riprova.',
+    studyWithTutor: 'Studia con il Tutor',
+    generateExam: 'Genera esame',
+    openFolder: 'Apri cartella',
+    areaHistory: 'Cronologia dell’area',
+    historyHeading: 'Cronologia',
+    historyEmpty: 'Ancora nessuna sessione di studio.',
+    kindTutor: 'Tutor',
+    kindExam: 'Esame',
+    kindManual: 'Manuale',
+    tutorPrefill: 'Ripassiamo {name}: ',
+    calendarHeading: 'Calendario',
+    prevMonth: 'Mese precedente',
+    nextMonth: 'Mese successivo',
+    today: 'Oggi',
+    addEvent: 'Aggiungi evento',
+    addEventOn: 'Aggiungi evento il',
+    newEvent: 'Nuovo evento',
+    editEvent: 'Modifica evento',
+    eventTitle: 'Titolo',
+    eventDate: 'Data',
+    eventTime: 'Ora (facoltativa)',
+    eventArea: 'Area',
+    eventNoArea: 'Nessuna area',
+    eventNote: 'Nota',
+    eventSave: 'Salva',
+    eventDelete: 'Elimina',
+    eventSaveError: 'Controlla titolo, data e ora.',
+    upcomingHeading: 'Prossimi esami',
+    upcomingEmpty: 'Nessun esame in programma.',
+    errors: {
+      ai_not_configured: 'Configura prima un provider AI nelle impostazioni.',
+      ai_failed: 'L’AI non ha risposto: riprova.',
+      no_text: 'Non trovo testo nel programma.',
+      name_taken: 'Esiste già un file Programma.md: rinominalo e riprova.',
+      study_area_exists: 'Questa cartella è già un’area.',
+      program_not_supported: 'Il programma deve essere un file md o pdf.',
     },
   },
   driveBrowser: {

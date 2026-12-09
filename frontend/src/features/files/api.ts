@@ -35,6 +35,13 @@ export function listFiles(parentId: string | null, limit = 50, offset = 0): Prom
   return apiRequest(`${BASE}?${q.toString()}`, fileListSchema, { method: 'GET', headers: { Accept: 'application/json' } });
 }
 
+/** Every folder of the user, any depth, as {id, title} (area picker of the Exams dashboard); title is the path. */
+export async function listFolderFiles(limit = 200): Promise<{ id: string; title: string }[]> {
+  const q = new URLSearchParams({ recursive: 'true', kind: 'folder', limit: String(limit), offset: '0' });
+  const page = await apiRequest(`${BASE}?${q.toString()}`, fileListSchema, { method: 'GET', headers: { Accept: 'application/json' } });
+  return page.items.map((f) => ({ id: f.id, title: f.relPath })).sort((x, y) => x.title.localeCompare(y.title));
+}
+
 /** Every md and pdf of the user, any depth, as {id, title} pickers (Exams and Graph); title is the path. */
 export async function listNoteFiles(limit = 200): Promise<{ items: { id: string; title: string }[]; total: number }> {
   const pages = await Promise.all(
