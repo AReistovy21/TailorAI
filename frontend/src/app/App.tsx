@@ -14,10 +14,10 @@ import { NoteEditorPage } from '@/features/notes/components/NoteEditorPage';
 import { NoteImportPage } from '@/features/notes/components/NoteImportPage';
 import { NotesListPage } from '@/features/notes/components/NotesListPage';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
-import { TutorPage } from '@/features/tutor/components/TutorPage';
 import { TransitionRoutes } from '@/features/page-transition/PageTransition';
 import { I18nProvider } from '@/lib/i18n';
 
+const TutorPage = lazy(() => import('@/features/tutor/components/TutorPage').then((m) => ({ default: m.TutorPage })));
 const DrivePage = lazy(() => import('@/features/drive/components/DrivePage').then((m) => ({ default: m.DrivePage })));
 const FilesPage = lazy(() => import('@/features/files/components/FilesPage').then((m) => ({ default: m.FilesPage })));
 
@@ -36,7 +36,7 @@ export function AppRoutes() {
               <Route path="/notes" element={<NotesListPage />} />
               <Route path="/notes/import" element={<NoteImportPage />} />
               <Route path="/notes/:id" element={<NoteEditorPage />} />
-              <Route path="/tutor/:chatId?" element={<TutorPage />} />
+              <Route path="/tutor/:chatId?" element={<Suspense fallback={null}><TutorPage /></Suspense>} />
               <Route path="/exams" element={<ExamsListPage />} />
               <Route path="/exams/:id" element={<ExamDetailPage />} />
               <Route path="/files" element={<Suspense fallback={null}><FilesPage /></Suspense>} />
