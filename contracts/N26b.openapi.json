@@ -1,0 +1,401 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "N26b study stats",
+    "version": "1",
+    "description": "FromExamResult.items reuses the Flashcard shape of contracts/N26.openapi.json (HardCard here is a placeholder: use Flashcard)."
+  },
+  "paths": {
+    "/api/lab/stats/study": {
+      "get": {
+        "summary": "Study statistics and focus advice",
+        "parameters": [
+          {
+            "name": "areaFolderId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudyStats"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "file_not_found"
+          }
+        }
+      }
+    },
+    "/api/lab/exams/{examId}/flashcards": {
+      "post": {
+        "summary": "Flashcards from the wrong questions of a submitted exam",
+        "responses": {
+          "201": {
+            "description": "created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FromExamResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "exam_not_found"
+          },
+          "409": {
+            "description": "exam_not_submitted"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DayCount": {
+        "type": "object",
+        "required": [
+          "date",
+          "count"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "count": {
+            "type": "integer"
+          }
+        }
+      },
+      "Overview": {
+        "type": "object",
+        "required": [
+          "totalCards",
+          "dueNow",
+          "dueNext7",
+          "reviewsLast30",
+          "streakDays",
+          "newCards",
+          "learning",
+          "mature"
+        ],
+        "properties": {
+          "totalCards": {
+            "type": "integer"
+          },
+          "dueNow": {
+            "type": "integer"
+          },
+          "dueNext7": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayCount"
+            }
+          },
+          "reviewsLast30": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayCount"
+            }
+          },
+          "streakDays": {
+            "type": "integer"
+          },
+          "newCards": {
+            "type": "integer"
+          },
+          "learning": {
+            "type": "integer"
+          },
+          "mature": {
+            "type": "integer"
+          }
+        }
+      },
+      "TopicStat": {
+        "type": "object",
+        "required": [
+          "tag",
+          "cards",
+          "reviews",
+          "accuracy",
+          "lowData",
+          "overdue"
+        ],
+        "properties": {
+          "tag": {
+            "type": "string"
+          },
+          "cards": {
+            "type": "integer"
+          },
+          "reviews": {
+            "type": "integer"
+          },
+          "accuracy": {
+            "type": "number"
+          },
+          "lowData": {
+            "type": "boolean"
+          },
+          "overdue": {
+            "type": "integer"
+          },
+          "examAvg": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "ExamPoint": {
+        "type": "object",
+        "required": [
+          "examId",
+          "date",
+          "score"
+        ],
+        "properties": {
+          "examId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "score": {
+            "type": "number"
+          }
+        }
+      },
+      "AreaStat": {
+        "type": "object",
+        "required": [
+          "name",
+          "cards",
+          "reviews",
+          "accuracy",
+          "lowData",
+          "newCards",
+          "learning",
+          "mature",
+          "examScores",
+          "topics"
+        ],
+        "properties": {
+          "areaFolderId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "cards": {
+            "type": "integer"
+          },
+          "reviews": {
+            "type": "integer"
+          },
+          "accuracy": {
+            "type": "number"
+          },
+          "lowData": {
+            "type": "boolean"
+          },
+          "newCards": {
+            "type": "integer"
+          },
+          "learning": {
+            "type": "integer"
+          },
+          "mature": {
+            "type": "integer"
+          },
+          "examScores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExamPoint"
+            }
+          },
+          "nextExamDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "readiness": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TopicStat"
+            }
+          }
+        }
+      },
+      "HardCard": {
+        "type": "object",
+        "required": [
+          "id",
+          "front",
+          "againCount",
+          "reviews"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "front": {
+            "type": "string"
+          },
+          "areaFolderId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "againCount": {
+            "type": "integer"
+          },
+          "reviews": {
+            "type": "integer"
+          }
+        }
+      },
+      "Reason": {
+        "type": "object",
+        "required": [
+          "code",
+          "value"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "low_accuracy",
+              "overdue",
+              "weak_exam",
+              "exam_soon",
+              "never_reviewed"
+            ]
+          },
+          "value": {
+            "type": "number"
+          }
+        }
+      },
+      "FocusItem": {
+        "type": "object",
+        "required": [
+          "areaName",
+          "tag",
+          "priority",
+          "confidence",
+          "reasons"
+        ],
+        "properties": {
+          "areaFolderId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "areaName": {
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "number"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "low",
+              "ok"
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            }
+          }
+        }
+      },
+      "StudyStats": {
+        "type": "object",
+        "required": [
+          "overview",
+          "areas",
+          "hardCards",
+          "focus"
+        ],
+        "properties": {
+          "overview": {
+            "$ref": "#/components/schemas/Overview"
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AreaStat"
+            }
+          },
+          "hardCards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HardCard"
+            }
+          },
+          "focus": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+              "$ref": "#/components/schemas/FocusItem"
+            }
+          }
+        }
+      },
+      "FromExamResult": {
+        "type": "object",
+        "required": [
+          "created",
+          "items"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HardCard"
+            }
+          }
+        }
+      }
+    }
+  }
+}

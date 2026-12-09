@@ -34,3 +34,30 @@ class Flashcard(Timestamps, CoreBase):
     interval_days: Mapped[int] = mapped_column(Integer, default=0)
     ease: Mapped[float] = mapped_column(Float, default=2.5)
     reps: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class FlashcardReview(CoreBase):
+    """One review answer, kept for the statistics (reviews before 0023 are lost)."""
+
+    __tablename__ = "flashcard_reviews"
+    __table_args__ = (
+        Index("flashcard_reviews_user_at_idx", "user_id", "reviewed_at"),
+        Index("flashcard_reviews_user_area_idx", "user_id", "area_folder_id"),
+        Index("flashcard_reviews_card_idx", "card_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE")
+    )
+    card_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("flashcards.id", ondelete="SET NULL"), default=None
+    )
+    area_folder_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("file_entries.id", ondelete="SET NULL"), default=None
+    )
+    grade: Mapped[str] = mapped_column(String(5))
+    interval_before: Mapped[int] = mapped_column(Integer)
+    reviewed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )

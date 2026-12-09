@@ -30,6 +30,7 @@ from app.gcal.router import blueprint as calendar_blueprint
 from app.graph.router import blueprint as graph_blueprint
 from app.notes.importer.ocr import build_ocr
 from app.search.router import blueprint as search_blueprint
+from app.stats.router import blueprint as stats_blueprint
 from app.study.router import blueprint as study_blueprint
 from app.tags.router import blueprint as tags_blueprint
 from app.tutor.model import build_model
@@ -109,5 +110,6 @@ def create_app(
     app.register_blueprint(graph_blueprint)
     app.register_blueprint(search_blueprint)
     app.register_blueprint(study_blueprint)
+    app.register_blueprint(stats_blueprint)
     app.register_blueprint(tags_blueprint)
     return app
