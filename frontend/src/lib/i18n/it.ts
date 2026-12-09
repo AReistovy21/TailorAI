@@ -2110,6 +2110,17 @@ export interface TranslationDictionary {
     actionError: string;
     uploadTooLarge: string;
     uploadWrongType: string;
+    vault: {
+      button: string;
+      busy: string;
+      summary: string;
+      skippedTitle: string;
+      empty: string;
+      tooMany: string;
+      tooBig: string;
+      ink: { ocr_done: string; no_ink: string; ocr_unavailable: string; ink_failed: string; ocr_failed: string };
+      reasons: { hidden_folder: string; hidden_file: string; unsupported_kind: string; name_taken: string; file_not_text: string; orphan_ink: string };
+    };
     errors: {
       file_not_found: string;
       name_taken: string;
@@ -2120,6 +2131,10 @@ export interface TranslationDictionary {
       payload_too_large: string;
       parent_not_folder: string;
       missing_file: string;
+      invalid_path: string;
+      no_files: string;
+      too_many_files: string;
+      paths_mismatch: string;
     };
   };
   graph: {
@@ -4395,6 +4410,30 @@ export const it: TranslationDictionary = {
     actionError: 'Azione non riuscita. Riprova.',
     uploadTooLarge: 'Il file supera i 50 MiB.',
     uploadWrongType: 'Scegli un file .pdf.',
+    vault: {
+      button: 'Importa vault Obsidian',
+      busy: 'Importazione in corso. Leggere la scrittura a mano può richiedere circa 30 secondi a pagina: non chiudere la pagina.',
+      summary: 'Importate {notes} note e {folders} cartelle.',
+      skippedTitle: 'Elementi saltati',
+      empty: 'Nessun file da importare nella cartella scelta.',
+      tooMany: 'Più di 200 file: scegli un vault più piccolo o una sua sottocartella.',
+      tooBig: 'Il vault supera i 200 MiB: scegli un vault più piccolo.',
+      ink: {
+        ocr_done: 'scrittura a mano letta',
+        no_ink: 'nessuna scrittura a mano',
+        ocr_unavailable: "nessuna IA scelta per leggere i file: sceglila nelle Impostazioni",
+        ink_failed: 'scrittura a mano non leggibile',
+        ocr_failed: 'lettura della scrittura a mano non riuscita',
+      },
+      reasons: {
+        hidden_folder: 'cartella nascosta',
+        hidden_file: 'file nascosto',
+        unsupported_kind: 'tipo di file non supportato',
+        name_taken: 'nome già in uso',
+        file_not_text: 'il file non è un testo valido',
+        orphan_ink: 'scrittura a mano senza nota collegata',
+      },
+    },
     errors: {
       file_not_found: 'Elemento non trovato.',
       name_taken: 'Esiste già un elemento con questo nome.',
@@ -4405,6 +4444,10 @@ export const it: TranslationDictionary = {
       payload_too_large: 'Il file supera i 50 MiB.',
       parent_not_folder: 'La destinazione non è una cartella.',
       missing_file: 'Nessun file inviato.',
+      invalid_path: 'Percorso non valido nel vault.',
+      no_files: 'Nessun file inviato.',
+      too_many_files: 'Troppi file: massimo 200.',
+      paths_mismatch: 'I percorsi non corrispondono ai file inviati.',
     },
   },
   graph: {

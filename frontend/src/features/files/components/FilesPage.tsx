@@ -17,6 +17,8 @@ import {
   listFiles,
   renameFile,
   uploadPdf,
+  importVault,
+  type VaultResult,
   type FileKind,
   type FileRead,
 } from '../api';
@@ -24,6 +26,8 @@ import { fileErrorMessage, formatSize } from '../errors';
 import { pdfUploadProblem } from '../pdf';
 import { FileViewer } from './FileViewer';
 import { MoveDialog } from './MoveDialog';
+import { VaultResultPanel } from './VaultResultPanel';
+import { prepareVault } from '../vaultFiles';
 
 const PAGE_SIZE = 50;
 
@@ -93,6 +97,9 @@ export function FilesPage() {
   const [deleteFailure, setDeleteFailure] = useState<string | null>(null);
   const [toMove, setToMove] = useState<FileRead | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const vaultInput = useRef<HTMLInputElement>(null);
+  const vaultButton = useRef<HTMLButtonElement>(null);
+  const [vaultResult, setVaultResult] = useState<VaultResult | null>(null);
 
   useEffect(() => setOffset(0), [folderId]);
 
@@ -154,6 +161,17 @@ export function FilesPage() {
     await run(() => uploadPdf(folderId, file), t.files.actionError);
   };
 
+  const onPickVault = async (list: FileList | null) => {
+    const all = list ? Array.from(list) : [];
+    if (vaultInput.current) vaultInput.current.value = '';
+    if (all.length === 0) return;
+    const { files, paths, problem } = prepareVault(all);
+    setVaultResult(null);
+    if (problem) return setNotice(t.files.vault[problem]);
+    const ok = await run(async () => setVaultResult(await importVault(folderId, files, paths)), t.files.actionError);
+    if (!ok) vaultButton.current?.focus();
+  };
+
   const confirmDelete = async () => {
     if (!toDelete) return;
     setBusy(true);
@@ -185,6 +203,19 @@ export function FilesPage() {
             <Button size="sm" disabled={busy} onClick={() => fileInput.current?.click()}>
               {busy ? t.files.uploading : t.files.uploadPdf}
             </Button>
+            <Button ref={vaultButton} variant="outline" size="sm" disabled={busy} onClick={() => vaultInput.current?.click()}>
+              {t.files.vault.button}
+            </Button>
+            <input
+              ref={vaultInput}
+              type="file"
+              multiple
+              {...{ webkitdirectory: '' }}
+              aria-label={t.files.vault.button}
+              tabIndex={-1}
+              className="sr-only"
+              onChange={(e) => void onPickVault(e.target.files)}
+            />
             <input
               ref={fileInput}
               type="file"
@@ -212,6 +243,8 @@ export function FilesPage() {
       ) : null}
 
       {notice ? <Notice>{notice}</Notice> : null}
+      {busy && !vaultResult ? <p role="status" className="text-xs text-muted-foreground">{t.files.vault.busy}</p> : null}
+      {vaultResult ? <VaultResultPanel result={vaultResult} /> : null}
 
       {status === 'error' ? (
         <ErrorLine message={errorMessage ?? ''} retryLabel={t.common.retry} onRetry={() => void refresh()} />

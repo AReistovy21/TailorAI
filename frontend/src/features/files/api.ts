@@ -97,3 +97,21 @@ export async function downloadFile(entry: FileRead): Promise<void> {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+export const vaultInkSchema = z.enum(['ocr_done', 'no_ink', 'ocr_unavailable', 'ink_failed', 'ocr_failed']);
+export const vaultResultSchema = z.object({
+  folders: z.number().int(),
+  notes: z.array(z.object({ path: z.string(), id: z.string(), kind: fileKindSchema, ink: vaultInkSchema })),
+  skipped: z.array(z.object({ path: z.string(), reason: z.string() })),
+});
+export type VaultResult = z.infer<typeof vaultResultSchema>;
+
+export function importVault(parentId: string | null, files: File[], paths: string[]): Promise<VaultResult> {
+  const form = new FormData();
+  files.forEach((file, i) => {
+    form.append('files', file, file.name);
+    form.append('paths', paths[i] ?? file.name);
+  });
+  if (parentId) form.append('parentId', parentId);
+  return apiRequest(`${BASE}/vault-import`, vaultResultSchema, { method: 'POST', headers: { Accept: 'application/json' }, body: form });
+}
