@@ -1,12 +1,12 @@
 // Layout in the look of LearnHarness lists and empty states (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness); see NOTICE.md.
 import { File, FileText, Folder, FileType, Image as ImageIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ConfirmDeleteDialog, EmptyState, ErrorLine, EYEBROW, Notice, PageHeader } from '@/components/ui/page-kit';
 import { getLocale, useLanguage, useT } from '@/lib/i18n';
+import { setShellTitle } from '@/lib/shellTitle';
 import { useLabQuery } from '@/lib/useLabQuery';
 import {
   createDocument,
@@ -70,14 +70,11 @@ function PathTitle({ targetId }: { targetId: string | null }) {
     </nav>
   );
   // The title lives in the shell's top bar; the page keeps an invisible heading for screen readers.
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => setSlot(document.getElementById('shell-title-slot')), []);
-  return (
-    <>
-      <span className="sr-only">{t.files.heading}</span>
-      {slot ? createPortal(nav, slot) : null}
-    </>
-  );
+  useEffect(() => {
+    setShellTitle(nav);
+    return () => setShellTitle(null);
+  }, [nav]);
+  return <span className="sr-only">{t.files.heading}</span>;
 }
 
 export function FilesPage() {
