@@ -15,6 +15,8 @@ function ShellTitle({ fallback }: { fallback: string }) {
   const { chats } = useTutorChats();
   const chatId = matchPath('/tutor/:chatId', pathname)?.params.chatId;
   const title = chatId ? chats.find((c) => c.id === chatId)?.title : undefined;
+  // The Files page fills this slot with the folder path and the open file name.
+  if (pathname === '/files') return <span id="shell-title-slot" className="min-w-0 truncate font-title text-3xl tracking-tight" />;
   return <span className="min-w-0 truncate font-title text-3xl tracking-tight">{title || fallback}</span>;
 }
 

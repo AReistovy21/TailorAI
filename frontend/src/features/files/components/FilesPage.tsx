@@ -1,6 +1,7 @@
 // Layout in the look of LearnHarness lists and empty states (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness); see NOTICE.md.
 import { File, FileText, Folder, FileType, Image as ImageIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -50,24 +51,32 @@ function PathTitle({ targetId }: { targetId: string | null }) {
       live = false;
     };
   }, [targetId]);
-  return (
-    <nav aria-label={t.files.breadcrumbLabel} className="flex flex-wrap items-center gap-x-2">
+  const nav = (
+    <nav aria-label={t.files.breadcrumbLabel} className="flex items-center gap-x-2 truncate">
       {chain.length === 0 ? (
         <span aria-current="page">{t.files.heading}</span>
       ) : (
-        <Link to="/files" className="text-muted-foreground hover:text-foreground">{t.files.heading}</Link>
+        chain.map((f, i) => (
+          <span key={f.id} className="flex items-center gap-2">
+            {i > 0 && <span aria-hidden className="text-muted-foreground">/</span>}
+            {i === chain.length - 1 ? (
+              <span aria-current="page">{f.name}</span>
+            ) : (
+              <Link to={`/files?folder=${f.id}`} className="text-muted-foreground hover:text-foreground">{f.name}</Link>
+            )}
+          </span>
+        ))
       )}
-      {chain.map((f, i) => (
-        <span key={f.id} className="flex items-center gap-2">
-          <span aria-hidden className="text-muted-foreground">/</span>
-          {i === chain.length - 1 ? (
-            <span aria-current="page">{f.name}</span>
-          ) : (
-            <Link to={`/files?folder=${f.id}`} className="text-muted-foreground hover:text-foreground">{f.name}</Link>
-          )}
-        </span>
-      ))}
     </nav>
+  );
+  // The title lives in the shell's top bar; the page keeps an invisible heading for screen readers.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setSlot(document.getElementById('shell-title-slot')), []);
+  return (
+    <>
+      <span className="sr-only">{t.files.heading}</span>
+      {slot ? createPortal(nav, slot) : null}
+    </>
   );
 }
 
