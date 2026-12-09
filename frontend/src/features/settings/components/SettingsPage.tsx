@@ -4,6 +4,7 @@ import { SettingsRow, SettingsSection, SettingsSegmentedControl, Toggle } from '
 import { useLanguage, useT, type Language } from '@/lib/i18n';
 import { AiSettingsSection } from './AiSettingsSection';
 import { DriveSettingsSection } from './DriveSettingsSection';
+import { CalendarSettingsSection } from '@/features/calendar/CalendarSettingsSection';
 
 export function SettingsPage() {
   const t = useT();
@@ -36,6 +37,8 @@ export function SettingsPage() {
       <AiSettingsSection />
 
       <DriveSettingsSection />
+
+      <CalendarSettingsSection />
     </div>
   );
 }

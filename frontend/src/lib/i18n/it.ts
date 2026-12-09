@@ -116,6 +116,24 @@ export interface TranslationDictionary {
       noticeError: string;
       connectBadUrl: string;
     };
+    calendar: {
+      title: string;
+      description: string;
+      loading: string;
+      loadError: string;
+      notConnected: string;
+      connect: string;
+      connecting: string;
+      connectedAs: string;
+      syncAll: string;
+      syncing: string;
+      syncResult: string;
+      disconnect: string;
+      disconnecting: string;
+      noticeConnected: string;
+      noticeError: string;
+      connectBadUrl: string;
+    };
     ai: {
       keysGroup: string;
       title: string;
@@ -1703,6 +1721,13 @@ export interface TranslationDictionary {
       drive_token_revoked: string;
       drive_scope_missing: string;
       drive_api_error: string;
+      calendar_state_invalid: string;
+      calendar_consent_denied: string;
+      calendar_token_exchange_failed: string;
+      calendar_not_connected: string;
+      calendar_token_revoked: string;
+      calendar_scope_missing: string;
+      calendar_api_error: string;
       drive_sync_running: string;
       drive_no_folder: string;
       drive_unsupported_type: string;
@@ -2405,6 +2430,24 @@ export const it: TranslationDictionary = {
       allowEditHint: "L'app chiede l'accesso completo a Drive solo per salvare le tue modifiche. Non elimina e non sposta mai file.",
       noticeConnected: 'Google Drive collegato.',
       noticeError: 'Collegamento a Google Drive non riuscito.',
+      connectBadUrl: 'Indirizzo di accesso non valido.',
+    },
+    calendar: {
+      title: 'Google Calendar',
+      description: 'Invia i tuoi eventi di studio al calendario principale di Google (solo invio, il calendario non viene mai letto).',
+      loading: 'Caricamento di Google Calendar…',
+      loadError: 'Impossibile leggere lo stato di Google Calendar.',
+      notConnected: 'Google Calendar non è collegato.',
+      connect: 'Collega',
+      connecting: 'Collegamento…',
+      connectedAs: 'Collegato come {email}',
+      syncAll: 'Invia tutti gli eventi',
+      syncing: 'Invio…',
+      syncResult: 'Inviati: {pushed}. Non riusciti: {failed}.',
+      disconnect: 'Scollega',
+      disconnecting: 'Scollegamento…',
+      noticeConnected: 'Google Calendar collegato.',
+      noticeError: 'Collegamento a Google Calendar non riuscito.',
       connectBadUrl: 'Indirizzo di accesso non valido.',
     },
     ai: {
@@ -4085,6 +4128,13 @@ export const it: TranslationDictionary = {
       drive_token_revoked: "L'accesso a Google Drive è stato revocato. Collegalo di nuovo.",
       drive_scope_missing: 'Google non ha concesso la lettura di Drive. Riprova e spunta il permesso di Drive.',
       drive_api_error: 'Google Drive non ha risposto correttamente. Riprova più tardi.',
+      calendar_state_invalid: 'Richiesta di collegamento scaduta o non valida. Riprova.',
+      calendar_consent_denied: 'Hai negato l\'accesso a Google Calendar.',
+      calendar_token_exchange_failed: 'Google non ha accettato il collegamento. Riprova.',
+      calendar_not_connected: 'Google Calendar non è collegato.',
+      calendar_token_revoked: 'L\'accesso a Google Calendar è stato revocato. Collegalo di nuovo.',
+      calendar_scope_missing: 'Google non ha concesso il permesso sul calendario. Riprova e spunta il permesso.',
+      calendar_api_error: 'Google Calendar non ha risposto correttamente. Riprova più tardi.',
       drive_sync_running: 'Una sincronizzazione è già in corso.',
       drive_no_folder: 'Scegli prima una cartella di Drive.',
       drive_unsupported_type: 'Questo tipo di file non si può aprire qui.',
