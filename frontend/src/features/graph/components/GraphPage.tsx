@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ListTree, Loader2, Trash2, Waypoints } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useJobStream } from '@/features/jobs/hooks/useJobStream';
-import { listNotes } from '@/features/notes/api';
+import { listNoteFiles } from '@/features/files/api';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { useLabQuery } from '@/lib/useLabQuery';
@@ -23,7 +23,7 @@ export function GraphPage() {
 
   const graphQuery = useLabQuery(useCallback(() => getGraph(), []), t.errors.forbidden, t.graph.loadError);
   const notesQuery = useLabQuery(
-    useCallback(() => listNotes(100, 0), []),
+    useCallback(() => listNoteFiles(100), []),
     t.errors.forbidden,
     t.exams.notesLoadError,
   );

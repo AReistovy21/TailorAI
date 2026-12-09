@@ -53,7 +53,7 @@ export function NodeCard({ state, detail, error, chains, labels, onSelectNode, o
               detail.sources.map((src) => (
                 <Link
                   key={`${src.noteId}:${src.quote}`}
-                  to={`/notes/${src.noteId}`}
+                  to={`/files?open=${src.noteId}`}
                   className="truncate rounded-md px-2 py-1.5 text-sm text-foreground transition-colors hover:bg-accent"
                 >
                   {src.noteTitle}

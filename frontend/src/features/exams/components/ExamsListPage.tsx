@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { ConfirmDeleteDialog, EmptyState, ErrorLine, EYEBROW, Notice, PageHeader } from '@/components/ui/page-kit';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { listNotes } from '@/features/notes/api';
+import { listNoteFiles } from '@/features/files/api';
 import { ApiError } from '@/lib/http';
 import { getLocale, mapDomainErrorMessage, useLanguage, useT } from '@/lib/i18n';
 import { useLabQuery } from '@/lib/useLabQuery';
@@ -28,7 +28,7 @@ export function ExamsListPage() {
     t.exams.loadError,
   );
   const notesQuery = useLabQuery(
-    useCallback(() => listNotes(100, 0), []),
+    useCallback(() => listNoteFiles(100), []),
     t.errors.forbidden,
     t.exams.notesLoadError,
   );

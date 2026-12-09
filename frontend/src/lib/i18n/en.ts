@@ -2132,6 +2132,17 @@ export const en: TranslationDictionary = {
   },
   files: {
     heading: 'Files',
+    refresh: 'Refresh',
+    menuButton: 'Actions',
+    menuLabel: 'File actions',
+    moveTo: 'Move to...',
+    sync: { running: 'Syncing with Drive…', done: 'Sync finished.', failed: 'Sync failed.' },
+    dnd: {
+      self: 'A folder cannot be moved into itself.',
+      descendant: 'A folder cannot be moved into one of its subfolders.',
+      same: 'The file is already in this folder.',
+      skipped: 'Some files were not uploaded: only .pdf, .md and images are accepted.',
+    },
     subtitle: 'Folders, Markdown documents and PDF files.',
     rootLabel: 'All files',
     breadcrumbLabel: 'Folder path',
