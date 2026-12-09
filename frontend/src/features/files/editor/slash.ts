@@ -31,5 +31,8 @@ export function slashQueryBefore(textBefore: string): { offset: number; query: s
 
 export function filterSlash(query: string, labels: Record<string, string>): SlashCommand[] {
   const q = query.toLowerCase();
-  return SLASH_COMMANDS.filter((c) => c.id.startsWith(q) || (labels[c.id] ?? '').toLowerCase().includes(q));
+  const label = (c: SlashCommand) => (labels[c.id] ?? '').toLowerCase();
+  const prefix = (c: SlashCommand) => c.id.startsWith(q) || label(c).startsWith(q);
+  const hits = SLASH_COMMANDS.filter((c) => prefix(c) || label(c).includes(q));
+  return [...hits.filter(prefix), ...hits.filter((c) => !prefix(c))]; // prefix matches first
 }
