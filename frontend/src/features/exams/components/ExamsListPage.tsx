@@ -1,10 +1,14 @@
+// Form rows, lists and the delete dialog in the look of LearnHarness (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness): settings rows, question-dock option rows, delete-source-dialog; see NOTICE.md.
 import { useCallback, useState, type FormEvent } from 'react';
-import { ClipboardCheck, Loader2, Trash2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { ConfirmDeleteDialog, EmptyState, ErrorLine, EYEBROW, Notice, PageHeader } from '@/components/ui/page-kit';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { listNotes } from '@/features/notes/api';
 import { ApiError } from '@/lib/http';
 import { getLocale, mapDomainErrorMessage, useLanguage, useT } from '@/lib/i18n';
 import { useLabQuery } from '@/lib/useLabQuery';
+import { cn } from '@/lib/utils';
 import {
   createExam,
   deleteExam,
@@ -127,51 +131,55 @@ export function ExamsListPage() {
 
   const notes = notesQuery.data?.items ?? [];
   const exams = examsQuery.data?.items ?? [];
+  const optionRow = (checked: boolean) =>
+    cn(
+      'flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors has-[:focus-visible]:border-ring',
+      checked ? 'border-primary bg-accent' : 'hover:bg-accent/50',
+    );
+  const mark = (checked: boolean) => (
+    <span
+      aria-hidden
+      className={cn(
+        'flex size-4 shrink-0 items-center justify-center rounded-sm border',
+        checked ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/40',
+      )}
+    >
+      {checked ? '✓' : ''}
+    </span>
+  );
 
   return (
-    <section aria-labelledby="exams-heading" className="space-y-6">
-      <header className="space-y-1">
-        <h1 id="exams-heading" className="text-xl font-semibold text-ink">
-          {t.exams.heading}
-        </h1>
-        <p className="text-[13px] text-muted-foreground">{t.exams.subtitle}</p>
-      </header>
+    <section aria-labelledby="exams-heading" className="mx-auto max-w-3xl space-y-8">
+      <PageHeader id="exams-heading" title={t.exams.heading} subtitle={t.exams.subtitle} />
 
-      <form
-        onSubmit={(event) => void handleCreate(event)}
-        className="rounded-panel border border-border bg-surface p-5 space-y-4"
-      >
-        <h2 className="text-sm font-semibold text-ink">{t.exams.createHeading}</h2>
+      <form onSubmit={(event) => void handleCreate(event)} className="space-y-5">
+        <h2 className="text-sm uppercase tracking-widest text-foreground">{t.exams.createHeading}</h2>
 
         <fieldset className="space-y-2">
-          <legend className="text-[13px] font-medium text-ink">{t.exams.notesLabel}</legend>
+          <legend className={cn('mb-2', EYEBROW)}>{t.exams.notesLabel}</legend>
           {notesQuery.status === 'loading' && notesQuery.data === null ? (
-            <p role="status" className="text-[12.5px] text-muted-foreground">
+            <p role="status" className="text-xs text-muted-foreground/70">
               {t.notes.loading}
             </p>
           ) : notesQuery.status === 'error' ? (
-            <p role="alert" className="text-[12.5px] text-danger">
-              {notesQuery.errorMessage}
-            </p>
+            <Notice>{notesQuery.errorMessage}</Notice>
           ) : notes.length === 0 ? (
-            <p className="text-[12.5px] text-muted-foreground">{t.exams.notesEmpty}</p>
+            <p className="text-xs text-muted-foreground">{t.exams.notesEmpty}</p>
           ) : (
-            <div className="grid max-h-48 grid-cols-1 gap-2 overflow-y-auto rounded-field border border-border bg-page p-3 sm:grid-cols-2">
+            <div className="grid max-h-56 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
               {notes.map((note) => {
                 const checked = selectedNoteIds.includes(note.id);
                 const disabled = !checked && selectedNoteIds.length >= 10;
                 return (
-                  <label
-                    key={note.id}
-                    className="flex cursor-pointer items-center gap-2 rounded-control px-2 py-1.5 text-[13px] text-ink hover:bg-surface"
-                  >
+                  <label key={note.id} className={cn(optionRow(checked), disabled && 'opacity-40')}>
                     <input
                       type="checkbox"
                       checked={checked}
                       disabled={disabled || isCreating}
                       onChange={() => toggleNote(note.id)}
-                      className="h-4 w-4 rounded border-borderRaised bg-raised text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="sr-only"
                     />
+                    {mark(checked)}
                     <span className="truncate">{note.title}</span>
                   </label>
                 );
@@ -180,9 +188,9 @@ export function ExamsListPage() {
           )}
         </fieldset>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <label htmlFor="exam-question-count" className="block text-[13px] font-medium text-ink">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <div className="space-y-2">
+            <label htmlFor="exam-question-count" className={cn('block', EYEBROW)}>
               {t.exams.questionCountLabel}
             </label>
             <input
@@ -196,187 +204,133 @@ export function ExamsListPage() {
               onChange={(event) => {
                 setQuestionCountInput(event.target.value);
               }}
-              className="w-full rounded-control border border-borderRaised bg-raised px-3 py-2 text-[13px] text-ink tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="lh-input w-full rounded-lg border bg-background px-2 py-1.5 tabular-nums text-foreground outline-none focus:ring-1 focus:ring-ring"
             />
           </div>
 
-          <fieldset className="space-y-1.5">
-            <legend className="text-[13px] font-medium text-ink">{t.exams.kindsLabel}</legend>
-            <div className="flex flex-wrap items-center gap-4 pt-1.5">
-              <label className="flex cursor-pointer items-center gap-2 text-[13px] text-ink">
-                <input
-                  type="checkbox"
-                  checked={kinds.includes('multiple_choice')}
-                  disabled={isCreating}
-                  onChange={() => toggleKind('multiple_choice')}
-                  className="h-4 w-4 rounded border-borderRaised bg-raised text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                />
-                <span>{t.exams.kindMultipleChoice}</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2 text-[13px] text-ink">
-                <input
-                  type="checkbox"
-                  checked={kinds.includes('open')}
-                  disabled={isCreating}
-                  onChange={() => toggleKind('open')}
-                  className="h-4 w-4 rounded border-borderRaised bg-raised text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                />
-                <span>{t.exams.kindOpen}</span>
-              </label>
+          <fieldset className="space-y-2">
+            <legend className={cn('mb-2', EYEBROW)}>{t.exams.kindsLabel}</legend>
+            <div className="flex flex-col gap-2">
+              {(
+                [
+                  ['multiple_choice', t.exams.kindMultipleChoice],
+                  ['open', t.exams.kindOpen],
+                ] as const
+              ).map(([kind, label]) => (
+                <label key={kind} className={optionRow(kinds.includes(kind))}>
+                  <input
+                    type="checkbox"
+                    checked={kinds.includes(kind)}
+                    disabled={isCreating}
+                    onChange={() => toggleKind(kind)}
+                    className="sr-only"
+                  />
+                  {mark(kinds.includes(kind))}
+                  <span>{label}</span>
+                </label>
+              ))}
             </div>
           </fieldset>
         </div>
 
         {aiNotConfigured ? (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-field border border-warn/40 bg-warn/10 px-4 py-3 text-[13px] text-ink"
-          >
-            <span>{t.exams.aiNotConfiguredPrefix}</span>
-            <Link
-              to="/settings"
-              className="font-semibold text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
+          <Notice>
+            {t.exams.aiNotConfiguredPrefix}{' '}
+            <Link to="/settings" className="text-foreground underline underline-offset-2">
               {t.exams.aiNotConfiguredLink}
             </Link>
-          </div>
+          </Notice>
         ) : null}
 
-        {formError ? (
-          <p role="alert" className="text-[13px] text-danger">
-            {formError}
-          </p>
-        ) : null}
+        {formError ? <Notice>{formError}</Notice> : null}
 
-        {isCreating ? (
-          <p role="status" className="flex items-center gap-2 text-[13px] text-foreground">
-            <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-            <span>{t.exams.generatingStatus}</span>
-          </p>
-        ) : null}
+        {isCreating ? <Notice role="status">{t.exams.generatingStatus}</Notice> : null}
 
         <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={isCreating || notes.length === 0}
-            className="inline-flex items-center gap-2 rounded-control bg-primary px-4 py-2 text-[13px] font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-          >
-            {isCreating ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                <span>{t.exams.creatingButton}</span>
-              </>
-            ) : (
-              <span>{t.exams.createButton}</span>
-            )}
-          </button>
+          <Button type="submit" size="sm" disabled={isCreating || notes.length === 0}>
+            {isCreating ? t.exams.creatingButton : t.exams.createButton}
+          </Button>
         </div>
       </form>
 
-      {deleteError ? (
-        <p role="alert" className="text-[13px] text-danger">
-          {deleteError}
-        </p>
+      {confirmDeleteId ? (
+        <ConfirmDeleteDialog
+          title={t.exams.deleteExam}
+          body={exams.find((exam) => exam.id === confirmDeleteId)?.title ?? ''}
+          confirmLabel={t.exams.confirmDelete}
+          cancelLabel={t.exams.cancelDelete}
+          busy={isDeleting}
+          failure={deleteError}
+          onConfirm={() => void handleDelete(confirmDeleteId)}
+          onClose={() => {
+            setConfirmDeleteId(null);
+            setDeleteError(null);
+          }}
+        />
       ) : null}
 
       {examsQuery.status === 'error' ? (
-        <div role="alert" className="rounded-panel border border-border bg-surface p-5 space-y-3">
-          <p className="text-[13px] text-danger">{examsQuery.errorMessage}</p>
-          <button
-            type="button"
-            onClick={() => void examsQuery.refresh()}
-            className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {t.common.retry}
-          </button>
-        </div>
+        <ErrorLine
+          message={examsQuery.errorMessage ?? ''}
+          retryLabel={t.common.retry}
+          onRetry={() => void examsQuery.refresh()}
+        />
       ) : examsQuery.status === 'loading' && examsQuery.data === null ? (
-        <p role="status" className="text-[13px] text-muted-foreground">
+        <p role="status" className="text-xs text-muted-foreground/70">
           {t.exams.loading}
         </p>
       ) : exams.length === 0 ? (
-        <div className="rounded-panel border border-border bg-surface p-8 text-center space-y-2">
-          <ClipboardCheck className="mx-auto h-7 w-7 text-muted-foreground" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-ink">{t.exams.emptyTitle}</h2>
-          <p className="text-[13px] text-muted-foreground">{t.exams.emptyDescription}</p>
-        </div>
+        <EmptyState title={t.exams.emptyTitle} description={t.exams.emptyDescription} />
       ) : (
-        <ul aria-label={t.exams.listLabel} className="space-y-2">
-          {exams.map((exam) => {
-            const isSubmitted = exam.submittedAt !== null;
-            const scorePercent = exam.score !== null ? `${Math.round(exam.score * 100)}%` : null;
-            return (
-              <li
-                key={exam.id}
-                className="flex flex-wrap items-center justify-between gap-4 rounded-field border border-border bg-surface px-4 py-3"
-              >
-                <div className="min-w-0 space-y-1">
-                  <Link
-                    to={`/exams/${exam.id}`}
-                    className="block truncate text-sm font-medium text-ink hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {exam.title}
-                  </Link>
-                  <div className="flex flex-wrap items-center gap-3 text-[12px] text-muted-foreground tabular-nums">
-                    <span>
-                      {t.exams.createdLabel}: {dateFormatter.format(new Date(exam.createdAt))}
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                        isSubmitted ? 'bg-ok/15 text-ok' : 'bg-accent text-foreground'
-                      }`}
-                    >
-                      {isSubmitted ? t.exams.statusSubmitted : t.exams.statusPending}
-                    </span>
-                    {scorePercent !== null ? (
-                      <span className="font-mono font-semibold text-ink">
-                        {t.exams.scoreLabel}: {scorePercent}
+        <div className="space-y-3">
+          <div className={cn('px-3', EYEBROW)}>{t.exams.heading}</div>
+          <ul aria-label={t.exams.listLabel} className="flex flex-col gap-1">
+            {exams.map((exam) => {
+              const isSubmitted = exam.submittedAt !== null;
+              const scorePercent = exam.score !== null ? `${Math.round(exam.score * 100)}%` : null;
+              return (
+                <li
+                  key={exam.id}
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-lg px-3 py-2 transition-colors hover:bg-accent/50"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <Link to={`/exams/${exam.id}`} className="block truncate text-sm">
+                      {exam.title}
+                    </Link>
+                    <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums text-muted-foreground">
+                      <span>
+                        {t.exams.createdLabel}: {dateFormatter.format(new Date(exam.createdAt))}
                       </span>
-                    ) : null}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Link
-                    to={`/exams/${exam.id}`}
-                    className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:border-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {isSubmitted ? t.exams.reviewExam : t.exams.openExam}
-                  </Link>
-                  {confirmDeleteId === exam.id ? (
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={isDeleting}
-                        onClick={() => void handleDelete(exam.id)}
-                        className="rounded-control bg-danger px-2.5 py-1.5 text-[12px] font-semibold text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {t.exams.confirmDelete}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isDeleting}
-                        onClick={() => setConfirmDeleteId(null)}
-                        className="rounded-control border border-borderRaised bg-raised px-2.5 py-1.5 text-[12px] text-muted-foreground hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        {t.exams.cancelDelete}
-                      </button>
+                      <StatusBadge
+                        text={isSubmitted ? t.exams.statusSubmitted : t.exams.statusPending}
+                        color={isSubmitted ? 'var(--lh-success)' : undefined}
+                      />
+                      {scorePercent !== null ? (
+                        <span className="font-mono text-foreground">
+                          {t.exams.scoreLabel}: {scorePercent}
+                        </span>
+                      ) : null}
                     </div>
-                  ) : (
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Button asChild variant="outline" size="xs">
+                      <Link to={`/exams/${exam.id}`}>{isSubmitted ? t.exams.reviewExam : t.exams.openExam}</Link>
+                    </Button>
                     <button
                       type="button"
                       aria-label={`${t.exams.deleteExam} ${exam.title}`}
                       onClick={() => setConfirmDeleteId(exam.id)}
-                      className="rounded-control p-1.5 text-muted-foreground hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="px-1 text-xs text-muted-foreground/70 hover:text-error"
                     >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      ×
                     </button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
     </section>
   );

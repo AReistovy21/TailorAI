@@ -69,8 +69,10 @@ export interface TranslationDictionary {
     tabListLabel: string;
     accountTabLabel: string;
     inferenceProfilesTabLabel: string;
+    generalTitle: string;
     pageTransition: { label: string; description: string };
     ai: {
+      keysGroup: string;
       title: string;
       description: string;
       loading: string;
@@ -1795,6 +1797,9 @@ export interface TranslationDictionary {
     openNote: string;
     statusCreated: string;
     statusUpdated: string;
+    statusQueued: string;
+    statusImporting: string;
+    statusFailed: string;
     reasonCol: string;
     ocrHint: string;
     submitError: string;
@@ -1852,6 +1857,21 @@ export interface TranslationDictionary {
     minutesAgo: string;
     hoursAgo: string;
     daysAgo: string;
+    copyCode: string;
+    copyTable: string;
+    copyEquation: string;
+    confidenceAria: string;
+    answeredDontKnow: string;
+    waitingForAnswer: string;
+    deleteDialogHeading: string;
+    deleteDialogBody: string;
+    deleteConfirm: string;
+    deleting: string;
+    deleteFailed: string;
+    dictate: string;
+    modelPickerLabel: string;
+    newSessionTitle: string;
+    newSessionHint: string;
   };
   exams: {
     heading: string;
@@ -1921,6 +1941,7 @@ export interface TranslationDictionary {
     selectedNotesCount: string;
     deleteButton: string;
     confirmDeleteTitle: string;
+    confirmDeleteBody: string;
     confirmDeleteAction: string;
     cancelDelete: string;
     deletingButton: string;
@@ -1929,18 +1950,26 @@ export interface TranslationDictionary {
     loadError: string;
     emptyTitle: string;
     emptyDescription: string;
+    emptyHint: string;
     aiNotConfiguredPrefix: string;
     aiNotConfiguredLink: string;
     buildError: string;
     logsHeading: string;
     graphAriaLabel: string;
-    layerLabel: string;
-    nodeAriaPrefix: string;
-    edgeAriaPrefix: string;
-    chainsHeading: string;
-    chainJustificationLabel: string;
+    fitView: string;
     noChains: string;
-    clickEdgeHint: string;
+    chainJustificationLabel: string;
+    countNodes: string;
+    countChains: string;
+    chainsOpen: string;
+    chainsTitle: string;
+    chainsClose: string;
+    searchPlaceholder: string;
+    noMatch: string;
+    propositionsHeading: string;
+    buildingPill: string;
+    noPremises: string;
+    implies: string;
     panel: {
       heading: string;
       closeAria: string;
@@ -1950,6 +1979,7 @@ export interface TranslationDictionary {
       sourcesLabel: string;
       chainsLabel: string;
       openNote: string;
+      noSources: string;
     };
   };
 }
@@ -2025,12 +2055,14 @@ export const it: TranslationDictionary = {
     tabListLabel: 'Sezioni Impostazioni',
     accountTabLabel: 'Account e token',
     inferenceProfilesTabLabel: 'Profili di inferenza',
+    generalTitle: 'Generale',
     pageTransition: {
       label: 'Animazione al cambio pagina',
       description: 'Mostra il logo disegnato a schermo intero quando cambi pagina. Si disattiva da sola se il sistema chiede meno movimento.',
     },
     ai: {
-      title: 'Impostazioni AI per il Tutor',
+      keysGroup: 'Chiavi API dei modelli',
+      title: 'Provider',
       description:
         'Salva la chiave API del tuo provider e scegli il modello predefinito per il Tutor.',
       loading: 'Caricamento impostazioni AI…',
@@ -3858,6 +3890,9 @@ export const it: TranslationDictionary = {
     openNote: 'Apri nota',
     statusCreated: 'Creata',
     statusUpdated: 'Aggiornata',
+    statusQueued: 'In coda',
+    statusImporting: 'Importazione…',
+    statusFailed: 'Fallita',
     reasonCol: 'Motivo',
     ocrHint:
       'Questo file richiede il riconoscimento ottico (OCR) perché è un’immagine o un PDF senza testo, ma l’OCR non è disponibile sul server.',
@@ -3916,6 +3951,21 @@ export const it: TranslationDictionary = {
     minutesAgo: 'm fa',
     hoursAgo: 'h fa',
     daysAgo: 'g fa',
+    copyCode: 'Copia il codice',
+    copyTable: 'Copia la tabella',
+    copyEquation: "Copia il sorgente dell'equazione",
+    confidenceAria: 'Confidenza: la probabilità che la risposta scelta sia corretta',
+    answeredDontKnow: 'Hai risposto «Non lo so».',
+    waitingForAnswer: 'In attesa della tua risposta',
+    deleteDialogHeading: 'Eliminare la sessione?',
+    deleteDialogBody: "Elimina definitivamente la sessione e tutti i suoi messaggi. L'operazione non si può annullare.",
+    deleteConfirm: 'Elimina',
+    deleting: 'Eliminazione…',
+    deleteFailed: 'Eliminazione non riuscita. Riprova.',
+    dictate: 'Detta',
+    modelPickerLabel: 'Scegli il modello',
+    newSessionTitle: 'Nuova sessione',
+    newSessionHint: 'Scrivi il primo messaggio qui sotto: la sessione viene creata quando lo invii.',
   },
   exams: {
     heading: 'Esami',
@@ -3984,36 +4034,46 @@ export const it: TranslationDictionary = {
     allNotesHint: 'Se non selezioni alcuna nota, il grafo viene costruito su tutte le note.',
     selectedNotesCount: 'note selezionate',
     deleteButton: 'Elimina grafo',
-    confirmDeleteTitle: 'Eliminare l’intero grafo?',
-    confirmDeleteAction: 'Conferma eliminazione',
+    confirmDeleteTitle: 'Eliminare il grafo?',
+    confirmDeleteBody: 'Elimina per sempre ogni proposizione e catena del grafo. Le note restano. Non si può annullare.',
+    confirmDeleteAction: 'Elimina',
     cancelDelete: 'Annulla',
     deletingButton: 'Eliminazione…',
     deleteError: 'Impossibile eliminare il grafo.',
-    loading: 'Caricamento grafo…',
+    loading: 'Caricamento del grafo…',
     loadError: 'Impossibile caricare il grafo.',
-    emptyTitle: 'Nessun grafo presente',
-    emptyDescription: 'Avvia la costruzione del grafo per estrarre proposizioni e collegamenti logici dalle note.',
-    aiNotConfiguredPrefix: 'Il provider AI non è configurato.',
-    aiNotConfiguredLink: 'Vai alle Impostazioni AI',
+    emptyTitle: 'Grafo della conoscenza',
+    emptyDescription: 'Costruisci il grafo per estrarre proposizioni e catene logiche dalle tue note.',
+    emptyHint: 'Scegli le note qui sotto oppure usa tutte.',
+    aiNotConfiguredPrefix: 'Il provider AI non è ancora configurato.',
+    aiNotConfiguredLink: 'Vai alle impostazioni AI',
     buildError: 'Impossibile avviare la costruzione del grafo.',
     logsHeading: 'Log di avanzamento',
-    graphAriaLabel: 'Grafo delle proposizioni e catene logiche',
-    layerLabel: 'Livello',
-    nodeAriaPrefix: 'Proposizione',
-    edgeAriaPrefix: 'Catena logica',
-    chainsHeading: 'Catene logiche',
+    graphAriaLabel: 'Grafo di proposizioni e catene logiche',
+    fitView: 'Adatta',
+    noChains: 'Nessuna catena logica nel grafo.',
     chainJustificationLabel: 'Giustificazione',
-    noChains: 'Nessuna catena logica presente nel grafo.',
-    clickEdgeHint: 'Seleziona un arco o una catena per leggerne la giustificazione.',
+    countNodes: 'proposizioni',
+    countChains: 'catene',
+    chainsOpen: 'Catene',
+    chainsTitle: 'Catene logiche',
+    chainsClose: 'Chiudi catene',
+    searchPlaceholder: 'Cerca proposizioni',
+    noMatch: 'Nessuna proposizione trovata.',
+    propositionsHeading: 'Proposizioni',
+    buildingPill: 'Estrazione',
+    noPremises: '(senza premesse)',
+    implies: 'implica',
     panel: {
-      heading: 'Dettagli proposizione',
-      closeAria: 'Chiudi pannello dettagli',
+      heading: 'Dettagli della proposizione',
+      closeAria: 'Chiudi il pannello',
       loading: 'Caricamento dettagli…',
-      loadError: 'Impossibile caricare i dettagli della proposizione.',
+      loadError: 'Impossibile caricare i dettagli.',
       quoteLabel: 'Citazione',
-      sourcesLabel: 'Note sorgente',
-      chainsLabel: 'Catene logiche collegate',
-      openNote: 'Apri nota',
+      sourcesLabel: 'Note di origine',
+      chainsLabel: 'Catene',
+      openNote: 'Apri la nota',
+      noSources: 'Nessuna nota di origine.',
     },
   },
 };

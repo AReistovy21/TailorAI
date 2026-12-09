@@ -1,6 +1,8 @@
+// Layout in the look of LearnHarness lists and empty states (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness); see NOTICE.md.
 import { useCallback, useState } from 'react';
-import { FilePlus2, FileText, Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { EmptyState, ErrorLine, EYEBROW, PageHeader } from '@/components/ui/page-kit';
 import { getLocale, useLanguage, useT } from '@/lib/i18n';
 import { useLabQuery } from '@/lib/useLabQuery';
 import { listNotes } from '../api';
@@ -31,97 +33,78 @@ export function NotesListPage() {
   });
 
   return (
-    <section aria-labelledby="notes-heading" className="space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h1 id="notes-heading" className="text-xl font-semibold text-ink">
-            {t.notes.heading}
-          </h1>
-          <p className="text-[13px] text-muted-foreground">{t.notes.subtitle}</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to="/notes/import"
-            className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-raised px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:border-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Upload className="h-4 w-4 text-foreground" aria-hidden="true" />
-            <span>{t.notes.importNotes}</span>
-          </Link>
-          <Link
-            to="/notes/new"
-            className="inline-flex items-center gap-1.5 rounded-control bg-primary px-3.5 py-2 text-[13px] font-semibold text-primary-foreground transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <FilePlus2 className="h-4 w-4" aria-hidden="true" />
-            <span>{t.notes.newNote}</span>
-          </Link>
-        </div>
-      </header>
+    <section aria-labelledby="notes-heading" className="mx-auto max-w-3xl space-y-6">
+      <PageHeader
+        id="notes-heading"
+        title={t.notes.heading}
+        subtitle={t.notes.subtitle}
+        actions={
+          <>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/notes/import">{t.notes.importNotes}</Link>
+            </Button>
+            <Button asChild size="sm">
+              <Link to="/notes/new">{t.notes.newNote}</Link>
+            </Button>
+          </>
+        }
+      />
 
       {status === 'error' ? (
-        <div role="alert" className="rounded-panel border border-border bg-surface p-5 space-y-3">
-          <p className="text-[13px] text-danger">{errorMessage}</p>
-          <button
-            type="button"
-            onClick={() => void refresh()}
-            className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {t.common.retry}
-          </button>
-        </div>
+        <ErrorLine message={errorMessage ?? ''} retryLabel={t.common.retry} onRetry={() => void refresh()} />
       ) : status === 'loading' && data === null ? (
-        <p role="status" className="text-[13px] text-muted-foreground">
+        <p role="status" className="text-xs text-muted-foreground/70">
           {t.notes.loading}
         </p>
       ) : items.length === 0 ? (
-        <div className="rounded-panel border border-border bg-surface p-8 text-center space-y-2">
-          <FileText className="mx-auto h-7 w-7 text-muted-foreground" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-ink">{t.notes.emptyTitle}</h2>
-          <p className="text-[13px] text-muted-foreground">{t.notes.emptyDescription}</p>
-        </div>
+        <EmptyState title={t.notes.emptyTitle} description={t.notes.emptyDescription} />
       ) : (
-        <div className="space-y-4">
-          <ul aria-label={t.notes.listLabel} className="space-y-2">
+        <div className="space-y-3">
+          <div className={`flex items-center justify-between px-3 ${EYEBROW}`}>
+            <span>{t.notes.editor.titleLabel}</span>
+            <span>{t.notes.updatedLabel}</span>
+          </div>
+          <ul aria-label={t.notes.listLabel} className="flex flex-col gap-1">
             {items.map((note) => (
               <li key={note.id}>
                 <Link
                   to={`/notes/${note.id}`}
-                  className="flex items-center justify-between gap-4 rounded-field border border-border bg-surface px-4 py-3 transition-colors hover:border-borderRaised hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="flex items-center justify-between gap-4 rounded-lg px-3 py-2 transition-colors hover:bg-accent/50"
                 >
-                  <div className="min-w-0 space-y-0.5">
-                    <p className="truncate text-sm font-medium text-ink">{note.title}</p>
-                    <p className="text-[12px] text-muted-foreground tabular-nums">
-                      {t.notes.updatedLabel}: {dateFormatter.format(new Date(note.updatedAt))}
-                    </p>
-                  </div>
-                  <SourceKindBadge sourceKind={note.sourceKind} />
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-sm">{note.title}</span>
+                    <SourceKindBadge sourceKind={note.sourceKind} />
+                  </span>
+                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                    {dateFormatter.format(new Date(note.updatedAt))}
+                  </span>
                 </Link>
               </li>
             ))}
           </ul>
 
           {total > PAGE_SIZE || offset > 0 ? (
-            <div className="flex items-center justify-between gap-4 rounded-field border border-border bg-surface px-4 py-2.5">
-              <span className="text-[12.5px] text-muted-foreground tabular-nums">
+            <div className="flex items-center justify-between gap-4 px-3">
+              <span className="text-xs tabular-nums text-muted-foreground">
                 {t.notes.totalLabel}: {total}
               </span>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="xs"
                   disabled={!hasPrev}
                   onClick={() => setOffset((prev) => Math.max(0, prev - PAGE_SIZE))}
-                  className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:border-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
                 >
                   {t.common.previous}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="xs"
                   disabled={!hasNext}
                   onClick={() => setOffset((prev) => prev + PAGE_SIZE)}
-                  className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:border-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
                 >
                   {t.common.next}
-                </button>
+                </Button>
               </div>
             </div>
           ) : null}
