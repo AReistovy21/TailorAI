@@ -147,9 +147,11 @@ export interface TranslationDictionary {
         gemini: string;
         claude_code: string;
         agy_gemini: string;
+        bedrock: string;
       };
       claudeCodeNote: string;
       agyGeminiNote: string;
+      bedrockNote: string;
       configuredBadge: string;
       notConfiguredBadge: string;
       keyLabel: string;
@@ -2644,9 +2646,11 @@ export const it: TranslationDictionary = {
         gemini: 'Google Gemini',
         claude_code: 'Claude Code',
         agy_gemini: 'Gemini (agy)',
+        bedrock: 'Qwen (Amazon Bedrock)',
       },
       claudeCodeNote: 'Usa il login di Claude Code su questo PC (nessuna chiave API necessaria).',
       agyGeminiNote: 'Usa il login di agy su questo PC (nessuna chiave API necessaria).',
+      bedrockNote: 'Usa Amazon Bedrock dal server: nessuna chiave, i costi vanno sul conto AWS del server.',
       configuredBadge: 'Configurato',
       notConfiguredBadge: 'Non configurato',
       keyLabel: 'Chiave API',

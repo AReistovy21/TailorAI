@@ -66,6 +66,14 @@ def build_model(
         from app.tutor.adapters.agy_gemini import AgyGeminiModel
 
         return AgyGeminiModel(model, effort=effort)
+    if provider == "bedrock":
+        from app.core import bedrock
+        from app.tutor.adapters.bedrock import BedrockModel
+
+        region = bedrock.region()
+        if region is None:
+            raise ValueError("bedrock is not set up")
+        return BedrockModel(model, region)
     if api_key is None:
         raise ValueError("missing key")
     if provider == "anthropic":

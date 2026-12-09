@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import agy_cli
+from app.core import agy_cli, bedrock
 from app.core.ai_settings.schemas import (
     KEYLESS_PROVIDERS,
     PROVIDERS,
@@ -26,6 +26,8 @@ PREFS_ID = "ai_prefs"  # shortcut: one more credentials row, a table when prefs 
 
 def _cli_ready(provider: AiProvider, cli_mode: bool) -> bool:
     """`cli_mode` is the owner's switch for local CLIs; agy must also be installed."""
+    if provider == "bedrock":
+        return bedrock.is_available()
     return cli_mode and (provider != "agy_gemini" or agy_cli.is_available())
 
 
