@@ -2118,6 +2118,8 @@ export const en: TranslationDictionary = {
     notConnected: 'Google Drive is not connected.',
     notConfigured: 'Google Drive is not configured on the server.',
     goToSettings: 'Go to Settings',
+    importVault: 'Import as Obsidian vault',
+    openFiles: 'Open Files',
     openInDrive: 'Open in Drive',
     openInDocs: 'Open in Google Docs',
     otherHint: 'This file type cannot be opened here.',
@@ -2238,6 +2240,7 @@ export const en: TranslationDictionary = {
       paths_mismatch: 'The paths do not match the files sent.',
       parent_not_folder: 'The destination is not a folder.',
       missing_file: 'No file was sent.',
+      not_a_folder: 'The chosen item is not a folder.',
     },
   },
   graph: {

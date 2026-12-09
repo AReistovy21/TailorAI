@@ -3,11 +3,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyState, ErrorLine } from '@/components/ui/page-kit';
 import { Button } from '@/components/ui/button';
-import { formatSize } from '@/features/files/errors';
+import { fileErrorMessage, formatSize } from '@/features/files/errors';
+import { VaultResultPanel } from '@/features/files/components/VaultResultPanel';
+import type { VaultResult } from '@/features/files/api';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, useLanguage, useT } from '@/lib/i18n';
 import { setShellTitle } from '@/lib/shellTitle';
-import { browseDrive, getDriveFile, type DriveBrowsePage, type DriveEntry, type DriveKind } from '../api';
+import { browseDrive, getDriveFile, importDriveVault, type DriveBrowsePage, type DriveEntry, type DriveKind } from '../api';
 import { DriveViewer } from './DriveViewer';
 
 export interface Crumb {
@@ -49,6 +51,9 @@ function FolderView({ folderId }: { folderId: string | null }) {
   const [loading, setLoading] = useState(true);
   const [crumbs, setCrumbs] = useState<Crumb[] | null>(null);
   const [reload, setReload] = useState(0);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<VaultResult | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
 
   useDriveTitle(crumbs);
 
@@ -90,6 +95,25 @@ function FolderView({ folderId }: { folderId: string | null }) {
     };
   }, [load, reload]);
 
+  useEffect(() => {
+    setImportResult(null);
+    setImportError(null);
+  }, [folderId]);
+
+  const runImport = async () => {
+    if (!folderId) return;
+    setImporting(true);
+    setImportResult(null);
+    setImportError(null);
+    try {
+      setImportResult(await importDriveVault(folderId, null));
+    } catch (e) {
+      setImportError(fileErrorMessage(e, t, t.files.actionError));
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const code = error instanceof ApiError ? error.code : null;
   const items = page?.items ?? [];
   const date = (e: DriveEntry) => (e.modifiedTime ? new Date(e.modifiedTime).toLocaleDateString(language === 'it' ? 'it-IT' : 'en-US') : '');
@@ -108,6 +132,21 @@ function FolderView({ folderId }: { folderId: string | null }) {
 
   return (
     <div className="space-y-3">
+      {folderId ? (
+        <div className="space-y-2">
+          <Button variant="outline" size="sm" disabled={importing} onClick={() => void runImport()}>
+            {d.importVault}
+          </Button>
+          {importing ? <p role="status" className="text-xs text-muted-foreground">{t.files.vault.busy}</p> : null}
+          {importError ? <p role="alert" className="text-sm text-destructive">{importError}</p> : null}
+          {importResult ? (
+            <>
+              <VaultResultPanel result={importResult} />
+              <Link to="/files" className="text-xs underline-offset-2 hover:underline">{d.openFiles}</Link>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       <ul aria-label={d.listLabel} className="flex flex-col gap-1">
         {items.map((e) => {
           const Icon = ICONS[e.kind];
