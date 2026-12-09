@@ -1,5 +1,6 @@
 """Podcasts of one user: CRUD and script generation with the user's model."""
 
+import asyncio
 import re
 import uuid
 from pathlib import Path
@@ -7,12 +8,17 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import NotFoundError, UnprocessableError
+from app.core.errors import (
+    NotFoundError,
+    ServiceUnavailableError,
+    UnprocessableError,
+)
 from app.exams.service import ModelFailedError
 from app.files import service as files
 from app.files.service import SourceText
 from app.podcasts.models import Podcast
 from app.podcasts.schemas import GenerateBody, Segment
+from app.podcasts.tts import Tts
 from app.tutor.model import ChatModel, TextDelta
 from app.tutor.tools import wrap_note
 
@@ -193,3 +199,35 @@ async def generate(
     await session.commit()
     await session.refresh(p)
     return p
+
+
+async def segment_audio(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    pid: uuid.UUID,
+    index: int,
+    tts: Tts | None,
+    data_dir: Path,
+) -> Path:
+    """The mp3 of one segment: made by Polly on first request, then read from disk.
+
+    shortcut: a plain file cache (no DB row with size/sha256), enough because it can
+    always be rebuilt from the script; add a row if the files become precious.
+    """
+    p = await _get(session, user_id, pid)
+    if not 0 <= index < len(p.segments):
+        raise NotFoundError("segment_not_found", "Segment not found")
+    path = data_dir / "podcasts" / str(user_id) / str(pid) / f"{index}.mp3"
+    if path.exists():
+        return path
+    if tts is None:
+        raise ServiceUnavailableError("tts_unavailable", "Cloud voices are not set up")
+    seg = p.segments[index]
+    audio = await asyncio.to_thread(
+        tts.synthesize, seg["text"], p.language, seg["speaker"]
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".part")
+    tmp.write_bytes(audio)
+    tmp.replace(path)
+    return path

@@ -20,7 +20,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # Production server (deploy/): gunicorn runs the app; never needed in development.
-prod = ["gunicorn>=23"]
+prod = ["gunicorn>=23", "boto3>=1.35"]
 
 [dependency-groups]
 dev = [
@@ -44,3 +44,7 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.mypy]
 strict = true
+
+[[tool.mypy.overrides]]
+module = "boto3"
+ignore_missing_imports = true

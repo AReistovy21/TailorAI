@@ -1,9 +1,10 @@
 """HTTP routes of the podcasts."""
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 
-from flask import Blueprint, Response, current_app, request
+from flask import Blueprint, Response, current_app, request, send_file
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -125,3 +126,27 @@ async def delete_podcast(podcastId: str) -> tuple[str, int]:  # noqa: N803  # ma
             session, current_user().user_id, parse_uuid(podcastId, "id")
         )
     return "", 204
+
+
+@blueprint.get("/voices")
+@require_login
+async def voices() -> tuple[Response, int]:
+    return Response(
+        json.dumps({"cloud": current_app.extensions["podcast_tts"] is not None}),
+        mimetype="application/json",
+    ), 200
+
+
+@blueprint.get("/<podcastId>/audio/<int:index>")
+@require_login
+async def audio(podcastId: str, index: int) -> Response:  # noqa: N803  # matches the contract
+    async with get_core_session() as session:
+        path = await service.segment_audio(
+            session,
+            current_user().user_id,
+            parse_uuid(podcastId, "id"),
+            index,
+            current_app.extensions["podcast_tts"],
+            current_app.extensions["data_dir"],
+        )
+    return send_file(path, mimetype="audio/mpeg", max_age=3600)

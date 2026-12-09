@@ -135,6 +135,77 @@
           }
         }
       }
+    },
+    "/api/lab/podcasts/voices": {
+      "get": {
+        "operationId": "podcastVoices",
+        "summary": "Whether cloud (Amazon Polly) voices are set up on this server",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "cloud"
+                  ],
+                  "properties": {
+                    "cloud": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/podcasts/{podcastId}/audio/{index}": {
+      "get": {
+        "operationId": "podcastSegmentAudio",
+        "summary": "The mp3 of one segment, made on first request and then cached",
+        "parameters": [
+          {
+            "name": "podcastId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "audio/mpeg",
+            "content": {
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "podcast_not_found or segment_not_found"
+          },
+          "503": {
+            "description": "tts_unavailable: cloud voices are not set up"
+          }
+        }
+      }
     }
   },
   "components": {
