@@ -24,6 +24,7 @@ from app.drive.client import UrllibDriveHttp, build_drive_config
 from app.drive.router import blueprint as drive_blueprint
 from app.exams.router import blueprint as exams_blueprint
 from app.files.router import blueprint as files_blueprint
+from app.flashcards.router import blueprint as flashcards_blueprint
 from app.gcal.client import build_calendar_config
 from app.gcal.router import blueprint as calendar_blueprint
 from app.graph.router import blueprint as graph_blueprint
@@ -101,6 +102,7 @@ def create_app(
     app.register_blueprint(ai_settings_blueprint)
     app.register_blueprint(tutor_blueprint)
     app.register_blueprint(exams_blueprint)
+    app.register_blueprint(flashcards_blueprint)
     app.register_blueprint(files_blueprint)
     app.register_blueprint(drive_blueprint)
     app.register_blueprint(calendar_blueprint)
