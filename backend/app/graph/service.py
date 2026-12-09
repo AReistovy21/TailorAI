@@ -68,7 +68,12 @@ async def load_pool(
     rows = await session.execute(
         select(GraphNode, GraphNodeSource)
         .join(GraphNodeSource, GraphNodeSource.node_id == GraphNode.id)
-        .where(GraphNode.user_id == user_id, GraphNodeSource.note_id.not_in(rebuilt))
+        .join(FileEntry, FileEntry.id == GraphNodeSource.note_id)
+        .where(
+            GraphNode.user_id == user_id,
+            GraphNodeSource.note_id.not_in(rebuilt),
+            files.visible_clause(user_id),
+        )
         .order_by(GraphNode.created_at, GraphNode.id)
     )
     items: dict[uuid.UUID, Item] = {}
@@ -173,7 +178,8 @@ async def _nodes(session: AsyncSession, user_id: uuid.UUID) -> list[NodeView]:
     rows = await session.execute(
         select(GraphNode, GraphNodeSource)
         .join(GraphNodeSource, GraphNodeSource.node_id == GraphNode.id)
-        .where(GraphNode.user_id == user_id)
+        .join(FileEntry, FileEntry.id == GraphNodeSource.note_id)
+        .where(GraphNode.user_id == user_id, files.visible_clause(user_id))
         .order_by(GraphNode.created_at, GraphNode.id, GraphNodeSource.note_id)
     )
     views: dict[uuid.UUID, NodeView] = {}
@@ -216,7 +222,9 @@ async def get_node(
     }
     entries = await session.scalars(
         select(FileEntry).where(
-            FileEntry.user_id == user_id, FileEntry.id.in_(list(quotes))
+            FileEntry.user_id == user_id,
+            FileEntry.id.in_(list(quotes)),
+            files.visible_clause(user_id),
         )
     )
     sources = [(e, quotes[e.id]) for e in entries]

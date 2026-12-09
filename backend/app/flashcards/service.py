@@ -34,7 +34,7 @@ async def _check_area(
 ) -> None:
     if area_id is None:
         return
-    area = await files.get_entry(session, user_id, area_id)
+    area = await files.get_visible_entry(session, user_id, area_id)
     if area.kind != "folder":
         raise NotFoundError("file_not_found", "File or folder not found")
 

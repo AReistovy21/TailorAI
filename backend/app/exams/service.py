@@ -102,7 +102,7 @@ async def create_exam(
 ) -> Exam:
     """`data.note_ids` are file ids; a folder id stands for the files under it."""
     area = (
-        await files.get_entry(session, user_id, data.area_folder_id)
+        await files.get_visible_entry(session, user_id, data.area_folder_id)
         if data.area_folder_id
         else None
     )
