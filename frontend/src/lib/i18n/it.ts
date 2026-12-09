@@ -47,6 +47,7 @@ export interface TranslationDictionary {
     noteImport: string;
     tutor: string;
     exams: string;
+    flashcards: string;
     graph: string;
     files: string;
     drive: string;
@@ -158,11 +159,9 @@ export interface TranslationDictionary {
       removeKey: string;
       removingKey: string;
       keyValidationError: string;
-      preferenceTitle: string;
       providerLabel: string;
       modelLabel: string;
       modelPlaceholder: string;
-      modelSuggestionsLabel: string;
       savePreference: string;
       savingPreference: string;
       preferenceSaved: string;
@@ -2040,6 +2039,57 @@ export interface TranslationDictionary {
       questionScoreLabel: string;
     };
   };
+  flashcards: {
+    heading: string;
+    subtitle: string;
+    generate: string;
+    generateButton: string;
+    generating: string;
+    addByHand: string;
+    noArea: string;
+    area: string;
+    sources: string;
+    count: string;
+    selectError: string;
+    countError: string;
+    noSources: string;
+    generateError: string;
+    created: string;
+    loadError: string;
+    retry: string;
+    empty: string;
+    emptyHint: string;
+    totalCount: string;
+    dueCount: string;
+    study: string;
+    all: string;
+    manage: string;
+    nothingToStudy: string;
+    front: string;
+    back: string;
+    flipHint: string;
+    showFront: string;
+    showBack: string;
+    again: string;
+    hard: string;
+    good: string;
+    easy: string;
+    reviewError: string;
+    finished: string;
+    reviewed: string;
+    backToDecks: string;
+    exit: string;
+    sessionLabel: string;
+    add: string;
+    edit: string;
+    delete: string;
+    save: string;
+    cancel: string;
+    deleteTitle: string;
+    saveError: string;
+    deckEmpty: string;
+    deckEmptyHint: string;
+  };
   study: {
     heading: string;
     subtitle: string;
@@ -2055,6 +2105,8 @@ export interface TranslationDictionary {
     sourceSearch: string;
     showAll: string;
     sourcesEmpty: string;
+    allFolders: string;
+    filterByFolder: string;
     simulationHint: string;
     generateExamButton: string;
     areaExams: string;
@@ -2313,6 +2365,8 @@ export interface TranslationDictionary {
     noMatch: string;
     propositionsHeading: string;
     buildingPill: string;
+    stopBuild: string;
+    buildCancelled: string;
     noPremises: string;
     implies: string;
     panel: {
@@ -2378,6 +2432,7 @@ export const it: TranslationDictionary = {
     noteImport: 'Importa note',
     tutor: 'Tutor',
     exams: 'Esami',
+    flashcards: 'Flashcard',
     graph: 'Grafo',
     files: 'File',
     drive: 'Drive',
@@ -2493,11 +2548,9 @@ export const it: TranslationDictionary = {
       removeKey: 'Rimuovi chiave',
       removingKey: 'Rimozione…',
       keyValidationError: 'La chiave API deve contenere almeno 8 caratteri.',
-      preferenceTitle: 'Provider e modello predefiniti',
       providerLabel: 'Provider',
       modelLabel: 'Modello',
       modelPlaceholder: 'Es. claude-sonnet-5-5 o gemini-2.5-flash…',
-      modelSuggestionsLabel: 'Suggerimenti rapidi',
       savePreference: 'Salva preferenza',
       savingPreference: 'Salvataggio…',
       preferenceSaved: 'Preferenza AI salvata.',
@@ -4479,6 +4532,57 @@ export const it: TranslationDictionary = {
       questionScoreLabel: 'Punteggio domanda',
     },
   },
+  flashcards: {
+    heading: 'Flashcard',
+    subtitle: 'Ripassa con la ripetizione dilazionata.',
+    generate: 'Genera flashcard',
+    generateButton: 'Genera',
+    generating: 'Generazione in corso…',
+    addByHand: 'Aggiungi a mano',
+    noArea: 'Senza materia',
+    area: 'Materia',
+    sources: 'File e cartelle',
+    count: 'Numero di carte (1-30)',
+    selectError: 'Scegli almeno un file o una cartella.',
+    countError: 'Il numero deve essere tra 1 e 30.',
+    noSources: 'Nei file scelti non c’è testo da usare.',
+    generateError: 'Impossibile generare le flashcard. Riprova.',
+    created: '{n} flashcard create.',
+    loadError: 'Impossibile caricare le flashcard.',
+    retry: 'Riprova',
+    empty: 'Nessuna flashcard',
+    emptyHint: 'Generale dai tuoi file o aggiungile a mano.',
+    totalCount: '{n} carte',
+    dueCount: '{n} da ripassare',
+    study: 'Studia',
+    all: 'Tutte',
+    manage: 'Gestisci',
+    nothingToStudy: 'Nessuna carta da studiare.',
+    front: 'Fronte',
+    back: 'Retro',
+    flipHint: 'Clicca o premi Spazio per girare',
+    showFront: 'Mostra il fronte',
+    showBack: 'Mostra il retro',
+    again: 'Di nuovo',
+    hard: 'Difficile',
+    good: 'Bene',
+    easy: 'Facile',
+    reviewError: 'Impossibile salvare la risposta. Riprova.',
+    finished: 'Sessione finita',
+    reviewed: '{n} carte ripassate.',
+    backToDecks: 'Torna ai mazzi',
+    exit: 'Esci',
+    sessionLabel: 'Flashcard',
+    add: 'Aggiungi',
+    edit: 'Modifica',
+    delete: 'Elimina',
+    save: 'Salva',
+    cancel: 'Annulla',
+    deleteTitle: 'Eliminare la carta?',
+    saveError: 'Operazione non riuscita. Riprova.',
+    deckEmpty: 'Nessuna carta in questo mazzo',
+    deckEmptyHint: 'Aggiungine una qui sopra.',
+  },
   study: {
     heading: 'Esami',
     subtitle: 'Le tue materie, il programma studiato, il calendario degli esami e la cronologia.',
@@ -4494,6 +4598,8 @@ export const it: TranslationDictionary = {
     sourceSearch: 'Cerca file o cartelle',
     showAll: 'Mostra tutto',
     sourcesEmpty: 'Nessun file o cartella.',
+    allFolders: 'Tutte le cartelle',
+    filterByFolder: 'Mostra i file di questa cartella',
     simulationHint: 'La simulazione richiede almeno una prova d’esame passata come stampo.',
     generateExamButton: 'Genera esame',
     areaExams: 'Esami dell’area',
@@ -4633,8 +4739,8 @@ export const it: TranslationDictionary = {
     totalLabel: 'Elementi totali',
     newFolder: 'Nuova cartella',
     newDocument: 'Nuovo .md',
-    uploadPdf: 'Carica .pdf',
-    uploadInputLabel: 'File PDF',
+    uploadPdf: 'Carica file (.md, .pdf)',
+    uploadInputLabel: 'File .md o .pdf',
     nameLabel: 'Nome',
     create: 'Crea',
     creating: 'Creazione…',
@@ -4770,6 +4876,8 @@ export const it: TranslationDictionary = {
     noMatch: 'Nessuna proposizione trovata.',
     propositionsHeading: 'Proposizioni',
     buildingPill: 'Estrazione',
+    stopBuild: 'Interrompi',
+    buildCancelled: 'Estrazione interrotta. Puoi riavviarla.',
     noPremises: '(senza premesse)',
     implies: 'implica',
     panel: {

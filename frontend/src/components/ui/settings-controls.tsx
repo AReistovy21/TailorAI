@@ -1,9 +1,10 @@
 // Ported from LearnHarness components/settings/controls.tsx (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness); see NOTICE.md.
 // Thin settings primitives: sections > groups > rows. Trimmed to what TailorAI uses.
-import type { ComponentPropsWithRef, ReactNode } from 'react';
+import { useId, useState, type ComponentPropsWithRef, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-/** A section block: pronounced mono heading + content. */
+/** A section block: heading with a chevron toggle + collapsible content. Open state is kept per section id. */
 export function SettingsSection({
   title,
   hint,
@@ -17,13 +18,43 @@ export function SettingsSection({
   testid?: string;
   id?: string;
 }) {
+  const autoId = useId();
+  const headingId = id ?? `${autoId}-h`;
+  const panelId = `${headingId}-panel`;
+  const storageKey = `settings-section-open:${headingId}`;
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(storageKey) !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const toggle = () => {
+    setOpen(!open);
+    try {
+      localStorage.setItem(storageKey, open ? '0' : '1');
+    } catch {
+      // storage unavailable: the state stays in memory only
+    }
+  };
   return (
-    <section data-testid={testid} aria-labelledby={id} className="px-6 py-5">
-      <h2 id={id} className="text-sm uppercase tracking-widest text-foreground">
-        {title}
+    <section data-testid={testid} aria-labelledby={headingId} className="px-6 py-5">
+      <h2 id={headingId} className="text-sm uppercase tracking-widest text-foreground">
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={open}
+          aria-controls={panelId}
+          className="flex w-full items-center justify-between gap-2 rounded-sm text-left uppercase tracking-widest focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <span>{title}</span>
+          <ChevronDown aria-hidden className={cn('h-4 w-4 shrink-0 transition-transform', !open && '-rotate-90')} />
+        </button>
       </h2>
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
-      <div className="mt-4 flex flex-col gap-3">{children}</div>
+      <div id={panelId} hidden={!open} className="mt-4 flex flex-col gap-3">
+        {children}
+      </div>
     </section>
   );
 }

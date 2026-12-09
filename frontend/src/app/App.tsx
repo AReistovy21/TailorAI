@@ -9,6 +9,7 @@ import { RequireAuth } from '@/features/auth/components/RequireAuth';
 import { VerifyEmailPage } from '@/features/auth/components/VerifyEmailPage';
 import { ExamDetailPage } from '@/features/exams/components/ExamDetailPage';
 import { ExamsListPage } from '@/features/exams/components/ExamsListPage';
+import { FlashcardsPage } from '@/features/flashcards/components/FlashcardsPage';
 import { GraphPage } from '@/features/graph/components/GraphPage';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
 import { TransitionRoutes } from '@/features/page-transition/PageTransition';
@@ -34,6 +35,7 @@ export function AppRoutes() {
               <Route path="/tutor/:chatId?" element={<Suspense fallback={null}><TutorPage /></Suspense>} />
               <Route path="/exams" element={<ExamsListPage />} />
               <Route path="/exams/:id" element={<ExamDetailPage />} />
+              <Route path="/flashcards" element={<FlashcardsPage />} />
               <Route path="/files" element={<Suspense fallback={null}><FilesPage /></Suspense>} />
               <Route path="/drive" element={<Suspense fallback={null}><DrivePage /></Suspense>} />
               <Route path="/graph" element={<GraphPage />} />

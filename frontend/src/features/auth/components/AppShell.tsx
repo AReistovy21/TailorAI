@@ -1,4 +1,4 @@
-import { BookOpen, ClipboardCheck, MessageSquare, Network, UserCheck } from 'lucide-react';
+import { BookOpen, ClipboardCheck, Layers, MessageSquare, Network, UserCheck } from 'lucide-react';
 import { useState } from 'react';
 import { matchPath, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from '@/components/shell/Sidebar';
@@ -48,6 +48,7 @@ export function AppShell() {
     { to: '/files', label: t.nav.notes, icon: BookOpen },
     { to: '/tutor', label: t.nav.tutor, icon: MessageSquare },
     { to: '/exams', label: t.nav.exams, icon: ClipboardCheck },
+    { to: '/flashcards', label: t.nav.flashcards, icon: Layers },
     { to: '/graph', label: t.nav.graph, icon: Network },
     ...(user?.isAdmin ? [{ to: '/approvals', label: t.nav.approvals, icon: UserCheck }] : []),
   ].map((item) => ({ ...item, active: isNavActive(item.to) }));

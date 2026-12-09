@@ -6,7 +6,6 @@ import { useLabQuery } from '@/lib/useLabQuery';
 import { LinkButton, SettingsGroup, SettingsRow, SettingsSection, ThinInput, ThinSelect } from '@/components/ui/settings-controls';
 import {
   AI_KEY_PROVIDERS,
-  AI_MODEL_SUGGESTIONS,
   AI_PROVIDERS,
   aiKeyInputSchema,
   aiPreferenceInputSchema,
@@ -131,41 +130,6 @@ function CliProviderRow({ provider }: { provider: 'claude_code' | 'agy_gemini' }
   );
 }
 
-/** Model suggestions in the model menu's list look (name left, provider id right). */
-function SuggestionList({
-  suggestions,
-  provider,
-  onPick,
-}: {
-  suggestions: readonly string[];
-  provider: AiProvider;
-  onPick: (model: string) => void;
-}) {
-  const t = useT();
-  if (suggestions.length === 0) return null;
-  return (
-    <div className="rounded-lg border bg-card p-1">
-      <p className="px-2 pb-1 pt-1.5 text-xs uppercase tracking-widest text-muted-foreground">
-        {t.settings.ai.modelSuggestionsLabel}
-      </p>
-      <ul className="flex flex-col">
-        {suggestions.map((suggestion) => (
-          <li key={suggestion}>
-            <button
-              type="button"
-              onClick={() => onPick(suggestion)}
-              className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted"
-            >
-              <span className="truncate font-mono text-card-foreground">{suggestion}</span>
-              <span className="shrink-0 text-muted-foreground">{t.settings.ai.providers[provider]}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 function SaveLine({
   busy,
   label,
@@ -209,7 +173,7 @@ export function AiSettingsSection() {
   );
 
   const [settings, setSettings] = useState<AiSettings | null>(null);
-  const [provider, setProvider] = useState<AiProvider>('anthropic');
+  const [provider, setProvider] = useState<AiProvider>('agy_gemini');
   const [model, setModel] = useState('');
   const [isSavingPref, setIsSavingPref] = useState(false);
   const [prefError, setPrefError] = useState<string | null>(null);
@@ -224,7 +188,7 @@ export function AiSettingsSection() {
   useEffect(() => {
     if (data) {
       setSettings(data);
-      setProvider(data.provider ?? 'anthropic');
+      setProvider(data.provider ?? 'agy_gemini');
       setModel(data.model ?? '');
       setOcrSelection(data.ocrProvider ?? 'same_as_tutor');
       setOcrModel(data.ocrModel ?? '');
@@ -315,8 +279,6 @@ export function AiSettingsSection() {
   };
 
   const configuredSet = new Set(settings?.configured ?? []);
-  const suggestions = AI_MODEL_SUGGESTIONS[provider];
-  const ocrSuggestions = ocrSelection === 'same_as_tutor' ? [] : AI_MODEL_SUGGESTIONS[ocrSelection];
 
   return (
     <SettingsSection id="ai-settings-heading" title={t.settings.ai.title} hint={t.settings.ai.description} testid="section-keys">
@@ -344,10 +306,7 @@ export function AiSettingsSection() {
             ))}
             {configuredSet.has('claude_code') ? <CliProviderRow provider="claude_code" /> : null}
             {configuredSet.has('agy_gemini') ? <CliProviderRow provider="agy_gemini" /> : null}
-          </SettingsGroup>
-
-          <SettingsGroup label={t.settings.ai.preferenceTitle} testid="group-model">
-            <form onSubmit={(e) => void handleSavePreference(e)} className="flex flex-col gap-2" noValidate>
+            <form onSubmit={(e) => void handleSavePreference(e)} className="mt-3 flex flex-col gap-2 border-t border-border/60 pt-3" noValidate>
               <SettingsRow label={t.settings.ai.providerLabel} htmlFor="ai-preference-provider">
                 <ThinSelect
                   id="ai-preference-provider"
@@ -382,15 +341,6 @@ export function AiSettingsSection() {
                   className="w-72 max-w-full"
                 />
               </SettingsRow>
-              <SuggestionList
-                suggestions={suggestions}
-                provider={provider}
-                onPick={(suggestion) => {
-                  setModel(suggestion);
-                  setPrefError(null);
-                  setPrefSaved(false);
-                }}
-              />
               <SaveLine
                 busy={isSavingPref}
                 label={t.settings.ai.savePreference}
@@ -443,17 +393,6 @@ export function AiSettingsSection() {
               ) : (
                 <p className="px-1 text-xs text-muted-foreground/70">{t.settings.ai.ocrSameAsTutorHint}</p>
               )}
-              {ocrSelection !== 'same_as_tutor' ? (
-                <SuggestionList
-                  suggestions={ocrSuggestions}
-                  provider={ocrSelection}
-                  onPick={(suggestion) => {
-                    setOcrModel(suggestion);
-                    setOcrError(null);
-                    setOcrSaved(false);
-                  }}
-                />
-              ) : null}
               <SaveLine
                 busy={isSavingOcr}
                 label={t.settings.ai.ocrSave}
