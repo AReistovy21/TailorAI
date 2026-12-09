@@ -22,16 +22,16 @@ class GraphNode(Timestamps, CoreBase):
 
 
 class GraphNodeSource(CoreBase):
-    """A note a proposition comes from, with its supporting quote."""
+    """A file a proposition comes from, with its supporting quote."""
 
     __tablename__ = "graph_node_sources"
 
     node_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("graph_nodes.id", ondelete="CASCADE"), primary_key=True
     )
-    note_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("notes.id", ondelete="CASCADE"), primary_key=True
-    )
+    # A file id (md or pdf); no foreign key, so a deleted file keeps its rows
+    # until the graph is rebuilt.
+    note_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     quote: Mapped[str] = mapped_column(String(600), default="")
 
 
@@ -45,10 +45,8 @@ class GraphChain(Timestamps, CoreBase):
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE")
     )
-    # The note it was extracted from; a rebuild of that note replaces the chain.
-    note_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("notes.id", ondelete="CASCADE")
-    )
+    # The file it was extracted from; a rebuild of that file replaces the chain.
+    note_id: Mapped[uuid.UUID]
     conclusion_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("graph_nodes.id", ondelete="CASCADE")
     )

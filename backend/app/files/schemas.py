@@ -2,11 +2,11 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field, StringConstraints
 
-from app.core.schemas import ApiModel
+from app.core.schemas import ApiModel, PageQuery
 
 NameStr = Annotated[str, StringConstraints(min_length=1, max_length=100)]
 
@@ -25,6 +25,13 @@ class FileRead(ApiModel):
     sha256: str | None
     created_at: datetime
     updated_at: datetime
+
+
+class ListQuery(PageQuery):
+    """`?kind=&recursive=` filter the list on top of `limit` and `offset`."""
+
+    kind: Literal["md", "pdf", "image", "folder"] | None = None
+    recursive: bool = False
 
 
 class FileList(ApiModel):

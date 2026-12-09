@@ -1,6 +1,5 @@
-"""Import notes from uploaded files."""
+"""Text extraction and OCR of uploaded files (used by Files)."""
 
 from app.notes.importer.extract import OcrFn, extract_text
-from app.notes.importer.router import blueprint
 
-__all__ = ["OcrFn", "blueprint", "extract_text"]
+__all__ = ["OcrFn", "extract_text"]

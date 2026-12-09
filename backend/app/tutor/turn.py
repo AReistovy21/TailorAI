@@ -30,11 +30,12 @@ async def run_turn(
     user_id: uuid.UUID,
     chat_id: uuid.UUID,
     messages: list[dict[str, Any]],
+    data_dir: Path,
 ) -> AsyncIterator[Event]:
     """Events of the turn; the new messages are saved only when it succeeds."""
     system = load_system_prompt()
     new: list[service.NewMessage] = []
-    cited: dict[uuid.UUID, str] = {}
+    cited: dict[uuid.UUID, tuple[str, str]] = {}  # file id -> title, path
     used = [0, 0]  # models that report no usage count as 0
     try:
         for _ in range(MAX_MODEL_CALLS):
@@ -75,7 +76,7 @@ async def run_turn(
                     other_calls = [t for t in tool_calls if t["name"] != ASK]
                     new.append(("assistant", "", {"toolCalls": other_calls}))
                     async for event in _run_tools(
-                        user_id, others, messages, new, cited
+                        user_id, data_dir, others, messages, new, cited
                     ):
                         yield event
                     data["citations"] = _citations(cited)
@@ -102,7 +103,9 @@ async def run_turn(
                 yield "done", {"messageId": str(saved[-1].id)}
                 return
             new.append(("assistant", text, {"toolCalls": tool_calls}))
-            async for event in _run_tools(user_id, calls, messages, new, cited):
+            async for event in _run_tools(
+                user_id, data_dir, calls, messages, new, cited
+            ):
                 yield event
         yield (
             "error",
@@ -117,24 +120,25 @@ async def run_turn(
         yield "error", {"code": "model_failed", "message": "The model could not answer"}
 
 
-def _citations(cited: dict[uuid.UUID, str]) -> list[dict[str, str]]:
-    return [{"noteId": str(i), "title": t} for i, t in cited.items()]
+def _citations(cited: dict[uuid.UUID, tuple[str, str]]) -> list[dict[str, str]]:
+    return [{"noteId": str(i), "title": t, "path": p} for i, (t, p) in cited.items()]
 
 
 async def _run_tools(
     user_id: uuid.UUID,
+    data_dir: Path,
     calls: list[ToolCall],
     messages: list[dict[str, Any]],
     new: list[service.NewMessage],
-    cited: dict[uuid.UUID, str],
+    cited: dict[uuid.UUID, tuple[str, str]],
 ) -> AsyncIterator[Event]:
     for call in calls:
         yield "tool", {"name": call.name, "args": call.args}
         async with get_core_session() as session:
-            result, notes = await run_tool(session, user_id, call)
-        for note_id, title in notes:
+            result, exposed = await run_tool(session, user_id, data_dir, call)
+        for note_id, title, path in exposed:
             if note_id not in cited:
-                cited[note_id] = title
-                yield "citation", {"noteId": str(note_id), "title": title}
+                cited[note_id] = (title, path)
+                yield "citation", {"noteId": str(note_id), "title": title, "path": path}
         messages.append({"role": "tool", "toolCallId": call.id, "content": result})
         new.append(("tool", result, {"toolCallId": call.id}))

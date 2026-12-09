@@ -1,6 +1,7 @@
 """HTTP routes of the knowledge graph."""
 
 from collections.abc import Callable
+from pathlib import Path
 
 from flask import Blueprint, Response, current_app, request
 
@@ -12,6 +13,7 @@ from app.core.jobs.runner import JobRunner
 from app.core.jobs.schemas import JobRead
 from app.core.schemas import parse, parse_uuid
 from app.db.core import get_core_session
+from app.files import service as files
 from app.graph import service
 from app.graph.extractor import JOB_KIND, make_handler
 from app.graph.schemas import (
@@ -40,11 +42,12 @@ def _json(
 async def build() -> tuple[Response, int]:
     data = parse(BuildCreate, request.get_json(silent=True) or {}, "body")
     user_id = current_user().user_id
+    data_dir: Path = current_app.extensions["data_dir"]
     async with get_core_session() as session:
         ai = await user_ai(session)
-        notes = await service.load_notes(session, user_id, data.note_ids)
+        notes = await service.load_notes(session, user_id, data_dir, data.note_ids)
         if not notes:
-            raise UnprocessableError("no_notes", "There are no notes to read")
+            raise UnprocessableError("no_notes", "There are no files with text to read")
         factory: Callable[[str, str, str | None], ChatModel] = current_app.extensions[
             "tutor_model_factory"
         ]
@@ -60,6 +63,7 @@ async def build() -> tuple[Response, int]:
         current_app.extensions["core_sessionmaker"],
         factory(ai.provider, ai.model, ai.key),
         user_id,
+        data_dir,
         [n.id for n in notes],
     )
     runner: JobRunner = current_app.extensions["jobs_runner"]
@@ -92,8 +96,8 @@ async def get_node(nodeId: str) -> tuple[Response, int]:  # noqa: N803  # matche
         NodeDetail(
             **NodeRead.model_validate(node, from_attributes=True).model_dump(),
             sources=[
-                SourceRead(note_id=n.id, note_title=n.title, quote=q)
-                for n, q in sources
+                SourceRead(note_id=f.id, note_title=files.title_of(f.name), quote=q)
+                for f, q in sources
             ],
             chain_ids=chain_ids,
         )

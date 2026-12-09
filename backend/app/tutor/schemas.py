@@ -56,6 +56,7 @@ class ChatList(ApiModel):
 class CitationRead(ApiModel):
     note_id: uuid.UUID
     title: str
+    path: str | None = None  # absent in citations saved before N22
 
 
 class QuestionRead(ApiModel):
