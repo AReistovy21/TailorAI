@@ -85,7 +85,7 @@
         ],
         "responses": {
           "302": {
-            "description": "Redirect; error codes: drive_state_invalid, drive_consent_denied, drive_token_exchange_failed, drive_not_configured"
+            "description": "Redirect; error codes: drive_state_invalid, drive_consent_denied, drive_token_exchange_failed, drive_scope_missing, drive_not_configured"
           },
           "401": {
             "description": "Not signed in"

@@ -20,7 +20,8 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
 FILES_URL = "https://www.googleapis.com/drive/v3/files"
-SCOPE = "https://www.googleapis.com/auth/drive.readonly openid email"
+DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
+SCOPE = f"{DRIVE_SCOPE} openid email"
 FOLDER_MIME = "application/vnd.google-apps.folder"
 DRIVE_ID = re.compile(r"^[A-Za-z0-9_-]{10,100}$")
 _FIELDS = "nextPageToken,files(id,name,mimeType,md5Checksum,modifiedTime,size)"
@@ -102,7 +103,7 @@ def _open(request: urllib.request.Request) -> BinaryIO:
 
 def _error_code(error: urllib.error.HTTPError) -> str | None:
     try:
-        body = json.load(error)
+        body = json.loads(error.read(64 * 1024))
     except (ValueError, OSError):
         return None
     code = body.get("error") if isinstance(body, dict) else None
@@ -212,7 +213,7 @@ def list_children(
     folders_only: bool = False,
 ) -> tuple[list[dict[str, str]], str | None]:
     """One page (100) of the live children of a validated Drive id."""
-    if parent != "root" and not DRIVE_ID.match(parent):
+    if parent != "root" and not DRIVE_ID.fullmatch(parent):
         raise ValueError("bad drive id")
     q = f"'{parent}' in parents and trashed = false"
     if folders_only:
@@ -230,7 +231,7 @@ def list_children(
     items = [
         i
         for i in items
-        if DRIVE_ID.match(i.get("id", ""))
+        if DRIVE_ID.fullmatch(i.get("id", ""))
         and (not folders_only or i.get("mimeType") == FOLDER_MIME)
     ]
     token = answer.get("nextPageToken")
@@ -238,7 +239,7 @@ def list_children(
 
 
 def download_url(file_id: str, export_as: str | None) -> str:
-    if not DRIVE_ID.match(file_id):
+    if not DRIVE_ID.fullmatch(file_id):
         raise ValueError("bad drive id")
     if export_as:
         return f"{FILES_URL}/{file_id}/export?mimeType={quote(export_as, safe='')}"

@@ -1,6 +1,7 @@
 """The sync job: walk the chosen Drive folder and mirror it into Files, one way."""
 
 import asyncio
+import time
 import uuid
 from collections import deque
 from collections.abc import Awaitable, Callable
@@ -20,15 +21,17 @@ from app.core.jobs.runner import JobContext, JobFailure, JobHandler
 from app.drive import client, service
 from app.drive.client import DriveConfig, DriveHttp, DriveHttpError
 from app.drive.models import DriveFile, DriveSync
-from app.drive.names import sanitize_name
+from app.drive.names import fit, sanitize_name
 from app.files import service as files
-from app.files.paths import MAX_NAME
 
 # Re-exported: the name rules live in app.drive.names.
 __all__ = ["make_handler", "sanitize_name"]
 
 MAX_FILES = 500
 MAX_DEPTH = 6
+MAX_FOLDERS = 200
+MAX_BYTES = 1024 * 1024 * 1024
+MAX_SECONDS = 30 * 60
 _DOC_MIME = "application/vnd.google-apps.document"
 _IMAGE_EXTS = {
     "image/png": {".png"},
@@ -72,7 +75,7 @@ def _file_name(raw: str, plan: Plan, n: int = 0) -> str:
             stem = name[: -len(ext)]
     ext = name[len(stem) :] or plan.default_ext
     suffix = f"-{n}" if n else ""
-    return stem[: MAX_NAME - len(ext) - len(suffix)].strip(". ") + suffix + ext
+    return fit(stem.strip(". "), suffix + ext)
 
 
 class _TooBig(Exception):
@@ -178,10 +181,17 @@ async def _sync(
             .values(last_sync_at=datetime.now(UTC))
         )
         await session.commit()
-        await log(
-            f"Done: {c.created} new, {c.updated} updated, "
+        counts = (
+            f"{c.created} new, {c.updated} updated, "
             f"{c.unchanged} unchanged, {c.skipped} skipped"
         )
+        if walker.stopped:
+            await log(f"Stopped at limit ({walker.stopped}): {counts}")
+            await asyncio.to_thread(
+                ctx.set_progress, 95, f"Stopped at limit ({walker.stopped})"
+            )
+        else:
+            await log(f"Done: {counts}")
 
 
 class _Walker:
@@ -200,6 +210,10 @@ class _Walker:
         self.counts = _Counts()
         self.seen = 0
         self.ticks = 0
+        self.folders = 0
+        self.bytes = 0
+        self.started = time.monotonic()
+        self.stopped: str | None = None  # which limit ended the walk early
 
     async def walk(self, root_drive: str, root_app: uuid.UUID) -> bool:
         """Breadth first; False when the job was cancelled."""
@@ -212,10 +226,19 @@ class _Walker:
                 for item in items:
                     self.ticks += 1
                     # each check opens a database connection: look every 10 items
-                    if self.ticks % 10 == 1 and await asyncio.to_thread(
-                        self.ctx.is_cancelled
-                    ):
-                        return False
+                    if self.ticks % 10 == 1:
+                        if await asyncio.to_thread(self.ctx.is_cancelled):
+                            return False
+                        if not await service.has_credentials(
+                            self.session, self.user_id
+                        ):
+                            raise JobFailure(
+                                "drive_not_connected", "Google Drive was disconnected"
+                            )
+                    is_folder = item.get("mimeType") == client.FOLDER_MIME
+                    self.stopped = self._limit(is_folder)
+                    if self.stopped:
+                        return True
                     if item.get("mimeType") == client.FOLDER_MIME:
                         child = await self._folder(item, app_id, depth)
                         if child is not None:
@@ -223,7 +246,7 @@ class _Walker:
                         continue
                     self.seen += 1
                     if self.seen > MAX_FILES:
-                        await self.log(f"Stopped: limit of {MAX_FILES} files reached")
+                        self.stopped = f"{MAX_FILES} files"
                         return True
                     await self._file(item, app_id)
                     if self.seen % 10 == 0:
@@ -233,6 +256,16 @@ class _Walker:
                 if not page:
                     break
         return True
+
+    def _limit(self, is_folder: bool) -> str | None:
+        """The name of a limit that is reached, else None."""
+        if time.monotonic() - self.started >= MAX_SECONDS:
+            return f"{MAX_SECONDS // 60} minutes"
+        if is_folder and self.folders >= MAX_FOLDERS:
+            return f"{MAX_FOLDERS} folders"
+        if not is_folder and self.bytes >= MAX_BYTES:
+            return f"{MAX_BYTES // (1024 * 1024)} MiB downloaded"
+        return None
 
     async def _list(
         self, drive_id: str, page: str | None
@@ -266,6 +299,7 @@ class _Walker:
                 continue
         else:
             return None
+        self.folders += 1
         self.session.add(
             DriveFile(user_id=self.user_id, drive_file_id=item["id"], entry_id=entry.id)
         )
@@ -300,6 +334,8 @@ class _Walker:
             if error.status not in (403, 404):
                 raise
             return await self._skip(name, "Drive refused the download")
+        self.bytes += spool.seek(0, 2)
+        spool.seek(0)
         try:
             await self._store(
                 item, plan, parent, mapped, fingerprint, spool, item.get("name", "")

@@ -5,9 +5,10 @@ import hmac
 import json
 import secrets
 import uuid
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth.oauth_service import STATE_TTL_SECONDS, challenge
@@ -27,6 +28,8 @@ from app.files.models import FileEntry
 
 JOB_KIND = "drive_sync"
 _PROVIDER_ID = "google_drive"
+_LIVE = (JobStatus.QUEUED, JobStatus.RUNNING)
+_SUBMIT_GRACE = timedelta(seconds=30)
 
 
 class DriveApiError(DomainError):
@@ -97,6 +100,9 @@ async def finish_connect(
         tokens = await asyncio.to_thread(
             client.exchange_code, http, config, code, verifier
         )
+        scope = tokens.get("scope")
+        if not isinstance(scope, str) or client.DRIVE_SCOPE not in scope.split():
+            raise _flow_error("drive_scope_missing")
         refresh, access = tokens.get("refresh_token"), tokens.get("access_token")
         if not isinstance(refresh, str) or not isinstance(access, str):
             raise failed
@@ -116,6 +122,11 @@ async def _credentials(
     session: AsyncSession, cipher: TokenCipher | None, user_id: uuid.UUID
 ) -> dict[str, str] | None:
     return await credentials.get(session, cipher, user_id, _PROVIDER_ID)
+
+
+async def has_credentials(session: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Whether a Drive connection is still saved (used by the running sync)."""
+    return await credentials.exists(session, user_id, _PROVIDER_ID)
 
 
 async def access_token(
@@ -172,7 +183,7 @@ async def status(
 
 
 def _check_id(drive_id: str) -> str:
-    if drive_id != "root" and not client.DRIVE_ID.match(drive_id):
+    if drive_id != "root" and not client.DRIVE_ID.fullmatch(drive_id):
         raise UnprocessableError("invalid_drive_id", "That is not a Drive id")
     return drive_id
 
@@ -224,7 +235,7 @@ async def pick_folder(
     drive_id: str,
     drive_name: str,
 ) -> None:
-    if drive_id == "root" or not client.DRIVE_ID.match(drive_id):
+    if drive_id == "root" or not client.DRIVE_ID.fullmatch(drive_id):
         raise UnprocessableError("invalid_drive_id", "That is not a Drive id")
     if await _credentials(session, cipher, user_id) is None:
         raise ConflictError("drive_not_connected", "Google Drive is not connected")
@@ -252,6 +263,11 @@ async def disconnect(
             await asyncio.to_thread(client.revoke, http, saved["refreshToken"])
         except DriveHttpError:
             pass  # best effort: the local copy is deleted either way
+    await session.execute(
+        update(Job)
+        .where(Job.owner_id == user_id, Job.kind == JOB_KIND, Job.status.in_(_LIVE))
+        .values(status=JobStatus.CANCELLED)
+    )
     await session.execute(delete(DriveFile).where(DriveFile.user_id == user_id))
     await session.execute(delete(DriveSync).where(DriveSync.user_id == user_id))
     await credentials.delete_credentials(session, user_id, _PROVIDER_ID)
@@ -266,17 +282,24 @@ async def new_sync_job(
     """Check the preconditions and store a queued job; the caller submits it."""
     if await _credentials(session, cipher, user_id) is None:
         raise ConflictError("drive_not_connected", "Google Drive is not connected")
-    row = await session.get(DriveSync, user_id)
+    # The row lock makes two starts of one user take turns: the second one sees
+    # the first one's job.
+    row = await session.scalar(
+        select(DriveSync).where(DriveSync.user_id == user_id).with_for_update()
+    )
     if row is None or row.target_folder_id is None:
         raise ConflictError("drive_no_folder", "Choose a Drive folder first")
-    live = await session.scalars(
-        select(Job.id).where(
-            Job.owner_id == user_id,
-            Job.kind == JOB_KIND,
-            Job.status.in_((JobStatus.QUEUED, JobStatus.RUNNING)),
+    live = await session.execute(
+        select(Job.id, Job.status, Job.created_at).where(
+            Job.owner_id == user_id, Job.kind == JOB_KIND, Job.status.in_(_LIVE)
         )
     )
-    if any(runner.is_active(job_id) for job_id in live):
+    # A queued job is not "active" until the route submits it: count a fresh one.
+    fresh = datetime.now(UTC) - _SUBMIT_GRACE
+    if any(
+        runner.is_active(job_id) or (status == JobStatus.QUEUED and created > fresh)
+        for job_id, status, created in live
+    ):
         raise ConflictError("drive_sync_running", "A sync is already running")
     job = Job(owner_id=user_id, kind=JOB_KIND)
     session.add(job)

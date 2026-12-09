@@ -77,7 +77,7 @@ async def _folder(
 async def _check_free(session: AsyncSession, user_id: uuid.UUID, rel: str) -> None:
     taken = await session.scalar(
         select(FileEntry.id).where(
-            FileEntry.user_id == user_id, FileEntry.rel_path == rel
+            FileEntry.user_id == user_id, func.lower(FileEntry.rel_path) == rel.lower()
         )
     )
     if taken is not None:
@@ -292,7 +292,7 @@ async def _free_name(
     while await session.scalar(
         select(FileEntry.id).where(
             FileEntry.user_id == user_id,
-            FileEntry.rel_path == _join(parent, candidate),
+            func.lower(FileEntry.rel_path) == _join(parent, candidate).lower(),
         )
     ):
         n += 1
