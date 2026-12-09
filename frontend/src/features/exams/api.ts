@@ -21,6 +21,7 @@ export const examSchema = z.object({
   id: z.string(),
   title: z.string(),
   noteIds: z.array(z.string()),
+  areaFolderId: z.string().nullable().optional(),
   createdAt: z.string(),
   submittedAt: z.string().nullable(),
   score: z.number().min(0).max(1).nullable(),
@@ -42,6 +43,8 @@ export const examCreateInputSchema = z.object({
   noteIds: z.array(z.string()).min(1).max(10),
   questionCount: z.number().int().min(1).max(20),
   kinds: z.array(questionKindSchema).min(1),
+  areaFolderId: z.string().optional(),
+  styleIds: z.array(z.string()).max(10).optional(),
 });
 export type ExamCreateInput = z.infer<typeof examCreateInputSchema>;
 
@@ -50,8 +53,9 @@ export interface ExamAnswerInput {
   answer: string;
 }
 
-export async function listExams(limit = 50, offset = 0): Promise<ExamList> {
-  return apiRequest(`/api/lab/exams?limit=${limit}&offset=${offset}`, examListSchema, {
+export async function listExams(limit = 50, offset = 0, areaFolderId?: string): Promise<ExamList> {
+  const area = areaFolderId ? `&areaFolderId=${encodeURIComponent(areaFolderId)}` : '';
+  return apiRequest(`/api/lab/exams?limit=${limit}&offset=${offset}${area}`, examListSchema, {
     method: 'GET',
     headers: { Accept: 'application/json' },
   });

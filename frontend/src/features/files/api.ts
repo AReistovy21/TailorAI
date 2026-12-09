@@ -35,16 +35,39 @@ export function listFiles(parentId: string | null, limit = 50, offset = 0): Prom
   return apiRequest(`${BASE}?${q.toString()}`, fileListSchema, { method: 'GET', headers: { Accept: 'application/json' } });
 }
 
+const PAGE = 100; // the backend caps `limit` at 100
+const MAX_ITEMS = 500;
+
+/** Every entry of one kind, any depth, read in pages of 100 (at most 500). */
+async function listAllOfKind(kind: 'folder' | 'md' | 'pdf'): Promise<FileList['items']> {
+  const items: FileList['items'] = [];
+  for (let offset = 0; offset < MAX_ITEMS; offset += PAGE) {
+    const q = new URLSearchParams({ recursive: 'true', kind, limit: String(PAGE), offset: String(offset) });
+    const page = await apiRequest(`${BASE}?${q.toString()}`, fileListSchema, { method: 'GET', headers: { Accept: 'application/json' } });
+    items.push(...page.items);
+    if (items.length >= page.total || page.items.length < PAGE) break;
+  }
+  return items;
+}
+
+const byTitle = <T extends { title: string }>(list: T[]): T[] => list.sort((x, y) => x.title.localeCompare(y.title));
+
+/** Every folder of the user, any depth, as {id, title} (area picker of the Exams dashboard); title is the path. */
+export async function listFolderFiles(): Promise<{ id: string; title: string }[]> {
+  const folders = await listAllOfKind('folder');
+  return byTitle(folders.map((f) => ({ id: f.id, title: f.relPath })));
+}
+
+/** Folders, md and pdf of the user (source picker of an exam); title is the path. */
+export async function listSourceFiles(): Promise<{ id: string; title: string; isFolder: boolean }[]> {
+  const lists = await Promise.all((['folder', 'md', 'pdf'] as const).map(listAllOfKind));
+  return byTitle(lists.flat().map((f) => ({ id: f.id, title: f.relPath, isFolder: f.kind === 'folder' })));
+}
+
 /** Every md and pdf of the user, any depth, as {id, title} pickers (Exams and Graph); title is the path. */
-export async function listNoteFiles(limit = 200): Promise<{ items: { id: string; title: string }[]; total: number }> {
-  const pages = await Promise.all(
-    ['md', 'pdf'].map((kind) => {
-      const q = new URLSearchParams({ recursive: 'true', kind, limit: String(limit), offset: '0' });
-      return apiRequest(`${BASE}?${q.toString()}`, fileListSchema, { method: 'GET', headers: { Accept: 'application/json' } });
-    }),
-  );
-  const items = pages.flatMap((p) => p.items).map((f) => ({ id: f.id, title: f.relPath }));
-  items.sort((x, y) => x.title.localeCompare(y.title));
+export async function listNoteFiles(): Promise<{ items: { id: string; title: string }[]; total: number }> {
+  const lists = await Promise.all((['md', 'pdf'] as const).map(listAllOfKind));
+  const items = byTitle(lists.flat().map((f) => ({ id: f.id, title: f.relPath })));
   return { items, total: items.length };
 }
 

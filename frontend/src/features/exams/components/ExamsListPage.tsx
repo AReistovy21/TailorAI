@@ -1,20 +1,17 @@
 // Form rows, lists and the delete dialog in the look of LearnHarness (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness): settings rows, question-dock option rows, delete-source-dialog; see NOTICE.md.
-import { useCallback, useState, type FormEvent } from 'react';
+import { useCallback, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { ConfirmDeleteDialog, EmptyState, ErrorLine, EYEBROW, Notice, PageHeader } from '@/components/ui/page-kit';
+import { ConfirmDeleteDialog, EmptyState, ErrorLine, EYEBROW, PageHeader } from '@/components/ui/page-kit';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { listNoteFiles } from '@/features/files/api';
+import { StudyDashboard } from '@/features/study/components/StudyDashboard';
 import { ApiError } from '@/lib/http';
 import { getLocale, mapDomainErrorMessage, useLanguage, useT } from '@/lib/i18n';
 import { useLabQuery } from '@/lib/useLabQuery';
 import { cn } from '@/lib/utils';
 import {
-  createExam,
   deleteExam,
-  examCreateInputSchema,
   listExams,
-  type QuestionKind,
 } from '../api';
 
 export function ExamsListPage() {
@@ -27,19 +24,6 @@ export function ExamsListPage() {
     t.errors.forbidden,
     t.exams.loadError,
   );
-  const notesQuery = useLabQuery(
-    useCallback(() => listNoteFiles(100), []),
-    t.errors.forbidden,
-    t.exams.notesLoadError,
-  );
-
-  const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>([]);
-  const [questionCountInput, setQuestionCountInput] = useState('8');
-  const [kinds, setKinds] = useState<QuestionKind[]>(['multiple_choice', 'open']);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [aiNotConfigured, setAiNotConfigured] = useState(false);
-  const [isCreating, setIsCreating] = useState(false);
-
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -48,68 +32,6 @@ export function ExamsListPage() {
     dateStyle: 'medium',
     timeStyle: 'short',
   });
-
-  const toggleNote = (noteId: string) => {
-    setSelectedNoteIds((prev) => {
-      if (prev.includes(noteId)) {
-        return prev.filter((id) => id !== noteId);
-      }
-      if (prev.length >= 10) {
-        return prev;
-      }
-      return [...prev, noteId];
-    });
-  };
-
-  const toggleKind = (kind: QuestionKind) => {
-    setKinds((prev) =>
-      prev.includes(kind) ? prev.filter((item) => item !== kind) : [...prev, kind],
-    );
-  };
-
-  const handleCreate = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setFormError(null);
-    setAiNotConfigured(false);
-
-    if (selectedNoteIds.length < 1 || selectedNoteIds.length > 10) {
-      setFormError(t.exams.selectNoteError);
-      return;
-    }
-    if (kinds.length < 1) {
-      setFormError(t.exams.selectKindError);
-      return;
-    }
-
-    const parsedCount = Number.parseInt(questionCountInput, 10);
-    const parsed = examCreateInputSchema.safeParse({
-      noteIds: selectedNoteIds,
-      questionCount: Number.isFinite(parsedCount) ? parsedCount : 0,
-      kinds,
-    });
-    if (!parsed.success) {
-      setFormError(t.exams.createError);
-      return;
-    }
-
-    setIsCreating(true);
-    try {
-      const created = await createExam(parsed.data);
-      navigate(`/exams/${created.id}`);
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) {
-        navigate('/login', { replace: true });
-        return;
-      }
-      if (error instanceof ApiError && error.code === 'ai_not_configured') {
-        setAiNotConfigured(true);
-      } else {
-        setFormError(mapDomainErrorMessage(error, t, t.exams.createError));
-      }
-    } finally {
-      setIsCreating(false);
-    }
-  };
 
   const handleDelete = async (examId: string) => {
     setDeleteError(null);
@@ -129,130 +51,14 @@ export function ExamsListPage() {
     }
   };
 
-  const notes = notesQuery.data?.items ?? [];
   const exams = examsQuery.data?.items ?? [];
-  const optionRow = (checked: boolean) =>
-    cn(
-      'flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors has-[:focus-visible]:border-ring',
-      checked ? 'border-primary bg-accent' : 'hover:bg-accent/50',
-    );
-  const mark = (checked: boolean) => (
-    <span
-      aria-hidden
-      className={cn(
-        'flex size-4 shrink-0 items-center justify-center rounded-sm border',
-        checked ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/40',
-      )}
-    >
-      {checked ? '✓' : ''}
-    </span>
-  );
-
   return (
-    <section aria-labelledby="exams-heading" className="mx-auto max-w-3xl space-y-8">
-      <PageHeader id="exams-heading" title={t.exams.heading} subtitle={t.exams.subtitle} />
+    <section aria-labelledby="exams-heading" className="mx-auto max-w-6xl space-y-10">
+      <PageHeader id="exams-heading" title={t.study.heading} subtitle={t.study.subtitle} />
 
-      <form onSubmit={(event) => void handleCreate(event)} className="space-y-5">
-        <h2 className="text-sm uppercase tracking-widest text-foreground">{t.exams.createHeading}</h2>
+      <StudyDashboard />
 
-        <fieldset className="space-y-2">
-          <legend className={cn('mb-2', EYEBROW)}>{t.exams.notesLabel}</legend>
-          {notesQuery.status === 'loading' && notesQuery.data === null ? (
-            <p role="status" className="text-xs text-muted-foreground/70">
-              {t.notes.loading}
-            </p>
-          ) : notesQuery.status === 'error' ? (
-            <Notice>{notesQuery.errorMessage}</Notice>
-          ) : notes.length === 0 ? (
-            <p className="text-xs text-muted-foreground">{t.exams.notesEmpty}</p>
-          ) : (
-            <div className="grid max-h-56 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
-              {notes.map((note) => {
-                const checked = selectedNoteIds.includes(note.id);
-                const disabled = !checked && selectedNoteIds.length >= 10;
-                return (
-                  <label key={note.id} className={cn(optionRow(checked), disabled && 'opacity-40')}>
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={disabled || isCreating}
-                      onChange={() => toggleNote(note.id)}
-                      className="sr-only"
-                    />
-                    {mark(checked)}
-                    <span className="truncate">{note.title}</span>
-                  </label>
-                );
-              })}
-            </div>
-          )}
-        </fieldset>
-
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <div className="space-y-2">
-            <label htmlFor="exam-question-count" className={cn('block', EYEBROW)}>
-              {t.exams.questionCountLabel}
-            </label>
-            <input
-              id="exam-question-count"
-              name="questionCount"
-              type="number"
-              min={1}
-              max={20}
-              value={questionCountInput}
-              disabled={isCreating}
-              onChange={(event) => {
-                setQuestionCountInput(event.target.value);
-              }}
-              className="lh-input w-full rounded-lg border bg-background px-2 py-1.5 tabular-nums text-foreground outline-none focus:ring-1 focus:ring-ring"
-            />
-          </div>
-
-          <fieldset className="space-y-2">
-            <legend className={cn('mb-2', EYEBROW)}>{t.exams.kindsLabel}</legend>
-            <div className="flex flex-col gap-2">
-              {(
-                [
-                  ['multiple_choice', t.exams.kindMultipleChoice],
-                  ['open', t.exams.kindOpen],
-                ] as const
-              ).map(([kind, label]) => (
-                <label key={kind} className={optionRow(kinds.includes(kind))}>
-                  <input
-                    type="checkbox"
-                    checked={kinds.includes(kind)}
-                    disabled={isCreating}
-                    onChange={() => toggleKind(kind)}
-                    className="sr-only"
-                  />
-                  {mark(kinds.includes(kind))}
-                  <span>{label}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        </div>
-
-        {aiNotConfigured ? (
-          <Notice>
-            {t.exams.aiNotConfiguredPrefix}{' '}
-            <Link to="/settings" className="text-foreground underline underline-offset-2">
-              {t.exams.aiNotConfiguredLink}
-            </Link>
-          </Notice>
-        ) : null}
-
-        {formError ? <Notice>{formError}</Notice> : null}
-
-        {isCreating ? <Notice role="status">{t.exams.generatingStatus}</Notice> : null}
-
-        <div className="flex justify-end">
-          <Button type="submit" size="sm" disabled={isCreating || notes.length === 0}>
-            {isCreating ? t.exams.creatingButton : t.exams.createButton}
-          </Button>
-        </div>
-      </form>
-
+      <div className="mx-auto max-w-3xl space-y-8">
       {confirmDeleteId ? (
         <ConfirmDeleteDialog
           title={t.exams.deleteExam}
@@ -332,6 +138,7 @@ export function ExamsListPage() {
           </ul>
         </div>
       )}
+      </div>
     </section>
   );
 }

@@ -23,7 +23,7 @@ export function GraphPage() {
 
   const graphQuery = useLabQuery(useCallback(() => getGraph(), []), t.errors.forbidden, t.graph.loadError);
   const notesQuery = useLabQuery(
-    useCallback(() => listNoteFiles(100), []),
+    useCallback(() => listNoteFiles(), []),
     t.errors.forbidden,
     t.exams.notesLoadError,
   );

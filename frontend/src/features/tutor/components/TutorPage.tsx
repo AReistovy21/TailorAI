@@ -2,7 +2,8 @@
 // The Tutor workspace: a centered Markdown/LaTeX transcript, the dock at the bottom; the session list lives in the shell sidebar.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen } from 'lucide-react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { listAreas } from '@/features/study/api';
 import { BrailleSpinner } from '@/components/shell/BrailleSpinner';
 import { MessageResponse } from '@/components/markdown/MessageResponse';
 import { EFFORT_PROVIDERS } from '@/features/settings/aiApi';
@@ -55,6 +56,9 @@ export function TutorPage() {
   const { chatId } = useParams<{ chatId?: string }>();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const areaId = searchParams.get('area');
+  const [areaDraft, setAreaDraft] = useState<string | undefined>(undefined);
   const t = useT();
   const { refresh: refreshChats, setWaiting } = useTutorChats();
   const model = useTutorModel();
@@ -234,6 +238,22 @@ export function TutorPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatId]);
 
+  // /tutor?area=<folderId> (from the Exams dashboard): prefill the empty input with the area name.
+  useEffect(() => {
+    if (!areaId) return;
+    let live = true;
+    listAreas().then(
+      (areas) => {
+        const name = areas.find((a) => a.folderId === areaId)?.name;
+        if (live && name) setAreaDraft(t.study.tutorPrefill.replace('{name}', name));
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [areaId, t]);
+
   const openQuestion = useMemo(
     () => streamingQuestion ?? (activeChat && !isStreaming ? openQuestionOf(activeChat.messages) : null),
     [streamingQuestion, activeChat, isStreaming],
@@ -292,6 +312,7 @@ export function TutorPage() {
         onModelChange={model.select}
         effort={model.effort}
         onEffortChange={model.setEffort}
+        initialDraft={areaDraft}
       />
     </div>
   );
