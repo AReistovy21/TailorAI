@@ -72,6 +72,39 @@ export interface TranslationDictionary {
     inferenceProfilesTabLabel: string;
     generalTitle: string;
     pageTransition: { label: string; description: string };
+    drive: {
+      title: string;
+      description: string;
+      loading: string;
+      loadError: string;
+      notConfigured: string;
+      notConnected: string;
+      connect: string;
+      connecting: string;
+      connectedAs: string;
+      disconnect: string;
+      disconnectConfirm: string;
+      disconnectConfirmButton: string;
+      cancel: string;
+      disconnecting: string;
+      folderTitle: string;
+      folderNone: string;
+      folderRoot: string;
+      folderEmpty: string;
+      folderLoading: string;
+      folderLoadMore: string;
+      folderChange: string;
+      folderUse: string;
+      folderUsing: string;
+      folderOpenInFiles: string;
+      syncNow: string;
+      syncing: string;
+      lastSync: string;
+      neverSynced: string;
+      noticeConnected: string;
+      noticeError: string;
+      connectBadUrl: string;
+    };
     ai: {
       keysGroup: string;
       title: string;
@@ -1651,6 +1684,15 @@ export interface TranslationDictionary {
     forbidden: string;
     networkFallback: string;
     codes: {
+      drive_not_configured: string;
+      drive_state_invalid: string;
+      drive_consent_denied: string;
+      drive_token_exchange_failed: string;
+      drive_not_connected: string;
+      drive_token_revoked: string;
+      drive_api_error: string;
+      drive_sync_running: string;
+      drive_no_folder: string;
       hub_access_denied: string;
       hub_unavailable: string;
       model_not_found: string;
@@ -2151,6 +2193,39 @@ export const it: TranslationDictionary = {
     pageTransition: {
       label: 'Animazione al cambio pagina',
       description: 'Mostra il logo disegnato a schermo intero quando cambi pagina. Si disattiva da sola se il sistema chiede meno movimento.',
+    },
+    drive: {
+      title: 'Google Drive',
+      description: 'Collega il tuo Google Drive (sola lettura) e sincronizza una cartella nei tuoi File.',
+      loading: 'Caricamento di Google Drive…',
+      loadError: 'Impossibile leggere lo stato di Google Drive.',
+      notConfigured: 'Google Drive non è configurato sul server. Imposta GOOGLE_DRIVE_CLIENT_ID e GOOGLE_DRIVE_CLIENT_SECRET e riavvia.',
+      notConnected: 'Non collegato.',
+      connect: 'Collega Google Drive',
+      connecting: 'Apertura di Google…',
+      connectedAs: 'Collegato come {email}',
+      disconnect: 'Scollega',
+      disconnectConfirm: 'Scollegare Google Drive? I file già scaricati restano nell\'app.',
+      disconnectConfirmButton: 'Conferma',
+      cancel: 'Annulla',
+      disconnecting: 'Scollegamento…',
+      folderTitle: 'Cartella di Drive',
+      folderNone: 'Nessuna cartella scelta.',
+      folderRoot: 'Il mio Drive',
+      folderEmpty: 'Nessuna cartella qui.',
+      folderLoading: 'Caricamento cartelle…',
+      folderLoadMore: 'Carica altre',
+      folderChange: 'Cambia cartella',
+      folderUse: 'Usa questa cartella',
+      folderUsing: 'Salvataggio…',
+      folderOpenInFiles: 'Apri in File: {name}',
+      syncNow: 'Sincronizza ora',
+      syncing: 'Avvio…',
+      lastSync: 'Ultima sincronizzazione: {date}',
+      neverSynced: 'Mai sincronizzato.',
+      noticeConnected: 'Google Drive collegato.',
+      noticeError: 'Collegamento a Google Drive non riuscito.',
+      connectBadUrl: 'Indirizzo di accesso non valido.',
     },
     ai: {
       keysGroup: 'Chiavi API dei modelli',
@@ -3822,6 +3897,15 @@ export const it: TranslationDictionary = {
     forbidden: 'Non hai i permessi per eseguire questa operazione.',
     networkFallback: 'Errore di rete.',
     codes: {
+      drive_not_configured: 'Google Drive non è configurato sul server.',
+      drive_state_invalid: 'Richiesta di collegamento scaduta o non valida. Riprova.',
+      drive_consent_denied: 'Hai negato l\'accesso a Google Drive.',
+      drive_token_exchange_failed: 'Google non ha accettato il collegamento. Riprova.',
+      drive_not_connected: 'Google Drive non è collegato.',
+      drive_token_revoked: 'L\'accesso a Google Drive è stato revocato. Collegalo di nuovo.',
+      drive_api_error: 'Google Drive non ha risposto correttamente. Riprova più tardi.',
+      drive_sync_running: 'Una sincronizzazione è già in corso.',
+      drive_no_folder: 'Scegli prima una cartella di Drive.',
       hub_access_denied:
         'Accesso negato da Hugging Face Hub. Per i modelli riservati verifica che HF_TOKEN sia configurato sul server e che la licenza sia stata accettata.',
       hub_unavailable:

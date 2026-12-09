@@ -3,6 +3,7 @@ import { usePageTransitionPref } from '@/features/page-transition/pagePref';
 import { SettingsRow, SettingsSection, SettingsSegmentedControl, Toggle } from '@/components/ui/settings-controls';
 import { useLanguage, useT, type Language } from '@/lib/i18n';
 import { AiSettingsSection } from './AiSettingsSection';
+import { DriveSettingsSection } from './DriveSettingsSection';
 
 export function SettingsPage() {
   const t = useT();
@@ -33,6 +34,8 @@ export function SettingsPage() {
       </SettingsSection>
 
       <AiSettingsSection />
+
+      <DriveSettingsSection />
     </div>
   );
 }
