@@ -2,6 +2,7 @@
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useT } from '@/lib/i18n';
 import type { SourceKind } from '../api';
+import { OriginIcon } from './OriginIcon';
 
 const BADGE_COLORS: Partial<Record<SourceKind, string>> = {
   samsung: 'var(--lh-success)',
@@ -10,5 +11,11 @@ const BADGE_COLORS: Partial<Record<SourceKind, string>> = {
 
 export function SourceKindBadge({ sourceKind }: { sourceKind: SourceKind }) {
   const t = useT();
-  return <StatusBadge text={t.notes.sourceKinds[sourceKind]} color={BADGE_COLORS[sourceKind]} />;
+  const origin = sourceKind === 'drive' ? 'drive' : 'local';
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <OriginIcon origin={origin} />
+      <StatusBadge text={t.notes.sourceKinds[sourceKind]} color={BADGE_COLORS[sourceKind]} />
+    </span>
+  );
 }

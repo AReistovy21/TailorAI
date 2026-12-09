@@ -1,4 +1,4 @@
-import { BookOpen, ClipboardCheck, FilePlus2, Files, MessageSquare, Network, Upload, UserCheck } from 'lucide-react';
+import { BookOpen, ClipboardCheck, FilePlus2, Files, HardDrive, MessageSquare, Network, Upload, UserCheck } from 'lucide-react';
 import { useState } from 'react';
 import { matchPath, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from '@/components/shell/Sidebar';
@@ -7,6 +7,7 @@ import { TopBar } from '@/components/shell/TopBar';
 import { TutorSessions } from '@/features/tutor/components/TutorSessions';
 import { TutorChatsProvider, useTutorChats } from '@/features/tutor/TutorChatsContext';
 import { useT } from '@/lib/i18n';
+import { useShellTitle } from '@/lib/shellTitle';
 import { useAuth } from '../useAuth';
 
 /** The top bar title: the open tutor chat's name (serif), else the section name. */
@@ -15,8 +16,8 @@ function ShellTitle({ fallback }: { fallback: string }) {
   const { chats } = useTutorChats();
   const chatId = matchPath('/tutor/:chatId', pathname)?.params.chatId;
   const title = chatId ? chats.find((c) => c.id === chatId)?.title : undefined;
-  // The Files page fills this slot with the folder path and the open file name.
-  if (pathname === '/files') return <span id="shell-title-slot" className="min-w-0 truncate font-title text-3xl tracking-tight" />;
+  const custom = useShellTitle();
+  if ((pathname === '/files' || pathname === '/drive') && custom) return <span className="min-w-0 truncate font-title text-3xl tracking-tight">{custom}</span>;
   return <span className="min-w-0 truncate font-title text-3xl tracking-tight">{title || fallback}</span>;
 }
 
@@ -52,6 +53,7 @@ export function AppShell() {
     { to: '/exams', label: t.nav.exams, icon: ClipboardCheck },
     { to: '/graph', label: t.nav.graph, icon: Network },
     { to: '/files', label: t.nav.files, icon: Files },
+    { to: '/drive', label: t.nav.drive, icon: HardDrive },
     ...(user?.isAdmin ? [{ to: '/approvals', label: t.nav.approvals, icon: UserCheck }] : []),
   ].map((item) => ({ ...item, active: isNavActive(item.to) }));
 

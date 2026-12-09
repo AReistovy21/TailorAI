@@ -18,6 +18,7 @@ import {
 } from '../api';
 import { pastedImageName } from '../editor/syntax';
 import { fileErrorMessage } from '../errors';
+import { useUnsavedGuard } from '../useUnsavedGuard';
 import { MarkdownEditor } from './MarkdownEditor';
 
 type Save = 'idle' | 'saving' | 'saved' | 'error';
@@ -37,24 +38,7 @@ export function FileViewer({ entryId }: { entryId: string }) {
 
   const dirty = body !== null && body !== savedBody;
 
-  // Closing the tab or following a link inside the app with unsaved text asks first.
-  useEffect(() => {
-    if (!dirty) return;
-    const beforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
-    const onClick = (e: MouseEvent) => {
-      const a = e.target instanceof Element ? e.target.closest('a[href]') : null;
-      if (a && !a.getAttribute('href')?.startsWith('http') && !window.confirm(t.files.leaveConfirm)) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-    window.addEventListener('beforeunload', beforeUnload);
-    document.addEventListener('click', onClick, true);
-    return () => {
-      window.removeEventListener('beforeunload', beforeUnload);
-      document.removeEventListener('click', onClick, true);
-    };
-  }, [dirty, t]);
+  useUnsavedGuard(dirty);
 
   useEffect(() => {
     let live = true;
