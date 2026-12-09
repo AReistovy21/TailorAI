@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { apiFetch, apiRequest, apiRequestVoid, parseErrorResponse } from '@/lib/http';
 
-export const fileKindSchema = z.enum(['folder', 'md', 'pptx']);
+export const fileKindSchema = z.enum(['folder', 'md', 'pdf']);
 export type FileKind = z.infer<typeof fileKindSchema>;
 
 export const fileReadSchema = z.object({
@@ -52,7 +52,7 @@ export function deleteFile(id: string): Promise<void> {
   return apiRequestVoid(`${BASE}/${id}`, { method: 'DELETE', headers: { Accept: 'application/json' } });
 }
 
-export function uploadPptx(parentId: string | null, file: File): Promise<FileRead> {
+export function uploadPdf(parentId: string | null, file: File): Promise<FileRead> {
   const form = new FormData();
   form.append('file', file);
   if (parentId) form.append('parentId', parentId);
@@ -69,6 +69,12 @@ export async function saveContent(id: string, content: string): Promise<void> {
 
 export async function getText(id: string): Promise<string> {
   return (await apiRequest(`${BASE}/${id}/text`, textSchema, { method: 'GET', headers: { Accept: 'application/json' } })).text;
+}
+
+export async function getBlob(id: string): Promise<Blob> {
+  const response = await apiFetch(`${BASE}/${id}/download`, { method: 'GET' });
+  if (!response.ok) throw await parseErrorResponse(response);
+  return response.blob();
 }
 
 /** Downloads through fetch (cookie + errors handled by the shared client), then triggers a save. */

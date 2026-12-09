@@ -1,5 +1,5 @@
 // Layout in the look of LearnHarness lists and empty states (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness); see NOTICE.md.
-import { File, FileText, Folder, Presentation } from 'lucide-react';
+import { File, FileText, Folder, FileType } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -15,20 +15,20 @@ import {
   getFile,
   listFiles,
   renameFile,
-  uploadPptx,
+  uploadPdf,
   type FileKind,
   type FileRead,
 } from '../api';
 import { fileErrorMessage, formatSize } from '../errors';
+import { pdfUploadProblem } from '../pdf';
 import { FileViewer } from './FileViewer';
 import { MoveDialog } from './MoveDialog';
 
 const PAGE_SIZE = 50;
-const MAX_UPLOAD = 50 * 1024 * 1024;
 
 type Form = { mode: 'folder' | 'doc' } | { mode: 'rename'; entry: FileRead };
 
-const KIND_ICON: Record<FileKind, typeof File> = { folder: Folder, md: FileText, pptx: Presentation };
+const KIND_ICON: Record<FileKind, typeof File> = { folder: Folder, md: FileText, pdf: FileType };
 
 function Breadcrumb({ folderId }: { folderId: string }) {
   const t = useT();
@@ -97,7 +97,7 @@ export function FilesPage() {
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const dateFormatter = new Intl.DateTimeFormat(getLocale(language), { dateStyle: 'medium', timeStyle: 'short' });
-  const kindLabel: Record<FileKind, string> = { folder: t.files.kindFolder, md: t.files.kindMd, pptx: t.files.kindPptx };
+  const kindLabel: Record<FileKind, string> = { folder: t.files.kindFolder, md: t.files.kindMd, pdf: t.files.kindPdf };
 
   const openForm = (next: Form) => {
     setForm(next);
@@ -137,9 +137,9 @@ export function FilesPage() {
   const onPick = async (file: File | undefined) => {
     if (fileInput.current) fileInput.current.value = '';
     if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.pptx')) return setNotice(t.files.uploadWrongType);
-    if (file.size > MAX_UPLOAD) return setNotice(t.files.uploadTooLarge);
-    await run(() => uploadPptx(folderId, file), t.files.actionError);
+    const problem = pdfUploadProblem(file);
+    if (problem) return setNotice(problem === 'type' ? t.files.uploadWrongType : t.files.uploadTooLarge);
+    await run(() => uploadPdf(folderId, file), t.files.actionError);
   };
 
   const confirmDelete = async () => {
@@ -171,12 +171,12 @@ export function FilesPage() {
             <Button variant="outline" size="sm" onClick={() => openForm({ mode: 'folder' })}>{t.files.newFolder}</Button>
             <Button variant="outline" size="sm" onClick={() => openForm({ mode: 'doc' })}>{t.files.newDocument}</Button>
             <Button size="sm" disabled={busy} onClick={() => fileInput.current?.click()}>
-              {busy ? t.files.uploading : t.files.uploadPptx}
+              {busy ? t.files.uploading : t.files.uploadPdf}
             </Button>
             <input
               ref={fileInput}
               type="file"
-              accept=".pptx"
+              accept=".pdf"
               aria-label={t.files.uploadInputLabel}
               tabIndex={-1}
               className="sr-only"

@@ -1951,7 +1951,7 @@ export interface TranslationDictionary {
     totalLabel: string;
     newFolder: string;
     newDocument: string;
-    uploadPptx: string;
+    uploadPdf: string;
     uploadInputLabel: string;
     nameLabel: string;
     create: string;
@@ -1959,7 +1959,7 @@ export interface TranslationDictionary {
     uploading: string;
     kindFolder: string;
     kindMd: string;
-    kindPptx: string;
+    kindPdf: string;
     sizeLabel: string;
     updatedLabel: string;
     open: string;
@@ -1972,6 +1972,23 @@ export interface TranslationDictionary {
     saved: string;
     saveError: string;
     editorLabel: string;
+    modeEdit: string;
+    modeRead: string;
+    pdfLabel: string;
+    slash: {
+      h1: string;
+      h2: string;
+      h3: string;
+      bullet: string;
+      numbered: string;
+      todo: string;
+      table: string;
+      quote: string;
+      code: string;
+      divider: string;
+      math: string;
+      link: string;
+    };
     back: string;
     textHeading: string;
     textEmpty: string;
@@ -1990,7 +2007,7 @@ export interface TranslationDictionary {
       name_taken: string;
       invalid_name: string;
       unsupported_extension: string;
-      invalid_pptx: string;
+      invalid_pdf: string;
       file_too_large: string;
       payload_too_large: string;
       parent_not_folder: string;
@@ -4100,26 +4117,26 @@ export const it: TranslationDictionary = {
   },
   files: {
     heading: 'File',
-    subtitle: 'Cartelle, documenti Markdown e file PowerPoint.',
+    subtitle: 'Cartelle, documenti Markdown e file PDF.',
     rootLabel: 'Tutti i file',
     breadcrumbLabel: 'Percorso della cartella',
     loading: 'Caricamento dei file…',
     loadError: 'Impossibile caricare i file.',
     emptyTitle: 'Questa cartella è vuota',
-    emptyDescription: 'Crea una cartella o un documento, oppure carica un file .pptx.',
+    emptyDescription: 'Crea una cartella o un documento, oppure carica un file .pdf.',
     listLabel: 'Elenco dei file',
     totalLabel: 'Elementi totali',
     newFolder: 'Nuova cartella',
     newDocument: 'Nuovo .md',
-    uploadPptx: 'Carica .pptx',
-    uploadInputLabel: 'File PowerPoint',
+    uploadPdf: 'Carica .pdf',
+    uploadInputLabel: 'File PDF',
     nameLabel: 'Nome',
     create: 'Crea',
     creating: 'Creazione…',
     uploading: 'Caricamento…',
     kindFolder: 'Cartella',
     kindMd: 'Markdown',
-    kindPptx: 'PowerPoint',
+    kindPdf: 'PDF',
     sizeLabel: 'Dimensione',
     updatedLabel: 'Aggiornato',
     open: 'Apri',
@@ -4132,6 +4149,23 @@ export const it: TranslationDictionary = {
     saved: 'Salvato',
     saveError: 'Impossibile salvare il documento.',
     editorLabel: 'Contenuto del documento',
+    modeEdit: 'Modifica',
+    modeRead: 'Lettura',
+    pdfLabel: 'Anteprima PDF',
+    slash: {
+      h1: 'Titolo 1',
+      h2: 'Titolo 2',
+      h3: 'Titolo 3',
+      bullet: 'Elenco puntato',
+      numbered: 'Elenco numerato',
+      todo: 'Da fare',
+      table: 'Tabella',
+      quote: 'Citazione',
+      code: 'Blocco di codice',
+      divider: 'Divisore',
+      math: 'Blocco matematico',
+      link: 'Link',
+    },
     back: "Torna all'elenco",
     textHeading: 'Testo estratto',
     textEmpty: 'Nessun testo trovato in questo file.',
@@ -4144,13 +4178,13 @@ export const it: TranslationDictionary = {
     deleteBody: "L'operazione non si può annullare. Una cartella viene eliminata con tutto il suo contenuto.",
     actionError: 'Azione non riuscita. Riprova.',
     uploadTooLarge: 'Il file supera i 50 MiB.',
-    uploadWrongType: 'Scegli un file .pptx.',
+    uploadWrongType: 'Scegli un file .pdf.',
     errors: {
       file_not_found: 'Elemento non trovato.',
       name_taken: 'Esiste già un elemento con questo nome.',
       invalid_name: 'Questo nome non è valido.',
-      unsupported_extension: 'Sono supportati solo file .md e .pptx.',
-      invalid_pptx: 'Questo non è un file .pptx valido.',
+      unsupported_extension: 'Sono supportati solo file .md e .pdf.',
+      invalid_pdf: 'Questo non è un file .pdf valido.',
       file_too_large: 'Il file supera i 50 MiB.',
       payload_too_large: 'Il file supera i 50 MiB.',
       parent_not_folder: 'La destinazione non è una cartella.',
