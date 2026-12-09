@@ -2,7 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "N24b Google Calendar",
-    "version": "1"
+    "version": "1",
+    "description": "Error codes: calendar_state_invalid, calendar_consent_denied, calendar_token_exchange_failed, calendar_scope_missing, calendar_not_connected, calendar_token_revoked, calendar_api_error"
   },
   "paths": {
     "/api/lab/calendar/status": {

@@ -38,8 +38,8 @@ class DriveApiError(DomainError):
     status = 502
 
 
-def _state_key(state: str) -> str:
-    return f"drive_state:{state}"
+def _state_key(state: str, purpose: str) -> str:
+    return f"{purpose}_state:{state}"
 
 
 def _flow_error(code: str) -> DomainError:
@@ -47,28 +47,37 @@ def _flow_error(code: str) -> DomainError:
 
 
 def start_connect(
-    store: LoginStore, config: DriveConfig, user_id: uuid.UUID
+    store: LoginStore,
+    config: DriveConfig,
+    user_id: uuid.UUID,
+    purpose: str = "drive",
+    scope: str = client.SCOPE,
 ) -> tuple[str, str]:
     """Save a one-use state with the user and the PKCE verifier; the consent URL."""
     state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(64)
     value = json.dumps({"userId": str(user_id), "verifier": verifier})
-    store.set(_state_key(state), value, STATE_TTL_SECONDS)
-    return client.authorization_url(config, state, challenge(verifier)), state
+    store.set(_state_key(state, purpose), value, STATE_TTL_SECONDS)
+    url = client.authorization_url(config, state, challenge(verifier), scope)
+    return url, state
 
 
-def _take_verifier(
-    store: LoginStore, user_id: uuid.UUID, state: str | None, cookie: str | None
+def take_verifier(
+    store: LoginStore,
+    user_id: uuid.UUID,
+    state: str | None,
+    cookie: str | None,
+    purpose: str = "drive",
 ) -> str:
-    invalid = _flow_error("drive_state_invalid")
+    invalid = _flow_error(f"{purpose}_state_invalid")
     if (
         not state
         or not cookie
         or not hmac.compare_digest(state.encode(), cookie.encode())
     ):
         raise invalid
-    raw = store.get(_state_key(state))
+    raw = store.get(_state_key(state, purpose))
     # shortcut: get then delete is not atomic; the cookie ties the state to one browser.
-    store.delete(_state_key(state))
+    store.delete(_state_key(state, purpose))
     saved = json.loads(raw) if raw else None
     if not isinstance(saved, dict) or not isinstance(saved.get("verifier"), str):
         raise invalid
@@ -92,7 +101,7 @@ async def finish_connect(
     cookie_state: str | None,
     provider_error: str | None,
 ) -> None:
-    verifier = _take_verifier(store, user_id, state, cookie_state)
+    verifier = take_verifier(store, user_id, state, cookie_state)
     if provider_error:
         raise _flow_error("drive_consent_denied")
     failed = _flow_error("drive_token_exchange_failed")

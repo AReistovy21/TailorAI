@@ -24,6 +24,8 @@ from app.drive.client import UrllibDriveHttp, build_drive_config
 from app.drive.router import blueprint as drive_blueprint
 from app.exams.router import blueprint as exams_blueprint
 from app.files.router import blueprint as files_blueprint
+from app.gcal.client import build_calendar_config
+from app.gcal.router import blueprint as calendar_blueprint
 from app.graph.router import blueprint as graph_blueprint
 from app.notes.importer.ocr import build_ocr
 from app.search.router import blueprint as search_blueprint
@@ -80,6 +82,7 @@ def create_app(
     )
     app.extensions["data_dir"] = settings.data_dir
     app.extensions["drive_config"] = build_drive_config(settings)
+    app.extensions["calendar_config"] = build_calendar_config(settings)
     app.extensions["drive_http"] = UrllibDriveHttp()
     app.extensions["notes_ocr_factory"] = build_ocr
     app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
@@ -99,6 +102,7 @@ def create_app(
     app.register_blueprint(exams_blueprint)
     app.register_blueprint(files_blueprint)
     app.register_blueprint(drive_blueprint)
+    app.register_blueprint(calendar_blueprint)
     app.register_blueprint(graph_blueprint)
     app.register_blueprint(search_blueprint)
     app.register_blueprint(study_blueprint)

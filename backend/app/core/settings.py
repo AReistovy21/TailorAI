@@ -45,6 +45,10 @@ class Settings:
     google_drive_client_id: str | None = None
     google_drive_client_secret: str | None = field(default=None, repr=False)
     google_drive_redirect_uri: str | None = None
+    # Own client for Google Calendar; falls back to the Drive client when unset.
+    google_calendar_client_id: str | None = None
+    google_calendar_client_secret: str | None = field(default=None, repr=False)
+    google_calendar_redirect_uri: str | None = None
     # Lets users pick their own installed Claude Code CLI as the AI provider. Off by
     # default: on a public server it would spend the server owner's subscription.
     claude_code_enabled: bool = False
@@ -85,6 +89,14 @@ class Settings:
             or os.environ.get("GOOGLE_CLIENT_SECRET")
             or None,
             google_drive_redirect_uri=os.environ.get("GOOGLE_DRIVE_REDIRECT_URI")
+            or None,
+            google_calendar_client_id=os.environ.get("GOOGLE_CALENDAR_CLIENT_ID")
+            or None,
+            google_calendar_client_secret=os.environ.get(
+                "GOOGLE_CALENDAR_CLIENT_SECRET"
+            )
+            or None,
+            google_calendar_redirect_uri=os.environ.get("GOOGLE_CALENDAR_REDIRECT_URI")
             or None,
             github_client_id=os.environ.get("GITHUB_CLIENT_ID") or None,
             github_client_secret=os.environ.get("GITHUB_CLIENT_SECRET") or None,
