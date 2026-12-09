@@ -231,7 +231,7 @@
     },
     "/api/lab/files/upload": {
       "post": {
-        "summary": "Upload a .pptx (max 50 MiB, zip magic checked, slide text extracted)",
+        "summary": "Upload a .pdf (max 50 MiB, %PDF- magic checked, text layer extracted; empty text without one)",
         "security": [
           {
             "sessionCookie": []
@@ -312,7 +312,7 @@
             }
           },
           "422": {
-            "description": "invalid_name, unsupported_extension, invalid_pptx, file_too_large, missing_file",
+            "description": "invalid_name, unsupported_extension, invalid_pdf, file_too_large, missing_file",
             "content": {
               "application/json": {
                 "schema": {
@@ -716,7 +716,7 @@
     },
     "/api/lab/files/{entryId}/text": {
       "get": {
-        "summary": "Slide text extracted from a .pptx",
+        "summary": "Text layer extracted from a PDF",
         "security": [
           {
             "sessionCookie": []
@@ -793,6 +793,12 @@
           "200": {
             "description": "The bytes",
             "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
               "application/octet-stream": {
                 "schema": {
                   "type": "string",
@@ -894,7 +900,7 @@
             "enum": [
               "folder",
               "md",
-              "pptx"
+              "pdf"
             ]
           },
           "size": {

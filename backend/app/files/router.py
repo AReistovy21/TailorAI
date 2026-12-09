@@ -24,8 +24,8 @@ from app.files.schemas import (
 
 blueprint = Blueprint("files", __name__, url_prefix="/api/lab/files")
 
-# The app-wide body cap is 25 MiB; a .pptx may be bigger.
-_UPLOAD_BODY_LIMIT = service.MAX_PPTX_BYTES + 1024 * 1024
+# The app-wide body cap is 25 MiB; a PDF may be bigger.
+_UPLOAD_BODY_LIMIT = service.MAX_PDF_BYTES + 1024 * 1024
 
 
 def _json(model: ApiModel, status: int = 200) -> tuple[Response, int]:
@@ -88,7 +88,7 @@ async def create_document() -> tuple[Response, int]:
 
 @blueprint.post("/upload")
 @require_login
-async def upload_pptx() -> tuple[Response, int]:
+async def upload_pdf() -> tuple[Response, int]:
     request.max_content_length = _UPLOAD_BODY_LIMIT
     upload = request.files.get("file")
     if upload is None:
@@ -97,7 +97,7 @@ async def upload_pptx() -> tuple[Response, int]:
     parent_id = parse_uuid(raw_parent, "parentId") if raw_parent else None
     name = PurePosixPath((upload.filename or "").replace("\\", "/")).name
     async with get_core_session() as session:
-        entry = await service.save_pptx(
+        entry = await service.save_pdf(
             session,
             current_user().user_id,
             _data_dir(),
@@ -204,5 +204,7 @@ async def download(entry_id: str) -> Response:
         path,
         as_attachment=True,
         download_name=entry.name,
-        mimetype="application/octet-stream",
+        mimetype="application/pdf"
+        if entry.kind == "pdf"
+        else "application/octet-stream",
     )

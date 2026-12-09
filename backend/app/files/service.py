@@ -13,12 +13,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.files.models import FileEntry
 from app.files.paths import safe_path, validate_name
-from app.files.pptx import extract_pptx_text
+from app.notes.importer.extract import extract_pdf_text
 
 MAX_MD_BYTES = 2 * 1024 * 1024
-MAX_PPTX_BYTES = 50 * 1024 * 1024
-_ZIP_MAGIC = b"PK\x03\x04"
-_KINDS = {".md": "md", ".pptx": "pptx"}
+MAX_PDF_BYTES = 50 * 1024 * 1024
+_PDF_MAGIC = b"%PDF-"
+_KINDS = {".md": "md", ".pdf": "pdf"}
 
 
 def user_root(data_dir: Path, user_id: uuid.UUID) -> Path:
@@ -31,7 +31,7 @@ def _kind_for(name: str) -> str:
     kind = _KINDS.get(Path(name).suffix.lower())
     if kind is None:
         raise UnprocessableError(
-            "unsupported_extension", "Only .md and .pptx files are allowed"
+            "unsupported_extension", "Only .md and .pdf files are allowed"
         )
     return kind
 
@@ -224,25 +224,32 @@ async def write_md(
 
 
 def _stream_to(tmp: Path, stream: BinaryIO) -> tuple[int, str]:
-    """Copy to `tmp` in chunks, checking the zip magic and the size cap."""
+    """Copy to `tmp` in chunks, checking the PDF magic and the size cap."""
     digest, size = hashlib.sha256(), 0
     with tmp.open("wb") as out:
         while chunk := stream.read(1024 * 1024):
-            if size == 0 and not chunk.startswith(_ZIP_MAGIC):
-                raise UnprocessableError("invalid_pptx", "The file is not a .pptx")
+            if size == 0 and not chunk.startswith(_PDF_MAGIC):
+                raise UnprocessableError("invalid_pdf", "The file is not a PDF")
             size += len(chunk)
-            if size > MAX_PPTX_BYTES:
-                raise UnprocessableError(
-                    "file_too_large", "A .pptx is limited to 50 MiB"
-                )
+            if size > MAX_PDF_BYTES:
+                raise UnprocessableError("file_too_large", "A PDF is limited to 50 MiB")
             digest.update(chunk)
             out.write(chunk)
     if size == 0:
-        raise UnprocessableError("invalid_pptx", "The file is empty")
+        raise UnprocessableError("invalid_pdf", "The file is empty")
     return size, digest.hexdigest()
 
 
-async def save_pptx(
+def _pdf_text(path: Path) -> str:
+    try:
+        return extract_pdf_text(path.read_bytes())
+    except UnprocessableError as error:
+        raise UnprocessableError(
+            "invalid_pdf", "The file is not a valid PDF"
+        ) from error
+
+
+async def save_pdf(
     session: AsyncSession,
     user_id: uuid.UUID,
     data_dir: Path,
@@ -251,8 +258,8 @@ async def save_pptx(
     stream: BinaryIO,
 ) -> FileEntry:
     validate_name(name)
-    if _kind_for(name) != "pptx":
-        raise UnprocessableError("unsupported_extension", "Uploads must end in .pptx")
+    if _kind_for(name) != "pdf":
+        raise UnprocessableError("unsupported_extension", "Uploads must end in .pdf")
     parent = await _folder(session, user_id, parent_id)
     rel = _join(parent, name)
     await _check_free(session, user_id, rel)
@@ -265,10 +272,10 @@ async def save_pptx(
             parent_id=parent_id,
             name=name,
             rel_path=rel,
-            kind="pptx",
+            kind="pdf",
             size=size,
             sha256=sha,
-            extracted_text=extract_pptx_text(tmp),
+            doc_text=_pdf_text(tmp),
         )
         session.add(entry)
         await session.flush()
@@ -289,8 +296,8 @@ async def save_pptx(
 async def read_text(
     session: AsyncSession, user_id: uuid.UUID, entry_id: uuid.UUID
 ) -> str:
-    entry = await _file_of_kind(session, user_id, entry_id, "pptx")
-    return entry.extracted_text or ""
+    entry = await _file_of_kind(session, user_id, entry_id, "pdf")
+    return entry.doc_text or ""
 
 
 async def file_path(
