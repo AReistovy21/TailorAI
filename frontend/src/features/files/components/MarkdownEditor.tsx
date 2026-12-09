@@ -61,7 +61,12 @@ export function MarkdownEditor({ initial, ariaLabel, slashLabels, mermaidError, 
       const md = await cb.current.onImage(file);
       if (md === null) return;
       const pos = Math.min(at, view.state.doc.length);
-      view.dispatch({ changes: { from: pos, insert: md }, selection: { anchor: pos + md.length } });
+      // An image goes on its own line, so it never glues itself to a fence or a sentence.
+      const line = view.state.doc.lineAt(pos);
+      const text = (line.text.trim() ? '
+' : '') + md + '
+';
+      view.dispatch({ changes: { from: pos, insert: text }, selection: { anchor: pos + text.length } });
     };
     const view = new EditorView({
       parent: host.current,
