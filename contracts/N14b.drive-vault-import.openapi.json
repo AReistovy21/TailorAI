@@ -1,0 +1,220 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "N14b vault import from Google Drive",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/lab/drive/vault-import": {
+      "post": {
+        "summary": "Import a Drive folder as an Obsidian vault (md, pdf, images, .handwriting ink); same result as /api/lab/files/vault-import",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "folderId"
+                ],
+                "properties": {
+                  "folderId": {
+                    "type": "string",
+                    "description": "Drive id of the vault folder"
+                  },
+                  "parentId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Folder of the app to import into; root if missing"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaultResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "file_not_found (parentId) or Drive folder not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "drive_not_connected, drive_token_revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_drive_id, not_a_folder, too_many_files, file_too_large, parent_not_folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "drive_api_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "session"
+      }
+    },
+    "schemas": {
+      "DomainError": {
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "VaultNote": {
+        "type": "object",
+        "required": [
+          "path",
+          "id",
+          "kind",
+          "ink"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "folder",
+              "md",
+              "pdf",
+              "image"
+            ]
+          },
+          "ink": {
+            "type": "string",
+            "enum": [
+              "ocr_done",
+              "no_ink",
+              "ocr_unavailable",
+              "ink_failed",
+              "ocr_failed"
+            ]
+          }
+        }
+      },
+      "VaultSkipped": {
+        "type": "object",
+        "required": [
+          "path",
+          "reason"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "hidden_folder, hidden_file, unsupported_kind, name_taken, file_not_text, orphan_ink, or an error code of the files service"
+          }
+        }
+      },
+      "VaultResult": {
+        "type": "object",
+        "required": [
+          "folders",
+          "notes",
+          "skipped"
+        ],
+        "properties": {
+          "folders": {
+            "type": "integer"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VaultNote"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VaultSkipped"
+            }
+          }
+        }
+      }
+    }
+  }
+}

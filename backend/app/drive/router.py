@@ -15,9 +15,17 @@ from app.core.provider_credentials.service import require_cipher
 from app.core.schemas import ApiModel, parse
 from app.db.core import get_core_session
 from app.drive import live, service
+from app.drive import vault as drive_vault
 from app.drive.client import DriveConfig, DriveHttp
-from app.drive.schemas import AuthUrl, DriveTextSave, FolderPick, JobRef
+from app.drive.schemas import (
+    AuthUrl,
+    DriveTextSave,
+    FolderPick,
+    JobRef,
+    VaultImportBody,
+)
 from app.drive.sync import make_handler
+from app.files import vault
 
 blueprint = Blueprint("drive", __name__, url_prefix="/api/lab/drive")
 
@@ -269,3 +277,23 @@ async def save_text(drive_id: str) -> tuple[Response, int]:
             data.base_version,
         )
     return _json(saved)
+
+
+@blueprint.post("/vault-import")
+@require_login
+async def vault_import() -> tuple[Response, int]:
+    config = _config()
+    data = parse(VaultImportBody, request.get_json(silent=True), "body")
+    user_id = current_user().user_id
+    async with get_core_session() as session:
+        await vault.check_parent(session, user_id, data.parent_id)
+        read = await drive_vault.read_folder(
+            session, _cipher(), config, _http(), user_id, data.folder_id
+        )
+        ocr = await vault.user_ocr(session, current_app.extensions["notes_ocr_factory"])
+        result = await vault.import_vault(
+            session, user_id, _data_dir(), data.parent_id, read.files, ocr
+        )
+    # the Drive skips come first: they happened first
+    result = result.model_copy(update={"skipped": [*read.skipped, *result.skipped]})
+    return _json(result, 201)

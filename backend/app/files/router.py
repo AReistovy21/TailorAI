@@ -5,7 +5,6 @@ from typing import BinaryIO, cast
 
 from flask import Blueprint, Response, current_app, request, send_file
 
-from app.core.ai_settings.deps import user_ocr_ai
 from app.core.auth.guard import current_user, require_login
 from app.core.errors import UnprocessableError
 from app.core.schemas import ApiModel, PageQuery, parse, parse_query, parse_uuid
@@ -23,7 +22,6 @@ from app.files.schemas import (
     TextBody,
     VaultResult,
 )
-from app.notes.importer.ocr import guarded
 
 blueprint = Blueprint("files", __name__, url_prefix="/api/lab/files")
 
@@ -155,11 +153,7 @@ async def import_vault() -> tuple[Response, int]:
     raw_parent = request.form.get("parentId")
     parent_id = parse_uuid(raw_parent, "parentId") if raw_parent else None
     async with get_core_session() as session:
-        ai = await user_ocr_ai(session)
-        ocr = None
-        if ai is not None:
-            factory = current_app.extensions["notes_ocr_factory"]
-            ocr = guarded(factory(ai.provider, ai.model, ai.key))
+        ocr = await vault.user_ocr(session, current_app.extensions["notes_ocr_factory"])
         result: VaultResult = await vault.import_vault(
             session, current_user().user_id, _data_dir(), parent_id, files, ocr
         )
