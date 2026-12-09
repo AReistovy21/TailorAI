@@ -4,6 +4,7 @@ import hashlib
 import os
 import shutil
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import BinaryIO
 
@@ -18,7 +19,15 @@ from app.notes.importer.extract import extract_pdf_text
 MAX_MD_BYTES = 2 * 1024 * 1024
 MAX_PDF_BYTES = 50 * 1024 * 1024
 _PDF_MAGIC = b"%PDF-"
-_KINDS = {".md": "md", ".pdf": "pdf"}
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+IMAGE_MIMES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+}
+_KINDS = {".md": "md", ".pdf": "pdf"} | dict.fromkeys(IMAGE_MIMES, "image")
 
 
 def user_root(data_dir: Path, user_id: uuid.UUID) -> Path:
@@ -31,9 +40,14 @@ def _kind_for(name: str) -> str:
     kind = _KINDS.get(Path(name).suffix.lower())
     if kind is None:
         raise UnprocessableError(
-            "unsupported_extension", "Only .md and .pdf files are allowed"
+            "unsupported_extension",
+            "Only .md, .pdf and png, jpg, gif, webp files are allowed",
         )
     return kind
+
+
+def _mime_of(name: str) -> str | None:
+    return IMAGE_MIMES.get(Path(name).suffix.lower())
 
 
 def _join(parent: FileEntry | None, name: str) -> str:
@@ -223,20 +237,40 @@ async def write_md(
     return entry
 
 
-def _stream_to(tmp: Path, stream: BinaryIO) -> tuple[int, str]:
-    """Copy to `tmp` in chunks, checking the PDF magic and the size cap."""
+def _sniff_image(head: bytes) -> str | None:
+    """Real image mimetype from the magic bytes (SVG is not accepted)."""
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def _stream_to(
+    tmp: Path,
+    stream: BinaryIO,
+    cap: int,
+    first_chunk_ok: Callable[[bytes], bool],
+    invalid: UnprocessableError,
+    too_large: UnprocessableError,
+) -> tuple[int, str]:
+    """Copy to `tmp` in chunks, checking the magic bytes and the size cap."""
     digest, size = hashlib.sha256(), 0
     with tmp.open("wb") as out:
         while chunk := stream.read(1024 * 1024):
-            if size == 0 and not chunk.startswith(_PDF_MAGIC):
-                raise UnprocessableError("invalid_pdf", "The file is not a PDF")
+            if size == 0 and not first_chunk_ok(chunk):
+                raise invalid
             size += len(chunk)
-            if size > MAX_PDF_BYTES:
-                raise UnprocessableError("file_too_large", "A PDF is limited to 50 MiB")
+            if size > cap:
+                raise too_large
             digest.update(chunk)
             out.write(chunk)
     if size == 0:
-        raise UnprocessableError("invalid_pdf", "The file is empty")
+        raise invalid
     return size, digest.hexdigest()
 
 
@@ -249,33 +283,61 @@ def _pdf_text(path: Path) -> str:
         ) from error
 
 
-async def save_pdf(
+async def _free_name(
+    session: AsyncSession, user_id: uuid.UUID, parent: FileEntry | None, name: str
+) -> str:
+    """`name`, or `stem-1.ext`, `stem-2.ext`... when it is taken."""
+    path = Path(name)
+    candidate, n = name, 0
+    while await session.scalar(
+        select(FileEntry.id).where(
+            FileEntry.user_id == user_id,
+            FileEntry.rel_path == _join(parent, candidate),
+        )
+    ):
+        n += 1
+        candidate = f"{path.stem}-{n}{path.suffix}"
+    return candidate
+
+
+async def _save_upload(
     session: AsyncSession,
     user_id: uuid.UUID,
     data_dir: Path,
     parent_id: uuid.UUID | None,
     name: str,
     stream: BinaryIO,
+    kind: str,
+    cap: int,
+    first_chunk_ok: Callable[[bytes], bool],
+    invalid: UnprocessableError,
+    too_large: UnprocessableError,
+    text_of: Callable[[Path], str | None],
+    rename_if_taken: bool = False,
 ) -> FileEntry:
     validate_name(name)
-    if _kind_for(name) != "pdf":
-        raise UnprocessableError("unsupported_extension", "Uploads must end in .pdf")
+    if _kind_for(name) != kind:
+        raise UnprocessableError(
+            "unsupported_extension", f"This upload is not a {kind} file name"
+        )
     parent = await _folder(session, user_id, parent_id)
+    if rename_if_taken:
+        name = await _free_name(session, user_id, parent, name)
     rel = _join(parent, name)
     await _check_free(session, user_id, rel)
     dest = safe_path(user_root(data_dir, user_id), rel)
     tmp = dest.parent / f".upload-{uuid.uuid4().hex}.tmp"
     try:
-        size, sha = _stream_to(tmp, stream)
+        size, sha = _stream_to(tmp, stream, cap, first_chunk_ok, invalid, too_large)
         entry = FileEntry(
             user_id=user_id,
             parent_id=parent_id,
             name=name,
             rel_path=rel,
-            kind="pdf",
+            kind=kind,
             size=size,
             sha256=sha,
-            doc_text=_pdf_text(tmp),
+            doc_text=text_of(tmp),
         )
         session.add(entry)
         await session.flush()
@@ -291,6 +353,56 @@ async def save_pdf(
     await session.commit()
     await session.refresh(entry)
     return entry
+
+
+async def save_pdf(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data_dir: Path,
+    parent_id: uuid.UUID | None,
+    name: str,
+    stream: BinaryIO,
+) -> FileEntry:
+    return await _save_upload(
+        session,
+        user_id,
+        data_dir,
+        parent_id,
+        name,
+        stream,
+        "pdf",
+        MAX_PDF_BYTES,
+        lambda head: head.startswith(_PDF_MAGIC),
+        UnprocessableError("invalid_pdf", "The file is not a PDF"),
+        UnprocessableError("file_too_large", "A PDF is limited to 50 MiB"),
+        _pdf_text,
+    )
+
+
+async def save_image(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data_dir: Path,
+    parent_id: uuid.UUID | None,
+    name: str,
+    stream: BinaryIO,
+) -> FileEntry:
+    expected = _mime_of(name)
+    return await _save_upload(
+        session,
+        user_id,
+        data_dir,
+        parent_id,
+        name,
+        stream,
+        "image",
+        MAX_IMAGE_BYTES,
+        lambda head: _sniff_image(head) == expected,
+        UnprocessableError("invalid_image", "The file is not a valid image"),
+        UnprocessableError("file_too_large", "An image is limited to 10 MiB"),
+        lambda _path: None,
+        rename_if_taken=True,
+    )
 
 
 async def read_text(
@@ -357,7 +469,10 @@ async def rename(
 ) -> FileEntry:
     validate_name(name)
     entry = await get_entry(session, user_id, entry_id)
-    if entry.kind != "folder" and _kind_for(name) != entry.kind:
+    if entry.kind != "folder" and (
+        _kind_for(name) != entry.kind
+        or (entry.kind == "image" and _mime_of(name) != _mime_of(entry.name))
+    ):  # an image keeps its real format: the inline mimetype comes from the name
         raise UnprocessableError("unsupported_extension", "Keep the file extension")
     parent = await _folder(session, user_id, entry.parent_id)
     return await _relocate(session, user_id, data_dir, entry, parent, name)

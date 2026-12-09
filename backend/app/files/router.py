@@ -108,6 +108,27 @@ async def upload_pdf() -> tuple[Response, int]:
     return _read(entry, 201)
 
 
+@blueprint.post("/images")
+@require_login
+async def upload_image() -> tuple[Response, int]:
+    upload = request.files.get("file")
+    if upload is None:
+        raise UnprocessableError("missing_file", "Send the file in the 'file' field")
+    raw_parent = request.form.get("parentId")
+    parent_id = parse_uuid(raw_parent, "parentId") if raw_parent else None
+    name = PurePosixPath((upload.filename or "").replace("\\", "/")).name
+    async with get_core_session() as session:
+        entry = await service.save_image(
+            session,
+            current_user().user_id,
+            _data_dir(),
+            parent_id,
+            name,
+            cast(BinaryIO, upload.stream),
+        )
+    return _read(entry, 201)
+
+
 @blueprint.get("/<entry_id>")
 @require_login
 async def get_entry(entry_id: str) -> tuple[Response, int]:
@@ -200,6 +221,19 @@ async def download(entry_id: str) -> Response:
         entry, path = await service.file_path(
             session, current_user().user_id, _data_dir(), parse_uuid(entry_id, "id")
         )
+    if entry.kind == "image":
+        mimetype = service.IMAGE_MIMES[Path(entry.name).suffix.lower()]
+        inline = request.args.get("inline") == "1"
+        response = send_file(
+            path,
+            as_attachment=not inline,
+            download_name=entry.name,
+            mimetype=mimetype,
+        )
+        if inline:  # the browser must never run it as a page
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+        return response
     return send_file(
         path,
         as_attachment=True,

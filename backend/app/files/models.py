@@ -25,7 +25,7 @@ class FileEntry(Timestamps, CoreBase):
     name: Mapped[str] = mapped_column(String(100))
     # Posix path under the user's root, e.g. "Course/week1.md".
     rel_path: Mapped[str] = mapped_column(String(2000))
-    # folder, md or pdf.
+    # folder, md, pdf or image.
     kind: Mapped[str] = mapped_column(String(10))
     size: Mapped[int | None] = mapped_column(BigInteger, default=None)
     sha256: Mapped[str | None] = mapped_column(String(64), default=None)
