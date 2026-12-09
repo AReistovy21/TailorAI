@@ -2228,6 +2228,7 @@ export interface TranslationDictionary {
     menuButton: string;
     menuLabel: string;
     moveTo: string;
+    visibility: { hide: string; show: string; inherited: string; hint: string; count: string };
     sync: { running: string; done: string; failed: string };
     dnd: { self: string; descendant: string; same: string; skipped: string };
     subtitle: string;
@@ -4779,6 +4780,7 @@ export const it: TranslationDictionary = {
     refresh: 'Aggiorna',
     menuButton: 'Azioni',
     menuLabel: 'Azioni sui file',
+    visibility: { hide: 'Nascondi', show: 'Mostra', inherited: 'nascosta dalla cartella', hint: 'Gli elementi nascosti non sono visti da tutor, grafo, esami, flashcard e ricerca.', count: 'nascosti' },
     moveTo: 'Sposta in...',
     sync: { running: 'Sincronizzazione con Drive…', done: 'Sincronizzazione completata.', failed: 'Sincronizzazione non riuscita.' },
     dnd: {

@@ -2317,6 +2317,7 @@ export const en: TranslationDictionary = {
     refresh: 'Refresh',
     menuButton: 'Actions',
     menuLabel: 'File actions',
+    visibility: { hide: 'Hide', show: 'Show', inherited: 'hidden by the folder', hint: 'Hidden items are not seen by the tutor, graph, exams, flashcards or search.', count: 'hidden' },
     moveTo: 'Move to...',
     sync: { running: 'Syncing with Drive…', done: 'Sync finished.', failed: 'Sync failed.' },
     dnd: {
