@@ -6,7 +6,7 @@ from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator
 
 from flask import Blueprint, Response, current_app, request, stream_with_context
 
-from app.core.ai_settings.deps import user_ai
+from app.core.ai_settings.deps import user_ai, user_ai_choice
 from app.core.auth.guard import current_user, require_login
 from app.core.schemas import PageQuery, parse, parse_query, parse_uuid
 from app.db.core import get_core_session
@@ -20,6 +20,7 @@ from app.tutor.schemas import (
     CitationRead,
     MessageCreate,
     MessageRead,
+    QuestionRead,
 )
 
 blueprint = Blueprint("tutor", __name__, url_prefix="/api/lab/tutor")
@@ -71,6 +72,9 @@ async def get_chat(chatId: str) -> tuple[Response, int]:  # noqa: N803  # matche
             citations=[
                 CitationRead.model_validate(c) for c in r.data.get("citations", [])
             ],
+            question=QuestionRead.model_validate(r.data["question"])
+            if "question" in r.data
+            else None,
             created_at=r.created_at,
         )
         for r in rows
@@ -100,14 +104,21 @@ async def send_message(chatId: str) -> Response:  # noqa: N803  # matches the co
     user_id = current_user().user_id
     async with get_core_session() as session:
         await service.get_chat(session, user_id, chat_id)
-        ai = await user_ai(session)
+        ai = (
+            await user_ai_choice(session, data.model.provider, data.model.model)
+            if data.model
+            else await user_ai(session)
+        )
         factory: Callable[[str, str, str | None], ChatModel] = current_app.extensions[
             "tutor_model_factory"
         ]
         model = factory(ai.provider, ai.model, ai.key)
-        await service.add_messages(
-            session, user_id, chat_id, [("user", data.content, {})]
-        )
+        if data.answer:
+            await service.answer_question(session, user_id, chat_id, data.answer)
+        else:
+            await service.add_messages(
+                session, user_id, chat_id, [("user", data.content or "", {})]
+            )
         messages = service.history(await service.list_messages(session, chat_id))
     events = turn.run_turn(model, user_id, chat_id, messages)
     return Response(

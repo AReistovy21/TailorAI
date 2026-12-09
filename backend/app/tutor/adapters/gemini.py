@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator
 from typing import Any
 
-from app.tutor.model import TextDelta, ToolCall
+from app.tutor.model import TextDelta, ToolCall, Usage
 
 
 def to_gemini(messages: list[dict[str, Any]]) -> list[Any]:
@@ -42,7 +42,7 @@ class GeminiModel:
 
     async def stream(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
-    ) -> AsyncIterator[TextDelta | ToolCall]:
+    ) -> AsyncIterator[TextDelta | ToolCall | Usage]:
         from google import genai
         from google.genai import types
 
@@ -66,7 +66,9 @@ class GeminiModel:
             model=self._model, contents=to_gemini(messages), config=config
         )
         n = 0
+        usage = None
         async for chunk in stream:
+            usage = chunk.usage_metadata or usage  # the last chunk holds the totals
             for part in (
                 (chunk.candidates[0].content.parts or [])
                 if chunk.candidates and chunk.candidates[0].content
@@ -80,3 +82,7 @@ class GeminiModel:
                     yield ToolCall(
                         call.id or f"gemini-{n}", call.name or "", dict(call.args or {})
                     )
+        if usage:
+            yield Usage(
+                usage.prompt_token_count or 0, usage.candidates_token_count or 0
+            )

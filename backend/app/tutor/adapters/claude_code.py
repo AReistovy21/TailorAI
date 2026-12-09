@@ -12,13 +12,14 @@ from pathlib import Path
 from typing import Any
 
 from app.core import claude_cli
-from app.tutor.model import TextDelta, ToolCall
+from app.tutor.model import TextDelta, ToolCall, Usage
 
 MARK = "TOOL_CALL"
 TOOL_RULES = (
     "You have these tools, and you must use them instead of saying you cannot. "
-    "To use one, your whole answer must be exactly one line, "
-    f'`{MARK} {{"name": "<tool>", "args": {{...}}}}`, with no other text. '
+    "You may write normal text first; to use a tool, put as the LAST line of your "
+    f'answer exactly `{MARK} {{"name": "<tool>", "args": {{...}}}}` '
+    "and nothing after it. "
     "You then receive the result in a message and continue. "
     "When no tool is needed, answer normally.\nTools (JSON):\n"
 )
@@ -70,16 +71,57 @@ def _delta(line: str) -> str | None:
     return None
 
 
+def _usage(line: str) -> Usage | None:
+    """The token counts of the final `result` event, when the CLI reports them."""
+    if '"result"' not in line:
+        return None
+    try:
+        event = json.loads(line)
+    except ValueError:
+        return None
+    used = event.get("usage") if event.get("type") == "result" else None
+    if not isinstance(used, dict):
+        return None
+    return Usage(int(used.get("input_tokens", 0)), int(used.get("output_tokens", 0)))
+
+
+class _LineGate:
+    """Streams text, but a line that starts with MARK is held back as a tool call."""
+
+    def __init__(self) -> None:
+        self.head: str | None = ""  # the start of the current line, while undecided
+        self.call: str | None = None
+
+    def feed(self, piece: str) -> str:
+        out: list[str] = []
+        for i, ch in enumerate(piece):
+            if self.call is not None:
+                self.call += piece[i:]
+                break
+            if self.head is None:
+                out.append(ch)
+                self.head = "" if ch == "\n" else None
+                continue
+            self.head += ch
+            if self.head.startswith(MARK):
+                self.call, self.head = self.head, None
+            elif not MARK.startswith(self.head):
+                out.append(self.head)
+                self.head = "" if self.head.endswith("\n") else None
+        return "".join(out)
+
+
 class ClaudeCodeModel:
     def __init__(self, model: str, command: Sequence[str] | None = None) -> None:
         self._model, self._command = model, command
 
     async def stream(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
-    ) -> AsyncIterator[TextDelta | ToolCall]:
+    ) -> AsyncIterator[TextDelta | ToolCall | Usage]:
         if tools:
             system += "\n\n" + TOOL_RULES + json.dumps(tools)
-        buffer, mode = "", "undecided"  # undecided -> text | call
+        gate = _LineGate()
+        used: Usage | None = None
         with (
             tempfile.TemporaryDirectory() as empty,
             tempfile.TemporaryDirectory() as aside,
@@ -103,23 +145,16 @@ class ClaudeCodeModel:
             async for line in claude_cli.run(
                 args, render(messages, tools), Path(empty), self._command
             ):
+                used = _usage(line) or used
                 piece = _delta(line)
                 if not piece:
                     continue
-                if mode == "text":
-                    yield TextDelta(piece)
-                    continue
-                buffer += piece
-                head = buffer.lstrip()
-                if mode == "undecided" and tools and MARK.startswith(head[: len(MARK)]):
-                    if head.startswith(MARK):
-                        mode = "call"
-                    continue
-                if mode == "undecided":
-                    mode = "text"
-                    yield TextDelta(buffer)
-        if mode == "call":
-            call = parse_call(buffer, tools)
-            yield call or TextDelta(buffer)
-        elif mode == "undecided" and buffer:
-            yield TextDelta(buffer)
+                text = gate.feed(piece) if tools else piece
+                if text:
+                    yield TextDelta(text)
+        if gate.call is not None:
+            yield parse_call(gate.call, tools) or TextDelta(gate.call)
+        elif gate.head:
+            yield TextDelta(gate.head)
+        if used:
+            yield used
