@@ -415,7 +415,7 @@ export function AiSettingsSection() {
                   }}
                 >
                   <option value="same_as_tutor">{t.settings.ai.ocrSameAsTutor}</option>
-                  {AI_PROVIDERS.filter((p) => p !== 'agy_gemini').map((p) => (
+                  {AI_PROVIDERS.map((p) => (
                     <option key={p} value={p}>
                       {t.settings.ai.providers[p]}
                     </option>

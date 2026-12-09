@@ -5,11 +5,12 @@ from typing import BinaryIO, cast
 
 from flask import Blueprint, Response, current_app, request, send_file
 
+from app.core.ai_settings.deps import user_ocr_ai
 from app.core.auth.guard import current_user, require_login
 from app.core.errors import UnprocessableError
 from app.core.schemas import ApiModel, PageQuery, parse, parse_query, parse_uuid
 from app.db.core import get_core_session
-from app.files import service
+from app.files import service, vault
 from app.files.models import FileEntry
 from app.files.schemas import (
     ContentBody,
@@ -20,7 +21,9 @@ from app.files.schemas import (
     MoveBody,
     RenameBody,
     TextBody,
+    VaultResult,
 )
+from app.notes.importer.ocr import guarded
 
 blueprint = Blueprint("files", __name__, url_prefix="/api/lab/files")
 
@@ -127,6 +130,40 @@ async def upload_image() -> tuple[Response, int]:
             cast(BinaryIO, upload.stream),
         )
     return _read(entry, 201)
+
+
+def _read_vault_files() -> list[tuple[PurePosixPath, bytes]]:
+    uploads = request.files.getlist("files")
+    paths = vault.check_paths(request.form.getlist("paths"))
+    if len(uploads) != len(paths):
+        raise UnprocessableError("paths_mismatch", "Send one path for each file")
+    files, total = [], 0
+    for upload, path in zip(uploads, paths, strict=True):
+        data = upload.stream.read(vault.MAX_FILE_BYTES + 1)
+        total += len(data)
+        if len(data) > vault.MAX_FILE_BYTES or total > vault.MAX_TOTAL_BYTES:
+            raise UnprocessableError("file_too_large", "A file or the vault is too big")
+        files.append((path, data))
+    return files
+
+
+@blueprint.post("/vault-import")
+@require_login
+async def import_vault() -> tuple[Response, int]:
+    request.max_content_length = vault.MAX_TOTAL_BYTES + 1024 * 1024
+    files = _read_vault_files()
+    raw_parent = request.form.get("parentId")
+    parent_id = parse_uuid(raw_parent, "parentId") if raw_parent else None
+    async with get_core_session() as session:
+        ai = await user_ocr_ai(session)
+        ocr = None
+        if ai is not None:
+            factory = current_app.extensions["notes_ocr_factory"]
+            ocr = guarded(factory(ai.provider, ai.model, ai.key))
+        result: VaultResult = await vault.import_vault(
+            session, current_user().user_id, _data_dir(), parent_id, files, ocr
+        )
+    return _json(result, 201)
 
 
 @blueprint.get("/<entry_id>")

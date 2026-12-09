@@ -56,9 +56,14 @@ class GeminiOcr:
         from google import genai
         from google.genai import types
 
+        content = types.Content(
+            parts=[
+                types.Part.from_bytes(data=data, mime_type=mime),
+                types.Part.from_text(text=PROMPT),
+            ]
+        )
         reply = await genai.Client(api_key=self._key).aio.models.generate_content(
-            model=self._model,
-            contents=[types.Part.from_bytes(data=data, mime_type=mime), PROMPT],
+            model=self._model, contents=content
         )
         return reply.text or ""
 
