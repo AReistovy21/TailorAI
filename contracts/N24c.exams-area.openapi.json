@@ -1,0 +1,123 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "N24c exams by area",
+    "version": "1.0.0",
+    "description": "Additions to the exams API (see N24-spec/N24c-spec)."
+  },
+  "paths": {
+    "/api/lab/exams": {
+      "get": {
+        "summary": "List exams; optional filter by area",
+        "parameters": [
+          {
+            "name": "areaFolderId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "422": {
+            "description": "malformed areaFolderId"
+          }
+        }
+      },
+      "post": {
+        "summary": "Generate an exam from material, with optional past exams as mould",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExamCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "404": {
+            "description": "file_not_found (noteIds, styleIds, areaFolderId)"
+          },
+          "409": {
+            "description": "ai_not_configured"
+          },
+          "422": {
+            "description": "no_sources"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ExamCreate": {
+        "type": "object",
+        "required": [
+          "noteIds"
+        ],
+        "properties": {
+          "noteIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Material: files or folders"
+          },
+          "styleIds": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Past exams used as mould (files or folders)"
+          },
+          "areaFolderId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "questionCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 8
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "multiple_choice",
+                "open"
+              ]
+            }
+          }
+        }
+      },
+      "ExamRead": {
+        "type": "object",
+        "properties": {
+          "areaFolderId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "description": "New field only; the rest is unchanged"
+      }
+    }
+  }
+}

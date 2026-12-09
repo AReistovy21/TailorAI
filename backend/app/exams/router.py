@@ -1,5 +1,6 @@
 """HTTP routes of the exams."""
 
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 
@@ -21,6 +22,11 @@ from app.exams.schemas import (
     QuestionRead,
 )
 from app.tutor.model import ChatModel
+
+
+class ExamListQuery(PageQuery):
+    area_folder_id: uuid.UUID | None = None
+
 
 blueprint = Blueprint("exams", __name__, url_prefix="/api/lab/exams")
 
@@ -85,10 +91,14 @@ async def create_exam() -> tuple[Response, int]:
 @blueprint.get("")
 @require_login
 async def list_exams() -> tuple[Response, int]:
-    page = parse_query(PageQuery, request.args)
+    page = parse_query(ExamListQuery, request.args)
     async with get_core_session() as session:
         exams, total = await service.list_exams(
-            session, current_user().user_id, page.limit, page.offset
+            session,
+            current_user().user_id,
+            page.limit,
+            page.offset,
+            page.area_folder_id,
         )
     return _json(
         ExamList(items=[ExamRead.model_validate(e) for e in exams], total=total)
