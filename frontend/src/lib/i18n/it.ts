@@ -4680,7 +4680,7 @@ export const it: TranslationDictionary = {
     progress: '{n} / {m}',
     noSpeech: 'Il tuo browser non supporta la lettura vocale: puoi leggere la trascrizione.',
     cloudVoices: 'Voci AWS (Amazon Polly)',
-    cloudNotice: 'Le voci AWS sono migliori ma costano: ogni segmento si genera una volta sola, al primo ascolto (circa 16 $ per milione di caratteri).',
+    cloudNotice: 'Le voci AWS sono piu naturali ma costano: ogni segmento si genera una volta sola, al primo ascolto (circa 4 $ per milione di caratteri).',
     cloudError: 'Audio AWS non disponibile: riprova o usa le voci del browser.',
     transcript: 'Trascrizione',
     minutes: '~{n} min',
