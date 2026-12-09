@@ -1,0 +1,413 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "N26 flashcards",
+    "version": "1"
+  },
+  "paths": {
+    "/api/lab/flashcards": {
+      "get": {
+        "summary": "List",
+        "parameters": [
+          {
+            "name": "areaFolderId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "due",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlashcardList"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create by hand",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlashcardCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flashcard"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/flashcards/summary": {
+      "get": {
+        "summary": "Counts per deck",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeckSummaryList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/flashcards/generate": {
+      "post": {
+        "summary": "Generate from files with the user's model",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerateResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "file_not_found"
+          },
+          "409": {
+            "description": "ai_not_configured"
+          },
+          "422": {
+            "description": "no_sources"
+          },
+          "502": {
+            "description": "generation_failed"
+          }
+        }
+      }
+    },
+    "/api/lab/flashcards/{id}": {
+      "patch": {
+        "summary": "Edit",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlashcardPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flashcard"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "flashcard_not_found"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete",
+        "responses": {
+          "204": {
+            "description": "deleted"
+          },
+          "404": {
+            "description": "flashcard_not_found"
+          }
+        }
+      }
+    },
+    "/api/lab/flashcards/{id}/review": {
+      "post": {
+        "summary": "Grade a card",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Flashcard"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "flashcard_not_found"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Flashcard": {
+        "type": "object",
+        "required": [
+          "id",
+          "front",
+          "back",
+          "dueAt",
+          "intervalDays",
+          "ease",
+          "reps"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "front": {
+            "type": "string"
+          },
+          "back": {
+            "type": "string"
+          },
+          "areaFolderId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceFileId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "intervalDays": {
+            "type": "integer"
+          },
+          "ease": {
+            "type": "number"
+          },
+          "reps": {
+            "type": "integer"
+          }
+        }
+      },
+      "FlashcardList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Flashcard"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "FlashcardCreate": {
+        "type": "object",
+        "required": [
+          "front",
+          "back"
+        ],
+        "properties": {
+          "front": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "back": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "areaFolderId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FlashcardPatch": {
+        "type": "object",
+        "properties": {
+          "front": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "back": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "ReviewBody": {
+        "type": "object",
+        "required": [
+          "grade"
+        ],
+        "properties": {
+          "grade": {
+            "type": "string",
+            "enum": [
+              "again",
+              "hard",
+              "good",
+              "easy"
+            ]
+          }
+        }
+      },
+      "GenerateBody": {
+        "type": "object",
+        "required": [
+          "noteIds"
+        ],
+        "properties": {
+          "noteIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string"
+            }
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 10
+          },
+          "areaFolderId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "GenerateResult": {
+        "type": "object",
+        "required": [
+          "created",
+          "items"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Flashcard"
+            }
+          }
+        }
+      },
+      "DeckSummary": {
+        "type": "object",
+        "required": [
+          "total",
+          "due"
+        ],
+        "properties": {
+          "areaFolderId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "type": "integer"
+          },
+          "due": {
+            "type": "integer"
+          }
+        }
+      },
+      "DeckSummaryList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeckSummary"
+            }
+          }
+        }
+      }
+    }
+  }
+}
