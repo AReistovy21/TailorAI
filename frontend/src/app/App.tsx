@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route } from 'react-router-dom';
 import { ApprovalsPage } from '@/features/approvals/ApprovalsPage';
 import { AuthProvider } from '@/features/auth/AuthContext';
@@ -17,6 +18,8 @@ import { TutorPage } from '@/features/tutor/components/TutorPage';
 import { TransitionRoutes } from '@/features/page-transition/PageTransition';
 import { I18nProvider } from '@/lib/i18n';
 
+const FilesPage = lazy(() => import('@/features/files/components/FilesPage').then((m) => ({ default: m.FilesPage })));
+
 export function AppRoutes() {
   return (
     <I18nProvider>
@@ -35,6 +38,7 @@ export function AppRoutes() {
               <Route path="/tutor/:chatId?" element={<TutorPage />} />
               <Route path="/exams" element={<ExamsListPage />} />
               <Route path="/exams/:id" element={<ExamDetailPage />} />
+              <Route path="/files" element={<Suspense fallback={null}><FilesPage /></Suspense>} />
               <Route path="/graph" element={<GraphPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>

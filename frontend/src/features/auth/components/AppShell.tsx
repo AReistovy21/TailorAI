@@ -1,4 +1,4 @@
-import { BookOpen, ClipboardCheck, FilePlus2, MessageSquare, Network, Upload, UserCheck } from 'lucide-react';
+import { BookOpen, ClipboardCheck, FilePlus2, Files, MessageSquare, Network, Upload, UserCheck } from 'lucide-react';
 import { useState } from 'react';
 import { matchPath, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from '@/components/shell/Sidebar';
@@ -15,6 +15,8 @@ function ShellTitle({ fallback }: { fallback: string }) {
   const { chats } = useTutorChats();
   const chatId = matchPath('/tutor/:chatId', pathname)?.params.chatId;
   const title = chatId ? chats.find((c) => c.id === chatId)?.title : undefined;
+  // The Files page fills this slot with the folder path and the open file name.
+  if (pathname === '/files') return <span id="shell-title-slot" className="min-w-0 truncate font-title text-3xl tracking-tight" />;
   return <span className="min-w-0 truncate font-title text-3xl tracking-tight">{title || fallback}</span>;
 }
 
@@ -49,6 +51,7 @@ export function AppShell() {
     { to: '/tutor', label: t.nav.tutor, icon: MessageSquare },
     { to: '/exams', label: t.nav.exams, icon: ClipboardCheck },
     { to: '/graph', label: t.nav.graph, icon: Network },
+    { to: '/files', label: t.nav.files, icon: Files },
     ...(user?.isAdmin ? [{ to: '/approvals', label: t.nav.approvals, icon: UserCheck }] : []),
   ].map((item) => ({ ...item, active: isNavActive(item.to) }));
 

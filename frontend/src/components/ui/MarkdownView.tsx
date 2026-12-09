@@ -2,6 +2,7 @@
 import { Fragment, type ReactNode } from 'react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
+import { MermaidDiagram } from './MermaidDiagram';
 
 function renderKatex(expr: string, displayMode: boolean): string {
   return katex.renderToString(expr, {
@@ -29,7 +30,7 @@ function isSafeHref(href: string): boolean {
 function renderInline(text: string): ReactNode[] {
   const tokens: ReactNode[] = [];
   const pattern =
-    /(\$\$[^$\n]+\$\$|\$(?!\s)(?:[^$\\\n]|\\.)+?(?<!\s)\$|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
+    /(!\[[^\]]*\]\(\/(?!\/)[^)\s]*\)|\$\$[^$\n]+\$\$|\$(?!\s)(?:[^$\\\n]|\\.)+?(?<!\s)\$|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let key = 0;
@@ -72,6 +73,11 @@ function renderInline(text: string): ReactNode[] {
         <em key={key++}>
           {token.slice(1, -1)}
         </em>,
+      );
+    } else if (token.startsWith('![')) {
+      const close = token.indexOf('](');
+      tokens.push(
+        <img key={key++} src={token.slice(close + 2, -1)} alt={token.slice(2, close)} className="my-2 max-w-full rounded-lg" />,
       );
     } else if (token.startsWith('[')) {
       const closeBracket = token.indexOf('](');
@@ -171,6 +177,7 @@ export function MarkdownView({ content, emptyText, className = '' }: MarkdownVie
     }
 
     if (line.trim().startsWith('```')) {
+      const lang = line.trim().slice(3).trim().split(/\s+/)[0] ?? '';
       const codeLines: string[] = [];
       i += 1;
       while (i < lines.length && !(lines[i] ?? '').trim().startsWith('```')) {
@@ -180,13 +187,17 @@ export function MarkdownView({ content, emptyText, className = '' }: MarkdownVie
       if (i < lines.length) {
         i += 1;
       }
+      if (lang === 'mermaid') {
+        blocks.push(<MermaidDiagram key={blockKey++} source={codeLines.join('\n')} />);
+        continue;
+      }
       blocks.push(
-        <pre
-          key={blockKey++}
-          className="overflow-x-auto rounded-lg border bg-background p-3 font-mono text-sm leading-relaxed text-foreground"
-        >
-          <code>{codeLines.join('\n')}</code>
-        </pre>,
+        <div key={blockKey++} className="overflow-hidden rounded-lg border bg-background">
+          {lang ? <div className="border-b px-3 py-1 font-mono text-xs text-muted-foreground">{lang}</div> : null}
+          <pre className="overflow-x-auto p-3 font-mono text-sm leading-relaxed text-foreground">
+            <code>{codeLines.join('\n')}</code>
+          </pre>
+        </div>,
       );
       continue;
     }
