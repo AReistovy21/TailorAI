@@ -48,6 +48,7 @@ export interface TranslationDictionary {
     tutor: string;
     exams: string;
     flashcards: string;
+    podcast: string;
     graph: string;
     files: string;
     drive: string;
@@ -2039,6 +2040,50 @@ export interface TranslationDictionary {
       questionScoreLabel: string;
     };
   };
+  podcasts: {
+    heading: string;
+    subtitle: string;
+    generate: string;
+    generateButton: string;
+    generating: string;
+    busyHint: string;
+    sources: string;
+    selectError: string;
+    noSources: string;
+    generateError: string;
+    loadError: string;
+    retry: string;
+    empty: string;
+    emptyHint: string;
+    styleLabel: string;
+    lesson: string;
+    dialogue: string;
+    lengthLabel: string;
+    short: string;
+    medium: string;
+    long: string;
+    play: string;
+    delete: string;
+    deleteTitle: string;
+    cancel: string;
+    back: string;
+    pause: string;
+    resume: string;
+    prev: string;
+    next: string;
+    speed: string;
+    voice: string;
+    voiceA: string;
+    voiceB: string;
+    default: string;
+    progress: string;
+    noSpeech: string;
+    transcript: string;
+    minutes: string;
+    area: string;
+    noArea: string;
+    created: string;
+  };
   flashcards: {
     heading: string;
     subtitle: string;
@@ -2493,6 +2538,7 @@ export const it: TranslationDictionary = {
     tutor: 'Tutor',
     exams: 'Esami',
     flashcards: 'Flashcard',
+    podcast: 'Podcast',
     graph: 'Grafo',
     files: 'File',
     drive: 'Drive',
@@ -4591,6 +4637,50 @@ export const it: TranslationDictionary = {
       feedbackLabel: 'Feedback',
       questionScoreLabel: 'Punteggio domanda',
     },
+  },
+  podcasts: {
+    heading: 'Podcast',
+    subtitle: 'Ascolta i tuoi appunti come un podcast.',
+    generate: 'Genera podcast',
+    generateButton: 'Genera',
+    generating: 'Generazione in corso…',
+    busyHint: 'Può richiedere qualche minuto.',
+    sources: 'File e cartelle',
+    selectError: 'Scegli almeno un file o una cartella.',
+    noSources: 'Nei file scelti non c’è testo da usare.',
+    generateError: 'Impossibile generare il podcast. Riprova.',
+    loadError: 'Impossibile caricare i podcast.',
+    retry: 'Riprova',
+    empty: 'Nessun podcast',
+    emptyHint: 'Generane uno dai tuoi file.',
+    styleLabel: 'Stile',
+    lesson: 'Lezione',
+    dialogue: 'Dialogo a due voci',
+    lengthLabel: 'Durata',
+    short: 'Breve ~4 min',
+    medium: 'Medio ~10 min',
+    long: 'Lungo ~20 min',
+    play: 'Ascolta',
+    delete: 'Elimina',
+    deleteTitle: 'Eliminare il podcast?',
+    cancel: 'Annulla',
+    back: 'Torna ai podcast',
+    pause: 'Pausa',
+    resume: 'Riproduci',
+    prev: 'Segmento precedente',
+    next: 'Segmento successivo',
+    speed: 'Velocità',
+    voice: 'Voce',
+    voiceA: 'Voce A',
+    voiceB: 'Voce B',
+    default: 'Predefinita',
+    progress: '{n} / {m}',
+    noSpeech: 'Il tuo browser non supporta la lettura vocale: puoi leggere la trascrizione.',
+    transcript: 'Trascrizione',
+    minutes: '~{n} min',
+    area: 'Materia',
+    noArea: 'Senza materia',
+    created: 'Podcast creato.',
   },
   flashcards: {
     heading: 'Flashcard',
