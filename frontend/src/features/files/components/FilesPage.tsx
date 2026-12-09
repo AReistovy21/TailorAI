@@ -1,5 +1,5 @@
 // Layout in the look of LearnHarness lists and empty states (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness); see NOTICE.md.
-import { File, FileText, Folder, FileType } from 'lucide-react';
+import { File, FileText, Folder, FileType, Image as ImageIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -28,16 +28,17 @@ const PAGE_SIZE = 50;
 
 type Form = { mode: 'folder' | 'doc' } | { mode: 'rename'; entry: FileRead };
 
-const KIND_ICON: Record<FileKind, typeof File> = { folder: Folder, md: FileText, pdf: FileType };
+const KIND_ICON: Record<FileKind, typeof File> = { folder: Folder, md: FileText, pdf: FileType, image: ImageIcon };
 
-function Breadcrumb({ folderId }: { folderId: string }) {
+/** Page title: the folders from the root down; when a file is open its name is last. Folders link back. */
+function PathTitle({ targetId }: { targetId: string | null }) {
   const t = useT();
   const [chain, setChain] = useState<FileRead[]>([]);
   useEffect(() => {
     let live = true;
     (async () => {
       const acc: FileRead[] = [];
-      let id: string | null = folderId;
+      let id: string | null = targetId;
       for (let i = 0; id && i < 32; i += 1) {
         const f: FileRead = await getFile(id);
         acc.unshift(f);
@@ -48,17 +49,21 @@ function Breadcrumb({ folderId }: { folderId: string }) {
     return () => {
       live = false;
     };
-  }, [folderId]);
+  }, [targetId]);
   return (
-    <nav aria-label={t.files.breadcrumbLabel} className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-      <Link to="/files" className="hover:text-foreground">{t.files.rootLabel}</Link>
+    <nav aria-label={t.files.breadcrumbLabel} className="flex flex-wrap items-center gap-x-2">
+      {chain.length === 0 ? (
+        <span aria-current="page">{t.files.heading}</span>
+      ) : (
+        <Link to="/files" className="text-muted-foreground hover:text-foreground">{t.files.heading}</Link>
+      )}
       {chain.map((f, i) => (
-        <span key={f.id} className="flex items-center gap-1">
-          <span aria-hidden>/</span>
+        <span key={f.id} className="flex items-center gap-2">
+          <span aria-hidden className="text-muted-foreground">/</span>
           {i === chain.length - 1 ? (
-            <span aria-current="page" className="text-foreground">{f.name}</span>
+            <span aria-current="page">{f.name}</span>
           ) : (
-            <Link to={`/files?folder=${f.id}`} className="hover:text-foreground">{f.name}</Link>
+            <Link to={`/files?folder=${f.id}`} className="text-muted-foreground hover:text-foreground">{f.name}</Link>
           )}
         </span>
       ))}
@@ -89,7 +94,8 @@ export function FilesPage() {
   const { data, status, errorMessage, refresh } = useLabQuery(fetcher, t.errors.forbidden, t.files.loadError);
 
   if (openId) return (
-    <section className="mx-auto max-w-3xl space-y-6">
+    <section aria-labelledby="files-heading" className="space-y-4">
+      <PageHeader id="files-heading" title={<PathTitle targetId={openId} />} />
       <FileViewer entryId={openId} />
     </section>
   );
@@ -97,7 +103,7 @@ export function FilesPage() {
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const dateFormatter = new Intl.DateTimeFormat(getLocale(language), { dateStyle: 'medium', timeStyle: 'short' });
-  const kindLabel: Record<FileKind, string> = { folder: t.files.kindFolder, md: t.files.kindMd, pdf: t.files.kindPdf };
+  const kindLabel: Record<FileKind, string> = { folder: t.files.kindFolder, md: t.files.kindMd, pdf: t.files.kindPdf, image: t.files.kindImage };
 
   const openForm = (next: Form) => {
     setForm(next);
@@ -164,7 +170,7 @@ export function FilesPage() {
     <section aria-labelledby="files-heading" className="mx-auto max-w-3xl space-y-6">
       <PageHeader
         id="files-heading"
-        title={t.files.heading}
+        title={<PathTitle targetId={folderId} />}
         subtitle={t.files.subtitle}
         actions={
           <>
@@ -185,8 +191,6 @@ export function FilesPage() {
           </>
         }
       />
-
-      {folderId ? <Breadcrumb folderId={folderId} /> : null}
 
       {form ? (
         <form onSubmit={(e) => void submitForm(e)} className="flex flex-wrap items-end gap-2">

@@ -1960,6 +1960,11 @@ export interface TranslationDictionary {
     kindFolder: string;
     kindMd: string;
     kindPdf: string;
+    kindImage: string;
+    unsaved: string;
+    leaveConfirm: string;
+    imageUploadError: string;
+    mermaidError: string;
     sizeLabel: string;
     updatedLabel: string;
     open: string;
@@ -1987,6 +1992,8 @@ export interface TranslationDictionary {
       code: string;
       divider: string;
       math: string;
+      inlineMath: string;
+      mermaid: string;
       link: string;
     };
     back: string;
@@ -4137,6 +4144,11 @@ export const it: TranslationDictionary = {
     kindFolder: 'Cartella',
     kindMd: 'Markdown',
     kindPdf: 'PDF',
+    kindImage: 'Immagine',
+    unsaved: 'Modifiche non salvate',
+    leaveConfirm: 'Ci sono modifiche non salvate. Uscire senza salvare?',
+    imageUploadError: 'Impossibile caricare l’immagine.',
+    mermaidError: 'Diagramma non valido',
     sizeLabel: 'Dimensione',
     updatedLabel: 'Aggiornato',
     open: 'Apri',
@@ -4164,6 +4176,8 @@ export const it: TranslationDictionary = {
       code: 'Blocco di codice',
       divider: 'Divisore',
       math: 'Blocco matematico',
+      inlineMath: 'Formula in linea',
+      mermaid: 'Diagramma Mermaid',
       link: 'Link',
     },
     back: "Torna all'elenco",

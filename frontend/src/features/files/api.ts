@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { apiFetch, apiRequest, apiRequestVoid, parseErrorResponse } from '@/lib/http';
 
-export const fileKindSchema = z.enum(['folder', 'md', 'pdf']);
+export const fileKindSchema = z.enum(['folder', 'md', 'pdf', 'image']);
 export type FileKind = z.infer<typeof fileKindSchema>;
 
 export const fileReadSchema = z.object({
@@ -58,6 +58,15 @@ export function uploadPdf(parentId: string | null, file: File): Promise<FileRead
   if (parentId) form.append('parentId', parentId);
   return apiRequest(`${BASE}/upload`, fileReadSchema, { method: 'POST', headers: { Accept: 'application/json' }, body: form });
 }
+
+export function uploadImage(parentId: string | null, file: File, name: string): Promise<FileRead> {
+  const form = new FormData();
+  form.append('file', file, name);
+  if (parentId) form.append('parentId', parentId);
+  return apiRequest(`${BASE}/images`, fileReadSchema, { method: 'POST', headers: { Accept: 'application/json' }, body: form });
+}
+
+export const inlineImageUrl = (id: string): string => `${BASE}/${id}/download?inline=1`;
 
 export async function getContent(id: string): Promise<string> {
   return (await apiRequest(`${BASE}/${id}/content`, contentSchema, { method: 'GET', headers: { Accept: 'application/json' } })).content;

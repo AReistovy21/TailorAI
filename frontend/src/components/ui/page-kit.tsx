@@ -14,7 +14,7 @@ export function PageHeader({
   actions,
   id,
 }: {
-  title: string;
+  title: ReactNode;
   subtitle?: string;
   actions?: ReactNode;
   id?: string;

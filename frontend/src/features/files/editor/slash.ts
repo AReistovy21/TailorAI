@@ -17,6 +17,8 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { id: 'code', insert: '```\n\n```', cursor: 4 },
   { id: 'divider', insert: '---\n' },
   { id: 'math', insert: '$$\n\n$$', cursor: 3 },
+  { id: 'inlineMath', insert: '$$', cursor: 1 },
+  { id: 'mermaid', insert: '```mermaid\nflowchart TD\n  A[Start] --> B[End]\n```' },
   { id: 'link', insert: '[](url)', cursor: 1 },
 ];
 
