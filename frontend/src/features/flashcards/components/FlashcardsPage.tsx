@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { CARD, EmptyState, ErrorLine, Notice, PageHeader } from '@/components/ui/page-kit';
 import { listAreas, type Area } from '@/features/study/api';
@@ -38,6 +39,17 @@ export function FlashcardsPage() {
       setError(t.flashcards.loadError);
     }
   };
+  // `?area=<folderId|none>` opens the study mode of that deck once (links from the statistics).
+  const [params] = useSearchParams();
+  const deepLink = useRef(params.get('area'));
+  useEffect(() => {
+    const target = deepLink.current;
+    if (!target || !summary.data) return;
+    deepLink.current = null;
+    const deck = summary.data.find((d) => (d.areaFolderId ?? 'none') === target);
+    if (deck) void study(deck, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [summary.data]);
   const back = () => {
     setView({ kind: 'decks' });
     void summary.refresh();

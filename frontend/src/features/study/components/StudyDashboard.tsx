@@ -9,6 +9,9 @@ import { timeAgo } from '@/features/tutor/time-ago';
 import { getLocale, useLanguage, useT } from '@/lib/i18n';
 import { useLabQuery } from '@/lib/useLabQuery';
 import { cn } from '@/lib/utils';
+import { getStudyStats, type AreaStat } from '@/features/stats/api';
+import { AreaTrail } from '@/features/stats/components/AreaTrail';
+import { FocusBlock } from '@/features/stats/components/FocusBlock';
 import { createArea, extractProgram, listAreas, listSessions, removeArea, setAreaProgram, type Area, type StudySession } from '../api';
 import { studyError } from '../errors';
 import { areaColor, percentLabel } from '../lib';
@@ -19,7 +22,7 @@ import { StudyCalendar } from './StudyCalendar';
 
 const KIND_ICON = { tutor: Bot, exam: ClipboardCheck, manual: NotebookPen } as const;
 
-function AreaCard({ area, index, busy, onOpen, onChangeProgram, onExtract, onRemove }: { area: Area; index: number; busy: boolean; onOpen: () => void; onChangeProgram: () => void; onExtract: () => void; onRemove: () => void }) {
+function AreaCard({ area, stat, index, busy, onOpen, onChangeProgram, onExtract, onRemove }: { area: Area; stat: AreaStat | undefined; index: number; busy: boolean; onOpen: () => void; onChangeProgram: () => void; onExtract: () => void; onRemove: () => void }) {
   const t = useT();
   const { language } = useLanguage();
   const [menu, setMenu] = useState(false);
@@ -46,7 +49,8 @@ function AreaCard({ area, index, busy, onOpen, onChangeProgram, onExtract, onRem
 
   return (
     <li className="relative border-b border-r bg-card/60 p-5 backdrop-blur transition-colors focus-within:bg-card/80 hover:bg-card/80">
-      <button type="button" onClick={onOpen} aria-label={`${t.study.openArea}: ${area.name}`} className="flex w-full items-center justify-between gap-5 text-left focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring">
+      <div className="flex flex-col gap-4 lg:flex-row lg:gap-5">
+      <button type="button" onClick={onOpen} aria-label={`${t.study.openArea}: ${area.name}`} className="flex w-full items-center justify-between gap-5 text-left lg:w-[22rem] lg:shrink-0 focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring">
         <span className="min-w-0 flex-1 space-y-2">
           <span className="block truncate text-xl font-semibold">{area.name}</span>
           {area.percent !== null ? <span className="block text-xs tabular-nums text-muted-foreground">{area.topicsDone}/{area.topicsTotal} {t.study.topics}</span> : null}
@@ -62,6 +66,8 @@ function AreaCard({ area, index, busy, onOpen, onChangeProgram, onExtract, onRem
         />
         </span>
       </button>
+      <AreaTrail stat={stat} />
+      </div>
 
       <div ref={menuRef} className="absolute right-3 top-3">
         <button
@@ -98,7 +104,9 @@ export function StudyDashboard() {
   const t = useT();
   const areasQuery = useLabQuery(useCallback(() => listAreas(), []), t.errors.forbidden, t.study.loadError);
   const sessionsQuery = useLabQuery(useCallback(() => listSessions(30), []), t.errors.forbidden, t.study.loadError);
+  const statsQuery = useLabQuery(useCallback(() => getStudyStats(), []), t.errors.forbidden, t.stats.loadError);
   const areas = areasQuery.data ?? [];
+  const statOf = (id: string) => statsQuery.data?.areas.find((a) => a.areaFolderId === id);
 
   const [picker, setPicker] = useState<'area' | { program: Area } | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -110,6 +118,7 @@ export function StudyDashboard() {
   const refresh = () => {
     void areasQuery.refresh();
     void sessionsQuery.refresh();
+    void statsQuery.refresh();
   };
   const run = async (folderId: string | null, action: () => Promise<unknown>) => {
     setMessage(null);
@@ -142,11 +151,12 @@ export function StudyDashboard() {
         ) : areas.length === 0 ? (
           <EmptyState title={t.study.noAreasTitle} description={t.study.noAreasDescription} />
         ) : (
-          <div className="overflow-hidden rounded-2xl border"><ul className="-mb-px -mr-px grid grid-cols-1 gap-0 md:grid-cols-2 xl:grid-cols-3">
+          <div className="overflow-hidden rounded-2xl border"><ul className="-mb-px -mr-px grid grid-cols-1 gap-0">
             {areas.map((area, i) => (
               <AreaCard
                 key={area.folderId}
                 area={area}
+                stat={statOf(area.folderId)}
                 index={i}
                 busy={busyId === area.folderId}
                 onOpen={() => setOpenId(area.folderId)}
@@ -159,6 +169,8 @@ export function StudyDashboard() {
         )}
         {busyId ? <Notice role="status">{t.study.extracting}</Notice> : null}
       </section>
+
+      <FocusBlock q={statsQuery} />
 
       <StudyCalendar areas={areas} onChanged={() => void areasQuery.refresh()} />
 
