@@ -1,8 +1,9 @@
+// Row look ported from LearnHarness components/settings/keys-section.tsx and model-menu.tsx (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness); see NOTICE.md.
 import { useEffect, useState, type FormEvent } from 'react';
-import { CheckCircle2, KeyRound, Terminal, Trash2 } from 'lucide-react';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { useLabQuery } from '@/lib/useLabQuery';
+import { LinkButton, SettingsGroup, SettingsRow, SettingsSection, ThinInput, ThinSelect } from '@/components/ui/settings-controls';
 import {
   AI_KEY_PROVIDERS,
   AI_MODEL_SUGGESTIONS,
@@ -24,7 +25,8 @@ interface ProviderCardProps {
   onUpdated: (next: AiSettings) => void;
 }
 
-function ProviderKeyCard({ provider, isConfigured, onUpdated }: ProviderCardProps) {
+/** One key-value row of the keys table: provider left, status right, paste field beneath. */
+function ProviderKeyRow({ provider, isConfigured, onUpdated }: ProviderCardProps) {
   const t = useT();
   const [apiKey, setApiKey] = useState('');
   const [busyAction, setBusyAction] = useState<'save' | 'remove' | null>(null);
@@ -69,90 +71,129 @@ function ProviderKeyCard({ provider, isConfigured, onUpdated }: ProviderCardProp
   };
 
   return (
-    <div className="rounded-field border border-border bg-elevated p-4 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <KeyRound className="h-4 w-4 text-foreground" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-ink">{label}</h3>
-        </div>
-        <span
-          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-            isConfigured
-              ? 'border border-ok/40 bg-ok/10 text-ok'
-              : 'border border-borderRaised bg-surface text-muted-foreground'
-          }`}
-        >
+    <form
+      onSubmit={(e) => void handleSave(e)}
+      noValidate
+      data-testid={`key-${provider}`}
+      className="flex flex-col gap-1 rounded-sm px-1 py-1.5"
+    >
+      <div className="flex items-center gap-2">
+        <label htmlFor={inputId} className="shrink-0 font-ui text-xs text-foreground">
+          {label}
+          <span className="sr-only"> · {t.settings.ai.keyLabel}</span>
+        </label>
+        <ThinInput
+          id={inputId}
+          name={`apiKey-${provider}`}
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          value={apiKey}
+          onChange={(e) => setApiKey(e.target.value)}
+          placeholder={t.settings.ai.keyPlaceholder}
+          className="flex-1"
+        />
+        <LinkButton type="submit" disabled={busyAction !== null}>
+          {busyAction === 'save' ? t.settings.ai.savingKey : t.settings.ai.saveKey}
+        </LinkButton>
+        {isConfigured ? (
+          <LinkButton tone="danger" disabled={busyAction !== null} onClick={() => void handleRemove()}>
+            {busyAction === 'remove' ? t.settings.ai.removingKey : t.settings.ai.removeKey}
+          </LinkButton>
+        ) : null}
+        <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
           {isConfigured ? t.settings.ai.configuredBadge : t.settings.ai.notConfiguredBadge}
         </span>
       </div>
+      <p className="px-0 text-[11px] text-muted-foreground/70">{t.settings.ai.keyHint}</p>
+      {errorMessage ? (
+        <p role="alert" className="text-xs text-error">
+          {errorMessage}
+        </p>
+      ) : null}
+    </form>
+  );
+}
 
-      <form onSubmit={(e) => void handleSave(e)} className="space-y-2.5" noValidate>
-        <div>
-          <label htmlFor={inputId} className="block text-xs font-medium text-muted-foreground mb-1">
-            {t.settings.ai.keyLabel}
-          </label>
-          <input
-            id={inputId}
-            name={`apiKey-${provider}`}
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            placeholder={t.settings.ai.keyPlaceholder}
-            className="w-full rounded-control border border-borderRaised bg-surface px-3 py-2 text-[13px] text-ink placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-          <p className="mt-1 text-[11.5px] text-muted-foreground">{t.settings.ai.keyHint}</p>
-        </div>
-
-        {errorMessage ? (
-          <p role="alert" className="text-[12.5px] text-danger">
-            {errorMessage}
-          </p>
-        ) : null}
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="submit"
-            disabled={busyAction !== null}
-            className="rounded-control bg-primary px-3 py-1.5 text-[12.5px] font-semibold text-primary-foreground transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-          >
-            {busyAction === 'save' ? t.settings.ai.savingKey : t.settings.ai.saveKey}
-          </button>
-
-          {isConfigured ? (
-            <button
-              type="button"
-              disabled={busyAction !== null}
-              onClick={() => void handleRemove()}
-              className="inline-flex items-center gap-1.5 rounded-control border border-borderRaised bg-surface px-3 py-1.5 text-[12.5px] font-medium text-danger transition-colors hover:border-danger/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                {busyAction === 'remove' ? t.settings.ai.removingKey : t.settings.ai.removeKey}
-              </span>
-            </button>
-          ) : null}
-        </div>
-      </form>
+/** The Claude Code provider has no key: shown only when configured. */
+function ClaudeCodeRow() {
+  const t = useT();
+  return (
+    <div data-testid="key-claude_code" className="flex flex-col gap-1 rounded-sm px-1 py-1.5">
+      <div className="flex items-center justify-between gap-3">
+        <span className="font-ui text-xs text-foreground">{t.settings.ai.providers.claude_code}</span>
+        <span className="font-mono text-[11px] text-muted-foreground">{t.settings.ai.configuredBadge}</span>
+      </div>
+      <p className="text-[11px] text-muted-foreground/70">{t.settings.ai.claudeCodeNote}</p>
     </div>
   );
 }
 
-function ClaudeCodeCard() {
+/** Model suggestions in the model menu's list look (name left, provider id right). */
+function SuggestionList({
+  suggestions,
+  provider,
+  onPick,
+}: {
+  suggestions: readonly string[];
+  provider: AiProvider;
+  onPick: (model: string) => void;
+}) {
   const t = useT();
+  if (suggestions.length === 0) return null;
   return (
-    <div className="rounded-field border border-border bg-elevated p-4 space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Terminal className="h-4 w-4 text-foreground" aria-hidden="true" />
-          <h3 className="text-sm font-semibold text-ink">{t.settings.ai.providers.claude_code}</h3>
-        </div>
-        <span className="inline-flex items-center rounded-full border border-ok/40 bg-ok/10 px-2.5 py-0.5 text-[11px] font-medium text-ok">
-          {t.settings.ai.configuredBadge}
-        </span>
+    <div className="rounded-lg border bg-card p-1">
+      <p className="px-2 pb-1 pt-1.5 text-xs uppercase tracking-widest text-muted-foreground">
+        {t.settings.ai.modelSuggestionsLabel}
+      </p>
+      <ul className="flex flex-col">
+        {suggestions.map((suggestion) => (
+          <li key={suggestion}>
+            <button
+              type="button"
+              onClick={() => onPick(suggestion)}
+              className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted"
+            >
+              <span className="truncate font-mono text-card-foreground">{suggestion}</span>
+              <span className="shrink-0 text-muted-foreground">{t.settings.ai.providers[provider]}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function SaveLine({
+  busy,
+  label,
+  busyLabel,
+  error,
+  saved,
+}: {
+  busy: boolean;
+  label: string;
+  busyLabel: string;
+  error: string | null;
+  saved: string | null;
+}) {
+  return (
+    <div className="flex flex-col gap-1 px-1">
+      {error ? (
+        <p role="alert" className="text-xs text-error">
+          {error}
+        </p>
+      ) : null}
+      {saved ? (
+        <p role="status" aria-live="polite" className="text-xs text-success">
+          {saved}
+        </p>
+      ) : null}
+      <div>
+        <LinkButton type="submit" disabled={busy}>
+          {busy ? busyLabel : label}
+        </LinkButton>
       </div>
-      <p className="text-[12.5px] text-muted-foreground">{t.settings.ai.claudeCodeNote}</p>
     </div>
   );
 }
@@ -276,89 +317,53 @@ export function AiSettingsSection() {
   const ocrSuggestions = ocrSelection === 'same_as_tutor' ? [] : AI_MODEL_SUGGESTIONS[ocrSelection];
 
   return (
-    <section
-      aria-labelledby="ai-settings-heading"
-      className="rounded-panel border border-border bg-surface p-6 space-y-5"
-    >
-      <header className="space-y-1">
-        <h2 id="ai-settings-heading" className="text-base font-semibold text-ink">
-          {t.settings.ai.title}
-        </h2>
-        <p className="text-[13px] text-muted-foreground">{t.settings.ai.description}</p>
-      </header>
-
+    <SettingsSection id="ai-settings-heading" title={t.settings.ai.title} hint={t.settings.ai.description} testid="section-keys">
       {status === 'loading' && settings === null ? (
-        <p role="status" className="text-[13px] text-muted-foreground">
+        <p role="status" className="text-xs text-muted-foreground/70">
           {t.settings.ai.loading}
         </p>
       ) : status === 'error' && settings === null ? (
-        <div role="alert" className="space-y-2 text-[13px] text-danger">
+        <div role="alert" className="flex flex-col gap-2 text-xs text-error">
           <p>{errorMessage}</p>
-          <button
-            type="button"
-            onClick={() => void refresh()}
-            className="rounded-control border border-borderRaised bg-raised px-3 py-1.5 text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {t.common.retry}
-          </button>
+          <div>
+            <LinkButton onClick={() => void refresh()}>{t.common.retry}</LinkButton>
+          </div>
         </div>
       ) : (
-        <div className="space-y-5">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <>
+          <SettingsGroup label={t.settings.ai.keysGroup} testid="group-provider-keys">
             {AI_KEY_PROVIDERS.map((p) => (
-              <ProviderKeyCard
+              <ProviderKeyRow
                 key={p}
                 provider={p}
                 isConfigured={configuredSet.has(p)}
                 onUpdated={handleSettingsUpdated}
               />
             ))}
-            {configuredSet.has('claude_code') ? <ClaudeCodeCard /> : null}
-          </div>
+            {configuredSet.has('claude_code') ? <ClaudeCodeRow /> : null}
+          </SettingsGroup>
 
-          <form
-            onSubmit={(e) => void handleSavePreference(e)}
-            className="rounded-field border border-border bg-elevated p-4 space-y-4"
-            noValidate
-          >
-            <h3 className="text-sm font-semibold text-ink">{t.settings.ai.preferenceTitle}</h3>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="ai-preference-provider"
-                  className="block text-xs font-medium text-muted-foreground mb-1"
-                >
-                  {t.settings.ai.providerLabel}
-                </label>
-                <select
+          <SettingsGroup label={t.settings.ai.preferenceTitle} testid="group-model">
+            <form onSubmit={(e) => void handleSavePreference(e)} className="flex flex-col gap-2" noValidate>
+              <SettingsRow label={t.settings.ai.providerLabel} htmlFor="ai-preference-provider">
+                <ThinSelect
                   id="ai-preference-provider"
-                  name="provider"
                   value={provider}
-                  onChange={(e) => {
-                    const nextProvider = e.target.value as AiProvider;
-                    setProvider(nextProvider);
+                  onChange={(value) => {
+                    setProvider(value as AiProvider);
                     setPrefError(null);
                     setPrefSaved(false);
                   }}
-                  className="w-full rounded-control border border-borderRaised bg-surface px-3 py-2 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {AI_PROVIDERS.map((p) => (
-                    <option key={p} value={p} className="bg-surface text-ink">
+                    <option key={p} value={p}>
                       {t.settings.ai.providers[p]}
                     </option>
                   ))}
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="ai-preference-model"
-                  className="block text-xs font-medium text-muted-foreground mb-1"
-                >
-                  {t.settings.ai.modelLabel}
-                </label>
-                <input
+                </ThinSelect>
+              </SettingsRow>
+              <SettingsRow label={t.settings.ai.modelLabel} htmlFor="ai-preference-model">
+                <ThinInput
                   id="ai-preference-model"
                   name="model"
                   type="text"
@@ -371,109 +376,52 @@ export function AiSettingsSection() {
                     setPrefSaved(false);
                   }}
                   placeholder={t.settings.ai.modelPlaceholder}
-                  className="w-full rounded-control border border-borderRaised bg-surface px-3 py-2 font-mono text-[13px] text-ink placeholder:font-sans placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="w-72 max-w-full"
                 />
-              </div>
-            </div>
+              </SettingsRow>
+              <SuggestionList
+                suggestions={suggestions}
+                provider={provider}
+                onPick={(suggestion) => {
+                  setModel(suggestion);
+                  setPrefError(null);
+                  setPrefSaved(false);
+                }}
+              />
+              <SaveLine
+                busy={isSavingPref}
+                label={t.settings.ai.savePreference}
+                busyLabel={t.settings.ai.savingPreference}
+                error={prefError}
+                saved={prefSaved ? t.settings.ai.preferenceSaved : null}
+              />
+            </form>
+          </SettingsGroup>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11.5px] text-muted-foreground">
-                {t.settings.ai.modelSuggestionsLabel}:
-              </span>
-              {suggestions.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  onClick={() => {
-                    setModel(suggestion);
-                    setPrefError(null);
-                    setPrefSaved(false);
-                  }}
-                  className="rounded-full border border-borderRaised bg-surface px-2.5 py-1 font-mono text-[11.5px] text-ink transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {suggestion}
-                </button>
-              ))}
-            </div>
-
-            {prefError ? (
-              <p role="alert" className="text-[12.5px] text-danger">
-                {prefError}
-              </p>
-            ) : null}
-
-            {prefSaved ? (
-              <p
-                role="status"
-                aria-live="polite"
-                className="inline-flex items-center gap-1.5 text-[12.5px] text-ok"
-              >
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                <span>{t.settings.ai.preferenceSaved}</span>
-              </p>
-            ) : null}
-
-            <div>
-              <button
-                type="submit"
-                disabled={isSavingPref}
-                className="rounded-control bg-primary px-3.5 py-2 text-[13px] font-semibold text-primary-foreground transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-              >
-                {isSavingPref ? t.settings.ai.savingPreference : t.settings.ai.savePreference}
-              </button>
-            </div>
-          </form>
-
-          <form
-            onSubmit={(e) => void handleSaveOcr(e)}
-            className="rounded-field border border-border bg-elevated p-4 space-y-4"
-            noValidate
-          >
-            <div className="space-y-0.5">
-              <h3 className="text-sm font-semibold text-ink">{t.settings.ai.ocrTitle}</h3>
-              <p className="text-[12.5px] text-muted-foreground">{t.settings.ai.ocrDescription}</p>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="ai-ocr-provider"
-                  className="block text-xs font-medium text-muted-foreground mb-1"
-                >
-                  {t.settings.ai.ocrProviderLabel}
-                </label>
-                <select
+          <SettingsGroup label={t.settings.ai.ocrTitle} testid="group-ocr">
+            <form onSubmit={(e) => void handleSaveOcr(e)} className="flex flex-col gap-2" noValidate>
+              <p className="px-1 text-xs text-muted-foreground">{t.settings.ai.ocrDescription}</p>
+              <SettingsRow label={t.settings.ai.ocrProviderLabel} htmlFor="ai-ocr-provider">
+                <ThinSelect
                   id="ai-ocr-provider"
-                  name="ocrProvider"
                   value={ocrSelection}
-                  onChange={(e) => {
-                    const nextSel = e.target.value as AiProvider | 'same_as_tutor';
-                    setOcrSelection(nextSel);
+                  onChange={(value) => {
+                    setOcrSelection(value as AiProvider | 'same_as_tutor');
                     setOcrError(null);
                     setOcrSaved(false);
                   }}
-                  className="w-full rounded-control border border-borderRaised bg-surface px-3 py-2 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <option value="same_as_tutor" className="bg-surface text-ink">
-                    {t.settings.ai.ocrSameAsTutor}
-                  </option>
+                  <option value="same_as_tutor">{t.settings.ai.ocrSameAsTutor}</option>
                   {AI_PROVIDERS.map((p) => (
-                    <option key={p} value={p} className="bg-surface text-ink">
+                    <option key={p} value={p}>
                       {t.settings.ai.providers[p]}
                     </option>
                   ))}
-                </select>
-              </div>
-
+                </ThinSelect>
+              </SettingsRow>
               {ocrSelection !== 'same_as_tutor' ? (
-                <div>
-                  <label
-                    htmlFor="ai-ocr-model"
-                    className="block text-xs font-medium text-muted-foreground mb-1"
-                  >
-                    {t.settings.ai.ocrModelLabel}
-                  </label>
-                  <input
+                <SettingsRow label={t.settings.ai.ocrModelLabel} htmlFor="ai-ocr-model">
+                  <ThinInput
                     id="ai-ocr-model"
                     name="ocrModel"
                     type="text"
@@ -486,67 +434,34 @@ export function AiSettingsSection() {
                       setOcrSaved(false);
                     }}
                     placeholder={t.settings.ai.modelPlaceholder}
-                    className="w-full rounded-control border border-borderRaised bg-surface px-3 py-2 font-mono text-[13px] text-ink placeholder:font-sans placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="w-72 max-w-full"
                   />
-                </div>
+                </SettingsRow>
               ) : (
-                <div className="flex items-end pb-2">
-                  <p className="text-[12.5px] text-muted-foreground">{t.settings.ai.ocrSameAsTutorHint}</p>
-                </div>
+                <p className="px-1 text-xs text-muted-foreground/70">{t.settings.ai.ocrSameAsTutorHint}</p>
               )}
-            </div>
-
-            {ocrSuggestions.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11.5px] text-muted-foreground">
-                  {t.settings.ai.modelSuggestionsLabel}:
-                </span>
-                {ocrSuggestions.map((suggestion) => (
-                  <button
-                    key={suggestion}
-                    type="button"
-                    onClick={() => {
-                      setOcrModel(suggestion);
-                      setOcrError(null);
-                      setOcrSaved(false);
-                    }}
-                    className="rounded-full border border-borderRaised bg-surface px-2.5 py-1 font-mono text-[11.5px] text-ink transition-colors hover:border-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-
-            {ocrError ? (
-              <p role="alert" className="text-[12.5px] text-danger">
-                {ocrError}
-              </p>
-            ) : null}
-
-            {ocrSaved ? (
-              <p
-                role="status"
-                aria-live="polite"
-                className="inline-flex items-center gap-1.5 text-[12.5px] text-ok"
-              >
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                <span>{t.settings.ai.ocrSaved}</span>
-              </p>
-            ) : null}
-
-            <div>
-              <button
-                type="submit"
-                disabled={isSavingOcr}
-                className="rounded-control bg-primary px-3.5 py-2 text-[13px] font-semibold text-primary-foreground transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-              >
-                {isSavingOcr ? t.settings.ai.ocrSaving : t.settings.ai.ocrSave}
-              </button>
-            </div>
-          </form>
-        </div>
+              {ocrSelection !== 'same_as_tutor' ? (
+                <SuggestionList
+                  suggestions={ocrSuggestions}
+                  provider={ocrSelection}
+                  onPick={(suggestion) => {
+                    setOcrModel(suggestion);
+                    setOcrError(null);
+                    setOcrSaved(false);
+                  }}
+                />
+              ) : null}
+              <SaveLine
+                busy={isSavingOcr}
+                label={t.settings.ai.ocrSave}
+                busyLabel={t.settings.ai.ocrSaving}
+                error={ocrError}
+                saved={ocrSaved ? t.settings.ai.ocrSaved : null}
+              />
+            </form>
+          </SettingsGroup>
+        </>
       )}
-    </section>
+    </SettingsSection>
   );
 }

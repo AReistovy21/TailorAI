@@ -71,12 +71,14 @@ export const en: TranslationDictionary = {
     tabListLabel: 'Settings sections',
     accountTabLabel: 'Account & tokens',
     inferenceProfilesTabLabel: 'Inference profiles',
+    generalTitle: 'General',
     pageTransition: {
       label: 'Page transition animation',
       description: 'Shows the logo drawn full screen when you change page. Turned off automatically if your system asks for reduced motion.',
     },
     ai: {
-      title: 'Tutor AI settings',
+      keysGroup: 'Model API keys',
+      title: 'Providers',
       description:
         'Save your provider API key and choose the default model used by the Tutor.',
       loading: 'Loading AI settings…',
@@ -1884,6 +1886,9 @@ export const en: TranslationDictionary = {
     openNote: 'Open note',
     statusCreated: 'Created',
     statusUpdated: 'Updated',
+    statusQueued: 'Queued',
+    statusImporting: 'Importing…',
+    statusFailed: 'Failed',
     reasonCol: 'Reason',
     ocrHint:
       'This file needs optical character recognition (OCR) because it is an image or a PDF without text, and OCR is not available on the server.',

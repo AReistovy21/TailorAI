@@ -1,35 +1,38 @@
+// Layout ported from LearnHarness components/settings/settings-dialog.tsx and plugin-settings-rows.tsx (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness); see NOTICE.md.
 import { usePageTransitionPref } from '@/features/page-transition/pagePref';
-import { useT } from '@/lib/i18n';
+import { SettingsRow, SettingsSection, SettingsSegmentedControl, Toggle } from '@/components/ui/settings-controls';
+import { useLanguage, useT, type Language } from '@/lib/i18n';
 import { AiSettingsSection } from './AiSettingsSection';
 
 export function SettingsPage() {
   const t = useT();
+  const { language, setLanguage } = useLanguage();
   const [animated, setAnimated] = usePageTransitionPref();
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-xl font-semibold text-ink">{t.nav.settings}</h1>
-        <p className="text-[13px] text-muted-foreground">{t.settings.subtitle}</p>
+    <div className="mx-auto max-w-3xl divide-y divide-border/60">
+      <header className="px-6 pb-5 pt-2">
+        <h1 className="font-title text-2xl">{t.settings.heading}</h1>
+        <p className="mt-1 text-xs text-muted-foreground">{t.settings.subtitle}</p>
       </header>
 
-      <AiSettingsSection />
+      <SettingsSection id="general-heading" title={t.settings.generalTitle} testid="section-general">
+        <SettingsRow label={t.settings.pageTransition.label} hint={t.settings.pageTransition.description}>
+          <Toggle checked={animated} label={t.settings.pageTransition.label} onChange={setAnimated} />
+        </SettingsRow>
+        <SettingsRow label={t.languageSwitch.groupLabel}>
+          <SettingsSegmentedControl<Language>
+            label={t.languageSwitch.groupLabel}
+            value={language}
+            onChange={setLanguage}
+            options={[
+              { value: 'it', label: t.languageSwitch.itLabel },
+              { value: 'en', label: t.languageSwitch.enLabel },
+            ]}
+          />
+        </SettingsRow>
+      </SettingsSection>
 
-      <label className="flex items-start gap-3 rounded-panel border border-border bg-surface p-5">
-        <input
-          type="checkbox"
-          checked={animated}
-          onChange={(e) => setAnimated(e.target.checked)}
-          className="mt-1 h-4 w-4 rounded border-borderRaised bg-elevated text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        />
-        <span>
-          <span className="block text-sm font-medium text-ink">
-            {t.settings.pageTransition.label}
-          </span>
-          <span className="block text-[13px] text-muted-foreground">
-            {t.settings.pageTransition.description}
-          </span>
-        </span>
-      </label>
+      <AiSettingsSection />
     </div>
   );
 }

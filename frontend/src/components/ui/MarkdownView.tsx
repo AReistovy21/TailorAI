@@ -1,3 +1,4 @@
+// Restyled with the LearnHarness prose class `.lh-prose` (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness); see NOTICE.md.
 import { Fragment, type ReactNode } from 'react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
@@ -55,20 +56,20 @@ function renderInline(text: string): ReactNode[] {
       tokens.push(
         <code
           key={key++}
-          className="rounded bg-raised px-1.5 py-0.5 font-mono text-[12.5px] text-foreground"
+          className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm text-foreground"
         >
           {token.slice(1, -1)}
         </code>,
       );
     } else if (token.startsWith('**') && token.endsWith('**')) {
       tokens.push(
-        <strong key={key++} className="font-semibold text-ink">
+        <strong key={key++}>
           {token.slice(2, -2)}
         </strong>,
       );
     } else if (token.startsWith('*') && token.endsWith('*')) {
       tokens.push(
-        <em key={key++} className="italic">
+        <em key={key++}>
           {token.slice(1, -1)}
         </em>,
       );
@@ -111,7 +112,7 @@ export function MarkdownView({ content, emptyText, className = '' }: MarkdownVie
   const trimmed = content.trim();
   if (!trimmed) {
     return emptyText ? (
-      <p className={`text-[13px] italic text-muted-foreground ${className}`}>{emptyText}</p>
+      <p className={`text-xs italic text-muted-foreground ${className}`}>{emptyText}</p>
     ) : null;
   }
 
@@ -182,7 +183,7 @@ export function MarkdownView({ content, emptyText, className = '' }: MarkdownVie
       blocks.push(
         <pre
           key={blockKey++}
-          className="overflow-x-auto rounded-field border border-border bg-page p-3 font-mono text-[12.5px] leading-relaxed text-ink"
+          className="overflow-x-auto rounded-lg border bg-background p-3 font-mono text-sm leading-relaxed text-foreground"
         >
           <code>{codeLines.join('\n')}</code>
         </pre>,
@@ -207,10 +208,10 @@ export function MarkdownView({ content, emptyText, className = '' }: MarkdownVie
       const text = headingMatch[2] ?? '';
       const headingClasses =
         level === 1
-          ? 'text-lg font-semibold text-ink'
+          ? 'font-title text-2xl'
           : level === 2
-            ? 'text-base font-semibold text-ink'
-            : 'text-sm font-semibold text-ink';
+            ? 'font-title text-xl'
+            : 'font-title text-lg';
       const Tag = level === 1 ? 'h1' : level === 2 ? 'h2' : level === 3 ? 'h3' : 'h4';
       blocks.push(
         <Tag key={blockKey++} className={headingClasses}>
@@ -230,7 +231,7 @@ export function MarkdownView({ content, emptyText, className = '' }: MarkdownVie
       blocks.push(
         <blockquote
           key={blockKey++}
-          className="rounded-lg border border-border bg-elevated/60 px-4 py-3 text-[13.5px] leading-relaxed text-ink"
+          className="rounded-lg border border-border/60 bg-muted/30 px-4 py-3 text-muted-foreground"
         >
           {quoteLines.map((q, idx) => (
             <Fragment key={idx}>
@@ -250,7 +251,7 @@ export function MarkdownView({ content, emptyText, className = '' }: MarkdownVie
         i += 1;
       }
       blocks.push(
-        <ul key={blockKey++} className="list-disc space-y-1 pl-5 text-[13.5px] text-ink">
+        <ul key={blockKey++} className="list-disc space-y-1">
           {items.map((item, idx) => (
             <li key={idx}>{renderInline(item)}</li>
           ))}
@@ -266,7 +267,7 @@ export function MarkdownView({ content, emptyText, className = '' }: MarkdownVie
         i += 1;
       }
       blocks.push(
-        <ol key={blockKey++} className="list-decimal space-y-1 pl-5 text-[13.5px] text-ink">
+        <ol key={blockKey++} className="list-decimal space-y-1">
           {items.map((item, idx) => (
             <li key={idx}>{renderInline(item)}</li>
           ))}
@@ -291,7 +292,7 @@ export function MarkdownView({ content, emptyText, className = '' }: MarkdownVie
     }
 
     blocks.push(
-      <p key={blockKey++} className="text-[13.5px] leading-relaxed text-ink">
+      <p key={blockKey++}>
         {paraLines.map((pLine, idx) => (
           <Fragment key={idx}>
             {idx > 0 ? <br /> : null}
@@ -302,5 +303,5 @@ export function MarkdownView({ content, emptyText, className = '' }: MarkdownVie
     );
   }
 
-  return <div className={`space-y-2.5 break-words ${className}`}>{blocks}</div>;
+  return <div className={`lh-prose space-y-3 break-words ${className}`}>{blocks}</div>;
 }
