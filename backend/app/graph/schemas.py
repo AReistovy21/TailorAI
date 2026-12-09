@@ -16,6 +16,7 @@ class NodeRead(ApiModel):
     text: str
     quote: str
     note_ids: list[uuid.UUID]
+    tags: list[str]
 
 
 class SourceRead(ApiModel):
