@@ -93,6 +93,12 @@ export interface TranslationDictionary {
       folderEmpty: string;
       folderLoading: string;
       folderLoadMore: string;
+      folderShowMore: string;
+      folderSearchPlaceholder: string;
+      folderSearchLabel: string;
+      folderSearchEmpty: string;
+      folderSearchMinChars: string;
+      folderSearching: string;
       folderChange: string;
       folderUse: string;
       folderUsing: string;
@@ -1786,6 +1792,23 @@ export interface TranslationDictionary {
     updatedLabel: string;
     totalLabel: string;
     listLabel: string;
+    originLocal: string;
+    originDrive: string;
+    searchPlaceholder: string;
+    searchLabel: string;
+    searchMinChars: string;
+    searchLoading: string;
+    searchError: string;
+    searchEmptyTitle: string;
+    searchEmptyDescription: string;
+    searchGroupLocal: string;
+    searchGroupDrive: string;
+    searchDriveNotConnected: string;
+    searchOpenSettings: string;
+    searchUseSyncFolder: string;
+    searchUsingSyncFolder: string;
+    searchSyncFolderSaved: string;
+    searchOpenInDrive: string;
     sourceKinds: {
       manual: string;
       upload: string;
@@ -2216,6 +2239,12 @@ export const it: TranslationDictionary = {
       folderEmpty: 'Nessuna cartella qui.',
       folderLoading: 'Caricamento cartelle…',
       folderLoadMore: 'Carica altre',
+      folderShowMore: 'Mostra altre',
+      folderSearchPlaceholder: 'Cerca cartelle…',
+      folderSearchLabel: 'Cerca cartelle di Drive',
+      folderSearchEmpty: 'Nessuna cartella trovata.',
+      folderSearchMinChars: 'Scrivi almeno 2 caratteri per cercare.',
+      folderSearching: 'Ricerca cartelle…',
       folderChange: 'Cambia cartella',
       folderUse: 'Usa questa cartella',
       folderUsing: 'Salvataggio…',
@@ -4013,6 +4042,23 @@ export const it: TranslationDictionary = {
     updatedLabel: 'Aggiornata',
     totalLabel: 'Note totali',
     listLabel: 'Elenco note',
+    originLocal: 'Su questo computer',
+    originDrive: 'Su Google Drive',
+    searchPlaceholder: 'Cerca note e su Drive…',
+    searchLabel: 'Cerca note e cartelle',
+    searchMinChars: 'Scrivi almeno 2 caratteri per cercare.',
+    searchLoading: 'Ricerca in corso…',
+    searchError: 'Impossibile completare la ricerca.',
+    searchEmptyTitle: 'Nessun risultato',
+    searchEmptyDescription: 'Prova con un altro termine di ricerca.',
+    searchGroupLocal: 'Su questo computer',
+    searchGroupDrive: 'Su Google Drive',
+    searchDriveNotConnected: 'Google Drive non è collegato.',
+    searchOpenSettings: 'Collega nelle Impostazioni',
+    searchUseSyncFolder: 'Usa come cartella di sincronizzazione',
+    searchUsingSyncFolder: 'Salvataggio…',
+    searchSyncFolderSaved: 'Cartella di sincronizzazione aggiornata',
+    searchOpenInDrive: 'Apri in Drive',
     sourceKinds: {
       manual: 'Manuale',
       upload: 'Upload',

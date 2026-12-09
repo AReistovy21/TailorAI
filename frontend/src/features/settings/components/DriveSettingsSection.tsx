@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { Input } from '@/components/ui/input';
 import { useJobStream } from '@/features/jobs/hooks/useJobStream';
 import { LinkButton, SettingsGroup, SettingsSection } from '@/components/ui/settings-controls';
 import { mapDomainErrorMessage, mapErrorCodeMessage, useLanguage, useT } from '@/lib/i18n';
+import { searchLab, type SearchItem } from '@/lib/searchApi';
+import { useDebouncedValue } from '@/lib/useDebouncedValue';
 import { useLabQuery } from '@/lib/useLabQuery';
 import {
   disconnectDrive,
@@ -21,15 +24,27 @@ interface Crumb {
   name: string;
 }
 
-/** Folder browser: breadcrumb, click into a folder, "use this folder" for the one shown. */
+const INITIAL_FOLDER_LIMIT = 8;
+const SHOW_MORE_STEP = 20;
+
+/** Folder browser: search box, breadcrumb, short list (8 + 20 more), click into a folder, "use this folder" for the one shown. */
 function FolderPicker({ onPicked }: { onPicked: (status: DriveStatus) => void }) {
   const t = useT();
   const [path, setPath] = useState<Crumb[]>([{ id: null, name: t.settings.drive.folderRoot }]);
   const [page, setPage] = useState<DriveFolderPage | null>(null);
+  const [visibleCount, setVisibleCount] = useState(INITIAL_FOLDER_LIMIT);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [query, setQuery] = useState('');
+  const debouncedQuery = useDebouncedValue(query.trim(), 300);
+  const [searchResults, setSearchResults] = useState<SearchItem[] | null>(null);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+
   const here = path[path.length - 1] as Crumb;
+  const isSearchActive = debouncedQuery.length >= 2;
 
   const load = useCallback(
     async (parentId: string | null, pageToken: string | null, append: boolean) => {
@@ -48,63 +63,157 @@ function FolderPicker({ onPicked }: { onPicked: (status: DriveStatus) => void })
   );
 
   useEffect(() => {
+    setVisibleCount(INITIAL_FOLDER_LIMIT);
     void load(here.id, null, false);
   }, [here.id, load]);
 
-  const use = async () => {
-    if (!here.id) return;
+  useEffect(() => {
+    if (debouncedQuery.length < 2) {
+      setSearchResults(null);
+      setSearchLoading(false);
+      setSearchError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    setSearchLoading(true);
+    setSearchError(null);
+
+    void searchLab({ q: debouncedQuery, scope: 'drive', type: 'folder' }, controller.signal)
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        setSearchResults(res.items);
+        if (res.driveError) {
+          setSearchError(mapErrorCodeMessage(res.driveError, t, t.errors.generic));
+        }
+      })
+      .catch((e) => {
+        if (controller.signal.aborted) return;
+        setSearchError(mapDomainErrorMessage(e, t, t.errors.generic));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSearchLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [debouncedQuery, t]);
+
+  const selectFolder = async (driveId: string, name: string) => {
     setSaving(true);
     setError(null);
+    setSearchError(null);
     try {
-      onPicked(await putDriveFolder(here.id, here.name));
+      onPicked(await putDriveFolder(driveId, name));
     } catch (e) {
-      setError(mapDomainErrorMessage(e, t, t.errors.generic));
+      const msg = mapDomainErrorMessage(e, t, t.errors.generic);
+      setError(msg);
+      if (isSearchActive) setSearchError(msg);
       setSaving(false);
+    }
+  };
+
+  const use = async () => {
+    if (!here.id) return;
+    await selectFolder(here.id, here.name);
+  };
+
+  const allItems = page?.items ?? [];
+  const visibleItems = allItems.slice(0, visibleCount);
+  const canShowMore = visibleCount < allItems.length || Boolean(page?.nextPageToken);
+
+  const handleShowMore = () => {
+    const nextCount = visibleCount + SHOW_MORE_STEP;
+    setVisibleCount(nextCount);
+    if (nextCount > allItems.length && page?.nextPageToken) {
+      void load(here.id, page.nextPageToken, true);
     }
   };
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border bg-card p-2" data-testid="drive-folder-picker">
-      <nav aria-label={t.settings.drive.folderTitle} className="flex flex-wrap items-center gap-1 text-xs">
-        {path.map((c, i) => (
-          <span key={c.id ?? 'root'} className="flex items-center gap-1">
-            {i > 0 ? <span aria-hidden="true">/</span> : null}
-            {i < path.length - 1 ? (
-              <LinkButton onClick={() => setPath(path.slice(0, i + 1))}>{c.name}</LinkButton>
-            ) : (
-              <span aria-current="location" className="text-muted-foreground">{c.name}</span>
-            )}
-          </span>
-        ))}
-      </nav>
-      {error ? <p role="alert" className="text-xs text-error">{error}</p> : null}
-      {loading ? <p role="status" className="text-xs text-muted-foreground/70">{t.settings.drive.folderLoading}</p> : null}
-      {!loading && !error && page?.items.length === 0 ? (
-        <p className="text-xs text-muted-foreground/70">{t.settings.drive.folderEmpty}</p>
+      <Input
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={t.settings.drive.folderSearchPlaceholder}
+        aria-label={t.settings.drive.folderSearchLabel}
+        className="h-8 text-xs"
+      />
+      {query.trim().length === 1 ? (
+        <p className="text-[11px] text-muted-foreground">{t.settings.drive.folderSearchMinChars}</p>
       ) : null}
-      <ul className="flex flex-col">
-        {page?.items.map((f) => (
-          <li key={f.id}>
-            <button
-              type="button"
-              onClick={() => setPath([...path, { id: f.id, name: f.name }])}
-              className="w-full truncate rounded-lg px-2 py-1.5 text-left text-xs hover:bg-muted"
-            >
-              {f.name}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <div className="flex gap-3">
-        {page?.nextPageToken ? (
-          <LinkButton disabled={loading} onClick={() => void load(here.id, page.nextPageToken, true)}>{t.settings.drive.folderLoadMore}</LinkButton>
-        ) : null}
-        {here.id ? (
-          <LinkButton disabled={saving} onClick={() => void use()}>
-            {saving ? t.settings.drive.folderUsing : t.settings.drive.folderUse}
-          </LinkButton>
-        ) : null}
-      </div>
+
+      {isSearchActive ? (
+        <>
+          {searchError ? <p role="alert" className="text-xs text-error">{searchError}</p> : null}
+          {searchLoading ? (
+            <p role="status" className="text-xs text-muted-foreground/70">{t.settings.drive.folderSearching}</p>
+          ) : null}
+          {!searchLoading && !searchError && searchResults?.length === 0 ? (
+            <p className="text-xs text-muted-foreground/70">{t.settings.drive.folderSearchEmpty}</p>
+          ) : null}
+          <ul className="flex flex-col">
+            {searchResults?.map((f) => (
+              <li key={f.id}>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void selectFolder(f.id, f.name)}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-xs hover:bg-muted disabled:opacity-50"
+                >
+                  <span className="truncate">{f.name}</span>
+                  {f.parentName ? (
+                    <span className="shrink-0 text-[11px] text-muted-foreground">{f.parentName}</span>
+                  ) : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <>
+          <nav aria-label={t.settings.drive.folderTitle} className="flex flex-wrap items-center gap-1 text-xs">
+            {path.map((c, i) => (
+              <span key={c.id ?? 'root'} className="flex items-center gap-1">
+                {i > 0 ? <span aria-hidden="true">/</span> : null}
+                {i < path.length - 1 ? (
+                  <LinkButton onClick={() => setPath(path.slice(0, i + 1))}>{c.name}</LinkButton>
+                ) : (
+                  <span aria-current="location" className="text-muted-foreground">{c.name}</span>
+                )}
+              </span>
+            ))}
+          </nav>
+          {error ? <p role="alert" className="text-xs text-error">{error}</p> : null}
+          {loading ? <p role="status" className="text-xs text-muted-foreground/70">{t.settings.drive.folderLoading}</p> : null}
+          {!loading && !error && allItems.length === 0 ? (
+            <p className="text-xs text-muted-foreground/70">{t.settings.drive.folderEmpty}</p>
+          ) : null}
+          <ul className="flex flex-col">
+            {visibleItems.map((f) => (
+              <li key={f.id}>
+                <button
+                  type="button"
+                  onClick={() => setPath([...path, { id: f.id, name: f.name }])}
+                  className="w-full truncate rounded-lg px-2 py-1.5 text-left text-xs hover:bg-muted"
+                >
+                  {f.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="flex gap-3">
+            {canShowMore ? (
+              <LinkButton disabled={loading} onClick={handleShowMore}>{t.settings.drive.folderShowMore}</LinkButton>
+            ) : null}
+            {here.id ? (
+              <LinkButton disabled={saving} onClick={() => void use()}>
+                {saving ? t.settings.drive.folderUsing : t.settings.drive.folderUse}
+              </LinkButton>
+            ) : null}
+          </div>
+        </>
+      )}
     </div>
   );
 }
