@@ -180,10 +180,6 @@ async def save_preference(
     ocr: bool = False,
 ) -> None:
     """Save the main choice, or the OCR one; the other part stays as it was."""
-    if ocr and provider == "agy_gemini":
-        raise UnprocessableError(
-            "ai_provider_no_ocr", "This provider cannot read files; choose another"
-        )
     if provider not in await _configured(session, cipher, user_id, claude_code):
         raise ConflictError(
             "ai_provider_not_configured", "Save a key for this provider first"

@@ -57,3 +57,21 @@ class ContentBody(ApiModel):
 
 class TextBody(ApiModel):
     text: str
+
+
+class VaultNote(ApiModel):
+    path: str
+    id: uuid.UUID
+    kind: str
+    ink: str
+
+
+class VaultSkipped(ApiModel):
+    path: str
+    reason: str
+
+
+class VaultResult(ApiModel):
+    folders: int
+    notes: list[VaultNote]
+    skipped: list[VaultSkipped]

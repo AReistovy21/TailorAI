@@ -47,6 +47,22 @@ def _kind_for(name: str) -> str:
     return kind
 
 
+def supported_kind(name: str) -> str | None:
+    """md, pdf or image from the extension; None when the Files feature refuses it."""
+    return _KINDS.get(Path(name).suffix.lower())
+
+
+async def find_by_rel(
+    session: AsyncSession, user_id: uuid.UUID, rel: str
+) -> FileEntry | None:
+    """The entry at this path, compared without case."""
+    return await session.scalar(
+        select(FileEntry).where(
+            FileEntry.user_id == user_id, func.lower(FileEntry.rel_path) == rel.lower()
+        )
+    )
+
+
 def _mime_of(name: str) -> str | None:
     return IMAGE_MIMES.get(Path(name).suffix.lower())
 
