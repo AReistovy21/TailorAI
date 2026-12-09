@@ -2,7 +2,7 @@
 
 import uuid
 
-from sqlalchemy import BigInteger, ForeignKey, Index, String, Text
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.core import CoreBase, Timestamps
@@ -13,6 +13,11 @@ class FileEntry(Timestamps, CoreBase):
     __table_args__ = (
         Index("file_entries_user_path_idx", "user_id", "rel_path", unique=True),
         Index("file_entries_parent_idx", "user_id", "parent_id"),
+        Index(
+            "file_entries_hidden_folder_idx",
+            "user_id",
+            postgresql_where=text("hidden AND kind = 'folder'"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -29,5 +34,7 @@ class FileEntry(Timestamps, CoreBase):
     kind: Mapped[str] = mapped_column(String(10))
     size: Mapped[int | None] = mapped_column(BigInteger, default=None)
     sha256: Mapped[str | None] = mapped_column(String(64), default=None)
+    # Hidden from the tutor, graph, exams and search; a folder hides what is in it.
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # Text layer of a PDF (empty without one), searchable later.
     doc_text: Mapped[str | None] = mapped_column(Text, default=None)

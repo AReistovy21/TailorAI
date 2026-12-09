@@ -8,8 +8,9 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import case, func, select
+from sqlalchemy import ColumnElement, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.errors import ConflictError, NotFoundError
 from app.exams import service as exams
@@ -81,6 +82,16 @@ def _streak(days: dict[date, int], today: date) -> int:
     return streak
 
 
+def _area_visible(
+    user_id: uuid.UUID, column: InstrumentedAttribute[uuid.UUID | None]
+) -> ColumnElement[bool]:
+    """No area, or an area folder that is not hidden: hidden areas leave the stats."""
+    return or_(
+        column.is_(None),
+        column.in_(select(FileEntry.id).where(files.visible_clause(user_id))),
+    )
+
+
 async def _review_counts(
     session: AsyncSession, user_id: uuid.UUID, area: uuid.UUID | None
 ) -> list[tuple[uuid.UUID | None, uuid.UUID | None, Counts]]:
@@ -94,7 +105,10 @@ async def _review_counts(
             func.sum(right),
             func.sum(again),
         )
-        .where(FlashcardReview.user_id == user_id)
+        .where(
+            FlashcardReview.user_id == user_id,
+            _area_visible(user_id, FlashcardReview.area_folder_id),
+        )
         .group_by(FlashcardReview.card_id, FlashcardReview.area_folder_id)
     )
     if area is not None:
@@ -111,6 +125,7 @@ async def _review_days(
         select(day, func.count())
         .where(
             FlashcardReview.user_id == user_id,
+            _area_visible(user_id, FlashcardReview.area_folder_id),
             FlashcardReview.reviewed_at
             >= datetime.combine(today - timedelta(days=365), datetime.min.time(), UTC),
         )
@@ -169,19 +184,28 @@ async def study_stats(
     session: AsyncSession, user_id: uuid.UUID, area_id: uuid.UUID | None
 ) -> StudyStats:
     if area_id is not None:
-        area = await files.get_entry(session, user_id, area_id)
+        area = await files.get_visible_entry(session, user_id, area_id)
         if area.kind != "folder":
             raise NotFoundError("file_not_found", "File or folder not found")
     now = datetime.now(UTC)
     today = now.date()
 
-    card_q = select(Flashcard).where(Flashcard.user_id == user_id)
+    card_q = select(Flashcard).where(
+        Flashcard.user_id == user_id, _area_visible(user_id, Flashcard.area_folder_id)
+    )
     exam_q = select(Exam).where(
-        Exam.user_id == user_id, Exam.score.is_not(None), Exam.submitted_at.is_not(None)
+        Exam.user_id == user_id,
+        Exam.score.is_not(None),
+        Exam.submitted_at.is_not(None),
+        _area_visible(user_id, Exam.area_folder_id),
     )
     event_q = (
         select(StudyEvent.area_folder_id, func.min(StudyEvent.date))
-        .where(StudyEvent.user_id == user_id, StudyEvent.date >= today)
+        .where(
+            StudyEvent.user_id == user_id,
+            StudyEvent.date >= today,
+            _area_visible(user_id, StudyEvent.area_folder_id),
+        )
         .group_by(StudyEvent.area_folder_id)
     )
     if area_id is not None:
@@ -227,7 +251,9 @@ async def study_stats(
         i: n
         for i, n in await session.execute(
             select(FileEntry.id, FileEntry.name).where(
-                FileEntry.user_id == user_id, FileEntry.id.in_(area_ids - {None})
+                FileEntry.user_id == user_id,
+                FileEntry.id.in_(area_ids - {None}),
+                files.visible_clause(user_id),
             )
         )
     }

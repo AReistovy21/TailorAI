@@ -71,7 +71,11 @@ async def tags_of_ids(
     if not ids:
         return {}
     rows = await session.scalars(
-        select(FileEntry).where(FileEntry.user_id == user_id, FileEntry.id.in_(ids))
+        select(FileEntry).where(
+            FileEntry.user_id == user_id,
+            FileEntry.id.in_(ids),
+            files.visible_clause(user_id),
+        )
     )
     return await tags_for(session, user_id, list(rows))
 
@@ -121,7 +125,9 @@ async def set_tags(
 async def list_tags(session: AsyncSession, user_id: uuid.UUID) -> list[TagItem]:
     entries = await session.scalars(
         select(FileEntry).where(
-            FileEntry.user_id == user_id, FileEntry.kind.in_(TAGGABLE)
+            FileEntry.user_id == user_id,
+            FileEntry.kind.in_(TAGGABLE),
+            files.visible_clause(user_id),
         )
     )
     owners: dict[str, set[uuid.UUID]] = {}
@@ -131,9 +137,9 @@ async def list_tags(session: AsyncSession, user_id: uuid.UUID) -> list[TagItem]:
             owners.setdefault(tag, set()).add(e.id)
             sources.setdefault(tag, "folder")
     rows = await session.execute(
-        select(FileTag.entry_id, FileTag.tag, FileTag.source).where(
-            FileTag.user_id == user_id
-        )
+        select(FileTag.entry_id, FileTag.tag, FileTag.source)
+        .join(FileEntry, FileEntry.id == FileTag.entry_id)
+        .where(FileTag.user_id == user_id, files.visible_clause(user_id))
     )
     for entry_id, tag, source in rows:
         owners.setdefault(tag, set()).add(entry_id)

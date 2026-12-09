@@ -33,11 +33,11 @@ export function dropFileKind(file: { name: string; type: string }): 'pdf' | 'md'
   return file.type.startsWith('image/') ? 'image' : null;
 }
 
-export type MenuId = 'newFolder' | 'newDocument' | 'uploadPdf' | 'importVault' | 'refresh' | 'open' | 'rename' | 'move' | 'download' | 'delete';
+export type MenuId = 'newFolder' | 'newDocument' | 'uploadPdf' | 'importVault' | 'refresh' | 'open' | 'rename' | 'move' | 'download' | 'delete' | 'visibility';
 
 export function menuItemIds(target: { kind: FileKind } | null): MenuId[] {
   if (!target) return ['newFolder', 'newDocument', 'uploadPdf', 'importVault', 'refresh'];
-  return target.kind === 'folder' ? ['open', 'rename', 'move', 'delete'] : ['open', 'rename', 'move', 'download', 'delete'];
+  return target.kind === 'folder' ? ['open', 'rename', 'move', 'visibility', 'delete'] : ['open', 'rename', 'move', 'visibility', 'download', 'delete'];
 }
 
 export function clampMenuPosition(x: number, y: number, w: number, h: number, vw: number, vh: number, margin = 8): { x: number; y: number } {

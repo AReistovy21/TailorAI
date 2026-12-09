@@ -1,5 +1,5 @@
 // Layout in the look of LearnHarness lists and empty states (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness); see NOTICE.md.
-import { File, FileText, Folder, FileType, Image as ImageIcon, Plus } from 'lucide-react';
+import { File, FileText, Folder, FileType, Image as ImageIcon, Plus, Eye, EyeOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,7 @@ import {
   listTags,
   moveFile,
   renameFile,
+  setVisibility,
   uploadImage,
   uploadPdf,
   importVault,
@@ -28,6 +29,7 @@ import {
 import { fileErrorMessage, formatSize } from '../errors';
 import { pdfUploadProblem } from '../pdf';
 import { canDrop, DRAG_MIME, dropFileKind, encodeDragPayload, menuItemIds, parseDragPayload, type MenuId } from '../dnd';
+import { countHidden, inheritedOnly } from '../visibility';
 import { ContextMenu } from './ContextMenu';
 import { FileViewer } from './FileViewer';
 import { MoveDialog } from './MoveDialog';
@@ -290,6 +292,7 @@ export function FilesPage() {
       rename: () => target && openForm({ mode: 'rename', entry: target }),
       move: () => setToMove(target),
       download: () => target && void downloadFile(target).catch((e: unknown) => setNotice(fileErrorMessage(e, t, t.files.actionError))),
+      visibility: () => target && void run(() => setVisibility(target.id, !target.hidden), t.files.actionError),
       delete: () => {
         setDeleteFailure(null);
         setToDelete(target);
@@ -309,6 +312,7 @@ export function FilesPage() {
     move: t.files.moveTo,
     download: t.files.download,
     delete: t.files.delete,
+    visibility: t.files.visibility.hide,
   };
   const openEntry = (e: FileRead) => setParams(e.kind === 'folder' ? { folder: e.id } : { open: e.id });
   const formLabel = form?.mode === 'rename' ? t.files.rename : t.files.create;
@@ -399,6 +403,10 @@ export function FilesPage() {
         <EmptyState title={t.files.emptyTitle} description={t.files.emptyDescription} />
       ) : (
         <div className="space-y-3">
+          <p className="px-3 text-xs text-muted-foreground">
+            {t.files.visibility.hint}
+            {countHidden(items) > 0 ? ` ${countHidden(items)} ${t.files.visibility.count}` : ''}
+          </p>
           <div className={`flex items-center justify-between px-3 ${EYEBROW}`}>
             <span>{t.files.nameLabel}</span>
             <span>{t.files.updatedLabel}</span>
@@ -430,7 +438,7 @@ export function FilesPage() {
                   onDragLeave={() => setOverId(null)}
                   onDrop={isFolder ? (e) => dropOn(e, entry.id, chainIds) : undefined}
                   onContextMenu={(e) => openMenu(e, entry)}
-                  className={`flex items-center justify-between gap-2 rounded-lg px-3 py-1 hover:bg-accent/50 ${overId === entry.id ? 'bg-accent ring-2 ring-ring/50' : ''}`}
+                  className={`flex items-center justify-between gap-2 rounded-lg px-3 py-1 hover:bg-accent/50 ${entry.effectivelyHidden ? 'opacity-50' : ''} ${overId === entry.id ? 'bg-accent ring-2 ring-ring/50' : ''}`}
                 >
                   <button
                     type="button"
@@ -448,7 +456,19 @@ export function FilesPage() {
                   <span className="hidden shrink-0 text-xs tabular-nums text-muted-foreground sm:inline">
                     {dateFormatter.format(new Date(entry.updatedAt))}
                   </span>
+                  {inheritedOnly(entry) ? <span className="shrink-0 text-xs text-muted-foreground">{t.files.visibility.inherited}</span> : null}
                   <span className="flex shrink-0 gap-1">
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      aria-pressed={entry.hidden}
+                      aria-label={`${entry.hidden ? t.files.visibility.show : t.files.visibility.hide} ${entry.name}`}
+                      title={entry.hidden ? t.files.visibility.show : t.files.visibility.hide}
+                      disabled={busy}
+                      onClick={() => void run(() => setVisibility(entry.id, !entry.hidden), t.files.actionError)}
+                    >
+                      {entry.effectivelyHidden ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+                    </Button>
                     <Button variant="ghost" size="xs" aria-label={`${t.files.rename} ${entry.name}`} onClick={() => openForm({ mode: 'rename', entry })}>
                       {t.files.rename}
                     </Button>
@@ -505,7 +525,7 @@ export function FilesPage() {
           x={menu.x}
           y={menu.y}
           label={t.files.menuLabel}
-          items={menuItemIds(menu.target).map((id) => ({ id, label: menuLabels[id], danger: id === 'delete' }))}
+          items={menuItemIds(menu.target).map((id) => ({ id, label: id === 'visibility' && menu.target?.hidden ? t.files.visibility.show : menuLabels[id], danger: id === 'delete' }))}
           onPick={pickMenu}
           onClose={() => setMenu(null)}
         />

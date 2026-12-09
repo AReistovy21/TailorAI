@@ -5,7 +5,7 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import (
@@ -49,7 +49,11 @@ async def _area(
 ) -> StudyArea:
     area = await session.scalar(
         select(StudyArea).where(
-            StudyArea.user_id == user_id, StudyArea.folder_id == folder_id
+            StudyArea.user_id == user_id,
+            StudyArea.folder_id == folder_id,
+            StudyArea.folder_id.in_(
+                select(FileEntry.id).where(files.visible_clause(user_id))
+            ),
         )
     )
     if area is None:
@@ -60,7 +64,7 @@ async def _area(
 async def _owned_folder(
     session: AsyncSession, user_id: uuid.UUID, folder_id: uuid.UUID
 ) -> FileEntry:
-    folder = await files.get_entry(session, user_id, folder_id)
+    folder = await files.get_visible_entry(session, user_id, folder_id)
     if folder.kind != "folder":
         raise UnprocessableError("not_a_folder", "The id is not a folder")
     return folder
@@ -72,7 +76,10 @@ async def _items(
     """The checklist and the kind of the programme file (None without one)."""
     if area.program_file_id is None:
         return [], None
-    entry = await files.get_entry(session, user_id, area.program_file_id)
+    try:
+        entry = await files.get_visible_entry(session, user_id, area.program_file_id)
+    except NotFoundError:  # hidden or deleted programme file: show an empty one
+        return [], None
     if entry.kind != "md":
         return [], entry.kind
     try:
@@ -85,7 +92,7 @@ async def _items(
 async def _read_area(
     session: AsyncSession, user_id: uuid.UUID, data_dir: Path, area: StudyArea
 ) -> Area:
-    folder = await files.get_entry(session, user_id, area.folder_id)
+    folder = await files.get_visible_entry(session, user_id, area.folder_id)
     items, _ = await _items(session, user_id, data_dir, area)
     nxt = await session.scalar(
         select(StudyEvent)
@@ -124,12 +131,19 @@ async def _read_area(
 async def list_areas(
     session: AsyncSession, user_id: uuid.UUID, data_dir: Path
 ) -> list[Area]:
-    rows = await session.scalars(
-        select(StudyArea)
-        .where(StudyArea.user_id == user_id)
-        .order_by(StudyArea.created_at)
+    rows = list(
+        await session.scalars(
+            select(StudyArea)
+            .where(StudyArea.user_id == user_id)
+            .order_by(StudyArea.created_at)
+        )
     )
-    return [await _read_area(session, user_id, data_dir, a) for a in rows]
+    hidden = await files.hidden_ids(session, user_id, [a.folder_id for a in rows])
+    return [
+        await _read_area(session, user_id, data_dir, a)
+        for a in rows
+        if a.folder_id not in hidden
+    ]
 
 
 async def get_area(
@@ -160,7 +174,7 @@ async def create_area(
 async def _check_program_file(
     session: AsyncSession, user_id: uuid.UUID, file_id: uuid.UUID
 ) -> None:
-    entry = await files.get_entry(session, user_id, file_id)
+    entry = await files.get_visible_entry(session, user_id, file_id)
     if entry.kind not in ("md", "pdf"):
         raise UnprocessableError(
             "wrong_kind", "The programme must be an md or pdf file"
@@ -222,7 +236,7 @@ async def set_item(
 ) -> Program:
     area = await _area(session, user_id, folder_id)
     entry = (
-        await files.get_entry(session, user_id, area.program_file_id)
+        await files.get_visible_entry(session, user_id, area.program_file_id)
         if area.program_file_id
         else None
     )
@@ -311,6 +325,12 @@ async def list_events(
             StudyEvent.user_id == user_id,
             StudyEvent.date >= start,
             StudyEvent.date <= end,
+            or_(
+                StudyEvent.area_folder_id.is_(None),
+                StudyEvent.area_folder_id.in_(
+                    select(FileEntry.id).where(files.visible_clause(user_id))
+                ),
+            ),
         )
         .order_by(StudyEvent.date, StudyEvent.time.nulls_first(), StudyEvent.created_at)
     )
@@ -382,7 +402,9 @@ async def delete_event(
 async def list_sessions(
     session: AsyncSession, user_id: uuid.UUID, limit: int, offset: int
 ) -> tuple[list[tuple[StudySession, str]], int]:
-    where = StudySession.user_id == user_id
+    where = (StudySession.user_id == user_id) & StudySession.area_folder_id.in_(
+        select(FileEntry.id).where(files.visible_clause(user_id))
+    )
     total = await session.scalar(
         select(func.count()).select_from(StudySession).where(where)
     )
@@ -401,7 +423,7 @@ async def create_session(
     session: AsyncSession, user_id: uuid.UUID, data: SessionCreate
 ) -> tuple[StudySession, str]:
     await _area(session, user_id, data.area_folder_id)
-    folder = await files.get_entry(session, user_id, data.area_folder_id)
+    folder = await files.get_visible_entry(session, user_id, data.area_folder_id)
     row = StudySession(
         user_id=user_id,
         area_folder_id=data.area_folder_id,
