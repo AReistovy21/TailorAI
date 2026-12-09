@@ -114,6 +114,7 @@ async def list_children(
     offset: int = 0,
     kind: str | None = None,
     recursive: bool = False,
+    extra: ColumnElement[bool] | None = None,
 ) -> tuple[list[FileEntry], int]:
     """Children of a folder; `recursive` lists every depth under it (or all)."""
     folder = await _folder(session, user_id, parent_id)
@@ -130,6 +131,8 @@ async def list_children(
         )
     if kind is not None:
         where.append(FileEntry.kind == kind)
+    if extra is not None:
+        where.append(extra)
     total = await session.scalar(
         select(func.count()).select_from(FileEntry).where(*where)
     )

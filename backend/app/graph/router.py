@@ -75,7 +75,9 @@ async def build() -> tuple[Response, int]:
 @require_login
 async def read() -> tuple[Response, int]:
     async with get_core_session() as session:
-        nodes, chains = await service.read_graph(session, current_user().user_id)
+        nodes, chains = await service.read_graph(
+            session, current_user().user_id, request.args.get("tag")
+        )
     return _json(
         GraphRead(
             nodes=[NodeRead.model_validate(n, from_attributes=True) for n in nodes],

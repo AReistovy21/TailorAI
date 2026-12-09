@@ -25,6 +25,8 @@ class FileRead(ApiModel):
     sha256: str | None
     created_at: datetime
     updated_at: datetime
+    # Stored plus folder-derived tags; filled by the list route only.
+    tags: list[str] = []
 
 
 class ListQuery(PageQuery):
@@ -32,6 +34,7 @@ class ListQuery(PageQuery):
 
     kind: Literal["md", "pdf", "image", "folder"] | None = None
     recursive: bool = False
+    tag: str | None = Field(default=None, max_length=60)
 
 
 class FileList(ApiModel):

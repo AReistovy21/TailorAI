@@ -13,6 +13,7 @@ from app.files import service as files
 from app.files.models import FileEntry
 from app.files.service import SourceText
 from app.graph.models import GraphChain, GraphChainPremise, GraphNode, GraphNodeSource
+from app.tags import service as tags
 
 
 @dataclass
@@ -38,6 +39,7 @@ class NodeView:
     text: str
     quote: str
     note_ids: list[uuid.UUID]
+    tags: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -146,9 +148,18 @@ async def apply_graph(
 
 
 async def read_graph(
-    session: AsyncSession, user_id: uuid.UUID
+    session: AsyncSession, user_id: uuid.UUID, tag: str | None = None
 ) -> tuple[list[NodeView], list[ChainView]]:
+    """Nodes with file tags; `tag` keeps nodes having it and the chains left whole."""
     nodes = await _nodes(session, user_id)
+    by_note = await tags.tags_of_ids(
+        session, user_id, {n for node in nodes for n in node.note_ids}
+    )
+    for node in nodes:
+        node.tags.extend(sorted({t for n in node.note_ids for t in by_note.get(n, [])}))
+    if tag:
+        wanted = tags.normalize(tag)
+        nodes = [n for n in nodes if wanted in n.tags]
     ids = {n.id for n in nodes}
     chains = [
         c

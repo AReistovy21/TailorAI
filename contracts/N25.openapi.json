@@ -1,0 +1,160 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "N25 tags",
+    "version": "1",
+    "description": "Also: FileRead.tags (string[]), GET /api/lab/files?tag=, NodeRead.tags (string[]) in /api/lab/graph and node detail, GET /api/lab/graph?tag="
+  },
+  "paths": {
+    "/api/lab/tags": {
+      "get": {
+        "summary": "All tags with counts",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/files/{entryId}/tags": {
+      "put": {
+        "summary": "Replace the user tags of a file",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TagsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileTags"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "file_not_found"
+          },
+          "422": {
+            "description": "validation"
+          }
+        }
+      }
+    },
+    "/api/lab/files/{entryId}/tags/suggest": {
+      "post": {
+        "summary": "Suggest tags from the content with the user's model",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileTags"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "file_not_found"
+          },
+          "409": {
+            "description": "ai_not_configured"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "TagsBody": {
+        "type": "object",
+        "required": [
+          "tags"
+        ],
+        "properties": {
+          "tags": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "string",
+              "maxLength": 30
+            }
+          }
+        }
+      },
+      "FileTags": {
+        "type": "object",
+        "required": [
+          "entryId",
+          "tags"
+        ],
+        "properties": {
+          "entryId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TagItem": {
+        "type": "object",
+        "required": [
+          "tag",
+          "count",
+          "source"
+        ],
+        "properties": {
+          "tag": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "user",
+              "auto",
+              "folder"
+            ]
+          }
+        }
+      },
+      "TagList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagItem"
+            }
+          }
+        }
+      }
+    }
+  }
+}

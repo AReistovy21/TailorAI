@@ -23,6 +23,7 @@ from app.files.schemas import (
     TextBody,
     VaultResult,
 )
+from app.tags import service as tags
 
 blueprint = Blueprint("files", __name__, url_prefix="/api/lab/files")
 
@@ -61,10 +62,14 @@ async def list_children() -> tuple[Response, int]:
             query.offset,
             query.kind,
             query.recursive,
+            tags.tag_filter(tags.normalize(query.tag)) if query.tag else None,
         )
-    return _json(
-        FileList(items=[FileRead.model_validate(r) for r in rows], total=total)
-    )
+        by_id = await tags.tags_for(session, current_user().user_id, rows)
+    items = [
+        FileRead.model_validate(r).model_copy(update={"tags": by_id.get(r.id, [])})
+        for r in rows
+    ]
+    return _json(FileList(items=items, total=total))
 
 
 @blueprint.post("/folders")
