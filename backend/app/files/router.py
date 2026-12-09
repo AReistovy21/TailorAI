@@ -7,7 +7,7 @@ from flask import Blueprint, Response, current_app, request, send_file
 
 from app.core.auth.guard import current_user, require_login
 from app.core.errors import UnprocessableError
-from app.core.schemas import ApiModel, PageQuery, parse, parse_query, parse_uuid
+from app.core.schemas import ApiModel, parse, parse_query, parse_uuid
 from app.db.core import get_core_session
 from app.files import service, vault
 from app.files.models import FileEntry
@@ -17,6 +17,7 @@ from app.files.schemas import (
     FileList,
     FileRead,
     FolderCreate,
+    ListQuery,
     MoveBody,
     RenameBody,
     TextBody,
@@ -48,12 +49,18 @@ def _read(entry: FileEntry, status: int = 200) -> tuple[Response, int]:
 @blueprint.get("")
 @require_login
 async def list_children() -> tuple[Response, int]:
-    query = parse_query(PageQuery, request.args)
+    query = parse_query(ListQuery, request.args)
     raw_parent = request.args.get("parentId")
     parent_id = parse_uuid(raw_parent, "parentId") if raw_parent else None
     async with get_core_session() as session:
         rows, total = await service.list_children(
-            session, current_user().user_id, parent_id, query.limit, query.offset
+            session,
+            current_user().user_id,
+            parent_id,
+            query.limit,
+            query.offset,
+            query.kind,
+            query.recursive,
         )
     return _json(
         FileList(items=[FileRead.model_validate(r) for r in rows], total=total)

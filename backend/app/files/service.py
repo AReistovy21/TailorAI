@@ -5,10 +5,11 @@ import os
 import shutil
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
 
-from sqlalchemy import case, func, select
+from sqlalchemy import ColumnElement, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
@@ -111,23 +112,36 @@ async def list_children(
     parent_id: uuid.UUID | None,
     limit: int = 50,
     offset: int = 0,
+    kind: str | None = None,
+    recursive: bool = False,
 ) -> tuple[list[FileEntry], int]:
-    await _folder(session, user_id, parent_id)
-    in_parent = (
-        FileEntry.parent_id.is_(None)
-        if parent_id is None
-        else FileEntry.parent_id == parent_id
-    )
-    where = (FileEntry.user_id == user_id, in_parent)
+    """Children of a folder; `recursive` lists every depth under it (or all)."""
+    folder = await _folder(session, user_id, parent_id)
+    where: list[ColumnElement[bool]] = [FileEntry.user_id == user_id]
+    if not recursive:
+        where.append(
+            FileEntry.parent_id.is_(None)
+            if parent_id is None
+            else FileEntry.parent_id == parent_id
+        )
+    elif folder is not None:
+        where.append(
+            FileEntry.rel_path.startswith(f"{folder.rel_path}/", autoescape=True)
+        )
+    if kind is not None:
+        where.append(FileEntry.kind == kind)
     total = await session.scalar(
         select(func.count()).select_from(FileEntry).where(*where)
+    )
+    order = (
+        func.lower(FileEntry.rel_path)
+        if recursive
+        else case((FileEntry.kind == "folder", 0), else_=1)
     )
     rows = await session.scalars(
         select(FileEntry)
         .where(*where)
-        .order_by(
-            case((FileEntry.kind == "folder", 0), else_=1), func.lower(FileEntry.name)
-        )
+        .order_by(order, func.lower(FileEntry.name))
         .limit(limit)
         .offset(offset)
     )
@@ -568,3 +582,173 @@ async def search_names(
         )
         names = {pid: name for pid, name in parents}
     return [(r, names.get(r.parent_id) if r.parent_id else None) for r in rows]
+
+
+@dataclass(frozen=True)
+class SourceText:
+    """The text of one md or pdf file, as Tutor, Exams and Graph read it."""
+
+    id: uuid.UUID
+    title: str
+    text: str
+    path: str
+
+
+def title_of(name: str) -> str:
+    """The file name without its extension."""
+    return Path(name).stem
+
+
+def _md_text(root: Path, entry: FileEntry) -> str | None:
+    """The text of a .md file (UTF-8, cut at the size limit); None when unreadable."""
+    try:
+        with safe_path(root, entry.rel_path).open("rb") as handle:
+            return handle.read(MAX_MD_BYTES).decode("utf-8", errors="replace")
+    except (OSError, UnprocessableError):
+        return None
+
+
+def _source(root: Path, entry: FileEntry, max_chars: int | None) -> SourceText | None:
+    text = entry.doc_text or "" if entry.kind == "pdf" else _md_text(root, entry)
+    if text is None:
+        return None
+    return SourceText(entry.id, title_of(entry.name), text[:max_chars], entry.rel_path)
+
+
+async def _files_under(
+    session: AsyncSession, user_id: uuid.UUID, entry: FileEntry
+) -> list[FileEntry]:
+    if entry.kind in ("md", "pdf"):
+        return [entry]
+    if entry.kind != "folder":
+        raise NotFoundError("file_not_found", "File or folder not found")
+    rows = await session.scalars(
+        select(FileEntry)
+        .where(
+            FileEntry.user_id == user_id,
+            FileEntry.kind.in_(("md", "pdf")),
+            FileEntry.rel_path.startswith(f"{entry.rel_path}/", autoescape=True),
+        )
+        .order_by(func.lower(FileEntry.rel_path))
+    )
+    return list(rows)
+
+
+async def load_sources(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data_dir: Path,
+    ids: list[uuid.UUID] | None = None,
+    *,
+    max_chars: int | None = None,
+    strict: bool = True,
+) -> list[SourceText]:
+    """Text of the user's md and pdf files: all of them, or the listed ids.
+
+    A folder id stands for the md and pdf files under it. An id that is not the
+    user's, or is an image, is `file_not_found`; with `strict=False` such ids are
+    skipped (a file deleted after an exam was made). A .md missing on disk is skipped.
+    """
+    if ids is None:
+        rows = await session.scalars(
+            select(FileEntry)
+            .where(FileEntry.user_id == user_id, FileEntry.kind.in_(("md", "pdf")))
+            .order_by(FileEntry.created_at, FileEntry.id)
+        )
+        entries = list(rows)
+    else:
+        entries = []
+        for entry_id in dict.fromkeys(ids):
+            try:
+                found = await _files_under(
+                    session, user_id, await get_entry(session, user_id, entry_id)
+                )
+            except NotFoundError:
+                if strict:
+                    raise
+                continue
+            entries += found
+    root = user_root(data_dir, user_id)
+    sources = (_source(root, e, max_chars) for e in dict.fromkeys(entries))
+    return [s for s in sources if s is not None]
+
+
+_SCAN_LIMIT = 500  # md files read from disk per search; a full-text index comes later
+
+
+async def search_sources(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data_dir: Path,
+    query: str,
+    limit: int = 5,
+) -> list[SourceText]:
+    """md and pdf files with a word of the query in path or text, best first."""
+    words = [w for w in query.lower().split() if len(w) > 2][:8]
+    if not words:
+        return []
+    patterns = [contains_pattern(w) for w in words]
+    pdf_hits = set(
+        await session.scalars(
+            select(FileEntry.id).where(
+                FileEntry.user_id == user_id,
+                FileEntry.kind == "pdf",
+                or_(*(FileEntry.doc_text.ilike(p, escape=BACKSLASH) for p in patterns)),
+            )
+        )
+    )
+    rows = await session.scalars(
+        select(FileEntry)
+        .where(FileEntry.user_id == user_id, FileEntry.kind.in_(("md", "pdf")))
+        .order_by(FileEntry.updated_at.desc())
+        .limit(_SCAN_LIMIT)
+    )
+    root = user_root(data_dir, user_id)
+    scored: list[tuple[int, SourceText]] = []
+    for entry in rows:
+        found: SourceText | None = (
+            SourceText(entry.id, title_of(entry.name), "", entry.rel_path)
+            if entry.kind == "pdf" and entry.id not in pdf_hits
+            else _source(root, entry, None)
+        )
+        if found is None:
+            continue
+        source = found
+        haystack = f"{entry.rel_path} {source.text}".lower()
+        if score := sum(w in haystack for w in words):
+            scored.append((score, source))
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [s for _, s in scored[:limit]]
+
+
+async def search_content(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data_dir: Path,
+    query: str,
+    limit: int,
+    skip: set[uuid.UUID],
+) -> list[tuple[FileEntry, str]]:
+    """md files whose text holds the query, with 120 characters around the match."""
+    needle = query.lower()
+    rows = await session.scalars(
+        select(FileEntry)
+        .where(
+            FileEntry.user_id == user_id,
+            FileEntry.kind == "md",
+            FileEntry.id.not_in(skip),
+        )
+        .order_by(FileEntry.updated_at.desc())
+        .limit(_SCAN_LIMIT)
+    )
+    root, hits = user_root(data_dir, user_id), []
+    for entry in rows:
+        text = _md_text(root, entry)
+        at = -1 if text is None else text.lower().find(needle)
+        if text is None or at < 0:
+            continue
+        start = max(0, at - (120 - len(needle)) // 2)
+        hits.append((entry, " ".join(text[start : start + 120].split())))
+        if len(hits) == limit:
+            break
+    return hits

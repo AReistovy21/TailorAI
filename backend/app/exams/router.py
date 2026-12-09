@@ -1,6 +1,7 @@
 """HTTP routes of the exams."""
 
 from collections.abc import Callable
+from pathlib import Path
 
 from flask import Blueprint, Response, current_app, request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -54,6 +55,11 @@ def _detail(exam: Exam, questions: list[ExamQuestion]) -> ExamDetail:
     )
 
 
+def _data_dir() -> Path:
+    data_dir: Path = current_app.extensions["data_dir"]
+    return data_dir
+
+
 async def _user_model(session: AsyncSession) -> ChatModel:
     """The model of the user's saved provider, key and preference."""
     ai = await user_ai(session)
@@ -69,7 +75,9 @@ async def create_exam() -> tuple[Response, int]:
     data = parse(ExamCreate, request.get_json(silent=True), "body")
     async with get_core_session() as session:
         model = await _user_model(session)
-        exam = await service.create_exam(session, current_user().user_id, data, model)
+        exam = await service.create_exam(
+            session, current_user().user_id, data, model, _data_dir()
+        )
         questions = await service.list_questions(session, exam.id)
         return _json(_detail(exam, questions), 201)
 
@@ -106,7 +114,9 @@ async def submit_exam(examId: str) -> tuple[Response, int]:  # noqa: N803  # mat
         user_id = current_user().user_id
         await service.get_exam(session, user_id, exam_id)
         model = await _user_model(session)
-        exam = await service.submit_exam(session, user_id, exam_id, data, model)
+        exam = await service.submit_exam(
+            session, user_id, exam_id, data, model, _data_dir()
+        )
         return _json(_detail(exam, await service.list_questions(session, exam.id)))
 
 

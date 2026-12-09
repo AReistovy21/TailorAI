@@ -22,7 +22,13 @@ async def search() -> tuple[Response, int]:
     cipher: TokenCipher | None = current_app.extensions["credentials_cipher"]
     async with get_core_session() as session:
         result = await service.search(
-            session, cipher, config, http, current_user().user_id, params
+            session,
+            cipher,
+            config,
+            http,
+            current_user().user_id,
+            current_app.extensions["data_dir"],
+            params,
         )
     return Response(
         result.model_dump_json(by_alias=True), mimetype="application/json"

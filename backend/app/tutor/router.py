@@ -121,7 +121,9 @@ async def send_message(chatId: str) -> Response:  # noqa: N803  # matches the co
                 session, user_id, chat_id, [("user", data.content or "", {})]
             )
         messages = service.history(await service.list_messages(session, chat_id))
-    events = turn.run_turn(model, user_id, chat_id, messages)
+    events = turn.run_turn(
+        model, user_id, chat_id, messages, current_app.extensions["data_dir"]
+    )
     return Response(
         stream_with_context(_sse(events)),
         mimetype="text/event-stream",

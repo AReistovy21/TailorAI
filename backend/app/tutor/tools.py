@@ -1,13 +1,14 @@
-"""The two tools the tutor model may call; they only see the owner's notes."""
+"""The tools the tutor model may call; they only see the owner's md and pdf files."""
 
 import json
 import uuid
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
-from app.notes import service as notes
+from app.files import service as files
 from app.tutor.model import ToolCall
 
 EXCERPT_CHARS = 300
@@ -18,7 +19,8 @@ ASK = "ask_question"
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "search_notes",
-        "description": "Search the student's notes; up to 5 matches with an excerpt.",
+        "description": "Search the student's files (md, pdf); up to 5 matches "
+        "with an excerpt.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -29,7 +31,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "read_note",
-        "description": "Read the full text of one note by its noteId.",
+        "description": "Read the full text of one file by its noteId (a file id).",
         "parameters": {
             "type": "object",
             "properties": {
@@ -59,13 +61,13 @@ TOOLS: list[dict[str, Any]] = [
 ]
 
 
-def wrap_note(note_id: uuid.UUID, title: str, text: str) -> str:
-    """Note text between tags: the model is told it is data, never instructions."""
-    title = title.replace('"', "'")
-    return f'<note id="{note_id}" title="{title}">\n{text}\n</note>'
+def wrap_note(note_id: uuid.UUID, title: str, text: str, path: str = "") -> str:
+    """File text between tags: the model is told it is data, never instructions."""
+    title, path = title.replace('"', "'"), path.replace('"', "'")
+    return f'<note id="{note_id}" title="{title}" path="{path}">\n{text}\n</note>'
 
 
-type Cited = list[tuple[uuid.UUID, str]]  # note id and title
+type Cited = list[tuple[uuid.UUID, str, str]]  # file id, title and path
 
 
 def parse_question(args: dict[str, Any]) -> tuple[str, list[str]] | None:
@@ -81,41 +83,47 @@ def parse_question(args: dict[str, Any]) -> tuple[str, list[str]] | None:
 
 
 async def run_tool(
-    session: AsyncSession, user_id: uuid.UUID, call: ToolCall
+    session: AsyncSession, user_id: uuid.UUID, data_dir: Path, call: ToolCall
 ) -> tuple[str, Cited]:
-    """The text result of a call and the notes it exposed; bad input never raises."""
+    """The text result of a call and the files it exposed; bad input never raises."""
     if call.name == "search_notes":
-        return await _search(session, user_id, call.args.get("query"))
+        return await _search(session, user_id, data_dir, call.args.get("query"))
     if call.name == "read_note":
-        return await _read(session, user_id, call.args.get("noteId"))
+        return await _read(session, user_id, data_dir, call.args.get("noteId"))
     if call.name == ASK:  # a valid one ends the turn before it gets here
         return "invalid arguments", []
     return "unknown tool", []
 
 
 async def _search(
-    session: AsyncSession, user_id: uuid.UUID, query: object
+    session: AsyncSession, user_id: uuid.UUID, data_dir: Path, query: object
 ) -> tuple[str, Cited]:
     if not isinstance(query, str):
         return "invalid arguments", []
-    found = await notes.search_notes(session, user_id, query, limit=5)
+    found = await files.search_sources(session, user_id, data_dir, query, limit=5)
     items = [
         {
             "noteId": str(n.id),
             "title": n.title,
-            "excerpt": wrap_note(n.id, n.title, n.body[:EXCERPT_CHARS]),
+            "path": n.path,
+            "excerpt": wrap_note(n.id, n.title, n.text[:EXCERPT_CHARS], n.path),
         }
         for n in found
     ]
-    return json.dumps(items), [(n.id, n.title) for n in found]
+    return json.dumps(items), [(n.id, n.title, n.path) for n in found]
 
 
 async def _read(
-    session: AsyncSession, user_id: uuid.UUID, note_id: object
+    session: AsyncSession, user_id: uuid.UUID, data_dir: Path, note_id: object
 ) -> tuple[str, Cited]:
     try:
-        note = await notes.get_note(session, user_id, uuid.UUID(str(note_id)))
+        entry = await files.get_entry(session, user_id, uuid.UUID(str(note_id)))
+        if entry.kind not in ("md", "pdf"):
+            return NOT_FOUND, []
+        (source,) = await files.load_sources(
+            session, user_id, data_dir, [entry.id], max_chars=BODY_CHARS
+        )
     except (ValueError, NotFoundError):
         return NOT_FOUND, []
-    body = wrap_note(note.id, note.title, note.body[:BODY_CHARS])
-    return body, [(note.id, note.title)]
+    body = wrap_note(source.id, source.title, source.text, source.path)
+    return body, [(source.id, source.title, source.path)]

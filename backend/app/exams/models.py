@@ -28,7 +28,7 @@ class Exam(Timestamps, CoreBase):
         ForeignKey("users.id", ondelete="CASCADE")
     )
     title: Mapped[str] = mapped_column(String(200))
-    # Ids of the source notes; kept as a list so deleting a note keeps the exam.
+    # Ids of the source files; kept as a list so deleting a file keeps the exam.
     note_ids: Mapped[list[str]] = mapped_column(JSONB)
     submitted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), default=None

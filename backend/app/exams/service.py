@@ -1,4 +1,4 @@
-"""Exams of one user: generate from notes, store, grade; the owner id is explicit."""
+"""Exams of one user: generate from md and pdf files, store, grade."""
 
 import uuid
 from collections.abc import Sequence
@@ -9,14 +9,20 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ConflictError, DomainError, NotFoundError
+from app.core.errors import (
+    ConflictError,
+    DomainError,
+    NotFoundError,
+    UnprocessableError,
+)
 from app.exams.models import Exam, ExamQuestion
 from app.exams.schemas import ExamCreate, ExamSubmit, GeneratedExam, GeneratedGrade
-from app.notes.models import Note
+from app.files import service as files
+from app.files.service import SourceText
 from app.tutor.model import ChatModel, TextDelta
 
 PROMPTS = Path(__file__).parent / "prompts"
-NOTE_CHARS = 20000  # per note; longer notes are cut so the prompt stays bounded
+NOTE_CHARS = 20000  # per file; longer texts are cut so the prompt stays bounded
 
 
 class ModelFailedError(DomainError):
@@ -29,10 +35,9 @@ def _prompt(*names: str) -> str:
     )
 
 
-def _notes_text(notes: Sequence[Note]) -> str:
+def _notes_text(notes: Sequence[SourceText]) -> str:
     return "\n\n".join(
-        f'<note id="{n.id}">\n# {n.title}\n{n.body[:NOTE_CHARS]}\n</note>'
-        for n in notes
+        f'<note id="{n.id}">\n# {n.title}\n{n.text}\n</note>' for n in notes
     )
 
 
@@ -61,25 +66,19 @@ def _strip_fence(text: str) -> str:
     return text.strip()
 
 
-async def _owned_notes(
-    session: AsyncSession, user_id: uuid.UUID, ids: list[uuid.UUID]
-) -> list[Note]:
-    unique = list(dict.fromkeys(ids))
-    rows = list(
-        await session.scalars(
-            select(Note).where(Note.user_id == user_id, Note.id.in_(unique))
-        )
-    )
-    if len(rows) != len(unique):
-        raise NotFoundError("note_not_found", "Note not found")
-    by_id = {n.id: n for n in rows}
-    return [by_id[i] for i in unique]
-
-
 async def create_exam(
-    session: AsyncSession, user_id: uuid.UUID, data: ExamCreate, model: ChatModel
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data: ExamCreate,
+    model: ChatModel,
+    data_dir: Path,
 ) -> Exam:
-    notes = await _owned_notes(session, user_id, data.note_ids)
+    """`data.note_ids` are file ids; a folder id stands for the files under it."""
+    notes = await files.load_sources(
+        session, user_id, data_dir, data.note_ids, max_chars=NOTE_CHARS
+    )
+    if not notes:
+        raise UnprocessableError("no_sources", "There are no md or pdf files to read")
     request = (
         f"Scrivi {data.question_count} domande dei tipi: {', '.join(data.kinds)}.\n\n"
         f"Appunti:\n\n{_notes_text(notes)}"
@@ -170,6 +169,7 @@ async def submit_exam(
     exam_id: uuid.UUID,
     data: ExamSubmit,
     model: ChatModel,
+    data_dir: Path,
 ) -> Exam:
     """Grade every question; nothing is saved if the model fails on an open one."""
     exam = await get_exam(session, user_id, exam_id)
@@ -177,13 +177,13 @@ async def submit_exam(
         raise ConflictError("exam_already_submitted", "Exam already submitted")
     questions = await list_questions(session, exam.id)
     given = {a.question_id: a.answer for a in data.answers}
-    notes = list(
-        await session.scalars(
-            select(Note).where(
-                Note.user_id == user_id,
-                Note.id.in_([uuid.UUID(i) for i in exam.note_ids]),
-            )
-        )
+    notes = await files.load_sources(
+        session,
+        user_id,
+        data_dir,
+        [uuid.UUID(i) for i in exam.note_ids],
+        max_chars=NOTE_CHARS,
+        strict=False,
     )
     context = _notes_text(notes)
     for q in questions:

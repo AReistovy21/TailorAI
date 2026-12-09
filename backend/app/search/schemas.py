@@ -23,10 +23,12 @@ class SearchParams(ApiModel):
 class SearchItem(ApiModel):
     id: str
     name: str
-    type: Literal["note", "folder", "file"]
+    type: Literal["folder", "file"]
     source: Literal["local", "drive"]
     parent_name: str | None = None
     web_url: str | None = None
+    # Text around the match when the hit is inside an md file, not in its name.
+    snippet: str | None = None
 
 
 class SearchResult(ApiModel):

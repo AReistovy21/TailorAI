@@ -2,21 +2,17 @@
 
 import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from sqlalchemy import delete, exists, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
+from app.files import service as files
+from app.files.models import FileEntry
+from app.files.service import SourceText
 from app.graph.models import GraphChain, GraphChainPremise, GraphNode, GraphNodeSource
-from app.notes.models import Note
-
-
-@dataclass(frozen=True)
-class NoteText:
-    id: uuid.UUID
-    title: str
-    body: str
 
 
 @dataclass
@@ -53,16 +49,14 @@ class ChainView:
 
 
 async def load_notes(
-    session: AsyncSession, user_id: uuid.UUID, note_ids: list[uuid.UUID] | None
-) -> list[NoteText]:
-    """The user's notes (all, or the listed ones); an id that is not theirs is 404."""
-    query = select(Note).where(Note.user_id == user_id).order_by(Note.created_at)
-    if note_ids is not None:
-        query = query.where(Note.id.in_(note_ids))
-    notes = list(await session.scalars(query))
-    if note_ids is not None and len(notes) != len(set(note_ids)):
-        raise NotFoundError("note_not_found", "Note not found")
-    return [NoteText(n.id, n.title, n.body) for n in notes]
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data_dir: Path,
+    note_ids: list[uuid.UUID] | None,
+) -> list[SourceText]:
+    """The user's md and pdf files with text (all, or the listed files and folders)."""
+    sources = await files.load_sources(session, user_id, data_dir, note_ids)
+    return [s for s in sources if s.text.strip()]
 
 
 async def load_pool(
@@ -197,8 +191,8 @@ async def _chains(session: AsyncSession, user_id: uuid.UUID) -> list[ChainView]:
 
 async def get_node(
     session: AsyncSession, user_id: uuid.UUID, node_id: uuid.UUID
-) -> tuple[NodeView, list[tuple[Note, str]], list[uuid.UUID]]:
-    """The node, its sources (note, quote) and the chains it takes part in."""
+) -> tuple[NodeView, list[tuple[FileEntry, str]], list[uuid.UUID]]:
+    """The node, its sources (file, quote) and the chains it takes part in."""
     nodes, chains = await read_graph(session, user_id)
     node = next((n for n in nodes if n.id == node_id), None)
     if node is None:
@@ -209,8 +203,12 @@ async def get_node(
             select(GraphNodeSource).where(GraphNodeSource.node_id == node_id)
         )
     }
-    notes = await session.scalars(select(Note).where(Note.id.in_(list(quotes))))
-    sources = [(n, quotes[n.id]) for n in notes]
+    entries = await session.scalars(
+        select(FileEntry).where(
+            FileEntry.user_id == user_id, FileEntry.id.in_(list(quotes))
+        )
+    )
+    sources = [(e, quotes[e.id]) for e in entries]
     chain_ids = [
         c.id for c in chains if node_id == c.conclusion_id or node_id in c.premise_ids
     ]

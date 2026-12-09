@@ -10,8 +10,9 @@ from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.jobs.runner import JobContext, JobFailure, JobHandler
+from app.files.service import SourceText
 from app.graph import service
-from app.graph.service import ChainItem, Item, NoteText
+from app.graph.service import ChainItem, Item
 from app.tutor.model import ChatModel, TextDelta
 
 PROMPTS = Path(__file__).parent / "prompts"
@@ -84,10 +85,10 @@ async def ask_json[M: BaseModel](
 
 
 async def extract_note(
-    model: ChatModel, note: NoteText
+    model: ChatModel, note: SourceText
 ) -> tuple[list[Item], list[ChainItem]]:
     """Propositions and chains of one note, after the audit."""
-    text = note.body[:NOTE_CHARS]
+    text = note.text[:NOTE_CHARS]
     body = f'<note id="{note.id}">\nTitolo: {note.title}\n\n{text}\n</note>'
     raw = await ask_json(model, "20", body, Extraction)
     props = {p.ref: p for p in raw.propositions}
@@ -201,6 +202,7 @@ def make_handler(
     sessions: async_sessionmaker[AsyncSession],
     model: ChatModel,
     user_id: uuid.UUID,
+    data_dir: Path,
     note_ids: list[uuid.UUID] | None,
 ) -> JobHandler:
     """The job: it holds the model in memory only, never in the job row."""
@@ -209,7 +211,7 @@ def make_handler(
         def db[T](work: Callable[[AsyncSession], Awaitable[T]]) -> T:
             return asyncio.run(_with_session(sessions, work))
 
-        notes = db(lambda s: service.load_notes(s, user_id, note_ids))
+        notes = db(lambda s: service.load_notes(s, user_id, data_dir, note_ids))
         ids = [n.id for n in notes]
         items: list[Item] = []
         chains: list[ChainItem] = []
