@@ -31,8 +31,14 @@ class ChatModel(Protocol):
     ) -> AsyncIterator[TextDelta | ToolCall]: ...
 
 
-def build_model(provider: str, model: str, api_key: str) -> ChatModel:
+def build_model(provider: str, model: str, api_key: str | None) -> ChatModel:
     """The adapter of a provider; the SDK is imported only when it streams."""
+    if provider == "claude_code":
+        from app.tutor.adapters.claude_code import ClaudeCodeModel
+
+        return ClaudeCodeModel(model)
+    if api_key is None:
+        raise ValueError("missing key")
     if provider == "anthropic":
         from app.tutor.adapters.anthropic import AnthropicModel
 

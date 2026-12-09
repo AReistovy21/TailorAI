@@ -41,6 +41,9 @@ class Settings:
     google_client_secret: str | None = field(default=None, repr=False)
     github_client_id: str | None = None
     github_client_secret: str | None = field(default=None, repr=False)
+    # Lets users pick their own installed Claude Code CLI as the AI provider. Off by
+    # default: on a public server it would spend the server owner's subscription.
+    claude_code_enabled: bool = False
 
     def __post_init__(self) -> None:
         _check_origin(self.allowed_origin)
@@ -73,6 +76,8 @@ class Settings:
             google_client_secret=os.environ.get("GOOGLE_CLIENT_SECRET") or None,
             github_client_id=os.environ.get("GITHUB_CLIENT_ID") or None,
             github_client_secret=os.environ.get("GITHUB_CLIENT_SECRET") or None,
+            claude_code_enabled=os.environ.get("CLAUDE_CODE_ENABLED", "").strip()
+            == "1",
         )
 
 

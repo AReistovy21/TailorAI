@@ -6,8 +6,9 @@ from pydantic import StringConstraints
 
 from app.core.schemas import ApiModel
 
-AiProvider = Literal["anthropic", "gemini"]
-PROVIDERS: tuple[AiProvider, ...] = ("anthropic", "gemini")
+AiProvider = Literal["anthropic", "gemini", "claude_code"]
+PROVIDERS: tuple[AiProvider, ...] = ("anthropic", "gemini", "claude_code")
+KEYLESS: AiProvider = "claude_code"  # the user's own CLI login; no key is stored
 
 
 class AiKeyWrite(ApiModel):
@@ -32,3 +33,5 @@ class AiSettingsRead(ApiModel):
     configured: list[AiProvider]
     provider: AiProvider | None
     model: str | None
+    ocr_provider: AiProvider | None = None
+    ocr_model: str | None = None

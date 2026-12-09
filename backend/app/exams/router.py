@@ -5,10 +5,8 @@ from collections.abc import Callable
 from flask import Blueprint, Response, current_app, request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.ai_settings.service import get_api_key, read_settings
+from app.core.ai_settings.deps import user_ai
 from app.core.auth.guard import current_user, require_login
-from app.core.crypto import TokenCipher
-from app.core.errors import ConflictError
 from app.core.schemas import PageQuery, parse, parse_query, parse_uuid
 from app.db.core import get_core_session
 from app.exams import service
@@ -58,22 +56,11 @@ def _detail(exam: Exam, questions: list[ExamQuestion]) -> ExamDetail:
 
 async def _user_model(session: AsyncSession) -> ChatModel:
     """The model of the user's saved provider, key and preference."""
-    user_id = current_user().user_id
-    cipher: TokenCipher | None = current_app.extensions["credentials_cipher"]
-    prefs = await read_settings(session, cipher, user_id)
-    key = (
-        await get_api_key(session, cipher, user_id, prefs.provider)
-        if prefs.provider
-        else None
-    )
-    if not (prefs.provider and prefs.model and key):
-        raise ConflictError(
-            "ai_not_configured", "Choose a provider, a model and save its key first"
-        )
-    factory: Callable[[str, str, str], ChatModel] = current_app.extensions[
+    ai = await user_ai(session)
+    factory: Callable[[str, str, str | None], ChatModel] = current_app.extensions[
         "tutor_model_factory"
     ]
-    return factory(prefs.provider, prefs.model, key)
+    return factory(ai.provider, ai.model, ai.key)
 
 
 @blueprint.post("")
