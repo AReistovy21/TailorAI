@@ -103,7 +103,10 @@ async def finish_connect(
             client.exchange_code, http, config, code, verifier
         )
         scope = tokens.get("scope")
-        if not isinstance(scope, str) or client.DRIVE_SCOPE not in scope.split():
+        if not isinstance(scope, str) or not {
+            client.DRIVE_SCOPE,
+            client.READONLY_SCOPE,
+        } & set(scope.split()):
             raise _flow_error("drive_scope_missing")
         refresh, access = tokens.get("refresh_token"), tokens.get("access_token")
         if not isinstance(refresh, str) or not isinstance(access, str):
@@ -116,7 +119,7 @@ async def finish_connect(
         credentials.require_cipher(cipher),
         user_id,
         _PROVIDER_ID,
-        {"refreshToken": refresh, "accountEmail": email or ""},
+        {"refreshToken": refresh, "accountEmail": email or "", "scope": scope},
     )
 
 
@@ -181,7 +184,20 @@ async def status(
         account_email=saved.get("accountEmail") or None,
         folder=folder,
         last_sync_at=row.last_sync_at if row else None,
+        can_edit=can_write(saved),
     )
+
+
+async def write_access(
+    session: AsyncSession, cipher: TokenCipher | None, user_id: uuid.UUID
+) -> bool:
+    saved = await _credentials(session, cipher, user_id)
+    return can_write(saved) if saved else False
+
+
+def can_write(saved: dict[str, str]) -> bool:
+    """The granted scope is the full drive scope (older connections: read only)."""
+    return client.DRIVE_SCOPE in saved.get("scope", "").split()
 
 
 def _check_id(drive_id: str) -> str:

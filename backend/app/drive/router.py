@@ -14,9 +14,9 @@ from app.core.jobs.runner import JobRunner
 from app.core.provider_credentials.service import require_cipher
 from app.core.schemas import ApiModel, parse
 from app.db.core import get_core_session
-from app.drive import service
+from app.drive import live, service
 from app.drive.client import DriveConfig, DriveHttp
-from app.drive.schemas import AuthUrl, FolderPick, JobRef
+from app.drive.schemas import AuthUrl, DriveTextSave, FolderPick, JobRef
 from app.drive.sync import make_handler
 
 blueprint = Blueprint("drive", __name__, url_prefix="/api/lab/drive")
@@ -191,3 +191,81 @@ async def sync() -> tuple[Response, int]:
     )
     runner.submit(handler, job.id, job.machine_id)
     return _json(JobRef(job_id=job.id), 202)
+
+
+@blueprint.get("/browse")
+@require_login
+async def browse() -> tuple[Response, int]:
+    config = _config()
+    async with get_core_session() as session:
+        page = await live.browse(
+            session,
+            _cipher(),
+            config,
+            _http(),
+            current_user().user_id,
+            request.args.get("parentId"),
+            request.args.get("pageToken"),
+        )
+    return _json(page)
+
+
+@blueprint.get("/files/<drive_id>")
+@require_login
+async def file_detail(drive_id: str) -> tuple[Response, int]:
+    config = _config()
+    async with get_core_session() as session:
+        found = await live.detail(
+            session, _cipher(), config, _http(), current_user().user_id, drive_id
+        )
+    return _json(found)
+
+
+@blueprint.get("/files/<drive_id>/content")
+@require_login
+async def file_content(drive_id: str) -> Response:
+    config = _config()
+    async with get_core_session() as session:
+        stream, mime, cap = await live.open_content(
+            session, _cipher(), config, _http(), current_user().user_id, drive_id
+        )
+    # The mime type comes from the allow-list, never from Drive or the file name.
+    return Response(
+        live.chunks(stream, cap),
+        mimetype=mime,
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@blueprint.get("/files/<drive_id>/text")
+@require_login
+async def file_text(drive_id: str) -> tuple[Response, int]:
+    config = _config()
+    async with get_core_session() as session:
+        text = await live.read_text(
+            session, _cipher(), config, _http(), current_user().user_id, drive_id
+        )
+    return _json(text)
+
+
+@blueprint.put("/files/<drive_id>/text")
+@require_login
+async def save_text(drive_id: str) -> tuple[Response, int]:
+    config = _config()
+    data = parse(DriveTextSave, request.get_json(silent=True), "body")
+    async with get_core_session() as session:
+        saved = await live.write_text(
+            session,
+            _cipher(),
+            config,
+            _http(),
+            current_user().user_id,
+            drive_id,
+            data.text,
+            data.base_version,
+        )
+    return _json(saved)

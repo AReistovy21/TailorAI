@@ -428,7 +428,8 @@
           "connected",
           "accountEmail",
           "folder",
-          "lastSyncAt"
+          "lastSyncAt",
+          "canEdit"
         ],
         "properties": {
           "configured": {
@@ -453,6 +454,10 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "canEdit": {
+            "type": "boolean",
+            "description": "The granted scope is the full drive scope (N21)"
           }
         }
       },

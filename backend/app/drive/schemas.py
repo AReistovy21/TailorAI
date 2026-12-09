@@ -21,6 +21,7 @@ class DriveStatus(ApiModel):
     account_email: str | None = None
     folder: FolderRef | None = None
     last_sync_at: datetime | None = None
+    can_edit: bool = False
 
 
 class AuthUrl(ApiModel):
@@ -44,3 +45,46 @@ class FolderPick(ApiModel):
 
 class JobRef(ApiModel):
     job_id: uuid.UUID
+
+
+class DriveEntry(ApiModel):
+    id: str
+    name: str
+    kind: str
+    mime_type: str
+    size: int | None
+    modified_time: datetime | None
+    can_edit: bool
+    web_url: str | None
+
+
+class DriveBrowsePage(ApiModel):
+    items: list[DriveEntry]
+    next_page_token: str | None
+
+
+class DrivePathItem(ApiModel):
+    id: str
+    name: str
+
+
+class DriveFileDetail(ApiModel):
+    entry: DriveEntry
+    path: list[DrivePathItem]
+
+
+class DriveText(ApiModel):
+    text: str
+    version: str
+    kind: str
+    can_edit: bool
+
+
+class DriveTextSave(ApiModel):
+    text: str
+    base_version: str
+
+
+class DriveSaved(ApiModel):
+    version: str
+    modified_time: datetime | None

@@ -20,8 +20,10 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
 FILES_URL = "https://www.googleapis.com/drive/v3/files"
-DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
+DRIVE_SCOPE = "https://www.googleapis.com/auth/drive"
+READONLY_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
 SCOPE = f"{DRIVE_SCOPE} openid email"
+UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files"
 FOLDER_MIME = "application/vnd.google-apps.folder"
 DRIVE_ID = re.compile(r"^[A-Za-z0-9_-]{10,100}$")
 _FIELDS = "nextPageToken,files(id,name,mimeType,md5Checksum,modifiedTime,size)"
@@ -64,6 +66,10 @@ class DriveHttp(Protocol):
 
     def open_bytes(self, url: str, token: str) -> BinaryIO:
         """A stream of the body; the caller closes it."""
+        ...
+
+    def patch_bytes(self, url: str, token: str, body: bytes, content_type: str) -> Json:
+        """PATCH a body (a media upload); the JSON answer."""
         ...
 
 
@@ -138,6 +144,15 @@ class UrllibDriveHttp:
 
     def open_bytes(self, url: str, token: str) -> BinaryIO:
         return _open(_get(url, token))
+
+    def patch_bytes(self, url: str, token: str, body: bytes, content_type: str) -> Json:
+        request = urllib.request.Request(  # noqa: S310 - checked by _open
+            url,
+            data=body,
+            method="PATCH",
+            headers={"Authorization": f"Bearer {token}", "Content-Type": content_type},
+        )
+        return _json(_open(request))
 
 
 def _get(url: str, token: str) -> urllib.request.Request:
@@ -268,3 +283,75 @@ def search_files(
         if isinstance(f, dict)
     ]
     return [i for i in items if DRIVE_ID.fullmatch(i.get("id", ""))][:limit]
+
+
+_LIVE_FIELDS = (
+    "id,name,mimeType,md5Checksum,modifiedTime,size,webViewLink,parents,"
+    "capabilities/canEdit"
+)
+
+
+def _clean(raw: object) -> dict[str, str] | None:
+    """String fields of a Drive file plus `canEdit`; None if it is not valid."""
+    if not isinstance(raw, dict):
+        return None
+    item = {k: v for k, v in raw.items() if isinstance(v, str)}
+    caps = raw.get("capabilities")
+    item["canEdit"] = (
+        "true" if isinstance(caps, dict) and caps.get("canEdit") is True else "false"
+    )
+    parents = raw.get("parents")
+    if isinstance(parents, list) and parents and isinstance(parents[0], str):
+        item["parent"] = parents[0]
+    return item if DRIVE_ID.fullmatch(item.get("id", "")) else None
+
+
+def browse_children(
+    http: DriveHttp, access: str, parent: str, page_token: str | None
+) -> tuple[list[dict[str, str]], str | None]:
+    """One page (100) of live children, folders first then by name."""
+    if parent != "root" and not DRIVE_ID.fullmatch(parent):
+        raise ValueError("bad drive id")
+    params = {
+        "q": f"'{parent}' in parents and trashed = false",
+        "pageSize": "100",
+        "fields": f"nextPageToken,files({_LIVE_FIELDS})",
+        "orderBy": "folder,name",
+    }
+    if page_token:
+        params["pageToken"] = page_token
+    answer = http.get_json(f"{FILES_URL}?{urlencode(params)}", access)
+    raw = answer.get("files")
+    items = [c for f in (raw if isinstance(raw, list) else []) if (c := _clean(f))]
+    token = answer.get("nextPageToken")
+    return items, token if isinstance(token, str) and token else None
+
+
+def file_meta(http: DriveHttp, access: str, file_id: str) -> dict[str, str]:
+    """Metadata of one validated Drive id (`parent` is its first parent)."""
+    if file_id != "root" and not DRIVE_ID.fullmatch(file_id):
+        raise ValueError("bad drive id")
+    url = f"{FILES_URL}/{file_id}?{urlencode({'fields': _LIVE_FIELDS})}"
+    meta = _clean(http.get_json(url, access))
+    if meta is None:
+        raise DriveHttpError(0, None)
+    return meta
+
+
+def upload_text(
+    http: DriveHttp, access: str, file_id: str, data: bytes
+) -> tuple[str | None, str | None]:
+    """Replace the content of a file (name and type stay); new md5 and modified time."""
+    if not DRIVE_ID.fullmatch(file_id):
+        raise ValueError("bad drive id")
+    query = urlencode(
+        {"uploadType": "media", "fields": "md5Checksum,modifiedTime"}, safe=","
+    )
+    answer = http.patch_bytes(
+        f"{UPLOAD_URL}/{file_id}?{query}", access, data, "text/plain; charset=UTF-8"
+    )
+    md5, modified = answer.get("md5Checksum"), answer.get("modifiedTime")
+    return (
+        md5 if isinstance(md5, str) else None,
+        modified if isinstance(modified, str) else None,
+    )
