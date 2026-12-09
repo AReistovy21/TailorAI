@@ -1,4 +1,4 @@
-import { BookOpen, ClipboardCheck, FilePlus2, Files, MessageSquare, Network, Upload, UserCheck } from 'lucide-react';
+import { BookOpen, ClipboardCheck, FilePlus2, Files, HardDrive, MessageSquare, Network, Upload, UserCheck } from 'lucide-react';
 import { useState } from 'react';
 import { matchPath, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from '@/components/shell/Sidebar';
@@ -17,7 +17,7 @@ function ShellTitle({ fallback }: { fallback: string }) {
   const chatId = matchPath('/tutor/:chatId', pathname)?.params.chatId;
   const title = chatId ? chats.find((c) => c.id === chatId)?.title : undefined;
   const custom = useShellTitle();
-  if (pathname === '/files' && custom) return <span className="min-w-0 truncate font-title text-3xl tracking-tight">{custom}</span>;
+  if ((pathname === '/files' || pathname === '/drive') && custom) return <span className="min-w-0 truncate font-title text-3xl tracking-tight">{custom}</span>;
   return <span className="min-w-0 truncate font-title text-3xl tracking-tight">{title || fallback}</span>;
 }
 
@@ -53,6 +53,7 @@ export function AppShell() {
     { to: '/exams', label: t.nav.exams, icon: ClipboardCheck },
     { to: '/graph', label: t.nav.graph, icon: Network },
     { to: '/files', label: t.nav.files, icon: Files },
+    { to: '/drive', label: t.nav.drive, icon: HardDrive },
     ...(user?.isAdmin ? [{ to: '/approvals', label: t.nav.approvals, icon: UserCheck }] : []),
   ].map((item) => ({ ...item, active: isNavActive(item.to) }));
 

@@ -49,6 +49,7 @@ export interface TranslationDictionary {
     exams: string;
     graph: string;
     files: string;
+    drive: string;
     activeSession: string;
     signOut: string;
     signingOut: string;
@@ -107,6 +108,10 @@ export interface TranslationDictionary {
       syncing: string;
       lastSync: string;
       neverSynced: string;
+      editAllowed: string;
+      editNotAllowed: string;
+      allowEdit: string;
+      allowEditHint: string;
       noticeConnected: string;
       noticeError: string;
       connectBadUrl: string;
@@ -1700,6 +1705,12 @@ export interface TranslationDictionary {
       drive_api_error: string;
       drive_sync_running: string;
       drive_no_folder: string;
+      drive_unsupported_type: string;
+      drive_file_too_large: string;
+      drive_not_editable: string;
+      drive_edit_not_allowed: string;
+      drive_file_changed: string;
+      drive_file_not_found: string;
       hub_access_denied: string;
       hub_unavailable: string;
       model_not_found: string;
@@ -2004,6 +2015,29 @@ export interface TranslationDictionary {
       questionScoreLabel: string;
     };
   };
+  driveBrowser: {
+    heading: string;
+    rootLabel: string;
+    breadcrumbLabel: string;
+    listLabel: string;
+    loading: string;
+    loadError: string;
+    emptyTitle: string;
+    emptyDescription: string;
+    showMore: string;
+    notConnected: string;
+    notConfigured: string;
+    goToSettings: string;
+    openInDrive: string;
+    openInDocs: string;
+    otherHint: string;
+    readOnly: string;
+    docHint: string;
+    changed: string;
+    reload: string;
+    noImagePaste: string;
+    backToList: string;
+  };
   files: {
     heading: string;
     subtitle: string;
@@ -2192,6 +2226,7 @@ export const it: TranslationDictionary = {
     exams: 'Esami',
     graph: 'Grafo',
     files: 'File',
+    drive: 'Drive',
     activeSession: 'Sessione attiva',
     signOut: 'Esci',
     signingOut: 'Uscita…',
@@ -2253,6 +2288,10 @@ export const it: TranslationDictionary = {
       syncing: 'Avvio…',
       lastSync: 'Ultima sincronizzazione: {date}',
       neverSynced: 'Mai sincronizzato.',
+      editAllowed: 'La modifica dei file di Drive è consentita.',
+      editNotAllowed: 'I file di Drive sono in sola lettura.',
+      allowEdit: 'Consenti la modifica',
+      allowEditHint: "L'app chiede l'accesso completo a Drive solo per salvare le tue modifiche. Non elimina e non sposta mai file.",
       noticeConnected: 'Google Drive collegato.',
       noticeError: 'Collegamento a Google Drive non riuscito.',
       connectBadUrl: 'Indirizzo di accesso non valido.',
@@ -3937,6 +3976,12 @@ export const it: TranslationDictionary = {
       drive_api_error: 'Google Drive non ha risposto correttamente. Riprova più tardi.',
       drive_sync_running: 'Una sincronizzazione è già in corso.',
       drive_no_folder: 'Scegli prima una cartella di Drive.',
+      drive_unsupported_type: 'Questo tipo di file non si può aprire qui.',
+      drive_file_too_large: 'Il file è troppo grande per essere aperto qui.',
+      drive_not_editable: 'Questo file non si può modificare.',
+      drive_edit_not_allowed: 'La modifica non è consentita: consentila nelle Impostazioni.',
+      drive_file_changed: 'Il file è cambiato su Drive. Ricaricalo prima di salvare.',
+      drive_file_not_found: 'Il file non esiste più su Drive.',
       hub_access_denied:
         'Accesso negato da Hugging Face Hub. Per i modelli riservati verifica che HF_TOKEN sia configurato sul server e che la licenza sia stata accettata.',
       hub_unavailable:
@@ -4254,6 +4299,29 @@ export const it: TranslationDictionary = {
       feedbackLabel: 'Feedback',
       questionScoreLabel: 'Punteggio domanda',
     },
+  },
+  driveBrowser: {
+    heading: 'Drive',
+    rootLabel: 'Il mio Drive',
+    breadcrumbLabel: 'Percorso della cartella',
+    listLabel: 'Elenco dei file di Drive',
+    loading: 'Caricamento da Drive…',
+    loadError: 'Impossibile leggere Google Drive.',
+    emptyTitle: 'Questa cartella è vuota',
+    emptyDescription: 'Non ci sono file in questa cartella di Drive.',
+    showMore: 'Mostra altri',
+    notConnected: 'Google Drive non è collegato.',
+    notConfigured: 'Google Drive non è configurato sul server.',
+    goToSettings: 'Vai alle Impostazioni',
+    openInDrive: 'Apri in Drive',
+    openInDocs: 'Apri in Google Docs',
+    otherHint: 'Questo tipo di file non si può aprire qui.',
+    readOnly: 'Sola lettura: non puoi modificare questo file.',
+    docHint: 'Documento Google: qui è in sola lettura.',
+    changed: 'Il file è cambiato su Drive dopo che lo hai aperto. Il salvataggio è stato bloccato per non sovrascrivere.',
+    reload: 'Ricarica',
+    noImagePaste: 'Le immagini incollate non sono supportate nei documenti di Drive.',
+    backToList: 'Torna alla cartella',
   },
   files: {
     heading: 'File',

@@ -18,6 +18,7 @@ import { TutorPage } from '@/features/tutor/components/TutorPage';
 import { TransitionRoutes } from '@/features/page-transition/PageTransition';
 import { I18nProvider } from '@/lib/i18n';
 
+const DrivePage = lazy(() => import('@/features/drive/components/DrivePage').then((m) => ({ default: m.DrivePage })));
 const FilesPage = lazy(() => import('@/features/files/components/FilesPage').then((m) => ({ default: m.FilesPage })));
 
 export function AppRoutes() {
@@ -39,6 +40,7 @@ export function AppRoutes() {
               <Route path="/exams" element={<ExamsListPage />} />
               <Route path="/exams/:id" element={<ExamDetailPage />} />
               <Route path="/files" element={<Suspense fallback={null}><FilesPage /></Suspense>} />
+              <Route path="/drive" element={<Suspense fallback={null}><DrivePage /></Suspense>} />
               <Route path="/graph" element={<GraphPage />} />
               <Route path="/settings" element={<SettingsPage />} />
             </Route>

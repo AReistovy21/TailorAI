@@ -204,7 +204,12 @@ export function NotesListPage() {
                             >
                               <span className="flex min-w-0 items-center gap-2">
                                 <OriginIcon origin="drive" />
-                                <span className="truncate text-sm">{item.name}</span>
+                                <Link
+                                  to={item.type === 'folder' ? `/drive?folder=${encodeURIComponent(item.id)}` : `/drive?open=${encodeURIComponent(item.id)}`}
+                                  className="truncate text-sm hover:underline"
+                                >
+                                  {item.name}
+                                </Link>
                                 {item.parentName ? (
                                   <span className="shrink-0 text-xs text-muted-foreground">{item.parentName}</span>
                                 ) : null}

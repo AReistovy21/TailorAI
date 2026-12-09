@@ -10,6 +10,7 @@ export const driveStatusSchema = z.object({
   accountEmail: z.string().nullable(),
   folder: z.object({ driveId: z.string(), name: z.string(), targetFolderId: z.string().nullable() }).nullable(),
   lastSyncAt: z.string().nullable(),
+  canEdit: z.boolean(),
 });
 export type DriveStatus = z.infer<typeof driveStatusSchema>;
 

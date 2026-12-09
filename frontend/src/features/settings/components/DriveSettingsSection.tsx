@@ -316,6 +316,14 @@ export function DriveSettingsSection() {
           ) : (
             <div className="flex flex-col gap-3 px-1">
               <p className="text-xs text-foreground">{d.connectedAs.replace('{email}', current.accountEmail ?? '')}</p>
+              {current.canEdit ? (
+                <p className="text-xs text-muted-foreground">{d.editAllowed}</p>
+              ) : (
+                <div className="flex flex-col gap-1">
+                  <p className="text-xs text-muted-foreground">{d.editNotAllowed} {d.allowEditHint}</p>
+                  <div><LinkButton disabled={busy !== null} onClick={() => void connect()}>{d.allowEdit}</LinkButton></div>
+                </div>
+              )}
 
               {folder ? (
                 <div className="flex flex-wrap items-center gap-3 text-xs">
