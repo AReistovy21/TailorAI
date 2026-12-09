@@ -48,6 +48,7 @@ export interface TranslationDictionary {
     tutor: string;
     exams: string;
     graph: string;
+    files: string;
     activeSession: string;
     signOut: string;
     signingOut: string;
@@ -1937,6 +1938,65 @@ export interface TranslationDictionary {
       questionScoreLabel: string;
     };
   };
+  files: {
+    heading: string;
+    subtitle: string;
+    rootLabel: string;
+    breadcrumbLabel: string;
+    loading: string;
+    loadError: string;
+    emptyTitle: string;
+    emptyDescription: string;
+    listLabel: string;
+    totalLabel: string;
+    newFolder: string;
+    newDocument: string;
+    uploadPptx: string;
+    uploadInputLabel: string;
+    nameLabel: string;
+    create: string;
+    creating: string;
+    uploading: string;
+    kindFolder: string;
+    kindMd: string;
+    kindPptx: string;
+    sizeLabel: string;
+    updatedLabel: string;
+    open: string;
+    rename: string;
+    move: string;
+    delete: string;
+    download: string;
+    save: string;
+    saving: string;
+    saved: string;
+    saveError: string;
+    editorLabel: string;
+    back: string;
+    textHeading: string;
+    textEmpty: string;
+    viewerError: string;
+    moveTitle: string;
+    moveHere: string;
+    moveUp: string;
+    moveNoFolders: string;
+    deleteTitle: string;
+    deleteBody: string;
+    actionError: string;
+    uploadTooLarge: string;
+    uploadWrongType: string;
+    errors: {
+      file_not_found: string;
+      name_taken: string;
+      invalid_name: string;
+      unsupported_extension: string;
+      invalid_pptx: string;
+      file_too_large: string;
+      payload_too_large: string;
+      parent_not_folder: string;
+      missing_file: string;
+    };
+  };
   graph: {
     heading: string;
     subtitle: string;
@@ -2040,6 +2100,7 @@ export const it: TranslationDictionary = {
     tutor: 'Tutor',
     exams: 'Esami',
     graph: 'Grafo',
+    files: 'File',
     activeSession: 'Sessione attiva',
     signOut: 'Esci',
     signingOut: 'Uscita…',
@@ -4035,6 +4096,65 @@ export const it: TranslationDictionary = {
       referenceAnswerLabel: 'Risposta di riferimento',
       feedbackLabel: 'Feedback',
       questionScoreLabel: 'Punteggio domanda',
+    },
+  },
+  files: {
+    heading: 'File',
+    subtitle: 'Cartelle, documenti Markdown e file PowerPoint.',
+    rootLabel: 'Tutti i file',
+    breadcrumbLabel: 'Percorso della cartella',
+    loading: 'Caricamento dei file…',
+    loadError: 'Impossibile caricare i file.',
+    emptyTitle: 'Questa cartella è vuota',
+    emptyDescription: 'Crea una cartella o un documento, oppure carica un file .pptx.',
+    listLabel: 'Elenco dei file',
+    totalLabel: 'Elementi totali',
+    newFolder: 'Nuova cartella',
+    newDocument: 'Nuovo .md',
+    uploadPptx: 'Carica .pptx',
+    uploadInputLabel: 'File PowerPoint',
+    nameLabel: 'Nome',
+    create: 'Crea',
+    creating: 'Creazione…',
+    uploading: 'Caricamento…',
+    kindFolder: 'Cartella',
+    kindMd: 'Markdown',
+    kindPptx: 'PowerPoint',
+    sizeLabel: 'Dimensione',
+    updatedLabel: 'Aggiornato',
+    open: 'Apri',
+    rename: 'Rinomina',
+    move: 'Sposta',
+    delete: 'Elimina',
+    download: 'Scarica',
+    save: 'Salva',
+    saving: 'Salvataggio…',
+    saved: 'Salvato',
+    saveError: 'Impossibile salvare il documento.',
+    editorLabel: 'Contenuto del documento',
+    back: "Torna all'elenco",
+    textHeading: 'Testo estratto',
+    textEmpty: 'Nessun testo trovato in questo file.',
+    viewerError: 'Impossibile aprire questo file.',
+    moveTitle: 'Sposta in una cartella',
+    moveHere: 'Sposta qui',
+    moveUp: 'Su di un livello',
+    moveNoFolders: 'Nessuna sottocartella qui.',
+    deleteTitle: 'Eliminare questo elemento?',
+    deleteBody: "L'operazione non si può annullare. Una cartella viene eliminata con tutto il suo contenuto.",
+    actionError: 'Azione non riuscita. Riprova.',
+    uploadTooLarge: 'Il file supera i 50 MiB.',
+    uploadWrongType: 'Scegli un file .pptx.',
+    errors: {
+      file_not_found: 'Elemento non trovato.',
+      name_taken: 'Esiste già un elemento con questo nome.',
+      invalid_name: 'Questo nome non è valido.',
+      unsupported_extension: 'Sono supportati solo file .md e .pptx.',
+      invalid_pptx: 'Questo non è un file .pptx valido.',
+      file_too_large: 'Il file supera i 50 MiB.',
+      payload_too_large: 'Il file supera i 50 MiB.',
+      parent_not_folder: 'La destinazione non è una cartella.',
+      missing_file: 'Nessun file inviato.',
     },
   },
   graph: {
