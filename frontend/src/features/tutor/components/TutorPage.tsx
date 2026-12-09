@@ -35,7 +35,7 @@ function CitationChips({ citations, label }: { citations: Citation[]; label: str
       {citations.map((cit) => (
         <Link
           key={cit.noteId}
-          to={`/notes/${cit.noteId}`}
+          to={`/files?open=${cit.noteId}`}
           className="inline-flex max-w-[16em] items-center gap-1 rounded border bg-muted/50 px-1.5 py-0.5 align-middle text-sm text-foreground hover:bg-accent"
         >
           <BookOpen className="size-3.5 shrink-0" aria-hidden="true" />

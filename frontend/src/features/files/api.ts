@@ -35,6 +35,19 @@ export function listFiles(parentId: string | null, limit = 50, offset = 0): Prom
   return apiRequest(`${BASE}?${q.toString()}`, fileListSchema, { method: 'GET', headers: { Accept: 'application/json' } });
 }
 
+/** Every md and pdf of the user, any depth, as {id, title} pickers (Exams and Graph); title is the path. */
+export async function listNoteFiles(limit = 200): Promise<{ items: { id: string; title: string }[]; total: number }> {
+  const pages = await Promise.all(
+    ['md', 'pdf'].map((kind) => {
+      const q = new URLSearchParams({ recursive: 'true', kind, limit: String(limit), offset: '0' });
+      return apiRequest(`${BASE}?${q.toString()}`, fileListSchema, { method: 'GET', headers: { Accept: 'application/json' } });
+    }),
+  );
+  const items = pages.flatMap((p) => p.items).map((f) => ({ id: f.id, title: f.relPath }));
+  items.sort((x, y) => x.title.localeCompare(y.title));
+  return { items, total: items.length };
+}
+
 export function getFile(id: string): Promise<FileRead> {
   return apiRequest(`${BASE}/${id}`, fileReadSchema, { method: 'GET', headers: { Accept: 'application/json' } });
 }
@@ -44,7 +57,7 @@ function post(path: string, body: unknown): Promise<FileRead> {
 }
 
 export const createFolder = (parentId: string | null, name: string) => post('/folders', { parentId, name });
-export const createDocument = (parentId: string | null, name: string) => post('/documents', { parentId, name, content: '' });
+export const createDocument = (parentId: string | null, name: string, content = '') => post('/documents', { parentId, name, content });
 export const renameFile = (id: string, name: string) => post(`/${id}/rename`, { name });
 export const moveFile = (id: string, parentId: string | null) => post(`/${id}/move`, { parentId });
 

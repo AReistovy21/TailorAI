@@ -2042,6 +2042,12 @@ export interface TranslationDictionary {
   };
   files: {
     heading: string;
+    refresh: string;
+    menuButton: string;
+    menuLabel: string;
+    moveTo: string;
+    sync: { running: string; done: string; failed: string };
+    dnd: { self: string; descendant: string; same: string; skipped: string };
     subtitle: string;
     rootLabel: string;
     breadcrumbLabel: string;
@@ -4345,6 +4351,17 @@ export const it: TranslationDictionary = {
   },
   files: {
     heading: 'File',
+    refresh: 'Aggiorna',
+    menuButton: 'Azioni',
+    menuLabel: 'Azioni sui file',
+    moveTo: 'Sposta in...',
+    sync: { running: 'Sincronizzazione con Drive…', done: 'Sincronizzazione completata.', failed: 'Sincronizzazione non riuscita.' },
+    dnd: {
+      self: 'Non puoi spostare una cartella dentro se stessa.',
+      descendant: 'Non puoi spostare una cartella in una sua sottocartella.',
+      same: 'Il file è già in questa cartella.',
+      skipped: 'Alcuni file non sono stati caricati: sono accettati solo .pdf, .md e immagini.',
+    },
     subtitle: 'Cartelle, documenti Markdown e file PDF.',
     rootLabel: 'Tutti i file',
     breadcrumbLabel: 'Percorso della cartella',

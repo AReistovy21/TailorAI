@@ -1,4 +1,4 @@
-import { BookOpen, ClipboardCheck, FilePlus2, Files, HardDrive, MessageSquare, Network, Upload, UserCheck } from 'lucide-react';
+import { BookOpen, ClipboardCheck, MessageSquare, Network, UserCheck } from 'lucide-react';
 import { useState } from 'react';
 import { matchPath, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from '@/components/shell/Sidebar';
@@ -40,20 +40,15 @@ export function AppShell() {
 
   const path = location.pathname;
   const isNavActive = (to: string) => {
-    if (to === '/notes') {
-      return path === '/notes' || (path.startsWith('/notes/') && !path.startsWith('/notes/import'));
-    }
+    if (to === '/files') return path === '/files' || path === '/drive';
     return path === to || path.startsWith(`${to}/`);
   };
 
   const entries = [
-    { to: '/notes', label: t.nav.notes, icon: BookOpen },
-    { to: '/notes/import', label: t.nav.noteImport, icon: Upload },
+    { to: '/files', label: t.nav.notes, icon: BookOpen },
     { to: '/tutor', label: t.nav.tutor, icon: MessageSquare },
     { to: '/exams', label: t.nav.exams, icon: ClipboardCheck },
     { to: '/graph', label: t.nav.graph, icon: Network },
-    { to: '/files', label: t.nav.files, icon: Files },
-    { to: '/drive', label: t.nav.drive, icon: HardDrive },
     ...(user?.isAdmin ? [{ to: '/approvals', label: t.nav.approvals, icon: UserCheck }] : []),
   ].map((item) => ({ ...item, active: isNavActive(item.to) }));
 
@@ -66,7 +61,6 @@ export function AppShell() {
         <Sidebar
           nav={entries}
           actions={[
-            { to: '/notes/new', label: t.notes.newNote, icon: FilePlus2 },
             { to: '/tutor', label: t.nav.newChat },
           ]}
           settings={{ to: '/settings', label: t.nav.settings, active: isNavActive('/settings') }}
