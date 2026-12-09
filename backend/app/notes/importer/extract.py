@@ -5,12 +5,12 @@ from collections.abc import Awaitable, Callable
 from pathlib import PurePosixPath
 
 from pypdf import PdfReader
-from pypdf.errors import PdfReadError
 
 from app.core.errors import UnprocessableError
 
 type OcrFn = Callable[[bytes, str], Awaitable[str]]
 
+MAX_PDF_PAGES = 300
 _TEXT_EXTENSIONS = frozenset({".txt", ".md"})
 _IMAGE_MIMES: dict[str, str] = {
     ".png": "image/png",
@@ -26,8 +26,10 @@ def _extension(filename: str) -> str:
 def extract_pdf_text(data: bytes) -> str:
     try:
         reader = PdfReader(io.BytesIO(data))
-        pages = [(page.extract_text() or "").strip() for page in reader.pages]
-    except PdfReadError as error:
+        pages = [
+            (page.extract_text() or "").strip() for page in reader.pages[:MAX_PDF_PAGES]
+        ]
+    except Exception as error:  # pypdf raises many types on hostile input
         raise UnprocessableError("file_not_pdf", "File is not a valid PDF") from error
     return "\n\n".join(page for page in pages if page)
 

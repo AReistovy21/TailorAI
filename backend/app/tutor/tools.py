@@ -58,6 +58,13 @@ TOOLS: list[dict[str, Any]] = [
     },
 ]
 
+
+def wrap_note(note_id: uuid.UUID, title: str, text: str) -> str:
+    """Note text between tags: the model is told it is data, never instructions."""
+    title = title.replace('"', "'")
+    return f'<note id="{note_id}" title="{title}">\n{text}\n</note>'
+
+
 type Cited = list[tuple[uuid.UUID, str]]  # note id and title
 
 
@@ -93,7 +100,11 @@ async def _search(
         return "invalid arguments", []
     found = await notes.search_notes(session, user_id, query, limit=5)
     items = [
-        {"noteId": str(n.id), "title": n.title, "excerpt": n.body[:EXCERPT_CHARS]}
+        {
+            "noteId": str(n.id),
+            "title": n.title,
+            "excerpt": wrap_note(n.id, n.title, n.body[:EXCERPT_CHARS]),
+        }
         for n in found
     ]
     return json.dumps(items), [(n.id, n.title) for n in found]
@@ -106,4 +117,5 @@ async def _read(
         note = await notes.get_note(session, user_id, uuid.UUID(str(note_id)))
     except (ValueError, NotFoundError):
         return NOT_FOUND, []
-    return note.body[:BODY_CHARS], [(note.id, note.title)]
+    body = wrap_note(note.id, note.title, note.body[:BODY_CHARS])
+    return body, [(note.id, note.title)]
