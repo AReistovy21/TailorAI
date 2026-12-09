@@ -48,13 +48,13 @@ export async function searchLab(
   });
 }
 
-/** Allow only http(s) links to drive.google.com or docs.google.com. */
+/** Allow only https links to drive.google.com or docs.google.com. */
 export function isSafeDriveUrl(url: string | null | undefined): url is string {
   if (!url) return false;
   try {
     const parsed = new URL(url);
     return (
-      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      parsed.protocol === 'https:' &&
       (parsed.hostname === 'drive.google.com' || parsed.hostname === 'docs.google.com')
     );
   } catch {
