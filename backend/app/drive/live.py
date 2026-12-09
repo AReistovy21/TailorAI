@@ -295,7 +295,12 @@ async def write_text(
     )
     if not await service.write_access(session, cipher, user_id):
         raise not_allowed
-    data = text.encode()
+    try:
+        data = text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise UnprocessableError(
+            "invalid_text", "The text has characters that cannot be saved"
+        ) from None
     if len(data) > MAX_TEXT:
         raise _too_large()
     meta = await _call(lambda: client.file_meta(http, token, fid))
@@ -311,7 +316,7 @@ async def write_text(
         raise ConflictError("drive_file_changed", "The file changed on Drive")
     try:
         md5, modified = await asyncio.to_thread(
-            client.upload_text, http, token, fid, data
+            client.upload_text, http, token, fid, data, str(meta.get("mimeType"))
         )
     except DriveHttpError as error:
         if error.status == 403:

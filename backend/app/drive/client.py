@@ -339,16 +339,20 @@ def file_meta(http: DriveHttp, access: str, file_id: str) -> dict[str, str]:
 
 
 def upload_text(
-    http: DriveHttp, access: str, file_id: str, data: bytes
+    http: DriveHttp,
+    access: str,
+    file_id: str,
+    data: bytes,
+    mime: str = "text/plain",
 ) -> tuple[str | None, str | None]:
-    """Replace the content of a file (name and type stay); new md5 and modified time."""
+    """Replace the content of a file, sending its own type so Drive keeps it."""
     if not DRIVE_ID.fullmatch(file_id):
         raise ValueError("bad drive id")
     query = urlencode(
         {"uploadType": "media", "fields": "md5Checksum,modifiedTime"}, safe=","
     )
     answer = http.patch_bytes(
-        f"{UPLOAD_URL}/{file_id}?{query}", access, data, "text/plain; charset=UTF-8"
+        f"{UPLOAD_URL}/{file_id}?{query}", access, data, f"{mime}; charset=UTF-8"
     )
     md5, modified = answer.get("md5Checksum"), answer.get("modifiedTime")
     return (
