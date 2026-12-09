@@ -23,7 +23,7 @@ def _extension(filename: str) -> str:
     return PurePosixPath(filename.replace("\\", "/")).suffix.lower()
 
 
-def _extract_pdf_text(data: bytes) -> str:
+def extract_pdf_text(data: bytes) -> str:
     try:
         reader = PdfReader(io.BytesIO(data))
         pages = [(page.extract_text() or "").strip() for page in reader.pages]
@@ -44,7 +44,7 @@ async def extract_text(filename: str, data: bytes, ocr: OcrFn | None) -> str:
             ) from error
 
     if ext == ".pdf":
-        text = _extract_pdf_text(data)
+        text = extract_pdf_text(data)
         if text:
             return text
         if ocr is None:

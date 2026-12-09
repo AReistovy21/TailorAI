@@ -25,9 +25,9 @@ class FileEntry(Timestamps, CoreBase):
     name: Mapped[str] = mapped_column(String(100))
     # Posix path under the user's root, e.g. "Course/week1.md".
     rel_path: Mapped[str] = mapped_column(String(2000))
-    # folder, md or pptx.
+    # folder, md, pdf or image.
     kind: Mapped[str] = mapped_column(String(10))
     size: Mapped[int | None] = mapped_column(BigInteger, default=None)
     sha256: Mapped[str | None] = mapped_column(String(64), default=None)
-    # Slide text of a .pptx, searchable later.
-    extracted_text: Mapped[str | None] = mapped_column(Text, default=None)
+    # Text layer of a PDF (empty without one), searchable later.
+    doc_text: Mapped[str | None] = mapped_column(Text, default=None)

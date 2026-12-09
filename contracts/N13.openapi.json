@@ -231,7 +231,7 @@
     },
     "/api/lab/files/upload": {
       "post": {
-        "summary": "Upload a .pptx (max 50 MiB, zip magic checked, slide text extracted)",
+        "summary": "Upload a .pdf (max 50 MiB, %PDF- magic checked, text layer extracted; empty text without one)",
         "security": [
           {
             "sessionCookie": []
@@ -312,7 +312,7 @@
             }
           },
           "422": {
-            "description": "invalid_name, unsupported_extension, invalid_pptx, file_too_large, missing_file",
+            "description": "invalid_name, unsupported_extension, invalid_pdf, file_too_large, missing_file",
             "content": {
               "application/json": {
                 "schema": {
@@ -716,7 +716,7 @@
     },
     "/api/lab/files/{entryId}/text": {
       "get": {
-        "summary": "Slide text extracted from a .pptx",
+        "summary": "Text layer extracted from a PDF",
         "security": [
           {
             "sessionCookie": []
@@ -787,13 +787,55 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "inline",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Only for kind image: serve inline with its real mimetype, nosniff and CSP default-src 'none'; sandbox. Without it, or for md/pdf, the file is an attachment."
           }
         ],
         "responses": {
           "200": {
             "description": "The bytes",
             "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
               "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/gif": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/webp": {
                 "schema": {
                   "type": "string",
                   "format": "binary"
@@ -813,6 +855,94 @@
           },
           "422": {
             "description": "not_a_file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          }
+        }
+      }
+    },
+    "/api/lab/files/images": {
+      "post": {
+        "summary": "Upload a pasted image (.png .jpg .jpeg .gif .webp, max 10 MiB, magic bytes must match the extension; SVG refused). A taken name gets a numeric suffix (a-1.png)",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "parentId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "file_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large (request body over the app cap)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_image, unsupported_extension, file_too_large, missing_file, parent_not_folder",
             "content": {
               "application/json": {
                 "schema": {
@@ -894,7 +1024,8 @@
             "enum": [
               "folder",
               "md",
-              "pptx"
+              "pdf",
+              "image"
             ]
           },
           "size": {

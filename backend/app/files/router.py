@@ -24,8 +24,8 @@ from app.files.schemas import (
 
 blueprint = Blueprint("files", __name__, url_prefix="/api/lab/files")
 
-# The app-wide body cap is 25 MiB; a .pptx may be bigger.
-_UPLOAD_BODY_LIMIT = service.MAX_PPTX_BYTES + 1024 * 1024
+# The app-wide body cap is 25 MiB; a PDF may be bigger.
+_UPLOAD_BODY_LIMIT = service.MAX_PDF_BYTES + 1024 * 1024
 
 
 def _json(model: ApiModel, status: int = 200) -> tuple[Response, int]:
@@ -88,7 +88,7 @@ async def create_document() -> tuple[Response, int]:
 
 @blueprint.post("/upload")
 @require_login
-async def upload_pptx() -> tuple[Response, int]:
+async def upload_pdf() -> tuple[Response, int]:
     request.max_content_length = _UPLOAD_BODY_LIMIT
     upload = request.files.get("file")
     if upload is None:
@@ -97,7 +97,28 @@ async def upload_pptx() -> tuple[Response, int]:
     parent_id = parse_uuid(raw_parent, "parentId") if raw_parent else None
     name = PurePosixPath((upload.filename or "").replace("\\", "/")).name
     async with get_core_session() as session:
-        entry = await service.save_pptx(
+        entry = await service.save_pdf(
+            session,
+            current_user().user_id,
+            _data_dir(),
+            parent_id,
+            name,
+            cast(BinaryIO, upload.stream),
+        )
+    return _read(entry, 201)
+
+
+@blueprint.post("/images")
+@require_login
+async def upload_image() -> tuple[Response, int]:
+    upload = request.files.get("file")
+    if upload is None:
+        raise UnprocessableError("missing_file", "Send the file in the 'file' field")
+    raw_parent = request.form.get("parentId")
+    parent_id = parse_uuid(raw_parent, "parentId") if raw_parent else None
+    name = PurePosixPath((upload.filename or "").replace("\\", "/")).name
+    async with get_core_session() as session:
+        entry = await service.save_image(
             session,
             current_user().user_id,
             _data_dir(),
@@ -200,9 +221,24 @@ async def download(entry_id: str) -> Response:
         entry, path = await service.file_path(
             session, current_user().user_id, _data_dir(), parse_uuid(entry_id, "id")
         )
+    if entry.kind == "image":
+        mimetype = service.IMAGE_MIMES[Path(entry.name).suffix.lower()]
+        inline = request.args.get("inline") == "1"
+        response = send_file(
+            path,
+            as_attachment=not inline,
+            download_name=entry.name,
+            mimetype=mimetype,
+        )
+        if inline:  # the browser must never run it as a page
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+        return response
     return send_file(
         path,
         as_attachment=True,
         download_name=entry.name,
-        mimetype="application/octet-stream",
+        mimetype="application/pdf"
+        if entry.kind == "pdf"
+        else "application/octet-stream",
     )
