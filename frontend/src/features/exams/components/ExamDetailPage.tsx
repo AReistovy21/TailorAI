@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { FromExamButton } from '@/features/stats/components/FromExamButton';
 import { getExam, submitExam, type ExamDetail, type Question } from '../api';
 
 function formatPercent(score: number | null): string {
@@ -162,6 +163,7 @@ export function ExamDetailPage() {
                 </span>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">{t.exams.detail.totalScoreLabel}</p>
+              <div className="mt-3"><FromExamButton examId={exam.id} /></div>
             </div>
           ) : null}
         </div>

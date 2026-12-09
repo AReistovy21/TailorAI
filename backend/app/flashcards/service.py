@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import NotFoundError, UnprocessableError
 from app.exams.service import ModelFailedError, _ask  # shared JSON retry loop
 from app.files import service as files
-from app.flashcards.models import Flashcard
+from app.flashcards.models import Flashcard, FlashcardReview
 from app.flashcards.scheduler import Grade
 from app.flashcards.scheduler import review as next_state
 from app.flashcards.schemas import (
@@ -89,6 +89,15 @@ async def review_card(
     session: AsyncSession, user_id: uuid.UUID, card_id: uuid.UUID, grade: Grade
 ) -> Flashcard:
     card = await get_card(session, user_id, card_id)
+    session.add(
+        FlashcardReview(
+            user_id=user_id,
+            card_id=card.id,
+            area_folder_id=card.area_folder_id,
+            grade=grade,
+            interval_before=card.interval_days,
+        )
+    )
     state = next_state(
         card.interval_days, card.ease, card.reps, grade, datetime.now(UTC)
     )
