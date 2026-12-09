@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AI_MODEL_SUGGESTIONS, getAiSettings, type AiProvider } from '@/features/settings/aiApi';
-import type { ModelChoice } from '../api';
+import { AI_MODEL_SUGGESTIONS, AI_PROVIDERS, getAiSettings, type AiProvider } from '@/features/settings/aiApi';
+import type { Effort, ModelChoice } from '../api';
+import { EFFORTS } from '../api';
 
 const MODEL_STORAGE_KEY = 'tailorai.tutor.model';
-const PROVIDERS: readonly string[] = ['anthropic', 'gemini', 'claude_code'];
+const EFFORT_STORAGE_KEY = 'tailorai.tutor.effort';
+const PROVIDERS: readonly string[] = AI_PROVIDERS;
 
 export function readStoredModel(): ModelChoice | null {
   try {
@@ -24,10 +26,20 @@ export function readStoredModel(): ModelChoice | null {
   }
 }
 
+export function readStoredEffort(): Effort | null {
+  try {
+    const raw = localStorage.getItem(EFFORT_STORAGE_KEY);
+    return EFFORTS.find((e) => e === raw) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** The model of the next message: saved choice (localStorage) over the N1 preference over the first configured provider. */
 export function useTutorModel() {
   const [configured, setConfigured] = useState<AiProvider[]>([]);
   const [selected, setSelected] = useState<ModelChoice | null>(() => readStoredModel());
+  const [effort, setEffortState] = useState<Effort | null>(() => readStoredEffort());
 
   useEffect(() => {
     let alive = true;
@@ -61,5 +73,14 @@ export function useTutorModel() {
     }
   }, []);
 
-  return { configured, selected, select };
+  const setEffort = useCallback((next: Effort) => {
+    setEffortState(next);
+    try {
+      localStorage.setItem(EFFORT_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage quota/access errors.
+    }
+  }, []);
+
+  return { configured, selected, select, effort, setEffort };
 }

@@ -1,5 +1,6 @@
 """The port between the tutor loop and a language model provider."""
 
+import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -39,12 +40,32 @@ class ChatModel(Protocol):
     ) -> AsyncIterator[TextDelta | ToolCall | Usage]: ...
 
 
-def build_model(provider: str, model: str, api_key: str | None) -> ChatModel:
-    """The adapter of a provider; the SDK is imported only when it streams."""
+_MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,99}")
+
+
+def check_model_id(model: str) -> str:
+    """A model id that reaches a CLI argv: never empty, never starts like a flag."""
+    if not _MODEL_ID.fullmatch(model):
+        raise ValueError("invalid model id")
+    return model
+
+
+def build_model(
+    provider: str, model: str, api_key: str | None, effort: str | None = None
+) -> ChatModel:
+    """The adapter of a provider; the SDK is imported only when it streams.
+
+    `effort` (low|medium|high) is used by the CLI adapters only; the API adapters
+    ignore it (no thinking level is sent to the Anthropic or Gemini API).
+    """
     if provider == "claude_code":
         from app.tutor.adapters.claude_code import ClaudeCodeModel
 
-        return ClaudeCodeModel(model)
+        return ClaudeCodeModel(model, effort=effort)
+    if provider == "agy_gemini":
+        from app.tutor.adapters.agy_gemini import AgyGeminiModel
+
+        return AgyGeminiModel(model, effort=effort)
     if api_key is None:
         raise ValueError("missing key")
     if provider == "anthropic":

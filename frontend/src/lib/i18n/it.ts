@@ -81,8 +81,10 @@ export interface TranslationDictionary {
         anthropic: string;
         gemini: string;
         claude_code: string;
+        agy_gemini: string;
       };
       claudeCodeNote: string;
+      agyGeminiNote: string;
       configuredBadge: string;
       notConfiguredBadge: string;
       keyLabel: string;
@@ -1870,6 +1872,10 @@ export interface TranslationDictionary {
     deleteFailed: string;
     dictate: string;
     modelPickerLabel: string;
+    effortLabel: string;
+    effortLow: string;
+    effortMedium: string;
+    effortHigh: string;
     newSessionTitle: string;
     newSessionHint: string;
   };
@@ -2071,8 +2077,10 @@ export const it: TranslationDictionary = {
         anthropic: 'Anthropic',
         gemini: 'Google Gemini',
         claude_code: 'Claude Code',
+        agy_gemini: 'Gemini (agy)',
       },
       claudeCodeNote: 'Usa il login di Claude Code su questo PC (nessuna chiave API necessaria).',
+      agyGeminiNote: 'Usa il login di agy su questo PC (nessuna chiave API necessaria).',
       configuredBadge: 'Configurato',
       notConfiguredBadge: 'Non configurato',
       keyLabel: 'Chiave API',
@@ -2086,7 +2094,7 @@ export const it: TranslationDictionary = {
       preferenceTitle: 'Provider e modello predefiniti',
       providerLabel: 'Provider',
       modelLabel: 'Modello',
-      modelPlaceholder: 'Es. claude-sonnet-4-20250514 o gemini-2.5-flash…',
+      modelPlaceholder: 'Es. claude-sonnet-5-5 o gemini-2.5-flash…',
       modelSuggestionsLabel: 'Suggerimenti rapidi',
       savePreference: 'Salva preferenza',
       savingPreference: 'Salvataggio…',
@@ -3964,6 +3972,10 @@ export const it: TranslationDictionary = {
     deleteFailed: 'Eliminazione non riuscita. Riprova.',
     dictate: 'Detta',
     modelPickerLabel: 'Scegli il modello',
+    effortLabel: 'Livello di ragionamento',
+    effortLow: 'Basso',
+    effortMedium: 'Medio',
+    effortHigh: 'Alto',
     newSessionTitle: 'Nuova sessione',
     newSessionHint: 'Scrivi il primo messaggio qui sotto: la sessione viene creata quando lo invii.',
   },

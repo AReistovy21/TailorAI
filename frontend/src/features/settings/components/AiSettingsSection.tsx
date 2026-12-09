@@ -115,16 +115,18 @@ function ProviderKeyRow({ provider, isConfigured, onUpdated }: ProviderCardProps
   );
 }
 
-/** The Claude Code provider has no key: shown only when configured. */
-function ClaudeCodeRow() {
+/** The CLI providers have no key: shown only when configured. */
+function CliProviderRow({ provider }: { provider: 'claude_code' | 'agy_gemini' }) {
   const t = useT();
   return (
-    <div data-testid="key-claude_code" className="flex flex-col gap-1 rounded-sm px-1 py-1.5">
+    <div data-testid={`key-${provider}`} className="flex flex-col gap-1 rounded-sm px-1 py-1.5">
       <div className="flex items-center justify-between gap-3">
-        <span className="font-ui text-xs text-foreground">{t.settings.ai.providers.claude_code}</span>
+        <span className="font-ui text-xs text-foreground">{t.settings.ai.providers[provider]}</span>
         <span className="font-mono text-[11px] text-muted-foreground">{t.settings.ai.configuredBadge}</span>
       </div>
-      <p className="text-[11px] text-muted-foreground/70">{t.settings.ai.claudeCodeNote}</p>
+      <p className="text-[11px] text-muted-foreground/70">
+        {provider === 'claude_code' ? t.settings.ai.claudeCodeNote : t.settings.ai.agyGeminiNote}
+      </p>
     </div>
   );
 }
@@ -340,7 +342,8 @@ export function AiSettingsSection() {
                 onUpdated={handleSettingsUpdated}
               />
             ))}
-            {configuredSet.has('claude_code') ? <ClaudeCodeRow /> : null}
+            {configuredSet.has('claude_code') ? <CliProviderRow provider="claude_code" /> : null}
+            {configuredSet.has('agy_gemini') ? <CliProviderRow provider="agy_gemini" /> : null}
           </SettingsGroup>
 
           <SettingsGroup label={t.settings.ai.preferenceTitle} testid="group-model">
@@ -412,7 +415,7 @@ export function AiSettingsSection() {
                   }}
                 >
                   <option value="same_as_tutor">{t.settings.ai.ocrSameAsTutor}</option>
-                  {AI_PROVIDERS.map((p) => (
+                  {AI_PROVIDERS.filter((p) => p !== 'agy_gemini').map((p) => (
                     <option key={p} value={p}>
                       {t.settings.ai.providers[p]}
                     </option>

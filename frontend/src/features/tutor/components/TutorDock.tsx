@@ -3,11 +3,12 @@
 // (token count, dictation strip, model pill).
 import { useCallback, useRef, useState } from 'react';
 import { useT } from '@/lib/i18n';
-import type { ModelChoice, QuestionAnswer, TutorQuestion } from '../api';
+import type { Effort, ModelChoice, QuestionAnswer, TutorQuestion } from '../api';
 import type { AiProvider } from '@/features/settings/aiApi';
 import { useVoiceDictation } from '../hooks/useVoiceDictation';
 import { Composer } from './Composer';
 import { DictationBar } from './DictationBar';
+import { EffortPill } from './EffortPill';
 import { ModelPill } from './ModelPill';
 import { QuestionCard } from './QuestionCard';
 
@@ -29,6 +30,8 @@ interface TutorDockProps {
   configuredProviders: AiProvider[];
   selectedModel: ModelChoice | null;
   onModelChange: (next: ModelChoice) => void;
+  effort: Effort | null;
+  onEffortChange: (next: Effort) => void;
 }
 
 export function TutorDock({
@@ -41,6 +44,8 @@ export function TutorDock({
   configuredProviders,
   selectedModel,
   onModelChange,
+  effort,
+  onEffortChange,
 }: TutorDockProps) {
   const t = useT();
   const [draft, setDraft] = useState('');
@@ -84,7 +89,10 @@ export function TutorDock({
         <div className="flex min-w-0 flex-1 items-center justify-center">
           {question ? null : <DictationBar dictation={voice} disabled={busy} />}
         </div>
-        <ModelPill configured={configuredProviders} selected={selectedModel} onSelect={onModelChange} />
+        <div className="flex items-center gap-1.5">
+          <EffortPill provider={selectedModel?.provider ?? null} value={effort} onSelect={onEffortChange} />
+          <ModelPill configured={configuredProviders} selected={selectedModel} onSelect={onModelChange} />
+        </div>
       </div>
     </div>
   );

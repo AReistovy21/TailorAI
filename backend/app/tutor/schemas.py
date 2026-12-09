@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import ConfigDict, Field, model_validator
 
+from app.core.ai_settings.schemas import MODEL_ID_PATTERN, AiProvider
 from app.core.schemas import ApiModel
 
 
@@ -14,8 +15,8 @@ class ChatCreate(ApiModel):
 
 
 class ModelChoice(ApiModel):
-    provider: Literal["anthropic", "gemini", "claude_code"]
-    model: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_.:/-]+$")
+    provider: AiProvider
+    model: str = Field(min_length=1, max_length=100, pattern=MODEL_ID_PATTERN)
 
 
 class QuestionAnswer(ApiModel):
@@ -29,6 +30,7 @@ class MessageCreate(ApiModel):
     content: str | None = Field(default=None, min_length=1, max_length=8000)
     answer: QuestionAnswer | None = None
     model: ModelChoice | None = None
+    effort: Literal["low", "medium", "high"] | None = None
 
     @model_validator(mode="after")
     def _one_of(self) -> "MessageCreate":

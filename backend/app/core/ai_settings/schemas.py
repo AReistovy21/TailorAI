@@ -6,9 +6,12 @@ from pydantic import StringConstraints
 
 from app.core.schemas import ApiModel
 
-AiProvider = Literal["anthropic", "gemini", "claude_code"]
-PROVIDERS: tuple[AiProvider, ...] = ("anthropic", "gemini", "claude_code")
-KEYLESS: AiProvider = "claude_code"  # the user's own CLI login; no key is stored
+AiProvider = Literal["anthropic", "gemini", "claude_code", "agy_gemini"]
+PROVIDERS: tuple[AiProvider, ...] = ("anthropic", "gemini", "claude_code", "agy_gemini")
+# The user's own CLI login (claude, agy); no key is stored.
+KEYLESS_PROVIDERS: frozenset[AiProvider] = frozenset({"claude_code", "agy_gemini"})
+# Starts with a letter or digit, so a model id can never be read as a CLI flag.
+MODEL_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_.:/-]*$"
 
 
 class AiKeyWrite(ApiModel):
@@ -22,7 +25,10 @@ class AiPreferenceWrite(ApiModel):
     model: Annotated[
         str,
         StringConstraints(
-            strip_whitespace=True, min_length=1, max_length=100, pattern=r"^[\w.:/-]+$"
+            strip_whitespace=True,
+            min_length=1,
+            max_length=100,
+            pattern=MODEL_ID_PATTERN,
         ),
     ]
 

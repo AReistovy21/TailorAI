@@ -9,13 +9,24 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.ai_settings.schemas import KEYLESS, PROVIDERS, AiProvider, AiSettingsRead
+from app.core import agy_cli
+from app.core.ai_settings.schemas import (
+    KEYLESS_PROVIDERS,
+    PROVIDERS,
+    AiProvider,
+    AiSettingsRead,
+)
 from app.core.crypto import TokenCipher
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.provider_credentials import service as credentials
 from app.core.provider_credentials.service import require_cipher
 
 PREFS_ID = "ai_prefs"  # shortcut: one more credentials row, a table when prefs grow
+
+
+def _cli_ready(provider: AiProvider, cli_mode: bool) -> bool:
+    """`cli_mode` is the owner's switch for local CLIs; agy must also be installed."""
+    return cli_mode and (provider != "agy_gemini" or agy_cli.is_available())
 
 
 async def _configured(
@@ -25,7 +36,11 @@ async def _configured(
     claude_code: bool,
 ) -> list[AiProvider]:
     ids = await credentials.connected_ids(session, cipher, user_id)
-    return [p for p in PROVIDERS if (claude_code if p == KEYLESS else p in ids)]
+    return [
+        p
+        for p in PROVIDERS
+        if (_cli_ready(p, claude_code) if p in KEYLESS_PROVIDERS else p in ids)
+    ]
 
 
 async def read_settings(
@@ -63,7 +78,7 @@ async def _resolve(
 ) -> ResolvedAi | None:
     if not (provider and model):
         return None
-    if provider == KEYLESS:
+    if provider in KEYLESS_PROVIDERS:
         return ResolvedAi(provider, model, None)
     key = await get_api_key(session, cipher, user_id, provider)
     return ResolvedAi(provider, model, key) if key else None
@@ -125,9 +140,9 @@ async def save_key(
     provider: AiProvider,
     api_key: str,
 ) -> None:
-    if provider == KEYLESS:
+    if provider in KEYLESS_PROVIDERS:
         raise UnprocessableError(
-            "ai_provider_has_no_key", "This provider uses your own Claude Code login"
+            "ai_provider_has_no_key", "This provider uses your own CLI login"
         )
     await credentials.save(session, cipher, user_id, provider, {"apiKey": api_key})
 
@@ -165,6 +180,10 @@ async def save_preference(
     ocr: bool = False,
 ) -> None:
     """Save the main choice, or the OCR one; the other part stays as it was."""
+    if ocr and provider == "agy_gemini":
+        raise UnprocessableError(
+            "ai_provider_no_ocr", "This provider cannot read files; choose another"
+        )
     if provider not in await _configured(session, cipher, user_id, claude_code):
         raise ConflictError(
             "ai_provider_not_configured", "Save a key for this provider first"
