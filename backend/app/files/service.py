@@ -12,6 +12,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
+from app.core.like import BACKSLASH, contains_pattern
 from app.files.models import FileEntry
 from app.files.paths import safe_path, validate_name
 from app.notes.importer.extract import extract_pdf_text
@@ -77,7 +78,7 @@ async def _folder(
 async def _check_free(session: AsyncSession, user_id: uuid.UUID, rel: str) -> None:
     taken = await session.scalar(
         select(FileEntry.id).where(
-            FileEntry.user_id == user_id, FileEntry.rel_path == rel
+            FileEntry.user_id == user_id, func.lower(FileEntry.rel_path) == rel.lower()
         )
     )
     if taken is not None:
@@ -292,7 +293,7 @@ async def _free_name(
     while await session.scalar(
         select(FileEntry.id).where(
             FileEntry.user_id == user_id,
-            FileEntry.rel_path == _join(parent, candidate),
+            func.lower(FileEntry.rel_path) == _join(parent, candidate).lower(),
         )
     ):
         n += 1
@@ -513,3 +514,41 @@ async def delete(
         await session.rollback()
         raise _disk_error(error) from error
     await session.commit()
+
+
+async def search_names(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    query: str,
+    limit: int,
+    folders_only: bool,
+) -> list[tuple[FileEntry, str | None]]:
+    """Entries whose name contains the text, each with its parent folder's name."""
+    pattern = contains_pattern(query)
+    where = [
+        FileEntry.user_id == user_id,
+        FileEntry.name.ilike(pattern, escape=BACKSLASH),
+    ]
+    if folders_only:
+        where.append(FileEntry.kind == "folder")
+    rows = list(
+        await session.scalars(
+            select(FileEntry)
+            .where(*where)
+            .order_by(
+                case((FileEntry.kind == "folder", 0), else_=1),
+                func.lower(FileEntry.name),
+            )
+            .limit(limit)
+        )
+    )
+    parent_ids = {r.parent_id for r in rows if r.parent_id is not None}
+    names: dict[uuid.UUID, str] = {}
+    if parent_ids:
+        parents = await session.execute(
+            select(FileEntry.id, FileEntry.name).where(
+                FileEntry.user_id == user_id, FileEntry.id.in_(parent_ids)
+            )
+        )
+        names = {pid: name for pid, name in parents}
+    return [(r, names.get(r.parent_id) if r.parent_id else None) for r in rows]

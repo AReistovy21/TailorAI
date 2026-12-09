@@ -6,6 +6,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
+from app.core.like import BACKSLASH, contains_pattern
 from app.notes.models import Note
 
 _NOT_FOUND = ("note_not_found", "Note not found")
@@ -112,3 +113,17 @@ async def search_notes(
         return sum(w in text for w in words)
 
     return sorted(rows, key=score, reverse=True)[:limit]
+
+
+async def search_titles(
+    session: AsyncSession, user_id: uuid.UUID, query: str, limit: int
+) -> list[Note]:
+    """Notes whose title contains the text, newest first."""
+    pattern = contains_pattern(query)
+    rows = await session.scalars(
+        select(Note)
+        .where(Note.user_id == user_id, Note.title.ilike(pattern, escape=BACKSLASH))
+        .order_by(Note.updated_at.desc())
+        .limit(limit)
+    )
+    return list(rows)

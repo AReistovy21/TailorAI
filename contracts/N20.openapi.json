@@ -1,0 +1,183 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "N20 unified search",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/lab/search": {
+      "get": {
+        "summary": "Search notes, files and folders locally and on Google Drive",
+        "operationId": "search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "local",
+                "drive"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "folder"
+              ],
+              "default": "all"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 30,
+              "default": 20
+            },
+            "description": "Applied per source"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Results; Drive failures do not hide local hits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query parameters"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DomainError": {
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "SearchItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "type",
+          "source",
+          "parentName",
+          "webUrl"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Note or entry UUID (local) or Drive id"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "note",
+              "folder",
+              "file"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "local",
+              "drive"
+            ]
+          },
+          "parentName": {
+            "type": "string",
+            "nullable": true
+          },
+          "webUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "https on drive.google.com or docs.google.com only"
+          }
+        }
+      },
+      "SearchResult": {
+        "type": "object",
+        "required": [
+          "items",
+          "driveConnected",
+          "driveError"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchItem"
+            }
+          },
+          "driveConnected": {
+            "type": "boolean"
+          },
+          "driveError": {
+            "type": "string",
+            "nullable": true,
+            "description": "A drive_* error code when Google failed"
+          }
+        }
+      }
+    }
+  }
+}

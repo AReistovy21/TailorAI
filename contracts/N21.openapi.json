@@ -1,0 +1,726 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "N21 Drive live: browse, view and edit",
+    "version": "1.0.0",
+    "description": "Connect now asks for the full drive scope (or accepts drive.readonly: read only). GET /api/lab/drive/status gains canEdit (see N4). CSRF header X-CSRF-Token on PUT."
+  },
+  "paths": {
+    "/api/lab/drive/browse": {
+      "get": {
+        "summary": "List a Drive folder, live",
+        "operationId": "browseDrive",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "parentId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Omitted means root"
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "From nextPageToken"
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Not signed in"
+          },
+          "409": {
+            "description": "Not connected (drive_not_connected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Google 404 (drive_file_not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bad Drive id (invalid_drive_id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google did not answer (drive_api_error)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not configured (drive_not_configured)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "100 per page, folders first then by name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveBrowsePage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/drive/files/{driveId}": {
+      "get": {
+        "summary": "A file or folder with its path",
+        "operationId": "getDriveFile",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "driveId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{10,100}$"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Not signed in"
+          },
+          "409": {
+            "description": "Not connected (drive_not_connected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Google 404 (drive_file_not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bad Drive id (invalid_drive_id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google did not answer (drive_api_error)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not configured (drive_not_configured)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Entry and path from the root down to the parent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveFileDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/drive/files/{driveId}/content": {
+      "get": {
+        "summary": "Inline bytes of a pdf or image (streamed)",
+        "operationId": "getDriveContent",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "driveId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{10,100}$"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Not signed in"
+          },
+          "409": {
+            "description": "Not connected (drive_not_connected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Google 404 (drive_file_not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bad Drive id (invalid_drive_id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google did not answer (drive_api_error)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not configured (drive_not_configured)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Content-Type from the allow-list (application/pdf, image/png, image/jpeg, image/gif, image/webp); X-Content-Type-Options nosniff; Content-Security-Policy default-src 'none'; sandbox; Cache-Control private, no-store",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Over 50 MiB (pdf) or 10 MiB (image) (drive_file_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Not a pdf or an image (drive_unsupported_type)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/drive/files/{driveId}/text": {
+      "get": {
+        "summary": "Text of a .md/.txt file or a Google Doc exported as plain text",
+        "operationId": "getDriveText",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "driveId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{10,100}$"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Not signed in"
+          },
+          "409": {
+            "description": "Not connected (drive_not_connected)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Google 404 (drive_file_not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bad Drive id (invalid_drive_id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google did not answer (drive_api_error)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not configured (drive_not_configured)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Text and version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveText"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Over 2 MiB (drive_file_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Other type (drive_unsupported_type)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Replace the text of an existing .md/.txt file",
+        "operationId": "putDriveText",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "driveId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{10,100}$"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Not signed in"
+          },
+          "409": {
+            "description": "drive_not_connected, drive_edit_not_allowed (readonly scope) or drive_file_changed (baseVersion differs)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Google 404 (drive_file_not_found)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bad Drive id (invalid_drive_id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Google did not answer (drive_api_error)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not configured (drive_not_configured)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "New version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriveSaved"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Over 2 MiB (drive_file_too_large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Google Doc or not a text file (drive_not_editable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DriveTextSave"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DomainError": {
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "DriveEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "mimeType",
+          "size",
+          "modifiedTime",
+          "canEdit",
+          "webUrl"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "folder",
+              "pdf",
+              "image",
+              "markdown",
+              "text",
+              "doc",
+              "other"
+            ]
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "nullable": true
+          },
+          "modifiedTime": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "canEdit": {
+            "type": "boolean"
+          },
+          "webUrl": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "DriveBrowsePage": {
+        "type": "object",
+        "required": [
+          "items",
+          "nextPageToken"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DriveEntry"
+            }
+          },
+          "nextPageToken": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "DrivePathItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "DriveFileDetail": {
+        "type": "object",
+        "required": [
+          "entry",
+          "path"
+        ],
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/DriveEntry"
+          },
+          "path": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "$ref": "#/components/schemas/DrivePathItem"
+            }
+          }
+        }
+      },
+      "DriveText": {
+        "type": "object",
+        "required": [
+          "text",
+          "version",
+          "kind",
+          "canEdit"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "markdown",
+              "text",
+              "doc"
+            ]
+          },
+          "canEdit": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DriveTextSave": {
+        "type": "object",
+        "required": [
+          "text",
+          "baseVersion"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "baseVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "DriveSaved": {
+        "type": "object",
+        "required": [
+          "version",
+          "modifiedTime"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "modifiedTime": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "session"
+      }
+    }
+  }
+}

@@ -35,7 +35,7 @@ def _state_key(state: str) -> str:
     return f"oauth_state:{state}"
 
 
-def _challenge(verifier: str) -> str:
+def challenge(verifier: str) -> str:
     digest = hashlib.sha256(verifier.encode()).digest()
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
 
@@ -48,7 +48,7 @@ def start_oauth(
     verifier = secrets.token_urlsafe(64)
     value = json.dumps({"provider": name, "verifier": verifier})
     store.set(_state_key(state), value, STATE_TTL_SECONDS)
-    return provider.authorization_url(redirect_uri, state, _challenge(verifier)), state
+    return provider.authorization_url(redirect_uri, state, challenge(verifier)), state
 
 
 def _take_verifier(

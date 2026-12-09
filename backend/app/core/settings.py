@@ -41,6 +41,10 @@ class Settings:
     google_client_secret: str | None = field(default=None, repr=False)
     github_client_id: str | None = None
     github_client_secret: str | None = field(default=None, repr=False)
+    # Read-only Google Drive sync (N4); falls back to the sign-in client when unset.
+    google_drive_client_id: str | None = None
+    google_drive_client_secret: str | None = field(default=None, repr=False)
+    google_drive_redirect_uri: str | None = None
     # Lets users pick their own installed Claude Code CLI as the AI provider. Off by
     # default: on a public server it would spend the server owner's subscription.
     claude_code_enabled: bool = False
@@ -74,6 +78,14 @@ class Settings:
             mail_from=os.environ.get("MAIL_FROM") or None,
             google_client_id=os.environ.get("GOOGLE_CLIENT_ID") or None,
             google_client_secret=os.environ.get("GOOGLE_CLIENT_SECRET") or None,
+            google_drive_client_id=os.environ.get("GOOGLE_DRIVE_CLIENT_ID")
+            or os.environ.get("GOOGLE_CLIENT_ID")
+            or None,
+            google_drive_client_secret=os.environ.get("GOOGLE_DRIVE_CLIENT_SECRET")
+            or os.environ.get("GOOGLE_CLIENT_SECRET")
+            or None,
+            google_drive_redirect_uri=os.environ.get("GOOGLE_DRIVE_REDIRECT_URI")
+            or None,
             github_client_id=os.environ.get("GITHUB_CLIENT_ID") or None,
             github_client_secret=os.environ.get("GITHUB_CLIENT_SECRET") or None,
             claude_code_enabled=os.environ.get("CLAUDE_CODE_ENABLED", "").strip()
