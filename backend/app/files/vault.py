@@ -4,22 +4,26 @@ import asyncio
 import io
 import re
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ai_settings.deps import user_ocr_ai
 from app.core.errors import DomainError, UnprocessableError
 from app.files import ink, service
 from app.files.models import FileEntry
 from app.files.schemas import VaultNote, VaultResult, VaultSkipped
 from app.notes.importer.extract import OcrFn
+from app.notes.importer.ocr import guarded
 
 MAX_FILES = 200
 MAX_DEPTH = 8
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_INK_BYTES = 5 * 1024 * 1024
 MAX_TOTAL_BYTES = 200 * 1024 * 1024
+type OcrFactory = Callable[[str, str, str | None], OcrFn]
 INK_DIR = ".handwriting"
 
 _UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
@@ -207,6 +211,22 @@ class _Run:
         )
 
 
+async def check_parent(
+    session: AsyncSession, user_id: uuid.UUID, parent_id: uuid.UUID | None
+) -> None:
+    if parent_id is None:
+        return
+    root = await service.get_entry(session, user_id, parent_id)
+    if root.kind != "folder":
+        raise UnprocessableError("parent_not_folder", "The parent is not a folder")
+
+
+async def user_ocr(session: AsyncSession, factory: OcrFactory) -> OcrFn | None:
+    """The OCR of the user's settings, or None when none is configured."""
+    ai = await user_ocr_ai(session)
+    return None if ai is None else guarded(factory(ai.provider, ai.model, ai.key))
+
+
 async def import_vault(
     session: AsyncSession,
     user_id: uuid.UUID,
@@ -215,10 +235,7 @@ async def import_vault(
     files: list[tuple[PurePosixPath, bytes]],
     ocr: OcrFn | None,
 ) -> VaultResult:
-    if parent_id is not None:
-        root = await service.get_entry(session, user_id, parent_id)
-        if root.kind != "folder":
-            raise UnprocessableError("parent_not_folder", "The parent is not a folder")
+    await check_parent(session, user_id, parent_id)
     run = _Run(session, user_id, data_dir, ocr)
     inks: dict[str, bytes] = {}
     used: set[str] = set()

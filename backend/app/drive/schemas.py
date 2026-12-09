@@ -88,3 +88,8 @@ class DriveTextSave(ApiModel):
 class DriveSaved(ApiModel):
     version: str
     modified_time: datetime | None
+
+
+class VaultImportBody(ApiModel):
+    folder_id: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    parent_id: uuid.UUID | None = None
