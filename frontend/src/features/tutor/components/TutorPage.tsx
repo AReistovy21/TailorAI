@@ -5,7 +5,7 @@ import { BookOpen } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { listAreas } from '@/features/study/api';
 import { BrailleSpinner } from '@/components/shell/BrailleSpinner';
-import { MessageResponse } from '@/components/markdown/MessageResponse';
+import { TutorMessage } from './TutorMessage';
 import { EFFORT_PROVIDERS } from '@/features/settings/aiApi';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, mapErrorCodeMessage, useT } from '@/lib/i18n';
@@ -361,7 +361,7 @@ export function TutorPage() {
             </div>
           ) : (
             <div key={msg.id} className="flex w-full max-w-[95%] flex-col gap-3 text-sm">
-              {msg.content ? <MessageResponse>{msg.content}</MessageResponse> : null}
+              {msg.content ? <TutorMessage content={msg.content} /> : null}
               {msg.question && msg.question.answer ? <AnsweredCard question={msg.question} /> : null}
               <CitationChips citations={msg.citations} label={t.tutor.citationsLabel} />
             </div>
@@ -376,7 +376,7 @@ export function TutorPage() {
                 <span>{t.tutor.searchingNotes}</span>
               </p>
             ) : null}
-            {streamingContent ? <MessageResponse streaming>{streamingContent}</MessageResponse> : null}
+            {streamingContent ? <TutorMessage streaming content={streamingContent} /> : null}
             {!streamingContent && !isSearchingNotes ? <BrailleSpinner /> : null}
             <CitationChips citations={streamingCitations} label={t.tutor.citationsLabel} />
           </div>

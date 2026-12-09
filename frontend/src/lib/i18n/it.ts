@@ -1931,6 +1931,11 @@ export interface TranslationDictionary {
     assistantLabel: string;
     searchingNotes: string;
     citationsLabel: string;
+    artifactRun: string;
+    artifactStop: string;
+    artifactShowCode: string;
+    artifactTitle: string;
+    artifactTooLarge: string;
     inputLabel: string;
     inputPlaceholder: string;
     sendButton: string;
@@ -4534,6 +4539,11 @@ export const it: TranslationDictionary = {
     assistantLabel: 'Tutor',
     searchingNotes: 'Sto cercando nelle tue note…',
     citationsLabel: 'Fonti dalle note',
+    artifactRun: 'Esegui',
+    artifactStop: 'Ferma',
+    artifactShowCode: 'Vedi codice',
+    artifactTitle: 'Pagina interattiva generata dal tutor',
+    artifactTooLarge: 'La pagina interattiva è troppo grande (oltre 40000 caratteri): non viene eseguita.',
     inputLabel: 'Messaggio per il Tutor',
     inputPlaceholder: 'Fai una domanda sui tuoi appunti…',
     sendButton: 'Invia',
