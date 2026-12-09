@@ -367,9 +367,13 @@ async def patch_event(
 
 async def delete_event(
     session: AsyncSession, user_id: uuid.UUID, event_id: uuid.UUID
-) -> None:
-    await session.delete(await _event(session, user_id, event_id))
+) -> str | None:
+    """Delete the event; its Google Calendar id, so the caller can drop it there."""
+    event = await _event(session, user_id, event_id)
+    google_id = event.google_event_id
+    await session.delete(event)
     await session.commit()
+    return google_id
 
 
 # --- sessions ---

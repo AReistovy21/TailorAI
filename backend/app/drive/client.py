@@ -72,6 +72,10 @@ class DriveHttp(Protocol):
         """PATCH a body (a media upload); the JSON answer."""
         ...
 
+    def send_json(self, method: str, url: str, token: str, body: Json | None) -> Json:
+        """POST, PATCH or DELETE with a JSON body; the JSON answer ({} if empty)."""
+        ...
+
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     """Never follow a redirect: the answer is an error, not another host."""
@@ -154,6 +158,18 @@ class UrllibDriveHttp:
         )
         return _json(_open(request))
 
+    def send_json(self, method: str, url: str, token: str, body: Json | None) -> Json:
+        request = urllib.request.Request(  # noqa: S310 - checked by _open
+            url,
+            data=None if body is None else json.dumps(body).encode(),
+            method=method,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+            },
+        )
+        return _json(_open(request))
+
 
 def _get(url: str, token: str) -> urllib.request.Request:
     return urllib.request.Request(  # noqa: S310 - checked by _open
@@ -161,13 +177,15 @@ def _get(url: str, token: str) -> urllib.request.Request:
     )
 
 
-def authorization_url(config: DriveConfig, state: str, code_challenge: str) -> str:
+def authorization_url(
+    config: DriveConfig, state: str, code_challenge: str, scope: str = SCOPE
+) -> str:
     query = urlencode(
         {
             "client_id": config.client_id,
             "redirect_uri": config.redirect_uri,
             "response_type": "code",
-            "scope": SCOPE,
+            "scope": scope,
             "state": state,
             "code_challenge": code_challenge,
             "code_challenge_method": "S256",

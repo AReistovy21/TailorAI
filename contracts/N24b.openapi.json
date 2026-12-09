@@ -1,0 +1,144 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "N24b Google Calendar",
+    "version": "1",
+    "description": "Error codes: calendar_state_invalid, calendar_consent_denied, calendar_token_exchange_failed, calendar_scope_missing, calendar_not_connected, calendar_token_revoked, calendar_api_error"
+  },
+  "paths": {
+    "/api/lab/calendar/status": {
+      "get": {
+        "summary": "Calendar connection",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/calendar/connect": {
+      "post": {
+        "summary": "Start consent",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthUrl"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict"
+          },
+          "503": {
+            "description": "credentials_unavailable or not configured"
+          }
+        }
+      }
+    },
+    "/api/lab/calendar/callback": {
+      "get": {
+        "summary": "OAuth return, redirects to /settings?calendar=connected|error&code=",
+        "responses": {
+          "302": {
+            "description": "redirect"
+          }
+        }
+      }
+    },
+    "/api/lab/calendar": {
+      "delete": {
+        "summary": "Disconnect",
+        "responses": {
+          "204": {
+            "description": "disconnected"
+          }
+        }
+      }
+    },
+    "/api/lab/calendar/sync": {
+      "post": {
+        "summary": "Push all upcoming events",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "calendar_not_connected / calendar_token_revoked"
+          },
+          "502": {
+            "description": "calendar_api_error"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CalendarStatus": {
+        "type": "object",
+        "required": [
+          "configured",
+          "connected"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "accountEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AuthUrl": {
+        "type": "object",
+        "required": [
+          "authorizationUrl"
+        ],
+        "properties": {
+          "authorizationUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "SyncResult": {
+        "type": "object",
+        "required": [
+          "pushed",
+          "failed"
+        ],
+        "properties": {
+          "pushed": {
+            "type": "integer"
+          },
+          "failed": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  }
+}

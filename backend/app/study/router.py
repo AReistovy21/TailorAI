@@ -9,8 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ai_settings.deps import user_ai
 from app.core.auth.guard import current_user, require_login
+from app.core.crypto import TokenCipher
 from app.core.schemas import PageQuery, parse, parse_query, parse_uuid
 from app.db.core import get_core_session
+from app.drive.client import DriveConfig, DriveHttp
+from app.gcal import service as calendar
 from app.study import service
 from app.study.models import StudyEvent, StudySession
 from app.study.schemas import (
@@ -49,6 +52,11 @@ async def _user_model(session: AsyncSession) -> ChatModel:
         "tutor_model_factory"
     ]
     return factory(ai.provider, ai.model, ai.key)
+
+
+def _calendar() -> tuple[TokenCipher | None, DriveConfig | None, DriveHttp]:
+    ext = current_app.extensions
+    return ext["credentials_cipher"], ext["calendar_config"], ext["drive_http"]
 
 
 def _event(e: StudyEvent) -> Event:
@@ -168,7 +176,9 @@ async def list_events() -> tuple[Response, int]:
 async def create_event() -> tuple[Response, int]:
     data = parse(EventCreate, request.get_json(silent=True), "body")
     async with get_core_session() as session:
-        event = await service.create_event(session, current_user().user_id, data)
+        user_id = current_user().user_id
+        event = await service.create_event(session, user_id, data)
+        await calendar.push_event(session, *_calendar(), user_id, event)
     return _json(_event(event), 201)
 
 
@@ -178,9 +188,9 @@ async def patch_event(eventId: str) -> tuple[Response, int]:  # noqa: N803  # ma
     event_id = parse_uuid(eventId, "eventId")
     data = parse(EventPatch, request.get_json(silent=True), "body")
     async with get_core_session() as session:
-        event = await service.patch_event(
-            session, current_user().user_id, event_id, data
-        )
+        user_id = current_user().user_id
+        event = await service.patch_event(session, user_id, event_id, data)
+        await calendar.push_event(session, *_calendar(), user_id, event)
     return _json(_event(event))
 
 
@@ -189,7 +199,9 @@ async def patch_event(eventId: str) -> tuple[Response, int]:  # noqa: N803  # ma
 async def delete_event(eventId: str) -> tuple[str, int]:  # noqa: N803  # matches the contract
     event_id = parse_uuid(eventId, "eventId")
     async with get_core_session() as session:
-        await service.delete_event(session, current_user().user_id, event_id)
+        user_id = current_user().user_id
+        google_id = await service.delete_event(session, user_id, event_id)
+        await calendar.drop_event(session, *_calendar(), user_id, google_id)
     return "", 204
 
 
