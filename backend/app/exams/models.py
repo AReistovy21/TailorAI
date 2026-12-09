@@ -21,7 +21,10 @@ from app.db.core import CoreBase, Timestamps
 
 class Exam(Timestamps, CoreBase):
     __tablename__ = "exams"
-    __table_args__ = (Index("exams_user_created_idx", "user_id", "created_at"),)
+    __table_args__ = (
+        Index("exams_user_created_idx", "user_id", "created_at"),
+        Index("exams_user_area_idx", "user_id", "area_folder_id"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -34,6 +37,9 @@ class Exam(Timestamps, CoreBase):
         DateTime(timezone=True), default=None
     )
     score: Mapped[float | None] = mapped_column(Float, default=None)
+    area_folder_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("file_entries.id", ondelete="SET NULL"), default=None
+    )
 
 
 class ExamQuestion(CoreBase):

@@ -20,9 +20,13 @@ from app.exams.schemas import ExamCreate, ExamSubmit, GeneratedExam, GeneratedGr
 from app.files import service as files
 from app.files.service import SourceText
 from app.tutor.model import ChatModel, TextDelta
+from app.tutor.tools import wrap_note
 
 PROMPTS = Path(__file__).parent / "prompts"
 NOTE_CHARS = 20000  # per file; longer texts are cut so the prompt stays bounded
+STYLE_FILE_CHARS = 6000  # per past-exam file
+STYLE_CHARS = 12000  # all past exams together
+STYLE_HEADING = "Prove d'esame di riferimento (solo stile e formato)"
 
 
 class ModelFailedError(DomainError):
@@ -39,6 +43,29 @@ def _notes_text(notes: Sequence[SourceText]) -> str:
     return "\n\n".join(
         f'<note id="{n.id}">\n# {n.title}\n{n.text}\n</note>' for n in notes
     )
+
+
+async def _style_text(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data_dir: Path,
+    style_ids: list[uuid.UUID],
+    material: Sequence[SourceText],
+) -> str:
+    """Past exams as a mould: capped, without the files that are also material."""
+    if not style_ids:
+        return ""
+    taken = {n.id for n in material}
+    left = STYLE_CHARS
+    parts: list[str] = []
+    for s in await files.load_sources(
+        session, user_id, data_dir, style_ids, max_chars=STYLE_FILE_CHARS
+    ):
+        if s.id in taken or left <= 0 or not s.text.strip():
+            continue
+        parts.append(wrap_note(s.id, s.title, s.text[:left], s.path))
+        left -= len(s.text)
+    return f"\n\n{STYLE_HEADING}:\n\n" + "\n\n".join(parts) if parts else ""
 
 
 async def _ask[M: BaseModel](
@@ -74,14 +101,22 @@ async def create_exam(
     data_dir: Path,
 ) -> Exam:
     """`data.note_ids` are file ids; a folder id stands for the files under it."""
+    area = (
+        await files.get_entry(session, user_id, data.area_folder_id)
+        if data.area_folder_id
+        else None
+    )
+    if area is not None and area.kind != "folder":
+        raise NotFoundError("file_not_found", "File or folder not found")
     notes = await files.load_sources(
         session, user_id, data_dir, data.note_ids, max_chars=NOTE_CHARS
     )
+    style = await _style_text(session, user_id, data_dir, data.style_ids, notes)
     if not notes:
         raise UnprocessableError("no_sources", "There are no md or pdf files to read")
     request = (
         f"Scrivi {data.question_count} domande dei tipi: {', '.join(data.kinds)}.\n\n"
-        f"Appunti:\n\n{_notes_text(notes)}"
+        f"Appunti:\n\n{_notes_text(notes)}{style}"
     )
     generated = await _ask(
         model,
@@ -99,8 +134,11 @@ async def create_exam(
         )
     exam = Exam(
         user_id=user_id,
-        title=notes[0].title + (f" (+{len(notes) - 1})" if len(notes) > 1 else ""),
+        title=f"{area.name} {datetime.now(UTC):%d/%m}"
+        if area
+        else notes[0].title + (f" (+{len(notes) - 1})" if len(notes) > 1 else ""),
         note_ids=[str(n.id) for n in notes],
+        area_folder_id=area.id if area else None,
     )
     session.add(exam)
     await session.flush()
@@ -142,9 +180,15 @@ async def list_questions(
 
 
 async def list_exams(
-    session: AsyncSession, user_id: uuid.UUID, limit: int, offset: int
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    limit: int,
+    offset: int,
+    area_folder_id: uuid.UUID | None = None,
 ) -> tuple[list[Exam], int]:
     where = Exam.user_id == user_id
+    if area_folder_id is not None:
+        where = where & (Exam.area_folder_id == area_folder_id)
     total = await session.scalar(select(func.count()).select_from(Exam).where(where))
     rows = await session.scalars(
         select(Exam)

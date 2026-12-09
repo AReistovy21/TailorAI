@@ -13,6 +13,8 @@ Kind = Literal["multiple_choice", "open"]
 
 class ExamCreate(ApiModel):
     note_ids: list[uuid.UUID] = Field(min_length=1, max_length=10)
+    area_folder_id: uuid.UUID | None = None
+    style_ids: list[uuid.UUID] = Field(default=[], max_length=10)
     question_count: int = Field(default=8, ge=1, le=20)
     kinds: list[Kind] = Field(default=["multiple_choice", "open"], min_length=1)
 
@@ -52,6 +54,7 @@ class ExamRead(ApiModel):
     created_at: datetime
     submitted_at: datetime | None
     score: float | None
+    area_folder_id: uuid.UUID | None
 
 
 class ExamDetail(ExamRead):
