@@ -2,6 +2,8 @@
 // without an AI key: open the Graph page with ?demo=1.
 import type { ChainRead, NodeRead } from './api';
 
+const DEMO_TAGS = [['analisi'], ['algebra', 'esame'], ['fisica'], ['analisi', 'esame'], ['storia'], ['fisica', 'lab'], ['algebra']];
+
 export function generateDemoGraph(count = 150, clusters = 7): { nodes: NodeRead[]; chains: ChainRead[] } {
   const nodes: NodeRead[] = [];
   const chains: ChainRead[] = [];
@@ -9,7 +11,7 @@ export function generateDemoGraph(count = 150, clusters = 7): { nodes: NodeRead[
   for (let i = 0; i < count; i++) {
     const c = i % clusters;
     const id = `d${i}`;
-    nodes.push({ id, text: `Concetto ${i + 1} del tema ${c + 1}`, quote: `Citazione ${i + 1}`, noteIds: [`demo-note-${c}`] });
+    nodes.push({ id, text: `Concetto ${i + 1} del tema ${c + 1}`, quote: `Citazione ${i + 1}`, noteIds: [`demo-note-${c}`], tags: DEMO_TAGS[c % DEMO_TAGS.length] });
     const own = members[c];
     if (own.length > 0) {
       // pseudo-random but fixed: a premise among the earlier nodes of the cluster, sometimes two

@@ -21,6 +21,7 @@ export const fixtureNodes: NodeRead[] = texts.map((text, i) => ({
   text,
   quote: `quote ${i}`,
   noteIds: [`note${i % 3}`],
+  tags: [],
 }));
 
 // last two nodes (n11, n12) and n10 stay chain-less on purpose: they must not drift away

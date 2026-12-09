@@ -5,6 +5,7 @@ import { ListTree, Loader2, Trash2, Waypoints } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useJobStream } from '@/features/jobs/hooks/useJobStream';
 import { listNoteFiles } from '@/features/files/api';
+import { TagBar } from '@/features/files/components/TagBar';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { useLabQuery } from '@/lib/useLabQuery';
@@ -54,8 +55,17 @@ export function GraphPage() {
   // ?demo=1 shows generated data (about 150 nodes) to judge the look; nothing is saved
   const [params] = useSearchParams();
   const demo = useMemo(() => (params.get('demo') === '1' ? generateDemoGraph() : null), [params]);
-  const nodes = useMemo(() => demo?.nodes ?? graphQuery.data?.nodes ?? [], [demo, graphQuery.data]);
-  const chains = useMemo(() => demo?.chains ?? graphQuery.data?.chains ?? [], [demo, graphQuery.data]);
+  const [activeTag, setActiveTag] = useState<string | null>(null);
+  const allNodes = useMemo(() => demo?.nodes ?? graphQuery.data?.nodes ?? [], [demo, graphQuery.data]);
+  const allChains = useMemo(() => demo?.chains ?? graphQuery.data?.chains ?? [], [demo, graphQuery.data]);
+  const tagList = useMemo(() => [...new Set(allNodes.flatMap((n) => n.tags))].sort(), [allNodes]);
+  // client side filter: nodes with the tag, and chains whose premises and conclusion all survive
+  const nodes = useMemo(() => (activeTag ? allNodes.filter((n) => n.tags.includes(activeTag)) : allNodes), [allNodes, activeTag]);
+  const chains = useMemo(() => {
+    if (!activeTag) return allChains;
+    const ids = new Set(nodes.map((n) => n.id));
+    return allChains.filter((c) => ids.has(c.conclusionId) && c.premiseIds.every((p) => ids.has(p)));
+  }, [allChains, nodes, activeTag]);
   const labels = useMemo(() => new Map(nodes.map((n) => [n.id, n.text])), [nodes]);
   const notes = notesQuery.data?.items ?? [];
 
@@ -129,7 +139,7 @@ export function GraphPage() {
   const isJobRunning =
     activeJobId !== null && !stream.isComplete && !stream.isError && stream.status !== 'cancelled';
   const busy = isStartingBuild || isJobRunning;
-  const isEmpty = nodes.length === 0;
+  const isEmpty = allNodes.length === 0;
   const jobError = stream.isError ? (stream.error?.message ?? t.graph.buildError) : null;
 
   const buildControls = (
@@ -281,8 +291,11 @@ export function GraphPage() {
         {buildControls}
       </div>
       {!isEmpty ? (
-        <div className={`${CHROME} absolute left-3 top-3 z-10 px-3 py-1.5 text-xs tabular-nums text-muted-foreground`}>
-          {nodes.length} {t.graph.countNodes} · {chains.length} {t.graph.countChains}
+        <div className="absolute left-3 top-3 z-10 flex max-w-[60%] flex-col items-start gap-2">
+          <div className={`${CHROME} px-3 py-1.5 text-xs tabular-nums text-muted-foreground`}>
+            {nodes.length} {t.graph.countNodes} · {chains.length} {t.graph.countChains}
+          </div>
+          <TagBar tags={tagList} active={activeTag} onPick={setActiveTag} />
         </div>
       ) : null}
 

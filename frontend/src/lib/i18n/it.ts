@@ -2127,6 +2127,24 @@ export interface TranslationDictionary {
     noImagePaste: string;
     backToList: string;
   };
+  tags: {
+    heading: string;
+    all: string;
+    filterLabel: string;
+    editorLabel: string;
+    inputLabel: string;
+    inputPlaceholder: string;
+    remove: string;
+    folderTag: string;
+    suggest: string;
+    suggesting: string;
+    saveError: string;
+    suggestError: string;
+    loadError: string;
+    aiNotConfiguredPrefix: string;
+    aiNotConfiguredLink: string;
+    more: string;
+  };
   files: {
     heading: string;
     refresh: string;
@@ -4522,6 +4540,24 @@ export const it: TranslationDictionary = {
     reload: 'Ricarica',
     noImagePaste: 'Le immagini incollate non sono supportate nei documenti di Drive.',
     backToList: 'Torna alla cartella',
+  },
+  tags: {
+    heading: 'Tag',
+    all: 'Tutti',
+    filterLabel: 'Filtra per tag',
+    editorLabel: 'Tag del file',
+    inputLabel: 'Nuovo tag',
+    inputPlaceholder: 'Aggiungi tag e premi Invio',
+    remove: 'Rimuovi tag',
+    folderTag: 'Tag dalla cartella (non modificabile)',
+    suggest: 'Suggerisci tag',
+    suggesting: 'Suggerimento in corso...',
+    saveError: 'Impossibile salvare i tag.',
+    suggestError: 'Impossibile suggerire i tag.',
+    loadError: 'Impossibile caricare i tag.',
+    aiNotConfiguredPrefix: 'Nessun modello AI configurato.',
+    aiNotConfiguredLink: 'Vai alle impostazioni AI',
+    more: 'altri',
   },
   files: {
     heading: 'File',
