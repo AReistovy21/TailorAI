@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { vaultResultSchema, type VaultResult } from '@/features/files/api';
 import { apiFetch, apiRequest, parseErrorResponse } from '@/lib/http';
 
 const BASE = '/api/lab/drive';
@@ -69,4 +70,13 @@ export async function getDriveBlob(id: string): Promise<Blob> {
   const response = await apiFetch(`${fileUrl(id)}/content`, { method: 'GET' });
   if (!response.ok) throw await parseErrorResponse(response);
   return response.blob();
+}
+
+/** Imports a Drive folder as an Obsidian vault into the Files section (parentId null = its root). */
+export function importDriveVault(folderId: string, parentId: string | null): Promise<VaultResult> {
+  return apiRequest(`${BASE}/vault-import`, vaultResultSchema, {
+    method: 'POST',
+    headers: JSON_HEADERS,
+    body: JSON.stringify(parentId ? { folderId, parentId } : { folderId }),
+  });
 }

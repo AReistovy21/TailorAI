@@ -2028,6 +2028,8 @@ export interface TranslationDictionary {
     notConnected: string;
     notConfigured: string;
     goToSettings: string;
+    importVault: string;
+    openFiles: string;
     openInDrive: string;
     openInDocs: string;
     otherHint: string;
@@ -2131,6 +2133,7 @@ export interface TranslationDictionary {
       payload_too_large: string;
       parent_not_folder: string;
       missing_file: string;
+      not_a_folder: string;
       invalid_path: string;
       no_files: string;
       too_many_files: string;
@@ -4328,6 +4331,8 @@ export const it: TranslationDictionary = {
     notConnected: 'Google Drive non è collegato.',
     notConfigured: 'Google Drive non è configurato sul server.',
     goToSettings: 'Vai alle Impostazioni',
+    importVault: 'Importa come vault Obsidian',
+    openFiles: 'Apri File',
     openInDrive: 'Apri in Drive',
     openInDocs: 'Apri in Google Docs',
     otherHint: 'Questo tipo di file non si può aprire qui.',
@@ -4444,6 +4449,7 @@ export const it: TranslationDictionary = {
       payload_too_large: 'Il file supera i 50 MiB.',
       parent_not_folder: 'La destinazione non è una cartella.',
       missing_file: 'Nessun file inviato.',
+      not_a_folder: 'La voce scelta non è una cartella.',
       invalid_path: 'Percorso non valido nel vault.',
       no_files: 'Nessun file inviato.',
       too_many_files: 'Troppi file: massimo 200.',
