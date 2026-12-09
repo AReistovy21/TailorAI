@@ -1,0 +1,208 @@
+"""HTTP routes for folders and files of a user."""
+
+from pathlib import Path, PurePosixPath
+from typing import BinaryIO, cast
+
+from flask import Blueprint, Response, current_app, request, send_file
+
+from app.core.auth.guard import current_user, require_login
+from app.core.errors import UnprocessableError
+from app.core.schemas import ApiModel, PageQuery, parse, parse_query, parse_uuid
+from app.db.core import get_core_session
+from app.files import service
+from app.files.models import FileEntry
+from app.files.schemas import (
+    ContentBody,
+    DocumentCreate,
+    FileList,
+    FileRead,
+    FolderCreate,
+    MoveBody,
+    RenameBody,
+    TextBody,
+)
+
+blueprint = Blueprint("files", __name__, url_prefix="/api/lab/files")
+
+# The app-wide body cap is 25 MiB; a .pptx may be bigger.
+_UPLOAD_BODY_LIMIT = service.MAX_PPTX_BYTES + 1024 * 1024
+
+
+def _json(model: ApiModel, status: int = 200) -> tuple[Response, int]:
+    return (
+        Response(model.model_dump_json(by_alias=True), mimetype="application/json"),
+        status,
+    )
+
+
+def _data_dir() -> Path:
+    data_dir: Path = current_app.extensions["data_dir"]
+    return data_dir
+
+
+def _read(entry: FileEntry, status: int = 200) -> tuple[Response, int]:
+    return _json(FileRead.model_validate(entry), status)
+
+
+@blueprint.get("")
+@require_login
+async def list_children() -> tuple[Response, int]:
+    query = parse_query(PageQuery, request.args)
+    raw_parent = request.args.get("parentId")
+    parent_id = parse_uuid(raw_parent, "parentId") if raw_parent else None
+    async with get_core_session() as session:
+        rows, total = await service.list_children(
+            session, current_user().user_id, parent_id, query.limit, query.offset
+        )
+    return _json(
+        FileList(items=[FileRead.model_validate(r) for r in rows], total=total)
+    )
+
+
+@blueprint.post("/folders")
+@require_login
+async def create_folder() -> tuple[Response, int]:
+    data = parse(FolderCreate, request.get_json(silent=True), "body")
+    async with get_core_session() as session:
+        entry = await service.create_folder(
+            session, current_user().user_id, _data_dir(), data.parent_id, data.name
+        )
+    return _read(entry, 201)
+
+
+@blueprint.post("/documents")
+@require_login
+async def create_document() -> tuple[Response, int]:
+    data = parse(DocumentCreate, request.get_json(silent=True), "body")
+    async with get_core_session() as session:
+        entry = await service.create_document(
+            session,
+            current_user().user_id,
+            _data_dir(),
+            data.parent_id,
+            data.name,
+            data.content,
+        )
+    return _read(entry, 201)
+
+
+@blueprint.post("/upload")
+@require_login
+async def upload_pptx() -> tuple[Response, int]:
+    request.max_content_length = _UPLOAD_BODY_LIMIT
+    upload = request.files.get("file")
+    if upload is None:
+        raise UnprocessableError("missing_file", "Send the file in the 'file' field")
+    raw_parent = request.form.get("parentId")
+    parent_id = parse_uuid(raw_parent, "parentId") if raw_parent else None
+    name = PurePosixPath((upload.filename or "").replace("\\", "/")).name
+    async with get_core_session() as session:
+        entry = await service.save_pptx(
+            session,
+            current_user().user_id,
+            _data_dir(),
+            parent_id,
+            name,
+            cast(BinaryIO, upload.stream),
+        )
+    return _read(entry, 201)
+
+
+@blueprint.get("/<entry_id>")
+@require_login
+async def get_entry(entry_id: str) -> tuple[Response, int]:
+    async with get_core_session() as session:
+        entry = await service.get_entry(
+            session, current_user().user_id, parse_uuid(entry_id, "id")
+        )
+    return _read(entry)
+
+
+@blueprint.post("/<entry_id>/rename")
+@require_login
+async def rename(entry_id: str) -> tuple[Response, int]:
+    data = parse(RenameBody, request.get_json(silent=True), "body")
+    async with get_core_session() as session:
+        entry = await service.rename(
+            session,
+            current_user().user_id,
+            _data_dir(),
+            parse_uuid(entry_id, "id"),
+            data.name,
+        )
+    return _read(entry)
+
+
+@blueprint.post("/<entry_id>/move")
+@require_login
+async def move(entry_id: str) -> tuple[Response, int]:
+    data = parse(MoveBody, request.get_json(silent=True), "body")
+    async with get_core_session() as session:
+        entry = await service.move(
+            session,
+            current_user().user_id,
+            _data_dir(),
+            parse_uuid(entry_id, "id"),
+            data.parent_id,
+        )
+    return _read(entry)
+
+
+@blueprint.delete("/<entry_id>")
+@require_login
+async def delete(entry_id: str) -> tuple[str, int]:
+    async with get_core_session() as session:
+        await service.delete(
+            session, current_user().user_id, _data_dir(), parse_uuid(entry_id, "id")
+        )
+    return "", 204
+
+
+@blueprint.get("/<entry_id>/content")
+@require_login
+async def read_content(entry_id: str) -> tuple[Response, int]:
+    async with get_core_session() as session:
+        content = await service.read_md(
+            session, current_user().user_id, _data_dir(), parse_uuid(entry_id, "id")
+        )
+    return _json(ContentBody(content=content))
+
+
+@blueprint.put("/<entry_id>/content")
+@require_login
+async def write_content(entry_id: str) -> tuple[Response, int]:
+    data = parse(ContentBody, request.get_json(silent=True), "body")
+    async with get_core_session() as session:
+        entry = await service.write_md(
+            session,
+            current_user().user_id,
+            _data_dir(),
+            parse_uuid(entry_id, "id"),
+            data.content,
+        )
+    return _read(entry)
+
+
+@blueprint.get("/<entry_id>/text")
+@require_login
+async def read_text(entry_id: str) -> tuple[Response, int]:
+    async with get_core_session() as session:
+        text = await service.read_text(
+            session, current_user().user_id, parse_uuid(entry_id, "id")
+        )
+    return _json(TextBody(text=text))
+
+
+@blueprint.get("/<entry_id>/download")
+@require_login
+async def download(entry_id: str) -> Response:
+    async with get_core_session() as session:
+        entry, path = await service.file_path(
+            session, current_user().user_id, _data_dir(), parse_uuid(entry_id, "id")
+        )
+    return send_file(
+        path,
+        as_attachment=True,
+        download_name=entry.name,
+        mimetype="application/octet-stream",
+    )

@@ -1,0 +1,393 @@
+"""Folders and files of one user on disk. Every function takes the owner id."""
+
+import hashlib
+import os
+import shutil
+import uuid
+from pathlib import Path
+from typing import BinaryIO
+
+from sqlalchemy import case, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import ConflictError, NotFoundError, UnprocessableError
+from app.files.models import FileEntry
+from app.files.paths import safe_path, validate_name
+from app.files.pptx import extract_pptx_text
+
+MAX_MD_BYTES = 2 * 1024 * 1024
+MAX_PPTX_BYTES = 50 * 1024 * 1024
+_ZIP_MAGIC = b"PK\x03\x04"
+_KINDS = {".md": "md", ".pptx": "pptx"}
+
+
+def user_root(data_dir: Path, user_id: uuid.UUID) -> Path:
+    root = data_dir / "files" / str(user_id)
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def _kind_for(name: str) -> str:
+    kind = _KINDS.get(Path(name).suffix.lower())
+    if kind is None:
+        raise UnprocessableError(
+            "unsupported_extension", "Only .md and .pptx files are allowed"
+        )
+    return kind
+
+
+def _join(parent: FileEntry | None, name: str) -> str:
+    return name if parent is None else f"{parent.rel_path}/{name}"
+
+
+async def get_entry(
+    session: AsyncSession, user_id: uuid.UUID, entry_id: uuid.UUID
+) -> FileEntry:
+    entry = await session.get(FileEntry, entry_id)
+    if entry is None or entry.user_id != user_id:
+        raise NotFoundError("file_not_found", "File or folder not found")
+    return entry
+
+
+async def _folder(
+    session: AsyncSession, user_id: uuid.UUID, folder_id: uuid.UUID | None
+) -> FileEntry | None:
+    if folder_id is None:
+        return None
+    folder = await get_entry(session, user_id, folder_id)
+    if folder.kind != "folder":
+        raise UnprocessableError("parent_not_folder", "The parent is not a folder")
+    return folder
+
+
+async def _check_free(session: AsyncSession, user_id: uuid.UUID, rel: str) -> None:
+    taken = await session.scalar(
+        select(FileEntry.id).where(
+            FileEntry.user_id == user_id, FileEntry.rel_path == rel
+        )
+    )
+    if taken is not None:
+        raise ConflictError("name_taken", "That name is already used here")
+
+
+def _disk_error(error: OSError) -> UnprocessableError:
+    return UnprocessableError("disk_error", f"Could not change the file: {error}")
+
+
+async def list_children(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    parent_id: uuid.UUID | None,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[FileEntry], int]:
+    await _folder(session, user_id, parent_id)
+    in_parent = (
+        FileEntry.parent_id.is_(None)
+        if parent_id is None
+        else FileEntry.parent_id == parent_id
+    )
+    where = (FileEntry.user_id == user_id, in_parent)
+    total = await session.scalar(
+        select(func.count()).select_from(FileEntry).where(*where)
+    )
+    rows = await session.scalars(
+        select(FileEntry)
+        .where(*where)
+        .order_by(
+            case((FileEntry.kind == "folder", 0), else_=1), func.lower(FileEntry.name)
+        )
+        .limit(limit)
+        .offset(offset)
+    )
+    return list(rows), total or 0
+
+
+async def create_folder(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data_dir: Path,
+    parent_id: uuid.UUID | None,
+    name: str,
+) -> FileEntry:
+    validate_name(name)
+    parent = await _folder(session, user_id, parent_id)
+    rel = _join(parent, name)
+    await _check_free(session, user_id, rel)
+    entry = FileEntry(
+        user_id=user_id, parent_id=parent_id, name=name, rel_path=rel, kind="folder"
+    )
+    session.add(entry)
+    await session.flush()
+    try:
+        safe_path(user_root(data_dir, user_id), rel).mkdir()
+    except OSError as error:
+        await session.rollback()
+        raise _disk_error(error) from error
+    await session.commit()
+    await session.refresh(entry)
+    return entry
+
+
+def _encode_md(content: str) -> bytes:
+    data = content.encode()
+    if len(data) > MAX_MD_BYTES:
+        raise UnprocessableError("file_too_large", "A .md file is limited to 2 MiB")
+    return data
+
+
+def _write_atomic(path: Path, data: bytes) -> None:
+    tmp = path.parent / f".write-{uuid.uuid4().hex}.tmp"
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+async def create_document(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data_dir: Path,
+    parent_id: uuid.UUID | None,
+    name: str,
+    content: str,
+) -> FileEntry:
+    validate_name(name)
+    if _kind_for(name) != "md":
+        raise UnprocessableError("unsupported_extension", "Documents must end in .md")
+    data = _encode_md(content)
+    parent = await _folder(session, user_id, parent_id)
+    rel = _join(parent, name)
+    await _check_free(session, user_id, rel)
+    entry = FileEntry(
+        user_id=user_id,
+        parent_id=parent_id,
+        name=name,
+        rel_path=rel,
+        kind="md",
+        size=len(data),
+        sha256=hashlib.sha256(data).hexdigest(),
+    )
+    session.add(entry)
+    await session.flush()
+    try:
+        _write_atomic(safe_path(user_root(data_dir, user_id), rel), data)
+    except OSError as error:
+        await session.rollback()
+        raise _disk_error(error) from error
+    await session.commit()
+    await session.refresh(entry)
+    return entry
+
+
+async def _file_of_kind(
+    session: AsyncSession, user_id: uuid.UUID, entry_id: uuid.UUID, kind: str
+) -> FileEntry:
+    entry = await get_entry(session, user_id, entry_id)
+    if entry.kind != kind:
+        raise UnprocessableError("wrong_kind", f"This is not a {kind} file")
+    return entry
+
+
+async def read_md(
+    session: AsyncSession, user_id: uuid.UUID, data_dir: Path, entry_id: uuid.UUID
+) -> str:
+    entry = await _file_of_kind(session, user_id, entry_id, "md")
+    path = safe_path(user_root(data_dir, user_id), entry.rel_path)
+    try:
+        if path.stat().st_size > MAX_MD_BYTES:
+            raise UnprocessableError("file_too_large", "The file is over 2 MiB")
+        return path.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError as error:
+        raise NotFoundError("file_missing", "The file is missing on disk") from error
+
+
+async def write_md(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data_dir: Path,
+    entry_id: uuid.UUID,
+    content: str,
+) -> FileEntry:
+    entry = await _file_of_kind(session, user_id, entry_id, "md")
+    data = _encode_md(content)
+    try:
+        _write_atomic(safe_path(user_root(data_dir, user_id), entry.rel_path), data)
+    except OSError as error:
+        raise _disk_error(error) from error
+    entry.size = len(data)
+    entry.sha256 = hashlib.sha256(data).hexdigest()
+    await session.commit()
+    await session.refresh(entry)
+    return entry
+
+
+def _stream_to(tmp: Path, stream: BinaryIO) -> tuple[int, str]:
+    """Copy to `tmp` in chunks, checking the zip magic and the size cap."""
+    digest, size = hashlib.sha256(), 0
+    with tmp.open("wb") as out:
+        while chunk := stream.read(1024 * 1024):
+            if size == 0 and not chunk.startswith(_ZIP_MAGIC):
+                raise UnprocessableError("invalid_pptx", "The file is not a .pptx")
+            size += len(chunk)
+            if size > MAX_PPTX_BYTES:
+                raise UnprocessableError(
+                    "file_too_large", "A .pptx is limited to 50 MiB"
+                )
+            digest.update(chunk)
+            out.write(chunk)
+    if size == 0:
+        raise UnprocessableError("invalid_pptx", "The file is empty")
+    return size, digest.hexdigest()
+
+
+async def save_pptx(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data_dir: Path,
+    parent_id: uuid.UUID | None,
+    name: str,
+    stream: BinaryIO,
+) -> FileEntry:
+    validate_name(name)
+    if _kind_for(name) != "pptx":
+        raise UnprocessableError("unsupported_extension", "Uploads must end in .pptx")
+    parent = await _folder(session, user_id, parent_id)
+    rel = _join(parent, name)
+    await _check_free(session, user_id, rel)
+    dest = safe_path(user_root(data_dir, user_id), rel)
+    tmp = dest.parent / f".upload-{uuid.uuid4().hex}.tmp"
+    try:
+        size, sha = _stream_to(tmp, stream)
+        entry = FileEntry(
+            user_id=user_id,
+            parent_id=parent_id,
+            name=name,
+            rel_path=rel,
+            kind="pptx",
+            size=size,
+            sha256=sha,
+            extracted_text=extract_pptx_text(tmp),
+        )
+        session.add(entry)
+        await session.flush()
+        os.replace(tmp, dest)
+    except OSError as error:
+        await session.rollback()
+        raise _disk_error(error) from error
+    except BaseException:
+        await session.rollback()
+        raise
+    finally:
+        tmp.unlink(missing_ok=True)
+    await session.commit()
+    await session.refresh(entry)
+    return entry
+
+
+async def read_text(
+    session: AsyncSession, user_id: uuid.UUID, entry_id: uuid.UUID
+) -> str:
+    entry = await _file_of_kind(session, user_id, entry_id, "pptx")
+    return entry.extracted_text or ""
+
+
+async def file_path(
+    session: AsyncSession, user_id: uuid.UUID, data_dir: Path, entry_id: uuid.UUID
+) -> tuple[FileEntry, Path]:
+    entry = await get_entry(session, user_id, entry_id)
+    if entry.kind == "folder":
+        raise UnprocessableError("not_a_file", "A folder cannot be downloaded")
+    path = safe_path(user_root(data_dir, user_id), entry.rel_path)
+    if not path.is_file():
+        raise NotFoundError("file_missing", "The file is missing on disk")
+    return entry, path
+
+
+async def _relocate(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data_dir: Path,
+    entry: FileEntry,
+    parent: FileEntry | None,
+    name: str,
+) -> FileEntry:
+    old_rel, new_rel = entry.rel_path, _join(parent, name)
+    if new_rel == old_rel:
+        return entry
+    await _check_free(session, user_id, new_rel)
+    root = user_root(data_dir, user_id)
+    old_path, new_path = safe_path(root, old_rel), safe_path(root, new_rel)
+    if entry.kind == "folder":
+        descendants = await session.scalars(
+            select(FileEntry).where(
+                FileEntry.user_id == user_id,
+                FileEntry.rel_path.startswith(old_rel + "/", autoescape=True),
+            )
+        )
+        for child in descendants:
+            child.rel_path = new_rel + child.rel_path[len(old_rel) :]
+    entry.name, entry.rel_path = name, new_rel
+    entry.parent_id = parent.id if parent else None
+    await session.flush()
+    try:
+        old_path.rename(new_path)
+    except OSError as error:
+        await session.rollback()
+        raise _disk_error(error) from error
+    await session.commit()
+    await session.refresh(entry)
+    return entry
+
+
+async def rename(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data_dir: Path,
+    entry_id: uuid.UUID,
+    name: str,
+) -> FileEntry:
+    validate_name(name)
+    entry = await get_entry(session, user_id, entry_id)
+    if entry.kind != "folder" and _kind_for(name) != entry.kind:
+        raise UnprocessableError("unsupported_extension", "Keep the file extension")
+    parent = await _folder(session, user_id, entry.parent_id)
+    return await _relocate(session, user_id, data_dir, entry, parent, name)
+
+
+async def move(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data_dir: Path,
+    entry_id: uuid.UUID,
+    parent_id: uuid.UUID | None,
+) -> FileEntry:
+    entry = await get_entry(session, user_id, entry_id)
+    parent = await _folder(session, user_id, parent_id)
+    if parent is not None and (
+        parent.id == entry.id or parent.rel_path.startswith(entry.rel_path + "/")
+    ):
+        raise UnprocessableError("invalid_move", "A folder cannot move into itself")
+    return await _relocate(session, user_id, data_dir, entry, parent, entry.name)
+
+
+async def delete(
+    session: AsyncSession, user_id: uuid.UUID, data_dir: Path, entry_id: uuid.UUID
+) -> None:
+    entry = await get_entry(session, user_id, entry_id)
+    path = safe_path(user_root(data_dir, user_id), entry.rel_path)
+    is_folder = entry.kind == "folder"
+    await session.delete(entry)  # children go with it: ON DELETE CASCADE
+    await session.flush()
+    try:
+        if is_folder:
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError as error:
+        await session.rollback()
+        raise _disk_error(error) from error
+    await session.commit()
