@@ -5,29 +5,117 @@ row named `ai_prefs`, so no table of its own.
 """
 
 import uuid
+from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.ai_settings.schemas import PROVIDERS, AiProvider, AiSettingsRead
+from app.core.ai_settings.schemas import KEYLESS, PROVIDERS, AiProvider, AiSettingsRead
 from app.core.crypto import TokenCipher
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.provider_credentials import service as credentials
+from app.core.provider_credentials.service import require_cipher
 
 PREFS_ID = "ai_prefs"  # shortcut: one more credentials row, a table when prefs grow
 
 
-async def read_settings(
-    session: AsyncSession, cipher: TokenCipher | None, user_id: uuid.UUID
-) -> AiSettingsRead:
+async def _configured(
+    session: AsyncSession,
+    cipher: TokenCipher | None,
+    user_id: uuid.UUID,
+    claude_code: bool,
+) -> list[AiProvider]:
     ids = await credentials.connected_ids(session, cipher, user_id)
-    configured = [p for p in PROVIDERS if p in ids]
+    return [p for p in PROVIDERS if (claude_code if p == KEYLESS else p in ids)]
+
+
+async def read_settings(
+    session: AsyncSession,
+    cipher: TokenCipher | None,
+    user_id: uuid.UUID,
+    claude_code: bool = False,
+) -> AiSettingsRead:
+    configured = await _configured(session, cipher, user_id, claude_code)
     prefs = await credentials.get(session, cipher, user_id, PREFS_ID) or {}
-    provider = prefs.get("provider")
-    if provider not in configured:  # key removed or server key changed
-        return AiSettingsRead(configured=configured, provider=None, model=None)
+    main = next((p for p in configured if p == prefs.get("provider")), None)
+    ocr = next((p for p in configured if p == prefs.get("ocrProvider")), None)
     return AiSettingsRead(
-        configured=configured, provider=provider, model=prefs.get("model")
+        configured=configured,
+        provider=main,
+        model=prefs.get("model") if main else None,
+        ocr_provider=ocr,
+        ocr_model=prefs.get("ocrModel") if ocr else None,
     )
+
+
+@dataclass(frozen=True)
+class ResolvedAi:
+    provider: AiProvider
+    model: str
+    key: str | None  # None for the keyless provider
+
+
+async def _resolve(
+    session: AsyncSession,
+    cipher: TokenCipher | None,
+    user_id: uuid.UUID,
+    provider: AiProvider | None,
+    model: str | None,
+) -> ResolvedAi | None:
+    if not (provider and model):
+        return None
+    if provider == KEYLESS:
+        return ResolvedAi(provider, model, None)
+    key = await get_api_key(session, cipher, user_id, provider)
+    return ResolvedAi(provider, model, key) if key else None
+
+
+async def resolve_ai(
+    session: AsyncSession,
+    cipher: TokenCipher | None,
+    user_id: uuid.UUID,
+    claude_code: bool,
+) -> ResolvedAi:
+    """The user's chosen provider, model and key, or 409 `ai_not_configured`."""
+    prefs = await read_settings(session, cipher, user_id, claude_code)
+    found = await _resolve(session, cipher, user_id, prefs.provider, prefs.model)
+    if found is None:
+        raise ConflictError(
+            "ai_not_configured", "Choose a provider, a model and save its key first"
+        )
+    return found
+
+
+async def resolve_choice(
+    session: AsyncSession,
+    cipher: TokenCipher | None,
+    user_id: uuid.UUID,
+    claude_code: bool,
+    provider: AiProvider,
+    model: str,
+) -> ResolvedAi:
+    """A one-off provider and model, with the rules of the saved preference."""
+    if provider in await _configured(session, cipher, user_id, claude_code):
+        found = await _resolve(session, cipher, user_id, provider, model)
+        if found:
+            return found
+    raise ConflictError(
+        "ai_provider_not_configured", "This provider has no key or is not available"
+    )
+
+
+async def resolve_ocr(
+    session: AsyncSession,
+    cipher: TokenCipher | None,
+    user_id: uuid.UUID,
+    claude_code: bool,
+) -> ResolvedAi | None:
+    """The OCR preference, else the main one; None when neither is usable."""
+    prefs = await read_settings(session, cipher, user_id, claude_code)
+    if prefs.ocr_provider:
+        return await _resolve(
+            session, cipher, user_id, prefs.ocr_provider, prefs.ocr_model
+        )
+    return await _resolve(session, cipher, user_id, prefs.provider, prefs.model)
 
 
 async def save_key(
@@ -37,6 +125,10 @@ async def save_key(
     provider: AiProvider,
     api_key: str,
 ) -> None:
+    if provider == KEYLESS:
+        raise UnprocessableError(
+            "ai_provider_has_no_key", "This provider uses your own Claude Code login"
+        )
     await credentials.save(session, cipher, user_id, provider, {"apiKey": api_key})
 
 
@@ -50,7 +142,16 @@ async def delete_key(
         raise NotFoundError("ai_key_not_found", "No key saved for this provider")
     await credentials.delete_credentials(session, user_id, provider)
     prefs = await credentials.get(session, cipher, user_id, PREFS_ID) or {}
-    if prefs.get("provider") == provider:
+    kept = dict(prefs)
+    for name in ("provider", "ocrProvider"):
+        if prefs.get(name) == provider:
+            kept.pop(name)
+            kept.pop("model" if name == "provider" else "ocrModel", None)
+    if kept == prefs:
+        return
+    if kept:
+        await credentials.save(session, require_cipher(cipher), user_id, PREFS_ID, kept)
+    else:
         await credentials.delete_credentials(session, user_id, PREFS_ID)
 
 
@@ -60,14 +161,18 @@ async def save_preference(
     user_id: uuid.UUID,
     provider: AiProvider,
     model: str,
+    claude_code: bool,
+    ocr: bool = False,
 ) -> None:
-    if provider not in await credentials.connected_ids(session, cipher, user_id):
+    """Save the main choice, or the OCR one; the other part stays as it was."""
+    if provider not in await _configured(session, cipher, user_id, claude_code):
         raise ConflictError(
             "ai_provider_not_configured", "Save a key for this provider first"
         )
-    await credentials.save(
-        session, cipher, user_id, PREFS_ID, {"provider": provider, "model": model}
-    )
+    prefs = await credentials.get(session, cipher, user_id, PREFS_ID) or {}
+    names = ("ocrProvider", "ocrModel") if ocr else ("provider", "model")
+    prefs |= {names[0]: provider, names[1]: model}
+    await credentials.save(session, cipher, user_id, PREFS_ID, prefs)
 
 
 async def get_api_key(

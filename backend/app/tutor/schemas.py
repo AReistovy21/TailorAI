@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, model_validator
 
 from app.core.schemas import ApiModel
 
@@ -13,8 +13,28 @@ class ChatCreate(ApiModel):
     title: str = Field(default="", max_length=200)
 
 
+class ModelChoice(ApiModel):
+    provider: Literal["anthropic", "gemini", "claude_code"]
+    model: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_.:/-]+$")
+
+
+class QuestionAnswer(ApiModel):
+    question_id: uuid.UUID
+    choice: int | None = Field(ge=0)  # None = "I don't know"
+    confidence: int = Field(ge=0, le=100)
+    thinking: str = Field(default="", max_length=4000)
+
+
 class MessageCreate(ApiModel):
-    content: str = Field(min_length=1, max_length=8000)
+    content: str | None = Field(default=None, min_length=1, max_length=8000)
+    answer: QuestionAnswer | None = None
+    model: ModelChoice | None = None
+
+    @model_validator(mode="after")
+    def _one_of(self) -> "MessageCreate":
+        if (self.content is None) == (self.answer is None):
+            raise ValueError("send exactly one of content or answer")
+        return self
 
 
 class ChatRead(ApiModel):
@@ -36,11 +56,19 @@ class CitationRead(ApiModel):
     title: str
 
 
+class QuestionRead(ApiModel):
+    id: uuid.UUID
+    prompt: str
+    options: list[str]
+    answer: QuestionAnswer | None
+
+
 class MessageRead(ApiModel):
     id: uuid.UUID
     role: Literal["user", "assistant"]
     content: str
     citations: list[CitationRead]
+    question: QuestionRead | None
     created_at: datetime
 
 

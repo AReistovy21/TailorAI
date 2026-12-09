@@ -17,6 +17,14 @@ class ToolCall:
     args: dict[str, Any]
 
 
+@dataclass(frozen=True)
+class Usage:
+    """Tokens of one model call; an adapter may yield it last, or never."""
+
+    input_tokens: int
+    output_tokens: int
+
+
 class ChatModel(Protocol):
     """One model turn: text pieces and tool calls, as they arrive.
 
@@ -28,11 +36,17 @@ class ChatModel(Protocol):
 
     def stream(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
-    ) -> AsyncIterator[TextDelta | ToolCall]: ...
+    ) -> AsyncIterator[TextDelta | ToolCall | Usage]: ...
 
 
-def build_model(provider: str, model: str, api_key: str) -> ChatModel:
+def build_model(provider: str, model: str, api_key: str | None) -> ChatModel:
     """The adapter of a provider; the SDK is imported only when it streams."""
+    if provider == "claude_code":
+        from app.tutor.adapters.claude_code import ClaudeCodeModel
+
+        return ClaudeCodeModel(model)
+    if api_key is None:
+        raise ValueError("missing key")
     if provider == "anthropic":
         from app.tutor.adapters.anthropic import AnthropicModel
 

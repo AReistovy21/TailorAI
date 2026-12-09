@@ -7,8 +7,9 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import NotFoundError
+from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.tutor.models import TutorChat, TutorMessage
+from app.tutor.schemas import QuestionAnswer
 
 TITLE_CHARS = 60
 type NewMessage = tuple[str, str, dict[str, Any]]  # role, content, data
@@ -97,6 +98,49 @@ async def add_messages(
     return saved
 
 
+def _open_question(rows: list[TutorMessage]) -> TutorMessage | None:
+    """The last answer of the tutor, if it asked a question nobody answered."""
+    last = next((r for r in reversed(visible(rows)) if r.role == "assistant"), None)
+    question = last.data.get("question") if last else None
+    return last if question and question["answer"] is None else None
+
+
+def _answer_text(question: dict[str, Any], answer: QuestionAnswer) -> str:
+    said = (
+        "Non lo so."
+        if answer.choice is None
+        else f"Risposta: {question['options'][answer.choice]}."
+    )
+    text = f"{said} Sicurezza: {answer.confidence}%."
+    return f"{text} Ragionamento: {answer.thinking}" if answer.thinking else text
+
+
+async def answer_question(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    chat_id: uuid.UUID,
+    answer: QuestionAnswer,
+) -> None:
+    """Save the student's reply as a user message and close the open question."""
+    await get_chat(session, user_id, chat_id)
+    row = _open_question(await list_messages(session, chat_id))
+    if row is None or row.data["question"]["id"] != str(answer.question_id):
+        raise ConflictError("question_not_open", "There is no open question to answer")
+    question = row.data["question"]
+    if answer.choice is not None and answer.choice >= len(question["options"]):
+        raise UnprocessableError(
+            "invalid_choice", "The choice is not one of the options"
+        )
+    stored = answer.model_dump(mode="json", by_alias=True)
+    row.data = {**row.data, "question": {**question, "answer": stored}}
+    await add_messages(
+        session,
+        user_id,
+        chat_id,
+        [("user", _answer_text(question, answer), {"answer": stored})],
+    )
+
+
 def history(rows: list[TutorMessage]) -> list[dict[str, Any]]:
     """The saved messages as the model's internal message dicts."""
     out: list[dict[str, Any]] = []
@@ -110,10 +154,15 @@ def history(rows: list[TutorMessage]) -> list[dict[str, Any]]:
                 }
             )
         elif row.role == "assistant":
+            asked = row.data.get("question")
+            content = row.content
+            if asked:  # the model must remember what it asked
+                options = "; ".join(f"{i}) {o}" for i, o in enumerate(asked["options"]))
+                content += f"\n\n[Domanda: {asked['prompt']} Opzioni: {options}]"
             out.append(
                 {
                     "role": "assistant",
-                    "content": row.content,
+                    "content": content,
                     "toolCalls": row.data.get("toolCalls", []),
                 }
             )

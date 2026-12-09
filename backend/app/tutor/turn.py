@@ -8,8 +8,8 @@ from typing import Any
 
 from app.db.core import get_core_session
 from app.tutor import service
-from app.tutor.model import ChatModel, TextDelta, ToolCall
-from app.tutor.tools import TOOLS, run_tool
+from app.tutor.model import ChatModel, TextDelta, ToolCall, Usage
+from app.tutor.tools import ASK, TOOLS, parse_question, run_tool
 
 MAX_MODEL_CALLS = 8
 PROMPTS = Path(__file__).parent / "prompts"
@@ -34,6 +34,7 @@ async def run_turn(
     system = load_system_prompt()
     new: list[service.NewMessage] = []
     cited: dict[uuid.UUID, str] = {}
+    used = [0, 0]  # models that report no usage count as 0
     try:
         for _ in range(MAX_MODEL_CALLS):
             text, calls = "", []
@@ -41,21 +42,62 @@ async def run_turn(
                 if isinstance(piece, TextDelta):
                     text += piece.text
                     yield "text", {"delta": piece.text}
+                elif isinstance(piece, Usage):
+                    used[0] += piece.input_tokens
+                    used[1] += piece.output_tokens
                 else:
                     calls.append(piece)
             tool_calls = [{"id": c.id, "name": c.name, "args": c.args} for c in calls]
             messages.append(
                 {"role": "assistant", "content": text, "toolCalls": tool_calls}
             )
-            if not calls:
-                data: dict[str, Any] = {
-                    "citations": [
-                        {"noteId": str(i), "title": t} for i, t in cited.items()
-                    ]
+            asked = next(
+                (
+                    (c, q)
+                    for c in calls
+                    if c.name == ASK and (q := parse_question(c.args))
+                ),
+                None,
+            )
+            if asked:  # the student answers next: the turn ends, no more model calls
+                others = [c for c in calls if c.name != ASK]
+                data: dict[str, Any] = {"citations": _citations(cited)}
+                question_id = str(uuid.uuid4())
+                prompt, options = asked[1]
+                data["question"] = {
+                    "id": question_id,
+                    "prompt": prompt,
+                    "options": options,
+                    "answer": None,
                 }
+                if others:
+                    other_calls = [t for t in tool_calls if t["name"] != ASK]
+                    new.append(("assistant", "", {"toolCalls": other_calls}))
+                    async for event in _run_tools(
+                        user_id, others, messages, new, cited
+                    ):
+                        yield event
+                    data["citations"] = _citations(cited)
                 new.append(("assistant", text, data))
                 async with get_core_session() as session:
                     saved = await service.add_messages(session, user_id, chat_id, new)
+                yield (
+                    "question",
+                    {
+                        "questionId": question_id,
+                        "prompt": prompt,
+                        "options": options,
+                    },
+                )
+                yield "usage", {"inputTokens": used[0], "outputTokens": used[1]}
+                yield "done", {"messageId": str(saved[-1].id)}
+                return
+            if not calls:
+                data = {"citations": _citations(cited)}
+                new.append(("assistant", text, data))
+                async with get_core_session() as session:
+                    saved = await service.add_messages(session, user_id, chat_id, new)
+                yield "usage", {"inputTokens": used[0], "outputTokens": used[1]}
                 yield "done", {"messageId": str(saved[-1].id)}
                 return
             new.append(("assistant", text, {"toolCalls": tool_calls}))
@@ -70,6 +112,10 @@ async def run_turn(
             "tutor turn failed: %s", type(error).__name__
         )  # never the message: may hold a key
         yield "error", {"code": "model_failed", "message": "The model could not answer"}
+
+
+def _citations(cited: dict[uuid.UUID, str]) -> list[dict[str, str]]:
+    return [{"noteId": str(i), "title": t} for i, t in cited.items()]
 
 
 async def _run_tools(

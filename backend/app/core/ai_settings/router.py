@@ -1,5 +1,7 @@
 """HTTP routes of the tutor's model settings."""
 
+from collections.abc import Callable
+
 from flask import Blueprint, Response, current_app, request
 
 from app.core.ai_settings import service
@@ -40,10 +42,17 @@ def _provider(name: str) -> AiProvider:
     raise NotFoundError("ai_provider_not_found", "Unknown provider")
 
 
+def _claude_code() -> bool:
+    available: Callable[[], bool] = current_app.extensions["claude_code_available"]
+    return available()
+
+
 async def _current() -> Response:
     async with get_core_session() as session:
         return _body(
-            await service.read_settings(session, _cipher(), current_user().user_id)
+            await service.read_settings(
+                session, _cipher(), current_user().user_id, _claude_code()
+            )
         )
 
 
@@ -75,13 +84,29 @@ async def delete_key(provider: str) -> Response:
     return await _current()
 
 
-@blueprint.put("/preference")
-@require_login
-async def put_preference() -> Response:
+async def _save_preference(ocr: bool) -> Response:
     data = parse(AiPreferenceWrite, request.get_json(silent=True), "body")
     cipher = require_cipher(_cipher())
     async with get_core_session() as session:
         await service.save_preference(
-            session, cipher, current_user().user_id, data.provider, data.model
+            session,
+            cipher,
+            current_user().user_id,
+            data.provider,
+            data.model,
+            _claude_code(),
+            ocr,
         )
     return await _current()
+
+
+@blueprint.put("/preference")
+@require_login
+async def put_preference() -> Response:
+    return await _save_preference(ocr=False)
+
+
+@blueprint.put("/ocr")
+@require_login
+async def put_ocr() -> Response:
+    return await _save_preference(ocr=True)

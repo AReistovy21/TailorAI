@@ -1,36 +1,101 @@
 {
   "openapi": "3.0.3",
-  "info": { "title": "N1 tutor model settings", "version": "1.0.0" },
+  "info": {
+    "title": "N1 tutor model settings",
+    "version": "1.0.0"
+  },
   "paths": {
     "/api/lab/settings/ai": {
       "get": {
         "operationId": "getAiSettings",
         "responses": {
-          "200": { "description": "Current settings", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AiSettings" } } } },
-          "401": { "description": "Not logged in" }
+          "200": {
+            "description": "Current settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in"
+          }
         }
       }
     },
     "/api/lab/settings/ai/keys/{provider}": {
-      "parameters": [{ "name": "provider", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/AiProvider" } }],
+      "parameters": [
+        {
+          "name": "provider",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/AiProvider"
+          }
+        }
+      ],
       "put": {
         "operationId": "putAiKey",
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object", "required": ["apiKey"], "properties": { "apiKey": { "type": "string", "minLength": 8, "maxLength": 512 } } } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "apiKey"
+                ],
+                "properties": {
+                  "apiKey": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 512
+                  }
+                }
+              }
+            }
+          }
         },
         "responses": {
-          "200": { "description": "Settings after saving; the key is never returned", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AiSettings" } } } },
-          "404": { "description": "ai_provider_not_found" },
-          "422": { "description": "Validation error" },
-          "503": { "description": "credentials_unavailable: the server has no encryption key" }
+          "200": {
+            "description": "Settings after saving; the key is never returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ai_provider_not_found"
+          },
+          "422": {
+            "description": "Validation error, or ai_provider_has_no_key for claude_code"
+          },
+          "503": {
+            "description": "credentials_unavailable: the server has no encryption key"
+          }
         }
       },
       "delete": {
         "operationId": "deleteAiKey",
         "responses": {
-          "200": { "description": "Settings after removing; clears the preference if it used this provider", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AiSettings" } } } },
-          "404": { "description": "ai_key_not_found or ai_provider_not_found" }
+          "200": {
+            "description": "Settings after removing; clears the preference if it used this provider",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ai_provider_not_found, or ai_key_not_found (always for claude_code)"
+          }
         }
       }
     },
@@ -39,26 +104,159 @@
         "operationId": "putAiPreference",
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "type": "object", "required": ["provider", "model"], "properties": { "provider": { "$ref": "#/components/schemas/AiProvider" }, "model": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[\\w.:/-]+$" } } } } }
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "provider",
+                  "model"
+                ],
+                "properties": {
+                  "provider": {
+                    "$ref": "#/components/schemas/AiProvider"
+                  },
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^[\\w.:/-]+$"
+                  }
+                }
+              }
+            }
+          }
         },
         "responses": {
-          "200": { "description": "Settings after saving", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AiSettings" } } } },
-          "409": { "description": "ai_provider_not_configured: save a key for this provider first" },
-          "422": { "description": "Validation error" }
+          "200": {
+            "description": "Settings after saving",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSettings"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ai_provider_not_configured: save a key for this provider first"
+          },
+          "422": {
+            "description": "Validation error"
+          }
         }
+      }
+    },
+    "/api/lab/settings/ai/ocr": {
+      "put": {
+        "operationId": "putAiOcrPreference",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "provider",
+                  "model"
+                ],
+                "properties": {
+                  "provider": {
+                    "$ref": "#/components/schemas/AiProvider"
+                  },
+                  "model": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^[\\w.:/-]+$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Settings after saving",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSettings"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ai_provider_not_configured: the provider is not configured"
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        },
+        "summary": "Choose the provider and model used to read scanned files (OCR)"
       }
     }
   },
   "components": {
     "schemas": {
-      "AiProvider": { "type": "string", "enum": ["anthropic", "gemini"] },
+      "AiProvider": {
+        "type": "string",
+        "enum": [
+          "anthropic",
+          "gemini",
+          "claude_code"
+        ],
+        "description": "claude_code drives the user's own installed Claude Code CLI (no key). It is listed in `configured` only when the server has CLAUDE_CODE_ENABLED=1 and finds `claude`; its model is free text (an alias such as sonnet, haiku, opus, or a full id)."
+      },
       "AiSettings": {
         "type": "object",
-        "required": ["configured", "provider", "model"],
+        "required": [
+          "configured",
+          "provider",
+          "model",
+          "ocrProvider",
+          "ocrModel"
+        ],
         "properties": {
-          "configured": { "type": "array", "items": { "$ref": "#/components/schemas/AiProvider" } },
-          "provider": { "anyOf": [{ "$ref": "#/components/schemas/AiProvider" }, { "type": "null" }] },
-          "model": { "type": ["string", "null"] }
+          "configured": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiProvider"
+            }
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiProvider"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ocrProvider": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiProvider"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Provider used for OCR; null = use the main preference"
+          },
+          "ocrModel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         }
       }
     }
