@@ -115,7 +115,7 @@ function ProviderKeyRow({ provider, isConfigured, onUpdated }: ProviderCardProps
 }
 
 /** The CLI providers have no key: shown only when configured. */
-function CliProviderRow({ provider }: { provider: 'claude_code' | 'agy_gemini' }) {
+function CliProviderRow({ provider }: { provider: 'claude_code' | 'agy_gemini' | 'bedrock' }) {
   const t = useT();
   return (
     <div data-testid={`key-${provider}`} className="flex flex-col gap-1 rounded-sm px-1 py-1.5">
@@ -124,7 +124,7 @@ function CliProviderRow({ provider }: { provider: 'claude_code' | 'agy_gemini' }
         <span className="font-mono text-[11px] text-muted-foreground">{t.settings.ai.configuredBadge}</span>
       </div>
       <p className="text-[11px] text-muted-foreground/70">
-        {provider === 'claude_code' ? t.settings.ai.claudeCodeNote : t.settings.ai.agyGeminiNote}
+        {provider === 'claude_code' ? t.settings.ai.claudeCodeNote : provider === 'agy_gemini' ? t.settings.ai.agyGeminiNote : t.settings.ai.bedrockNote}
       </p>
     </div>
   );
@@ -306,6 +306,7 @@ export function AiSettingsSection() {
             ))}
             {configuredSet.has('claude_code') ? <CliProviderRow provider="claude_code" /> : null}
             {configuredSet.has('agy_gemini') ? <CliProviderRow provider="agy_gemini" /> : null}
+            {configuredSet.has('bedrock') ? <CliProviderRow provider="bedrock" /> : null}
             <form onSubmit={(e) => void handleSavePreference(e)} className="mt-3 flex flex-col gap-2 border-t border-border/60 pt-3" noValidate>
               <SettingsRow label={t.settings.ai.providerLabel} htmlFor="ai-preference-provider">
                 <ThinSelect

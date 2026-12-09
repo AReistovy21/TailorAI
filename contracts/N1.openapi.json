@@ -205,7 +205,8 @@
           "anthropic",
           "gemini",
           "claude_code",
-          "agy_gemini"
+          "agy_gemini",
+          "bedrock"
         ],
         "description": "agy_gemini drives the user's own `agy` CLI (Gemini, no key); listed in `configured` under the same switch when `agy` is found, and not usable for OCR. claude_code drives the user's own installed Claude Code CLI (no key). It is listed in `configured` only when the server has CLAUDE_CODE_ENABLED=1 and finds `claude`; its model is free text (an alias such as sonnet, haiku, opus, or a full id)."
       },

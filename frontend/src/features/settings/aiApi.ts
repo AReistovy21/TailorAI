@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { apiRequest } from '@/lib/http';
 
-export const aiProviderSchema = z.enum(['anthropic', 'gemini', 'claude_code', 'agy_gemini']);
+export const aiProviderSchema = z.enum(['anthropic', 'gemini', 'claude_code', 'agy_gemini', 'bedrock']);
 export type AiProvider = z.infer<typeof aiProviderSchema>;
 
-export const AI_PROVIDERS: readonly AiProvider[] = ['anthropic', 'gemini', 'claude_code', 'agy_gemini'] as const;
+export const AI_PROVIDERS: readonly AiProvider[] = ['anthropic', 'gemini', 'claude_code', 'agy_gemini', 'bedrock'] as const;
 export const AI_KEY_PROVIDERS: readonly ('anthropic' | 'gemini')[] = ['anthropic', 'gemini'] as const;
 
 const CLAUDE_MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'] as const;
@@ -15,6 +15,8 @@ export const AI_MODEL_SUGGESTIONS: Record<AiProvider, readonly string[]> = {
   claude_code: CLAUDE_MODELS,
   // From `agy models`; the picker also accepts any other id the CLI lists.
   agy_gemini: ['gemini-4-neon-high', 'gemini-4-neon-medium', 'gemini-4-carbon-high', 'gemini-4-hydrogen-medium'],
+  // Qwen on Amazon Bedrock (the server's AWS role; only qwen.* ids are accepted).
+  bedrock: ['qwen.qwen3-32b-v1:0', 'qwen.qwen3-235b-a22b-2507-v1:0'],
 };
 
 /** Providers that use the user's own CLI login and accept an effort level. */
