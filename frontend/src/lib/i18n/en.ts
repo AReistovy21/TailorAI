@@ -2169,7 +2169,7 @@ export const en: TranslationDictionary = {
     progress: '{n} / {m}',
     noSpeech: 'Your browser does not support speech: you can read the transcript.',
     cloudVoices: 'AWS voices (Amazon Polly)',
-    cloudNotice: 'AWS voices sound better but cost money: each segment is generated once, the first time you listen (about $16 per million characters).',
+    cloudNotice: 'AWS voices sound better but cost money: each segment is generated once, the first time you listen (about $4 per million characters).',
     cloudError: 'Could not get the AWS audio: try again or use the browser voices.',
     transcript: 'Transcript',
     minutes: '~{n} min',

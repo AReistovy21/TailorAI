@@ -2,10 +2,10 @@
 
 from typing import Protocol
 
-# Neural voices, a woman and a man per language: the two speakers differ.
+# Standard voices (eu-north-1 has no neural ones), a woman and a man per language.
 VOICES = {
     ("it", "A"): "Bianca",
-    ("it", "B"): "Adriano",
+    ("it", "B"): "Giorgio",
     ("en", "A"): "Joanna",
     ("en", "B"): "Matthew",
 }
@@ -30,7 +30,7 @@ class PollyTts:
         reply = self._client.synthesize_speech(
             Text=text,
             OutputFormat="mp3",
-            Engine="neural",
+            Engine="standard",
             VoiceId=VOICES[(language, speaker)],
             LanguageCode=LANG_CODES[language],
         )
