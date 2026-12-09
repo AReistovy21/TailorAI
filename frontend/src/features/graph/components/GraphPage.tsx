@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ListTree, Loader2, Trash2, Waypoints } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { cancelJob } from '@/features/jobs/api';
 import { useJobStream } from '@/features/jobs/hooks/useJobStream';
 import { listNoteFiles } from '@/features/files/api';
 import { TagBar } from '@/features/files/components/TagBar';
@@ -36,6 +37,7 @@ export function GraphPage() {
   const [aiNotConfigured, setAiNotConfigured] = useState(false);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const stream = useJobStream(activeJobId);
+  const [isCancelling, setIsCancelling] = useState(false);
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [nodeDetail, setNodeDetail] = useState<NodeDetail | null>(null);
@@ -93,6 +95,18 @@ export function GraphPage() {
     }
   };
 
+  const handleStop = async () => {
+    if (!activeJobId) return;
+    setIsCancelling(true);
+    try {
+      await cancelJob(activeJobId);
+    } catch (error) {
+      if (!unauthorized(error)) setBuildError(mapDomainErrorMessage(error, t, t.graph.buildError));
+    } finally {
+      setIsCancelling(false);
+    }
+  };
+
   const selectNode = async (id: string | null) => {
     setSelectedNodeId(id);
     if (id === null) return;
@@ -140,7 +154,8 @@ export function GraphPage() {
     activeJobId !== null && !stream.isComplete && !stream.isError && stream.status !== 'cancelled';
   const busy = isStartingBuild || isJobRunning;
   const isEmpty = allNodes.length === 0;
-  const jobError = stream.isError ? (stream.error?.message ?? t.graph.buildError) : null;
+  const jobCancelled = stream.status === 'cancelled';
+  const jobError = stream.isError && !jobCancelled ? (stream.error?.message ?? t.graph.buildError) : null;
 
   const buildControls = (
     <div className="flex flex-col items-end gap-2">
@@ -225,6 +240,14 @@ export function GraphPage() {
           <span>{t.graph.buildingPill}</span>
           <span className="max-w-48 truncate text-foreground">{stream.message ?? ''}</span>
           <span className="tabular-nums">{Math.round(stream.progress)}%</span>
+          <button
+            type="button"
+            onClick={() => void handleStop()}
+            disabled={isCancelling}
+            className="rounded-full border px-2 py-0.5 text-foreground hover:bg-accent focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring disabled:opacity-50"
+          >
+            {isCancelling ? t.common.cancelling : t.graph.stopBuild}
+          </button>
         </div>
       ) : null}
       {isJobRunning && stream.logs.length > 0 ? (
@@ -245,6 +268,9 @@ export function GraphPage() {
             {t.graph.aiNotConfiguredLink}
           </Link>
         </div>
+      ) : null}
+      {jobCancelled && !buildError ? (
+        <p role="status" className={`${CHROME} w-72 p-3 text-xs text-muted-foreground`}>{t.graph.buildCancelled}</p>
       ) : null}
       {buildError || jobError ? (
         <p role="alert" className={`${CHROME} w-72 p-3 text-xs text-destructive`}>{buildError ?? jobError}</p>

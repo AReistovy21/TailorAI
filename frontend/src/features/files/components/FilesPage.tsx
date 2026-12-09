@@ -202,12 +202,10 @@ export function FilesPage() {
     if (ok) setForm(null);
   };
 
-  const onPick = async (file: File | undefined) => {
+  const onPick = async (list: FileList | null) => {
+    const picked = list ? Array.from(list) : [];
     if (fileInput.current) fileInput.current.value = '';
-    if (!file) return;
-    const problem = pdfUploadProblem(file);
-    if (problem) return setNotice(problem === 'type' ? t.files.uploadWrongType : t.files.uploadTooLarge);
-    await run(() => uploadPdf(folderId, file), t.files.actionError);
+    if (picked.length > 0) await uploadDropped(picked, folderId);
   };
 
   const onPickVault = async (list: FileList | null) => {
@@ -365,11 +363,12 @@ export function FilesPage() {
       <input
         ref={fileInput}
         type="file"
-        accept=".pdf"
+        accept=".md,.pdf"
+        multiple
         aria-label={t.files.uploadInputLabel}
         tabIndex={-1}
         className="sr-only"
-        onChange={(e) => void onPick(e.target.files?.[0])}
+        onChange={(e) => void onPick(e.target.files)}
       />
 
       {form ? (
