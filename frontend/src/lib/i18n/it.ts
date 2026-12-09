@@ -1690,6 +1690,7 @@ export interface TranslationDictionary {
       drive_token_exchange_failed: string;
       drive_not_connected: string;
       drive_token_revoked: string;
+      drive_scope_missing: string;
       drive_api_error: string;
       drive_sync_running: string;
       drive_no_folder: string;
@@ -3902,7 +3903,8 @@ export const it: TranslationDictionary = {
       drive_consent_denied: 'Hai negato l\'accesso a Google Drive.',
       drive_token_exchange_failed: 'Google non ha accettato il collegamento. Riprova.',
       drive_not_connected: 'Google Drive non è collegato.',
-      drive_token_revoked: 'L\'accesso a Google Drive è stato revocato. Collegalo di nuovo.',
+      drive_token_revoked: "L'accesso a Google Drive è stato revocato. Collegalo di nuovo.",
+      drive_scope_missing: 'Google non ha concesso la lettura di Drive. Riprova e spunta il permesso di Drive.',
       drive_api_error: 'Google Drive non ha risposto correttamente. Riprova più tardi.',
       drive_sync_running: 'Una sincronizzazione è già in corso.',
       drive_no_folder: 'Scegli prima una cartella di Drive.',

@@ -1767,6 +1767,7 @@ export const en: TranslationDictionary = {
       drive_token_exchange_failed: 'Google did not accept the connection. Try again.',
       drive_not_connected: 'Google Drive is not connected.',
       drive_token_revoked: 'Access to Google Drive was revoked. Connect it again.',
+      drive_scope_missing: 'Google did not grant read access to Drive. Try again and tick the Drive permission.',
       drive_api_error: 'Google Drive did not answer correctly. Try again later.',
       drive_sync_running: 'A sync is already running.',
       drive_no_folder: 'Pick a Drive folder first.',
