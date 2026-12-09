@@ -1,0 +1,392 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "N27 podcast",
+    "version": "1"
+  },
+  "paths": {
+    "/api/lab/podcasts": {
+      "get": {
+        "summary": "List",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PodcastList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/podcasts/generate": {
+      "post": {
+        "summary": "Generate a podcast script from files with the user's model",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Podcast"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "file_not_found"
+          },
+          "409": {
+            "description": "ai_not_configured"
+          },
+          "422": {
+            "description": "no_sources"
+          },
+          "502": {
+            "description": "generation_failed"
+          }
+        }
+      }
+    },
+    "/api/lab/podcasts/{id}": {
+      "get": {
+        "summary": "One podcast with its segments",
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Podcast"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "podcast_not_found"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Rename",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PodcastPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ok",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Podcast"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "podcast_not_found"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete",
+        "responses": {
+          "204": {
+            "description": "deleted"
+          },
+          "404": {
+            "description": "podcast_not_found"
+          }
+        }
+      }
+    },
+    "/api/lab/podcasts/voices": {
+      "get": {
+        "operationId": "podcastVoices",
+        "summary": "Whether cloud (Amazon Polly) voices are set up on this server",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "cloud"
+                  ],
+                  "properties": {
+                    "cloud": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/podcasts/{podcastId}/audio/{index}": {
+      "get": {
+        "operationId": "podcastSegmentAudio",
+        "summary": "The mp3 of one segment, made on first request and then cached",
+        "parameters": [
+          {
+            "name": "podcastId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "audio/mpeg",
+            "content": {
+              "audio/mpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "podcast_not_found or segment_not_found"
+          },
+          "503": {
+            "description": "tts_unavailable: cloud voices are not set up"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Segment": {
+        "type": "object",
+        "required": [
+          "speaker",
+          "text"
+        ],
+        "properties": {
+          "speaker": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 700
+          }
+        }
+      },
+      "PodcastSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "style",
+          "length",
+          "segmentCount",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "lesson",
+              "dialogue"
+            ]
+          },
+          "length": {
+            "type": "string",
+            "enum": [
+              "short",
+              "medium",
+              "long"
+            ]
+          },
+          "areaFolderId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "segmentCount": {
+            "type": "integer"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Podcast": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PodcastSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "segments",
+              "language"
+            ],
+            "properties": {
+              "language": {
+                "type": "string",
+                "enum": [
+                  "it",
+                  "en"
+                ]
+              },
+              "segments": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Segment"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "PodcastList": {
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PodcastSummary"
+            }
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "PodcastPatch": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "GenerateBody": {
+        "type": "object",
+        "required": [
+          "noteIds",
+          "style",
+          "length"
+        ],
+        "properties": {
+          "noteIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string"
+            }
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "lesson",
+              "dialogue"
+            ]
+          },
+          "length": {
+            "type": "string",
+            "enum": [
+              "short",
+              "medium",
+              "long"
+            ]
+          },
+          "areaFolderId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "it",
+              "en",
+              null
+            ]
+          }
+        }
+      }
+    }
+  }
+}

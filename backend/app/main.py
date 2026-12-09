@@ -1,5 +1,6 @@
 """Flask application factory."""
 
+import os
 import uuid
 from dataclasses import dataclass
 
@@ -29,6 +30,8 @@ from app.gcal.client import build_calendar_config
 from app.gcal.router import blueprint as calendar_blueprint
 from app.graph.router import blueprint as graph_blueprint
 from app.notes.importer.ocr import build_ocr
+from app.podcasts.router import blueprint as podcasts_blueprint
+from app.podcasts.tts import PollyTts
 from app.search.router import blueprint as search_blueprint
 from app.stats.router import blueprint as stats_blueprint
 from app.study.router import blueprint as study_blueprint
@@ -90,6 +93,9 @@ def create_app(
     app.extensions["notes_ocr_factory"] = build_ocr
     app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
     app.extensions["tutor_model_factory"] = build_model
+    app.extensions["podcast_tts"] = (
+        PollyTts(os.environ["POLLY_REGION"]) if os.environ.get("POLLY_REGION") else None
+    )
     app.extensions["claude_code_available"] = (
         (lambda: claude_cli.is_available() or agy_cli.is_available())
         if settings.claude_code_enabled
@@ -104,6 +110,7 @@ def create_app(
     app.register_blueprint(tutor_blueprint)
     app.register_blueprint(exams_blueprint)
     app.register_blueprint(flashcards_blueprint)
+    app.register_blueprint(podcasts_blueprint)
     app.register_blueprint(files_blueprint)
     app.register_blueprint(drive_blueprint)
     app.register_blueprint(calendar_blueprint)
