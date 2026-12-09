@@ -1972,6 +1972,7 @@ export interface TranslationDictionary {
     move: string;
     delete: string;
     download: string;
+    backToList: string;
     save: string;
     saving: string;
     saved: string;
@@ -4156,6 +4157,7 @@ export const it: TranslationDictionary = {
     move: 'Sposta',
     delete: 'Elimina',
     download: 'Scarica',
+    backToList: "Torna all'elenco",
     save: 'Salva',
     saving: 'Salvataggio…',
     saved: 'Salvato',

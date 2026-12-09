@@ -1,5 +1,6 @@
-import { Download, Eye, Pencil } from 'lucide-react';
+import { ArrowLeft, Download, Eye, Pencil } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { ErrorLine, Notice } from '@/components/ui/page-kit';
 import { MarkdownView } from '@/components/ui/MarkdownView';
@@ -123,7 +124,17 @@ export function FileViewer({ entryId }: { entryId: string }) {
         <p role="status" className="text-xs text-muted-foreground/70">{t.files.loading}</p>
       ) : (
         <>
-          <div className="mb-2 flex justify-end gap-1">
+          <div className="mb-2 flex items-center justify-between gap-1">
+            <Button asChild variant="ghost" size="icon">
+              <Link
+                to={entry.parentId ? `/files?folder=${entry.parentId}` : '/files'}
+                aria-label={t.files.backToList}
+                title={t.files.backToList}
+              >
+                <ArrowLeft className="size-4" />
+              </Link>
+            </Button>
+            <div className="flex gap-1">
             {entry.kind === 'md' ? (
               <Button
                 variant="ghost"
@@ -144,6 +155,7 @@ export function FileViewer({ entryId }: { entryId: string }) {
             >
               <Download className="size-4" />
             </Button>
+            </div>
           </div>
           {entry.kind === 'md' ? (
             <>

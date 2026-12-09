@@ -2062,6 +2062,7 @@ export const en: TranslationDictionary = {
     move: 'Move',
     delete: 'Delete',
     download: 'Download',
+    backToList: 'Back to the list',
     save: 'Save',
     saving: 'Saving…',
     saved: 'Saved',
