@@ -6,6 +6,12 @@ const DURATION_MS = 900;
 const SWAP_MS = Math.round(DURATION_MS * 0.55);
 const CLOSE_MS = DURATION_MS + 180;
 
+/** The first message of a new chat moves /tutor to /tutor/<id>: same page, no logo animation. */
+function sameTutorPage(from: string, to: string): boolean {
+  const inTutor = (path: string) => path === '/tutor' || path.startsWith('/tutor/');
+  return inTutor(from) && inTutor(to);
+}
+
 function prefersReducedMotion(): boolean {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 }
@@ -65,9 +71,15 @@ export function TransitionRoutes({ children }: { children: ReactNode }) {
       setShown(location); // search/hash change: same page, no animation
       return;
     }
+    const from = lastPath.current;
     lastPath.current = location.pathname;
     timers.current.forEach(window.clearTimeout);
     timers.current = [];
+    if (sameTutorPage(from, location.pathname)) {
+      setShown(location);
+      setRun(0);
+      return;
+    }
     if (!readPageTransition() || prefersReducedMotion()) {
       setShown(location);
       setRun(0);
