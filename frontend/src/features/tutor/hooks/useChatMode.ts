@@ -5,7 +5,7 @@ export const CHAT_MODES = ['tutor', 'explain', 'research'] as const;
 export type ChatMode = (typeof CHAT_MODES)[number];
 /** Only these modes can be chosen until the backend supports the others. */
 // Providers known to have no web access: Explain and Research modes need one with web.
-export const NO_WEB_PROVIDERS: readonly string[] = ['bedrock', 'agy_gemini'];
+export const NO_WEB_PROVIDERS: readonly string[] = ['bedrock'];
 export const AVAILABLE_MODES: readonly ChatMode[] = ['tutor', 'explain', 'research'];
 
 function readStoredMode(): ChatMode {
