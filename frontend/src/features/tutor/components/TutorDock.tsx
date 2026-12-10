@@ -112,14 +112,14 @@ export function TutorDock({
           <ModelPill configured={configuredProviders} selected={selectedModel} onSelect={onModelChange} />
         </div>
       </div>
-      {mode === 'explain' ? (
+      {mode !== 'tutor' ? (
         <p data-testid="explain-hint" className="px-3 pt-1 text-xs text-muted-foreground">
-          {t.tutor.explainHint}
+          {mode === 'research' ? t.tutor.researchHint : t.tutor.explainHint}
         </p>
       ) : null}
-      {mode === 'explain' && selectedModel && NO_WEB_PROVIDERS.includes(selectedModel.provider) ? (
+      {mode !== 'tutor' && selectedModel && NO_WEB_PROVIDERS.includes(selectedModel.provider) ? (
         <p role="alert" data-testid="explain-no-web" className="px-3 pt-1 text-xs text-destructive">
-          {t.tutor.explainNoWeb}
+          {mode === 'research' ? t.tutor.researchNoWeb : t.tutor.explainNoWeb}
         </p>
       ) : null}
     </div>

@@ -4,9 +4,9 @@ const MODE_STORAGE_KEY = 'tailorai.tutor.mode';
 export const CHAT_MODES = ['tutor', 'explain', 'research'] as const;
 export type ChatMode = (typeof CHAT_MODES)[number];
 /** Only these modes can be chosen until the backend supports the others. */
-// Providers known to have no web access: Explain mode needs one with web.
+// Providers known to have no web access: Explain and Research modes need one with web.
 export const NO_WEB_PROVIDERS: readonly string[] = ['bedrock', 'agy_gemini'];
-export const AVAILABLE_MODES: readonly ChatMode[] = ['tutor', 'explain'];
+export const AVAILABLE_MODES: readonly ChatMode[] = ['tutor', 'explain', 'research'];
 
 function readStoredMode(): ChatMode {
   try {

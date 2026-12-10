@@ -38,12 +38,27 @@ export const questionSchema = z.object({
 });
 export type TutorQuestion = z.infer<typeof questionSchema>;
 
+export const planSchema = z.object({
+  planId: z.string(),
+  title: z.string(),
+  goal: z.string(),
+  steps: z.array(z.object({ id: z.string(), question: z.string() })),
+  status: z.enum(['draft', 'approved']),
+});
+export type ResearchPlan = z.infer<typeof planSchema>;
+export interface PlanEdit {
+  title: string;
+  goal: string;
+  steps: { question: string }[];
+}
+
 export const messageSchema = z.object({
   id: z.string(),
   role: z.enum(['user', 'assistant']),
   content: z.string(),
   citations: z.array(citationSchema),
   question: questionSchema.nullable().optional().default(null),
+  plan: planSchema.nullable().optional().default(null),
   createdAt: z.string(),
 });
 export type Message = z.infer<typeof messageSchema>;
@@ -101,6 +116,23 @@ export async function deleteChat(chatId: string): Promise<void> {
   });
 }
 
+const planUrl = (chatId: string, planId: string) => `/api/lab/tutor/chats/${chatId}/plans/${planId}`;
+
+export async function updatePlan(chatId: string, planId: string, body: PlanEdit): Promise<ResearchPlan> {
+  return apiRequest(planUrl(chatId, planId), planSchema, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function approvePlan(chatId: string, planId: string): Promise<ResearchPlan> {
+  return apiRequest(`${planUrl(chatId, planId)}/approve`, planSchema, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+  });
+}
+
 export interface TutorQuestionEvent {
   questionId: string;
   prompt: string;
@@ -117,6 +149,7 @@ export interface TutorStreamHandlers {
   onTool: (name: string) => void;
   onCitation: (citation: Citation) => void;
   onQuestion?: (question: TutorQuestionEvent) => void;
+  onPlan?: (plan: ResearchPlan) => void;
   onUsage?: (usage: TutorUsageEvent) => void;
   onDone: (messageId: string) => void;
   onError: (err: { code: string; message: string }) => void;
@@ -173,6 +206,9 @@ function dispatchSseFrame(frame: string, handlers: TutorStreamHandlers): void {
   } else if (eventName === 'question') {
     const parsed = questionEventSchema.safeParse(payload);
     if (parsed.success) handlers.onQuestion?.(parsed.data);
+  } else if (eventName === 'plan') {
+    const parsed = planSchema.safeParse(payload);
+    if (parsed.success) handlers.onPlan?.(parsed.data);
   } else if (eventName === 'usage') {
     const parsed = usageEventSchema.safeParse(payload);
     if (parsed.success) handlers.onUsage?.(parsed.data);
