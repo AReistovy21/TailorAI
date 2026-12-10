@@ -185,7 +185,7 @@ export function FileViewer({ entryId }: { entryId: string }) {
           ) : entry.kind === 'image' ? (
             <img src={inlineImageUrl(entry.id)} alt={entry.name} className="mx-auto max-w-full rounded-xl" />
           ) : (
-            <div className="mx-auto max-w-3xl space-y-2">
+            <div className="mx-auto w-full max-w-5xl space-y-2">
               {body.trim() !== '' ? (
                 <div role="group" aria-label={entry.name} className="flex gap-1.5">
                   {([false, true] as const).map((text) => (
@@ -195,12 +195,14 @@ export function FileViewer({ entryId }: { entryId: string }) {
                   ))}
                 </div>
               ) : null}
-              {!showText && pdfUrl ? <iframe title={t.files.pdfLabel} src={pdfUrl} className="h-[36rem] w-full rounded-xl border bg-card" /> : null}
+              {!showText && pdfUrl ? <iframe title={t.files.pdfLabel} src={pdfUrl} className="h-[calc(100vh-9rem)] w-full rounded-xl border bg-card" /> : null}
               {showText || body.trim() === '' ? (
                 body.trim() === '' ? (
                   <p className="text-xs text-muted-foreground">{t.files.textEmpty}</p>
                 ) : (
-                  <pre className="max-h-[36rem] overflow-auto whitespace-pre-wrap rounded-xl border bg-card p-4 text-sm">{body}</pre>
+                  <div className="mx-auto min-h-[calc(100vh-9rem)] max-w-[800px]">
+                    <MarkdownView content={body} />
+                  </div>
                 )
               ) : null}
             </div>
