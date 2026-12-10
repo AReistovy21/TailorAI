@@ -86,21 +86,64 @@ def settings_file() -> Iterator[Path]:
         yield path
 
 
-def check_event(event: dict[str, Any]) -> None:
-    """Raise AgyToolBlockedError for an unknown tool list or a forbidden tool step."""
-    kind = event.get("event")
-    if kind == "init":
-        tools = (event.get("init") or {}).get("tools")
-        if not isinstance(tools, list) or not set(tools) <= KNOWN_TOOLS:
-            raise AgyToolBlockedError("agy offers tools this app does not know")
-    elif kind == "step_update":
+# Tools the permission layer is PROVEN to refuse (real probes, Dec 2026): the step
+# goes ACTIVE and then ends in ERROR. A model often reaches for read_file to open a
+# URL; that attempt is harmless, so it is tolerated a few times instead of ending the
+# whole answer. Any other tool outside the allow-list still ends the turn at once.
+DENIED_OK = frozenset(
+    {
+        "read_file",
+        "write_file",
+        "edit_file",
+        "run_command",
+        "run_workflow",
+        "call_mcp_tool",
+    }
+)
+MAX_DENIED = 3
+
+
+class AgyMonitor:
+    """Reads the stream-json events of ONE agy call and fails closed."""
+
+    def __init__(self) -> None:
+        self._pending: dict[Any, str] = {}  # step index -> denied tool in flight
+        self._attempts = 0
+
+    def check(self, event: dict[str, Any]) -> None:
+        kind = event.get("event")
+        if kind == "init":
+            tools = (event.get("init") or {}).get("tools")
+            if not isinstance(tools, list) or not set(tools) <= KNOWN_TOOLS:
+                raise AgyToolBlockedError("agy offers tools this app does not know")
+            return
+        if kind != "step_update":
+            return
         step = event.get("step_update") or {}
-        if step.get("state") != "ACTIVE":
+        state, name, index = (
+            step.get("state"),
+            step.get("tool_name"),
+            step.get("step_index"),
+        )
+        if index in self._pending and name in DENIED_OK:
+            if state == "DONE":  # the refusal did not happen: the rules are broken
+                raise AgyToolBlockedError(f"a denied tool succeeded: tool={name}")
+            if state == "ERROR":
+                del self._pending[index]
+            return
+        if state != "ACTIVE":
             return
         is_quiet = step.get("step_type") in QUIET_STEPS and "tool_name" not in step
-        if not is_quiet and step.get("tool_name") not in ALLOWED_STEPS:
-            # names only (never parameters), so a false positive can be found
-            raise AgyToolBlockedError(
-                "agy tried a tool that is not allowed: "
-                f"type={step.get('step_type')} tool={step.get('tool_name')}"
-            )
+        if is_quiet or name in ALLOWED_STEPS:
+            return
+        if name in DENIED_OK:
+            self._attempts += 1
+            if self._attempts > MAX_DENIED:
+                raise AgyToolBlockedError(f"agy kept trying denied tools: tool={name}")
+            self._pending[index] = name
+            return
+        # names only (never parameters), so a false positive can be found
+        raise AgyToolBlockedError(
+            "agy tried a tool that is not allowed: "
+            f"type={step.get('step_type')} tool={name}"
+        )
