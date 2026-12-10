@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Circle, Loader2, X } from 'lucide-react';
 import { useT } from '@/lib/i18n';
 import type { ResearchPlan } from '../api';
-import { safeUrl, type FeedLine, type RunState, type StepState } from '../lib/research';
+import { DONE_ICON_CLASS, latestLine, safeUrl, type FeedLine, type RunState, type StepState } from '../lib/research';
 
 function useElapsed(): string {
   const [s, setS] = useState(0);
@@ -30,7 +30,7 @@ function Line({ line }: { line: FeedLine }) {
   const t = useT();
   const href = safeUrl(line.url);
   return (
-    <li className="truncate">
+    <li className="research-line truncate">
       <span className="text-muted-foreground">{line.kind === 'search' ? t.tutor.researchSearching : t.tutor.researchReading} </span>
       {href ? (
         <a href={href} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
@@ -70,24 +70,22 @@ export function ResearchProgress({ plan, run, onCancel, cancelling, compact = fa
       <ol className="space-y-2">
         {plan.steps.map((s, i) => {
           const st = state(i);
-          const lines = run.lines.filter((l) => l.stepIndex === i);
-          const showFeed = i === activeIndex && lines.length > 0 && !compact;
+          const line = latestLine(run, i);
+          const showFeed = i === activeIndex && line !== undefined && !compact;
           return (
             <li key={s.id} data-testid={`research-step-${i}`} data-state={st}>
               <div className="flex items-start gap-2">
                 <span className="mt-0.5 shrink-0" role="img" aria-label={t.tutor.researchStepState[st]}>
                   {st === 'running' ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
-                  {st === 'done' ? <Check className="size-4" aria-hidden="true" /> : null}
+                  {st === 'done' ? <Check className={DONE_ICON_CLASS} aria-hidden="true" /> : null}
                   {st === 'failed' ? <X className="size-4 text-destructive" aria-hidden="true" /> : null}
                   {st === 'pending' ? <Circle className="size-4 text-muted-foreground" aria-hidden="true" /> : null}
                 </span>
                 <span className={st === 'pending' ? 'text-muted-foreground' : undefined}>{s.question}</span>
               </div>
-              {showFeed ? (
-                <ul data-testid="research-feed" className="ml-6 mt-1 space-y-0.5 text-xs">
-                  {lines.map((l, k) => (
-                    <Line key={`${l.kind}-${l.text}-${k}`} line={l} />
-                  ))}
+              {showFeed && line ? (
+                <ul data-testid="research-feed" className="ml-6 mt-1 text-xs">
+                  <Line key={`${line.kind}-${line.text}`} line={line} />
                 </ul>
               ) : null}
             </li>

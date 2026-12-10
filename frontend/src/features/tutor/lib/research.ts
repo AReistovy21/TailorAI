@@ -36,6 +36,14 @@ export function safeUrl(url: string | undefined): string | undefined {
   }
 }
 
+// Green check of a finished step (contrast ok on light and dark cards).
+export const DONE_ICON_CLASS = 'size-4 text-emerald-600 dark:text-emerald-400';
+
+// The feed shows only the newest line of a step; older ones stay in state but are not rendered.
+export function latestLine(state: RunState, stepIndex: number): FeedLine | undefined {
+  return state.lines.filter((l) => l.stepIndex === stepIndex).pop();
+}
+
 function addLine(state: RunState, line: FeedLine): RunState {
   // A replayed event must not add its line twice.
   if (state.lines.some((l) => l.stepIndex === line.stepIndex && l.kind === line.kind && l.text === line.text)) return state;
