@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Run on the server as root: deploy the hub-main branch (orphan: fetch + hard checkout, no pull).
+# Run on the server as root: deploy the main branch (fetch + hard checkout, no pull).
 # Core database only; no sandbox image, no lab database.
 # RESET_CORE=1 drops and recreates the "core" database first (asks to type "reset").
 set -euo pipefail
 cd /opt/tailorai
-sudo -H -u tailorai git fetch origin hub-main
-sudo -H -u tailorai git checkout -B hub-main origin/hub-main
+sudo -H -u tailorai git fetch origin main
+sudo -H -u tailorai git checkout -B main origin/main
 cd backend
 sudo -H -u tailorai /home/tailorai/.local/bin/uv sync --extra prod --frozen
 grep -qE '^(SIGNUP_ALLOWED_EMAILS=.+|SIGNUP_REQUIRES_APPROVAL=(1|true|yes))' /etc/tailorai/backend.env || { echo "Set SIGNUP_REQUIRES_APPROVAL=true or SIGNUP_ALLOWED_EMAILS: sign-up would be open to everyone"; exit 1; }
