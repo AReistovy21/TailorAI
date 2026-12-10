@@ -29,6 +29,7 @@ from app.flashcards.router import blueprint as flashcards_blueprint
 from app.gcal.client import build_calendar_config
 from app.gcal.router import blueprint as calendar_blueprint
 from app.graph.router import blueprint as graph_blueprint
+from app.knowledge.store import BedrockKnowledgeStore
 from app.notes.importer.ocr import build_ocr
 from app.podcasts.router import blueprint as podcasts_blueprint
 from app.podcasts.tts import PollyTts
@@ -50,6 +51,24 @@ class _LocalTarget:
 
 def _resolve_local(machine_id: uuid.UUID | None) -> _LocalTarget:
     return _LocalTarget()
+
+
+KB_VARS = (
+    "KB_ID",
+    "KB_MD_SOURCE_ID",
+    "KB_PDF_SOURCE_ID",
+    "KB_DATA_BUCKET",
+    "KB_REGION",
+)
+
+
+def build_knowledge_store() -> BedrockKnowledgeStore | None:
+    """On only when all five KB_* variables are set."""
+    env = [os.environ.get(k) for k in KB_VARS]
+    if not all(env):
+        return None
+    kb, md, pdf, bucket, region = env
+    return BedrockKnowledgeStore(kb, md, pdf, bucket, region)  # type: ignore[arg-type]
 
 
 def create_app(
@@ -96,6 +115,7 @@ def create_app(
     app.extensions["podcast_tts"] = (
         PollyTts(os.environ["POLLY_REGION"]) if os.environ.get("POLLY_REGION") else None
     )
+    app.extensions["knowledge_store"] = build_knowledge_store()
     app.extensions["claude_code_available"] = (
         (lambda: claude_cli.is_available() or agy_cli.is_available())
         if settings.claude_code_enabled

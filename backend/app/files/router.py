@@ -3,11 +3,12 @@
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO, cast
 
-from flask import Blueprint, Response, current_app, request, send_file
+from flask import Blueprint, Response, current_app, g, request, send_file
 
 from app.core.auth.guard import current_user, require_login
 from app.core.errors import UnprocessableError
 from app.core.schemas import ApiModel, parse, parse_query, parse_uuid
+from app.core.sessions import SessionData
 from app.db.core import get_core_session
 from app.files import service, vault
 from app.files.models import FileEntry
@@ -24,12 +25,26 @@ from app.files.schemas import (
     VaultResult,
     VisibilityBody,
 )
+from app.knowledge import scheduler
 from app.tags import service as tags
 
 blueprint = Blueprint("files", __name__, url_prefix="/api/lab/files")
 
 # The app-wide body cap is 25 MiB; a PDF may be bigger.
 _UPLOAD_BODY_LIMIT = service.MAX_PDF_BYTES + 1024 * 1024
+
+
+@blueprint.after_request
+def _sync_knowledge(response: Response) -> Response:
+    """Any successful change of the files may change what the Knowledge Base holds."""
+    session = g.get("session")  # unset on OPTIONS, HEAD and failed logins
+    if (
+        request.method in {"POST", "PUT", "PATCH", "DELETE"}
+        and response.status_code < 400
+        and isinstance(session, SessionData)
+    ):
+        scheduler.request_sync(session.user_id)
+    return response
 
 
 def _json(model: ApiModel, status: int = 200) -> tuple[Response, int]:

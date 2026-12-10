@@ -1,16 +1,21 @@
 """The tools the tutor model may call; they only see the owner's md and pdf files."""
 
 import json
+import logging
 import uuid
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
 from app.files import service as files
+from app.files.models import FileEntry
+from app.knowledge.store import KnowledgeStore
 from app.tutor.model import ToolCall
 
+log = logging.getLogger(__name__)
 EXCERPT_CHARS = 300
 BODY_CHARS = 20000
 NOT_FOUND = "note not found"
@@ -83,11 +88,15 @@ def parse_question(args: dict[str, Any]) -> tuple[str, list[str]] | None:
 
 
 async def run_tool(
-    session: AsyncSession, user_id: uuid.UUID, data_dir: Path, call: ToolCall
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data_dir: Path,
+    call: ToolCall,
+    store: KnowledgeStore | None = None,
 ) -> tuple[str, Cited]:
     """The text result of a call and the files it exposed; bad input never raises."""
     if call.name == "search_notes":
-        return await _search(session, user_id, data_dir, call.args.get("query"))
+        return await _search(session, user_id, data_dir, call.args.get("query"), store)
     if call.name == "read_note":
         return await _read(session, user_id, data_dir, call.args.get("noteId"))
     if call.name == ASK:  # a valid one ends the turn before it gets here
@@ -95,12 +104,59 @@ async def run_tool(
     return "unknown tool", []
 
 
+async def _semantic(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data_dir: Path,
+    query: str,
+    store: KnowledgeStore,
+    skip: set[uuid.UUID],
+) -> list[files.SourceText]:
+    """Knowledge Base hits that are this user's files and visible now; [] on error."""
+    try:
+        hits = await store.retrieve(user_id, query, 8)
+    except Exception as error:  # noqa: BLE001 - the keyword search still answers
+        log.warning("knowledge retrieve failed: %s", type(error).__name__)
+        return []
+    ids: list[uuid.UUID] = []
+    for hit in hits:
+        try:
+            ids.append(uuid.UUID(hit.file_id))
+        except ValueError:
+            continue
+    ids = [i for i in dict.fromkeys(ids) if i not in skip]
+    if not ids:
+        return []
+    # never trust the store: the owner and the visibility are checked here
+    allowed = set(
+        await session.scalars(
+            select(FileEntry.id).where(
+                FileEntry.user_id == user_id,
+                FileEntry.id.in_(ids),
+                FileEntry.kind.in_(("md", "pdf")),
+                files.visible_clause(user_id),
+            )
+        )
+    )
+    return await files.load_sources(
+        session, user_id, data_dir, [i for i in ids if i in allowed], strict=False
+    )
+
+
 async def _search(
-    session: AsyncSession, user_id: uuid.UUID, data_dir: Path, query: object
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    data_dir: Path,
+    query: object,
+    store: KnowledgeStore | None = None,
 ) -> tuple[str, Cited]:
     if not isinstance(query, str):
         return "invalid arguments", []
     found = await files.search_sources(session, user_id, data_dir, query, limit=5)
+    if store is not None:
+        found += await _semantic(
+            session, user_id, data_dir, query, store, {n.id for n in found}
+        )
     items = [
         {
             "noteId": str(n.id),
