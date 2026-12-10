@@ -2489,6 +2489,7 @@ export interface TranslationDictionary {
     };
     back: string;
     textHeading: string;
+    viewOriginal: string;
     textEmpty: string;
     viewerError: string;
     moveTitle: string;
@@ -5258,6 +5259,7 @@ export const it: TranslationDictionary = {
     },
     back: "Torna all'elenco",
     textHeading: 'Testo estratto',
+    viewOriginal: 'File originale',
     textEmpty: 'Nessun testo trovato in questo file.',
     viewerError: 'Impossibile aprire questo file.',
     moveTitle: 'Sposta in una cartella',

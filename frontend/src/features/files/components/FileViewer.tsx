@@ -35,6 +35,7 @@ export function FileViewer({ entryId }: { entryId: string }) {
   const [reload, setReload] = useState(0);
   const [reading, setReading] = useState(false);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [showText, setShowText] = useState(false);
   const getDoc = useRef<() => string>(() => '');
 
   const dirty = body !== null && body !== savedBody;
@@ -51,6 +52,7 @@ export function FileViewer({ entryId }: { entryId: string }) {
     setSave('idle');
     setReading(false);
     setPdfUrl(null);
+    setShowText(false);
     let url: string | null = null;
     (async () => {
       const file = await getFile(entryId);
@@ -184,15 +186,23 @@ export function FileViewer({ entryId }: { entryId: string }) {
             <img src={inlineImageUrl(entry.id)} alt={entry.name} className="mx-auto max-w-full rounded-xl" />
           ) : (
             <div className="mx-auto max-w-3xl space-y-2">
-              {pdfUrl ? <iframe title={t.files.pdfLabel} src={pdfUrl} className="h-[36rem] w-full rounded-xl border bg-card" /> : null}
-              <h2 className="text-sm font-medium">
-                {entry.name} · {t.files.textHeading}
-              </h2>
-              {body.trim() === '' ? (
-                <p className="text-xs text-muted-foreground">{t.files.textEmpty}</p>
-              ) : (
-                <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-xl border bg-card p-4 text-sm">{body}</pre>
-              )}
+              {body.trim() !== '' ? (
+                <div role="group" aria-label={entry.name} className="flex gap-1.5">
+                  {([false, true] as const).map((text) => (
+                    <Button key={String(text)} size="sm" variant={showText === text ? 'default' : 'outline'} aria-pressed={showText === text} onClick={() => setShowText(text)}>
+                      {text ? t.files.textHeading : t.files.viewOriginal}
+                    </Button>
+                  ))}
+                </div>
+              ) : null}
+              {!showText && pdfUrl ? <iframe title={t.files.pdfLabel} src={pdfUrl} className="h-[36rem] w-full rounded-xl border bg-card" /> : null}
+              {showText || body.trim() === '' ? (
+                body.trim() === '' ? (
+                  <p className="text-xs text-muted-foreground">{t.files.textEmpty}</p>
+                ) : (
+                  <pre className="max-h-[36rem] overflow-auto whitespace-pre-wrap rounded-xl border bg-card p-4 text-sm">{body}</pre>
+                )
+              ) : null}
             </div>
           )}
         </>
