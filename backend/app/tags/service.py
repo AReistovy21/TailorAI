@@ -20,7 +20,7 @@ MAX_TAGS = 12
 MAX_SUGGESTED = 6
 TAGGABLE = ("md", "pdf")
 _VALID = re.compile(r"[\w -]{1,30}")
-_BULLET = re.compile(r"^\s*[-*•]\s+(.+)$", re.MULTILINE)
+_BULLET = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+(.+)$", re.MULTILINE)
 
 
 class ModelFailedError(DomainError):
@@ -155,10 +155,12 @@ async def list_tags(session: AsyncSession, user_id: uuid.UUID) -> list[TagItem]:
 def _parse(reply: str) -> list[str]:
     found: dict[str, None] = {}
     for line in _BULLET.findall(reply):
-        try:
-            found[normalize(line)] = None
-        except UnprocessableError:
-            continue
+        # Models decorate: `- **tag**`, "1. tag", "- `tag`", "- tag, other".
+        for part in re.sub(r"[`*#]", "", line).split(","):
+            try:
+                found[normalize(part)] = None
+            except UnprocessableError:
+                continue
     return list(found)[:MAX_SUGGESTED]
 
 

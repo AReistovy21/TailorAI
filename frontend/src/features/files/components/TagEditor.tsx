@@ -79,41 +79,45 @@ export function TagEditor({ entryId, tags, folderNames, onChange }: {
   const options = known.filter((k) => !tags.includes(k));
 
   return (
-    <div aria-label={t.tags.editorLabel} role="group" className="mx-auto mb-3 flex max-w-3xl flex-wrap items-center gap-1.5">
-      {folderTags.map((tag) => (
-        <span key={`f-${tag}`} title={t.tags.folderTag} className="rounded-full border border-dashed px-2 py-0.5 text-[11px] text-muted-foreground/70">{tag}</span>
-      ))}
-      {own.map((tag) => (
-        <span key={tag} className="flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px]">
-          {tag}
-          <button
-            type="button"
-            aria-label={`${t.tags.remove} ${tag}`}
-            disabled={busy}
-            onClick={() => void save(own.filter((x) => x !== tag))}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <X className="size-3" aria-hidden />
-          </button>
-        </span>
-      ))}
-      <Input
-        value={draft}
-        maxLength={30}
-        list={`tag-options-${entryId}`}
-        aria-label={t.tags.inputLabel}
-        placeholder={t.tags.inputPlaceholder}
-        disabled={busy}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={onKey}
-        className="h-7 w-48 text-xs"
-      />
-      <datalist id={`tag-options-${entryId}`}>
-        {options.map((o) => <option key={o} value={o} />)}
-      </datalist>
-      <Button type="button" variant="outline" size="xs" disabled={busy} onClick={() => void suggest()}>
-        {busy ? t.tags.suggesting : t.tags.suggest}
-      </Button>
+    <div aria-label={t.tags.editorLabel} role="group" className="mx-auto mb-3 flex max-w-3xl flex-col gap-1.5">
+      <div className="flex items-center gap-1.5">
+        <Input
+          value={draft}
+          maxLength={30}
+          list={`tag-options-${entryId}`}
+          aria-label={t.tags.inputLabel}
+          placeholder={t.tags.inputPlaceholder}
+          disabled={busy}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={onKey}
+          className="h-7 w-48 text-xs"
+        />
+        <datalist id={`tag-options-${entryId}`}>
+          {options.map((o) => <option key={o} value={o} />)}
+        </datalist>
+        <Button type="button" variant="outline" size="xs" disabled={busy} onClick={() => void suggest()}>
+          {busy ? t.tags.suggesting : t.tags.suggest}
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {folderTags.map((tag) => (
+          <span key={`f-${tag}`} title={t.tags.folderTag} className="rounded-full border border-dashed px-2 py-0.5 text-[11px] text-muted-foreground/70">{tag}</span>
+        ))}
+        {own.map((tag) => (
+          <span key={tag} className="flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px]">
+            {tag}
+            <button
+              type="button"
+              aria-label={`${t.tags.remove} ${tag}`}
+              disabled={busy}
+              onClick={() => void save(own.filter((x) => x !== tag))}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-3" aria-hidden />
+            </button>
+          </span>
+        ))}
+      </div>
       {aiNotConfigured ? (
         <Notice>
           {t.tags.aiNotConfiguredPrefix}{' '}

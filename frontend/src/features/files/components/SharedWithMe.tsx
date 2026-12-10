@@ -46,7 +46,7 @@ export function SharedWithMe({ openId, onOpen }: { openId: string | null; onOpen
                 >
                   <span className="block truncate">{e.name}</span>
                   <span className="block text-[11px] text-muted-foreground/80">{s.owner} {e.ownerName}</span>
-                  <AuthorLine createdBy={e.createdBy} modifiedBy={e.modifiedBy} updatedAt={e.updatedAt} />
+                  <AuthorLine createdBy={e.createdBy} />
                 </button>
                 <span className="shrink-0 rounded-full border px-2 text-xs">{permLabel[e.perm]}</span>
               </li>

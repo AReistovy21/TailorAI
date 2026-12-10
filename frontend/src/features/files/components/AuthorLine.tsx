@@ -1,17 +1,18 @@
 import { getLocale, useLanguage, useT } from '@/lib/i18n';
 import type { UserRef } from '../api';
 
-/** "Added by A" and "Modified <date> by B" in small muted text (second line on narrow screens). */
-export function AuthorLine({ createdBy, modifiedBy, updatedAt }: { createdBy?: UserRef | null; modifiedBy?: UserRef | null; updatedAt: string }) {
+/** "Added by A on <date>" in small muted text; the date is omitted when the API gives none. */
+export function AuthorLine({ createdBy, createdAt }: { createdBy?: UserRef | null; createdAt?: string }) {
   const t = useT();
   const { language } = useLanguage();
-  if (!createdBy && !modifiedBy) return null;
-  const date = new Intl.DateTimeFormat(getLocale(language), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(updatedAt));
+  if (!createdBy) return null;
+  const date = createdAt
+    ? new Intl.DateTimeFormat(getLocale(language), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(createdAt))
+    : null;
   return (
     <span className="block text-[11px] text-muted-foreground/80">
-      {createdBy ? `${t.files.share.addedBy} ${createdBy.name}` : ''}
-      {createdBy && modifiedBy ? ' · ' : ''}
-      {modifiedBy ? `${t.files.share.modified} ${date} ${t.files.share.by} ${modifiedBy.name}` : ''}
+      {`${t.files.share.addedBy} ${createdBy.name}`}
+      {date ? ` ${t.files.share.on} ${date}` : ''}
     </span>
   );
 }
