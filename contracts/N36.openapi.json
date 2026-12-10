@@ -1,0 +1,27 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "N36 Tutor chat modes (explain)", "version": "1.0.0"},
+  "paths": {
+    "/api/lab/tutor/chats/{chatId}/messages": {
+      "parameters": [{"name": "chatId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}],
+      "post": {
+        "operationId": "sendMessage",
+        "summary": "Same as N5b, plus the optional `mode`. The mode is not stored: send it with every message.",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MessageCreate"}}}},
+        "responses": {
+          "200": {"description": "text/event-stream, as N5b. In explain mode, web sources appear as Markdown links inside the text."},
+          "404": {"description": "chat not found"},
+          "409": {"description": "ai_not_configured, ai_provider_not_configured, question_not_open, mode_not_available (mode=research, not built yet), or web_not_available (mode=explain with a provider that has no web access: bedrock, agy_gemini)", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DomainError"}}}},
+          "422": {"description": "Validation error (for example an unknown mode)"}
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ChatMode": {"type": "string", "enum": ["tutor", "explain", "research"], "default": "tutor", "description": "tutor: Socratic method with quiz cards (as today). explain: answers directly using notes, the model's knowledge and the web; no quiz cards. research: reserved, refused with 409 mode_not_available."},
+      "MessageCreate": {"type": "object", "description": "N5b MessageCreate plus mode.", "properties": {"content": {"type": "string", "minLength": 1, "maxLength": 8000}, "answer": {"type": "object"}, "model": {"type": "object"}, "effort": {"type": "string", "enum": ["low", "medium", "high"]}, "mode": {"$ref": "#/components/schemas/ChatMode"}}},
+      "DomainError": {"type": "object", "required": ["detail"], "properties": {"detail": {"type": "object", "required": ["code", "message"], "properties": {"code": {"type": "string", "enum": ["mode_not_available", "web_not_available"]}, "message": {"type": "string"}}}}}
+    }
+  }
+}
