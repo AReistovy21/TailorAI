@@ -1962,6 +1962,8 @@ export interface TranslationDictionary {
     artifactRun: string;
     artifactStop: string;
     artifactShowCode: string;
+    artifactEnlarge: string;
+    artifactShrink: string;
     artifactTitle: string;
     artifactTooLarge: string;
     inputLabel: string;
@@ -4669,6 +4671,8 @@ export const it: TranslationDictionary = {
     artifactRun: 'Esegui',
     artifactStop: 'Ferma',
     artifactShowCode: 'Vedi codice',
+    artifactEnlarge: 'Ingrandisci',
+    artifactShrink: 'Riduci',
     artifactTitle: 'Pagina interattiva generata dalla Chat',
     artifactTooLarge: 'La pagina interattiva è troppo grande (oltre 40000 caratteri): non viene eseguita.',
     inputLabel: 'Messaggio per la Chat',
