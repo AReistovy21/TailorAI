@@ -188,6 +188,8 @@ export const en: TranslationDictionary = {
       providerLabel: 'Provider',
       modelLabel: 'Model',
       modelPlaceholder: 'e.g. claude-sonnet-5-5 or gemini-2.5-flash…',
+      modelChoose: 'Choose a model',
+      modelOther: 'Other…',
       savePreference: 'Save preference',
       savingPreference: 'Saving…',
       preferenceSaved: 'AI preference saved.',
