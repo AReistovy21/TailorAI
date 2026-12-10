@@ -181,6 +181,8 @@ export interface TranslationDictionary {
       providerLabel: string;
       modelLabel: string;
       modelPlaceholder: string;
+      modelChoose: string;
+      modelOther: string;
       savePreference: string;
       savingPreference: string;
       preferenceSaved: string;
@@ -2711,6 +2713,8 @@ export const it: TranslationDictionary = {
       providerLabel: 'Provider',
       modelLabel: 'Modello',
       modelPlaceholder: 'Es. claude-sonnet-5-5 o gemini-2.5-flash…',
+      modelChoose: 'Scegli un modello',
+      modelOther: 'Altro…',
       savePreference: 'Salva preferenza',
       savingPreference: 'Salvataggio…',
       preferenceSaved: 'Preferenza AI salvata.',

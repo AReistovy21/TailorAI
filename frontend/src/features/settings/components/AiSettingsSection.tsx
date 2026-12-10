@@ -1,17 +1,19 @@
 // Row look ported from LearnHarness components/settings/keys-section.tsx and model-menu.tsx (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness); see NOTICE.md.
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { useLabQuery } from '@/lib/useLabQuery';
 import { LinkButton, SettingsGroup, SettingsRow, SettingsSection, ThinInput, ThinSelect } from '@/components/ui/settings-controls';
 import {
   AI_KEY_PROVIDERS,
+  AI_MODEL_SUGGESTIONS,
   AI_PROVIDERS,
   aiKeyInputSchema,
   aiPreferenceInputSchema,
   deleteAiKey,
   getAiSettings,
   getCliAccounts,
+  modelLabel,
   putAiKey,
   putAiOcrPreference,
   putAiPreference,
@@ -19,6 +21,75 @@ import {
   type AiSettings,
 } from '../aiApi';
 import { CliAccountRow } from './CliAccountRow';
+
+const OTHER_MODEL = '__other__';
+
+/** The models of the provider as a menu; "Other…" lets the user type any id. */
+function ModelPicker({
+  id,
+  provider,
+  value,
+  onChange,
+}: {
+  id: string;
+  provider: AiProvider;
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  const t = useT();
+  const suggestions = AI_MODEL_SUGGESTIONS[provider];
+  const [custom, setCustom] = useState(value !== '' && !suggestions.includes(value));
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    // A new provider: keep the model only if it is one of its own.
+    setCustom(false);
+    if (!suggestions.includes(value)) onChange('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [provider]);
+  const selected = custom ? OTHER_MODEL : suggestions.includes(value) ? value : '';
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <ThinSelect
+        id={id}
+        value={selected}
+        onChange={(next) => {
+          if (next === OTHER_MODEL) {
+            setCustom(true);
+            return;
+          }
+          setCustom(false);
+          onChange(next);
+        }}
+      >
+        <option value="">{t.settings.ai.modelChoose}</option>
+        {suggestions.map((m) => (
+          <option key={m} value={m}>
+            {modelLabel(m)}
+          </option>
+        ))}
+        <option value={OTHER_MODEL}>{t.settings.ai.modelOther}</option>
+      </ThinSelect>
+      {custom ? (
+        <ThinInput
+          id={`${id}-custom`}
+          name="modelCustom"
+          type="text"
+          autoComplete="off"
+          spellCheck={false}
+          aria-label={t.settings.ai.modelLabel}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={t.settings.ai.modelPlaceholder}
+          className="w-64 max-w-full"
+        />
+      ) : null}
+    </div>
+  );
+}
 
 interface ProviderCardProps {
   provider: AiProvider;
@@ -343,20 +414,15 @@ export function AiSettingsSection() {
                 </ThinSelect>
               </SettingsRow>
               <SettingsRow label={t.settings.ai.modelLabel} htmlFor="ai-preference-model">
-                <ThinInput
+                <ModelPicker
                   id="ai-preference-model"
-                  name="model"
-                  type="text"
-                  autoComplete="off"
-                  spellCheck={false}
+                  provider={selectedProvider}
                   value={model}
-                  onChange={(e) => {
-                    setModel(e.target.value);
+                  onChange={(next) => {
+                    setModel(next);
                     setPrefError(null);
                     setPrefSaved(false);
                   }}
-                  placeholder={t.settings.ai.modelPlaceholder}
-                  className="w-72 max-w-full"
                 />
               </SettingsRow>
               <SaveLine
@@ -392,20 +458,15 @@ export function AiSettingsSection() {
               </SettingsRow>
               {ocrSelection !== 'same_as_tutor' ? (
                 <SettingsRow label={t.settings.ai.ocrModelLabel} htmlFor="ai-ocr-model">
-                  <ThinInput
+                  <ModelPicker
                     id="ai-ocr-model"
-                    name="ocrModel"
-                    type="text"
-                    autoComplete="off"
-                    spellCheck={false}
+                    provider={ocrSelection}
                     value={ocrModel}
-                    onChange={(e) => {
-                      setOcrModel(e.target.value);
+                    onChange={(next) => {
+                      setOcrModel(next);
                       setOcrError(null);
                       setOcrSaved(false);
                     }}
-                    placeholder={t.settings.ai.modelPlaceholder}
-                    className="w-72 max-w-full"
                   />
                 </SettingsRow>
               ) : (
