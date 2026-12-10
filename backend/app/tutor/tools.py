@@ -17,6 +17,7 @@ from app.tutor.model import ToolCall
 
 log = logging.getLogger(__name__)
 EXCERPT_CHARS = 300
+PASSAGE_CHARS = 3000
 BODY_CHARS = 20000
 NOT_FOUND = "note not found"
 ASK = "ask_question"
@@ -110,23 +111,26 @@ async def _semantic(
     data_dir: Path,
     query: str,
     store: KnowledgeStore,
-    skip: set[uuid.UUID],
-) -> list[files.SourceText]:
-    """Knowledge Base hits that are this user's files and visible now; [] on error."""
+) -> tuple[list[files.SourceText], dict[uuid.UUID, str]]:
+    """Knowledge Base hits that are this user's files and visible now, and the
+    passages found per file; empty on error."""
     try:
         hits = await store.retrieve(user_id, query, 8)
     except Exception as error:  # noqa: BLE001 - the keyword search still answers
         log.warning("knowledge retrieve failed: %s", type(error).__name__)
-        return []
+        return [], {}
     ids: list[uuid.UUID] = []
+    passages: dict[uuid.UUID, str] = {}
     for hit in hits:
         try:
-            ids.append(uuid.UUID(hit.file_id))
+            file_id = uuid.UUID(hit.file_id)
         except ValueError:
             continue
-    ids = [i for i in dict.fromkeys(ids) if i not in skip]
+        ids.append(file_id)
+        passages[file_id] = f"{passages.get(file_id, '')}\n{hit.text}".strip()
+    ids = list(dict.fromkeys(ids))
     if not ids:
-        return []
+        return [], {}
     # never trust the store: the owner and the visibility are checked here
     allowed = set(
         await session.scalars(
@@ -138,9 +142,10 @@ async def _semantic(
             )
         )
     )
-    return await files.load_sources(
+    sources = await files.load_sources(
         session, user_id, data_dir, [i for i in ids if i in allowed], strict=False
     )
+    return sources, {i: passages[i] for i in allowed}
 
 
 async def _search(
@@ -153,16 +158,25 @@ async def _search(
     if not isinstance(query, str):
         return "invalid arguments", []
     found = await files.search_sources(session, user_id, data_dir, query, limit=5)
+    passages: dict[uuid.UUID, str] = {}
     if store is not None:
-        found += await _semantic(
-            session, user_id, data_dir, query, store, {n.id for n in found}
-        )
+        extra, passages = await _semantic(session, user_id, data_dir, query, store)
+        seen = {n.id for n in found}
+        found += [n for n in extra if n.id not in seen]
+    # The passages are what the search found; a scanned PDF has no text on disk.
     items = [
         {
             "noteId": str(n.id),
             "title": n.title,
             "path": n.path,
-            "excerpt": wrap_note(n.id, n.title, n.text[:EXCERPT_CHARS], n.path),
+            "excerpt": wrap_note(
+                n.id,
+                n.title,
+                passages[n.id][:PASSAGE_CHARS]
+                if n.id in passages
+                else n.text[:EXCERPT_CHARS],
+                n.path,
+            ),
         }
         for n in found
     ]
