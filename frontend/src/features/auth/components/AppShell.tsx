@@ -78,7 +78,7 @@ export function AppShell() {
             />
           </TopBar>
           {fullBleed ? (
-            <main className="min-h-0 flex-1 overflow-hidden">
+            <main className="min-h-0 flex-1 overflow-clip">
               <Outlet />
             </main>
           ) : (
