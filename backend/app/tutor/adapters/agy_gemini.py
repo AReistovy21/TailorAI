@@ -127,6 +127,7 @@ class AgyGeminiModel:
             system += "\n\n" + TOOL_RULES + json.dumps(tools)
         prompt = fit_prompt(system, messages, tools)
         gate = _LineGate()
+        monitor = agy_web.AgyMonitor()
         used: Usage | None = None
         seen: set[str] = set()
         with (
@@ -154,7 +155,7 @@ class AgyGeminiModel:
                 async for line in lines:
                     event = _event(line)
                     if self._web:
-                        agy_web.check_event(event)
+                        monitor.check(event)
                         if activity := web_activity(event, seen):
                             yield activity
                     used = _usage(event) or used
