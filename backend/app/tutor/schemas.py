@@ -9,6 +9,8 @@ from pydantic import ConfigDict, Field, model_validator
 from app.core.ai_settings.schemas import MODEL_ID_PATTERN, AiProvider
 from app.core.schemas import ApiModel
 
+ChatMode = Literal["tutor", "explain", "research"]
+
 
 class ChatCreate(ApiModel):
     title: str = Field(default="", max_length=200)
@@ -31,6 +33,7 @@ class MessageCreate(ApiModel):
     answer: QuestionAnswer | None = None
     model: ModelChoice | None = None
     effort: Literal["low", "medium", "high"] | None = None
+    mode: ChatMode = "tutor"
 
     @model_validator(mode="after")
     def _one_of(self) -> "MessageCreate":

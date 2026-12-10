@@ -6,6 +6,9 @@ from typing import Any
 from app.tutor.model import TextDelta, ToolCall, Usage
 
 MAX_TOKENS = 4096
+MAX_RESUMES = 3
+# Basic version: the newer ones run searches inside code execution (dynamic filtering).
+WEB_TOOL = {"type": "web_search_20250305", "name": "web_search", "max_uses": 5}
 
 
 def to_anthropic(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -45,8 +48,8 @@ def to_anthropic(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 class AnthropicModel:
-    def __init__(self, model: str, api_key: str) -> None:
-        self._model, self._key = model, api_key
+    def __init__(self, model: str, api_key: str, web: bool = False) -> None:
+        self._model, self._key, self._web = model, api_key, web
 
     async def stream(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
@@ -62,18 +65,53 @@ class AnthropicModel:
             }
             for t in tools
         ]
-        async with client.messages.stream(
-            model=self._model,
-            max_tokens=MAX_TOKENS,
-            system=system,
-            messages=to_anthropic(messages),  # type: ignore[arg-type]  # plain dicts match the SDK's TypedDicts
-            tools=declared,
-        ) as stream:
-            async for text in stream.text_stream:
-                yield TextDelta(text)
-            final = await stream.get_final_message()
-        for block in final.content:
-            if block.type == "tool_use":
-                args = block.input if isinstance(block.input, dict) else {}
-                yield ToolCall(block.id, block.name, args)
-        yield Usage(final.usage.input_tokens, final.usage.output_tokens)
+        if self._web:  # runs on Anthropic's side: no fetch from this server
+            declared.append(WEB_TOOL)
+        history: Any = to_anthropic(messages)
+        sources: dict[str, str] = {}  # url -> title, from the web citations
+        streamed = ""
+        tokens = [0, 0]
+        for _ in range(MAX_RESUMES + 1):
+            async with client.messages.stream(
+                model=self._model,
+                max_tokens=MAX_TOKENS,
+                system=system,
+                messages=history,
+                tools=declared,
+            ) as stream:
+                async for text in stream.text_stream:
+                    streamed += text
+                    yield TextDelta(text)
+                final = await stream.get_final_message()
+            tokens[0] += final.usage.input_tokens
+            tokens[1] += final.usage.output_tokens
+            for block in final.content:
+                for cite in getattr(block, "citations", None) or []:
+                    url = getattr(cite, "url", None)
+                    if isinstance(url, str) and url.startswith(("https://", "http://")):
+                        sources[url] = getattr(cite, "title", None) or url
+                if block.type == "tool_use":
+                    args = block.input if isinstance(block.input, dict) else {}
+                    yield ToolCall(block.id, block.name, args)
+            if final.stop_reason != "pause_turn":
+                break
+            # a long server-side search paused: send the turn back unchanged to go on
+            history = [
+                *history,
+                {
+                    "role": "assistant",
+                    "content": [b.model_dump(exclude_none=True) for b in final.content],
+                },
+            ]
+        new = [(u, t) for u, t in sources.items() if u not in streamed]
+        if new:
+            yield TextDelta(
+                "\n\n**Fonti web**\n" + "\n".join(_link(u, t) for u, t in new)
+            )
+        yield Usage(tokens[0], tokens[1])
+
+
+def _link(url: str, title: str) -> str:
+    """A Markdown list item; brackets in a page title cannot break the link."""
+    clean = title.replace("[", "(").replace("]", ")").replace("\n", " ")
+    return f"- [{clean}]({url.replace(')', '%29').replace(' ', '%20')})"

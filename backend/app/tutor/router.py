@@ -112,7 +112,10 @@ async def send_message(chatId: str) -> Response:  # noqa: N803  # matches the co
         factory: Callable[..., ChatModel] = current_app.extensions[
             "tutor_model_factory"
         ]
-        extra = {"effort": data.effort} if data.effort else {}
+        service.check_mode(data.mode, ai.provider)
+        extra: dict[str, str | bool] = {"effort": data.effort} if data.effort else {}
+        if data.mode == "explain":
+            extra["web"] = True
         model = factory(ai.provider, ai.model, ai.key, **extra)
         if data.answer:
             await service.answer_question(session, user_id, chat_id, data.answer)
@@ -122,7 +125,7 @@ async def send_message(chatId: str) -> Response:  # noqa: N803  # matches the co
             )
         messages = service.history(await service.list_messages(session, chat_id))
     events = turn.run_turn(
-        model, user_id, chat_id, messages, current_app.extensions["data_dir"]
+        model, user_id, chat_id, messages, current_app.extensions["data_dir"], data.mode
     )
     return Response(
         stream_with_context(_sse(events)),

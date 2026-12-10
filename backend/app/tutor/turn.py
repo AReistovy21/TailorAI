@@ -12,7 +12,8 @@ from app.db.core import get_core_session
 from app.tutor import service
 from app.tutor.adapters.agy_gemini import PromptTooLongError
 from app.tutor.model import ChatModel, TextDelta, ToolCall, Usage
-from app.tutor.tools import ASK, TOOLS, parse_question, run_tool
+from app.tutor.schemas import ChatMode
+from app.tutor.tools import ASK, TOOLS, Cited, parse_question, run_tool
 
 MAX_MODEL_CALLS = 8
 PROMPTS = Path(__file__).parent / "prompts"
@@ -21,10 +22,24 @@ log = logging.getLogger(__name__)
 type Event = tuple[str, dict[str, Any]]
 
 
-def load_system_prompt() -> str:
-    """Numbered fragments (two leading digits) in name order."""
-    files = sorted(p for p in PROMPTS.glob("*.md") if p.name[:2].isdigit())
+def load_system_prompt(mode: ChatMode = "tutor") -> str:
+    """The numbered fragments of `base/` then of `<mode>/`, each in name order."""
+    files = [
+        p
+        for folder in ("base", mode)
+        for p in sorted((PROMPTS / folder).glob("*.md"))
+        if p.name[:2].isdigit()
+    ]
     return "\n\n---\n\n".join(p.read_text(encoding="utf-8").strip() for p in files)
+
+
+def tools_for(mode: ChatMode) -> list[dict[str, Any]]:
+    """ask_question (the quiz card) exists only in tutor mode."""
+    return TOOLS if mode == "tutor" else [t for t in TOOLS if t["name"] != ASK]
+
+
+def unknown_in(call: ToolCall, mode: ChatMode) -> bool:
+    return call.name not in {t["name"] for t in tools_for(mode)}
 
 
 async def run_turn(
@@ -33,16 +48,18 @@ async def run_turn(
     chat_id: uuid.UUID,
     messages: list[dict[str, Any]],
     data_dir: Path,
+    mode: ChatMode = "tutor",
 ) -> AsyncIterator[Event]:
     """Events of the turn; the new messages are saved only when it succeeds."""
-    system = load_system_prompt()
+    system = load_system_prompt(mode)
+    tools = tools_for(mode)
     new: list[service.NewMessage] = []
     cited: dict[uuid.UUID, tuple[str, str]] = {}  # file id -> title, path
     used = [0, 0]  # models that report no usage count as 0
     try:
         for _ in range(MAX_MODEL_CALLS):
             text, calls = "", []
-            async for piece in model.stream(system, list(messages), TOOLS):
+            async for piece in model.stream(system, list(messages), tools):
                 if isinstance(piece, TextDelta):
                     text += piece.text
                     yield "text", {"delta": piece.text}
@@ -59,7 +76,9 @@ async def run_turn(
                 (
                     (c, q)
                     for c in calls
-                    if c.name == ASK and (q := parse_question(c.args))
+                    if mode == "tutor"
+                    and c.name == ASK
+                    and (q := parse_question(c.args))
                 ),
                 None,
             )
@@ -78,7 +97,7 @@ async def run_turn(
                     other_calls = [t for t in tool_calls if t["name"] != ASK]
                     new.append(("assistant", "", {"toolCalls": other_calls}))
                     async for event in _run_tools(
-                        user_id, data_dir, others, messages, new, cited
+                        user_id, data_dir, others, messages, new, cited, mode
                     ):
                         yield event
                     data["citations"] = _citations(cited)
@@ -106,7 +125,7 @@ async def run_turn(
                 return
             new.append(("assistant", text, {"toolCalls": tool_calls}))
             async for event in _run_tools(
-                user_id, data_dir, calls, messages, new, cited
+                user_id, data_dir, calls, messages, new, cited, mode
             ):
                 yield event
         yield (
@@ -133,17 +152,23 @@ async def _run_tools(
     messages: list[dict[str, Any]],
     new: list[service.NewMessage],
     cited: dict[uuid.UUID, tuple[str, str]],
+    mode: ChatMode,
 ) -> AsyncIterator[Event]:
     for call in calls:
         yield "tool", {"name": call.name, "args": call.args}
-        async with get_core_session() as session:
-            result, exposed = await run_tool(
-                session,
-                user_id,
-                data_dir,
-                call,
-                current_app.extensions["knowledge_store"],
-            )
+        result: str
+        exposed: Cited
+        if unknown_in(call, mode):
+            result, exposed = "unknown tool", []
+        else:
+            async with get_core_session() as session:
+                result, exposed = await run_tool(
+                    session,
+                    user_id,
+                    data_dir,
+                    call,
+                    current_app.extensions["knowledge_store"],
+                )
         for note_id, title, path in exposed:
             if note_id not in cited:
                 cited[note_id] = (title, path)

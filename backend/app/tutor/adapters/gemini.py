@@ -3,7 +3,14 @@
 from collections.abc import AsyncIterator
 from typing import Any
 
+from app.tutor.adapters.anthropic import _link
 from app.tutor.model import TextDelta, ToolCall, Usage
+
+NO_NOTES = (
+    "\n\nIn questa risposta NON hai accesso agli appunti dello studente "
+    "(nessuno strumento search_notes o read_note): usa la ricerca web e la tua "
+    "conoscenza, e dì che gli appunti non sono stati consultati."
+)
 
 
 def to_gemini(messages: list[dict[str, Any]]) -> list[Any]:
@@ -37,8 +44,8 @@ def to_gemini(messages: list[dict[str, Any]]) -> list[Any]:
 
 
 class GeminiModel:
-    def __init__(self, model: str, api_key: str) -> None:
-        self._model, self._key = model, api_key
+    def __init__(self, model: str, api_key: str, web: bool = False) -> None:
+        self._model, self._key, self._web = model, api_key, web
 
     async def stream(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
@@ -54,9 +61,17 @@ class GeminiModel:
             )
             for t in tools
         ]
+        if self._web:
+            # Search grounding and function calls only combine in the preview
+            # Interactions API; here the grounded answer cannot read the notes.
+            system += NO_NOTES
         config = types.GenerateContentConfig(
             system_instruction=system,
-            tools=[types.Tool(function_declarations=declarations)],
+            tools=[
+                types.Tool(google_search=types.GoogleSearch())
+                if self._web
+                else types.Tool(function_declarations=declarations)
+            ],
             automatic_function_calling=types.AutomaticFunctionCallingConfig(
                 disable=True
             ),
@@ -67,14 +82,22 @@ class GeminiModel:
         )
         n = 0
         usage = None
+        sources: dict[str, str] = {}
+        streamed = ""
         async for chunk in stream:
             usage = chunk.usage_metadata or usage  # the last chunk holds the totals
+            if chunk.candidates and chunk.candidates[0].grounding_metadata:
+                for g in chunk.candidates[0].grounding_metadata.grounding_chunks or []:
+                    uri = g.web.uri if g.web else None
+                    if uri and uri.startswith(("https://", "http://")):
+                        sources[uri] = (g.web.title if g.web else None) or uri
             for part in (
                 (chunk.candidates[0].content.parts or [])
                 if chunk.candidates and chunk.candidates[0].content
                 else []
             ):
                 if part.text:
+                    streamed += part.text
                     yield TextDelta(part.text)
                 if part.function_call and part.function_call.name:
                     n += 1
@@ -82,6 +105,11 @@ class GeminiModel:
                     yield ToolCall(
                         call.id or f"gemini-{n}", call.name or "", dict(call.args or {})
                     )
+        new = [(u, t) for u, t in sources.items() if u not in streamed]
+        if new:
+            yield TextDelta(
+                "\n\n**Fonti web**\n" + "\n".join(_link(u, t) for u, t in new)
+            )
         if usage:
             yield Usage(
                 usage.prompt_token_count or 0, usage.candidates_token_count or 0
