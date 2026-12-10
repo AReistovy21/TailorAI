@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { apiRequest } from '@/lib/http';
+import { apiRequest, apiRequestVoid } from '@/lib/http';
 
 export const aiProviderSchema = z.enum(['anthropic', 'gemini', 'claude_code', 'agy_gemini', 'bedrock']);
 export type AiProvider = z.infer<typeof aiProviderSchema>;
@@ -101,4 +101,61 @@ export async function putAiOcrPreference(provider: AiProvider, model: string): P
     },
     body: JSON.stringify({ provider, model }),
   });
+}
+
+export const cliProviderSchema = z.enum(['claude_code', 'agy_gemini']);
+export type CliProvider = z.infer<typeof cliProviderSchema>;
+
+export const cliAccountSchema = z.object({
+  provider: cliProviderSchema,
+  installed: z.boolean(),
+  connected: z.boolean(),
+});
+export type CliAccount = z.infer<typeof cliAccountSchema>;
+
+const cliAccountListSchema = z.object({ items: z.array(cliAccountSchema) });
+const cliLoginStartSchema = z.object({ loginId: z.string(), url: z.string() });
+export type CliLoginStart = z.infer<typeof cliLoginStartSchema>;
+const cliLoginCodeSchema = z.object({ connected: z.boolean() });
+
+/** Only these sign-in pages are ever rendered as a link. */
+export function isAllowedLoginUrl(url: string): boolean {
+  return url.startsWith('https://claude.ai/') || url.startsWith('https://accounts.google.com/');
+}
+
+export const cliCodeInputSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(1)
+    .max(2048)
+    .regex(/^[\x21-\x7E]+$/), // same pattern as contracts/N34 CliLoginCode
+});
+
+export async function getCliAccounts(): Promise<CliAccount[]> {
+  const res = await apiRequest('/api/lab/ai/cli-accounts', cliAccountListSchema, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  });
+  return res.items;
+}
+
+export async function startCliLogin(provider: CliProvider): Promise<CliLoginStart> {
+  return apiRequest(`/api/lab/ai/cli-accounts/${provider}/login`, cliLoginStartSchema, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+  });
+}
+
+export async function submitCliLoginCode(provider: CliProvider, loginId: string, code: string): Promise<boolean> {
+  const res = await apiRequest(`/api/lab/ai/cli-accounts/${provider}/login/code`, cliLoginCodeSchema, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ loginId, code }),
+  });
+  return res.connected;
+}
+
+export async function disconnectCliAccount(provider: CliProvider): Promise<void> {
+  await apiRequestVoid(`/api/lab/ai/cli-accounts/${provider}`, { method: 'DELETE' });
 }
