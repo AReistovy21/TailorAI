@@ -1,6 +1,6 @@
 // The Deep Research plan in the transcript: read-only card, an edit form while it is a draft, and the approved state.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
 import { z } from 'zod';
 import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -18,14 +18,16 @@ const FIELD = 'w-full rounded-md border bg-background px-2 py-1.5 text-sm focus-
 const BTN = 'rounded-md border px-3 py-1.5 text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50';
 const ICON_BTN = 'rounded p-1 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40';
 
-interface PlanCardProps {
+interface PlanPanelProps {
   chatId: string;
   plan: ResearchPlan;
+  onChange: (plan: ResearchPlan) => void;
+  onClose: () => void;
 }
 
-export function PlanCard({ chatId, plan: initial }: PlanCardProps) {
+export function PlanPanel({ chatId, plan, onChange, onClose }: PlanPanelProps) {
   const t = useT();
-  const [plan, setPlan] = useState(initial);
+  const panelRef = useRef<HTMLElement>(null);
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState('');
   const [goal, setGoal] = useState('');
@@ -34,6 +36,12 @@ export function PlanCard({ chatId, plan: initial }: PlanCardProps) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null; // the chip that opened the panel
+    panelRef.current?.focus();
+    return () => opener?.focus();
+  }, []);
 
   useEffect(() => {
     if (editing) titleRef.current?.focus();
@@ -62,7 +70,7 @@ export function PlanCard({ chatId, plan: initial }: PlanCardProps) {
     setBusy(true);
     setActionError(null);
     try {
-      setPlan(await call());
+      onChange(await call());
       return true;
     } catch (error) {
       setActionError(mapDomainErrorMessage(error, t, t.tutor.planActionError));
@@ -92,12 +100,24 @@ export function PlanCard({ chatId, plan: initial }: PlanCardProps) {
   const status = draft ? t.tutor.planDraft : t.tutor.planApproved;
 
   return (
-    <div data-testid="plan-card" className="rounded-2xl border bg-card p-4 text-sm">
+    <aside
+      ref={panelRef}
+      role="dialog"
+      aria-label={t.tutor.planLabel}
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
+      className="fixed inset-0 z-40 overflow-y-auto bg-background p-4 text-sm focus:outline-none md:static md:inset-auto md:z-auto md:w-[26rem] md:shrink-0 md:border-l"
+    >
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t.tutor.planLabel}</span>
         <span aria-live="polite" data-testid="plan-status" className={cn('rounded-full px-2 py-0.5 text-xs', draft ? 'bg-muted' : 'bg-accent')}>
           {status}
         </span>
+        <button type="button" aria-label={t.tutor.planClose} onClick={onClose} className={ICON_BTN}>
+          <X className="size-4" aria-hidden="true" />
+        </button>
       </div>
 
       {editing ? (
@@ -179,6 +199,6 @@ export function PlanCard({ chatId, plan: initial }: PlanCardProps) {
           )}
         </>
       )}
-    </div>
+    </aside>
   );
 }

@@ -2025,6 +2025,8 @@ export interface TranslationDictionary {
     researchHint: string;
     researchNoWeb: string;
     planLabel: string;
+    planOpen: string;
+    planClose: string;
     planDraft: string;
     planApproved: string;
     planGoal: string;
@@ -4702,6 +4704,8 @@ export const it: TranslationDictionary = {
     researchHint: 'Prepara un piano di ricerca che puoi modificare prima di avviarla. Cerca sul web, non nei tuoi appunti.',
     researchNoWeb: 'Questo provider non ha accesso al web: scegli Claude Code, Gemini o Anthropic per usare Deep Research.',
     planLabel: 'Piano di ricerca',
+    planOpen: 'Apri il piano di ricerca',
+    planClose: 'Chiudi pannello',
     planDraft: 'Bozza',
     planApproved: 'Approvato',
     planGoal: 'Obiettivo',

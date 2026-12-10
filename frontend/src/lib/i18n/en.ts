@@ -2116,6 +2116,8 @@ export const en: TranslationDictionary = {
     researchHint: 'Prepares a research plan you can edit before starting it. Searches the web, not your notes.',
     researchNoWeb: 'This provider has no web access: choose Claude Code, Gemini or Anthropic to use Deep Research.',
     planLabel: 'Research plan',
+    planOpen: 'Open the research plan',
+    planClose: 'Close panel',
     planDraft: 'Draft',
     planApproved: 'Approved',
     planGoal: 'Goal',
