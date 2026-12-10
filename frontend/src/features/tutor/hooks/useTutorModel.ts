@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AI_MODEL_SUGGESTIONS, AI_PROVIDERS, getAiSettings, type AiProvider } from '@/features/settings/aiApi';
+import { AI_MODEL_SUGGESTIONS, AI_PROVIDERS, getAiSettings, validModel, type AiProvider } from '@/features/settings/aiApi';
 import type { Effort, ModelChoice } from '../api';
 import { EFFORTS } from '../api';
 
@@ -18,7 +18,7 @@ export function readStoredModel(): ModelChoice | null {
       typeof parsed.model === 'string' &&
       parsed.model.trim().length > 0
     ) {
-      return { provider: parsed.provider, model: parsed.model };
+      return { provider: parsed.provider, model: validModel(parsed.provider, parsed.model) };
     }
     return null;
   } catch {
@@ -48,9 +48,9 @@ export function useTutorModel() {
         if (!alive) return;
         setConfigured(data.configured);
         setSelected((prev) => {
-          if (prev && data.configured.includes(prev.provider)) return prev;
+          if (prev && data.configured.includes(prev.provider)) return { ...prev, model: validModel(prev.provider, prev.model) };
           if (data.provider && data.configured.includes(data.provider)) {
-            return { provider: data.provider, model: data.model ?? AI_MODEL_SUGGESTIONS[data.provider][0] ?? '' };
+            return { provider: data.provider, model: validModel(data.provider, data.model) };
           }
           const first = data.configured[0];
           return first ? { provider: first, model: AI_MODEL_SUGGESTIONS[first][0] ?? '' } : null;

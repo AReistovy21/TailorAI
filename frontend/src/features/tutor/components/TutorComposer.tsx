@@ -1,6 +1,6 @@
-import { useCallback, useId, type FormEvent, type KeyboardEvent } from 'react';
+import { useCallback, type FormEvent, type KeyboardEvent } from 'react';
 import { Mic, MicOff, Send, Square } from 'lucide-react';
-import { AI_MODEL_SUGGESTIONS, type AiProvider } from '@/features/settings/aiApi';
+import { AI_MODEL_SUGGESTIONS, modelLabel, validModel, type AiProvider } from '@/features/settings/aiApi';
 import { useT } from '@/lib/i18n';
 import type { ModelChoice } from '../api';
 import { useVoiceDictation } from '../hooks/useVoiceDictation';
@@ -36,7 +36,6 @@ export function TutorComposer({
   totalTokens,
 }: TutorComposerProps) {
   const t = useT();
-  const datalistId = useId();
 
   const handleFinalTranscript = useCallback(
     (chunk: string) => {
@@ -72,7 +71,7 @@ export function TutorComposer({
   };
 
   const activeProvider = selectedModel?.provider ?? configuredProviders[0] ?? 'anthropic';
-  const suggestions = AI_MODEL_SUGGESTIONS[activeProvider] ?? [];
+  const suggestions = AI_MODEL_SUGGESTIONS[activeProvider];
 
   return (
     <form
@@ -169,7 +168,7 @@ export function TutorComposer({
               value={selectedModel.provider}
               onChange={(e) => {
                 const nextProvider = e.target.value as AiProvider;
-                const nextDefaultModel = AI_MODEL_SUGGESTIONS[nextProvider]?.[0] ?? '';
+                const nextDefaultModel = validModel(nextProvider, selectedModel.model);
                 onModelChange({ provider: nextProvider, model: nextDefaultModel });
               }}
               className="rounded-full border border-border bg-surface px-2.5 py-1 text-[11.5px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -184,22 +183,18 @@ export function TutorComposer({
             <label htmlFor="tutor-model-name" className="sr-only">
               {t.tutor.modelNameLabel}
             </label>
-            <input
+            <select
               id="tutor-model-name"
-              type="text"
-              list={datalistId}
-              autoComplete="off"
-              spellCheck={false}
-              value={selectedModel.model}
+              value={validModel(selectedModel.provider, selectedModel.model)}
               onChange={(e) => onModelChange({ ...selectedModel, model: e.target.value })}
-              placeholder={t.tutor.modelNamePlaceholder}
-              className="w-44 rounded-full border border-border bg-surface px-2.5 py-1 font-mono text-[11.5px] text-ink placeholder:font-sans placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            <datalist id={datalistId}>
-              {suggestions.map((s) => (
-                <option key={s} value={s} />
+              className="max-w-44 rounded-full border border-border bg-surface px-2.5 py-1 text-[11.5px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {suggestions.map((m) => (
+                <option key={m} value={m} className="bg-surface text-ink">
+                  {modelLabel(m)}
+                </option>
               ))}
-            </datalist>
+            </select>
           </div>
         ) : null}
       </div>
