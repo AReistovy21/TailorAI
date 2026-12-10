@@ -129,7 +129,8 @@ async def _attempts(call: Callable[[], Any]) -> str | None:
         try:
             async with asyncio.timeout(STEP_TIMEOUT_S):
                 text: str = await call()
-        except AgyToolBlockedError:
+        except AgyToolBlockedError as blocked:
+            log.warning("agy blocked: %s", blocked)  # step names only
             raise JobFailure(
                 "agy_tool_blocked", "The agy CLI tried a blocked tool"
             ) from None

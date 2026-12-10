@@ -99,4 +99,8 @@ def check_event(event: dict[str, Any]) -> None:
             return
         is_quiet = step.get("step_type") in QUIET_STEPS and "tool_name" not in step
         if not is_quiet and step.get("tool_name") not in ALLOWED_STEPS:
-            raise AgyToolBlockedError("agy tried a tool that is not allowed")
+            # names only (never parameters), so a false positive can be found
+            raise AgyToolBlockedError(
+                "agy tried a tool that is not allowed: "
+                f"type={step.get('step_type')} tool={step.get('tool_name')}"
+            )
