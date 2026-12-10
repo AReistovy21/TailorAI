@@ -1846,6 +1846,7 @@ export interface TranslationDictionary {
       exam_not_found: string;
       exam_already_submitted: string;
       exam_generation_failed: string;
+      suggestion_failed: string;
       exam_grading_failed: string;
       no_notes: string;
       node_not_found: string;
@@ -2487,7 +2488,7 @@ export interface TranslationDictionary {
       action: string; title: string; emailLabel: string; permLabel: string; permR: string; permW: string; permRW: string;
       invite: string; invited: string; pending: string; revoke: string; listLabel: string; noShares: string;
       emailInvalid: string; loadError: string; inviteError: string; revokeError: string; close: string;
-      addedBy: string; modified: string; by: string; sharedWithMe: string; sharedLoadError: string;
+      addedBy: string; on: string; modified: string; by: string; sharedWithMe: string; sharedLoadError: string;
       sharedEmptyTitle: string; sharedEmptyBody: string; sharedListLabel: string; owner: string;
       backToFiles: string; backToShared: string; readOnly: string; mdOnly: string; save: string;
     };
@@ -4596,6 +4597,7 @@ export const it: TranslationDictionary = {
       exam_not_found: 'Esame non trovato.',
       exam_already_submitted: 'Questo esame è già stato consegnato.',
       exam_generation_failed: 'Impossibile generare l’esame. Riprova.',
+      suggestion_failed: 'Il modello AI non ha restituito tag utilizzabili. Riprova o cambia modello nelle impostazioni AI.',
       exam_grading_failed: 'Impossibile valutare le risposte. Riprova.',
       no_notes: 'Crea almeno una nota prima di costruire il grafo.',
       node_not_found: 'Proposizione non trovata.',
@@ -5244,7 +5246,7 @@ export const it: TranslationDictionary = {
       invite: 'Invita', invited: 'Invito inviato', pending: 'Invito in attesa', revoke: 'Revoca', listLabel: 'Condivisioni', noShares: 'Non condiviso con nessuno.',
       emailInvalid: 'Inserisci un indirizzo email valido.', loadError: 'Impossibile leggere le condivisioni.', inviteError: 'Impossibile inviare l\'invito.',
       revokeError: 'Impossibile revocare la condivisione.', close: 'Chiudi',
-      addedBy: 'Aggiunto da', modified: 'Modificato il', by: 'da', sharedWithMe: 'Condivisi con me', sharedLoadError: 'Impossibile leggere i file condivisi.',
+      addedBy: 'Aggiunto da', on: 'il', modified: 'Modificato il', by: 'da', sharedWithMe: 'Condivisi con me', sharedLoadError: 'Impossibile leggere i file condivisi.',
       sharedEmptyTitle: 'Nessun file condiviso', sharedEmptyBody: 'Qui compaiono i file che altri condividono con te.', sharedListLabel: 'File condivisi con me', owner: 'Di',
       backToFiles: 'Torna ai file', backToShared: 'Torna ai condivisi', readOnly: 'Sola lettura.', mdOnly: 'Per ora si possono aprire solo i documenti Markdown condivisi.', save: 'Salva',
     },

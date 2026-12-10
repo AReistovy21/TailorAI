@@ -471,7 +471,7 @@ export function FilesPage() {
                           {entry.size !== null ? ` · ${formatSize(entry.size)}` : ''}
                         </span>
                       </span>
-                      <AuthorLine createdBy={entry.createdBy} modifiedBy={entry.modifiedBy} updatedAt={entry.updatedAt} />
+                      <AuthorLine createdBy={entry.createdBy} createdAt={entry.createdAt} />
                     </span>
                   </button>
                   <TagChips tags={entry.tags} />
