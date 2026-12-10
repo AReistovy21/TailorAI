@@ -1827,6 +1827,7 @@ export interface TranslationDictionary {
       file_too_large: string;
       file_not_pdf: string;
       ocr_unavailable: string;
+      ocr_not_configured: string;
       chat_not_found: string;
       ai_not_configured: string;
       web_not_available: string;
@@ -2558,6 +2559,9 @@ export interface TranslationDictionary {
     aiNotConfiguredPrefix: string;
     aiNotConfiguredLink: string;
     buildError: string;
+    ocrButton: string;
+    ocrRunning: string;
+    ocrError: string;
     logsHeading: string;
     graphAriaLabel: string;
     fitView: string;
@@ -4585,6 +4589,7 @@ export const it: TranslationDictionary = {
       file_not_pdf: 'Il file non è un PDF valido.',
       ocr_unavailable:
         'Questo file è un’immagine o un PDF scansionato senza testo selezionabile e il servizio OCR non è attivo sul server.',
+      ocr_not_configured: 'Nessun modello OCR scelto: sceglilo nelle impostazioni AI.',
       chat_not_found: 'Chat non trovata.',
       ai_not_configured:
         'Configura un provider, un modello e una chiave API nelle Impostazioni AI prima di usare la Chat.',
@@ -4607,7 +4612,7 @@ export const it: TranslationDictionary = {
       exam_generation_failed: 'Impossibile generare l’esame. Riprova.',
       suggestion_failed: 'Il modello AI non ha restituito tag utilizzabili. Riprova o cambia modello nelle impostazioni AI.',
       exam_grading_failed: 'Impossibile valutare le risposte. Riprova.',
-      no_notes: 'Nessun file selezionato contiene testo leggibile (i PDF scansionati, solo immagini, non sono supportati).',
+      no_notes: 'Nessun file selezionato contiene testo leggibile (i PDF scansionati vanno letti con l’OCR: scegli il modello nelle impostazioni AI).',
       node_not_found: 'Proposizione non trovata.',
     },
   },
@@ -5337,6 +5342,9 @@ export const it: TranslationDictionary = {
     aiNotConfiguredPrefix: 'Il provider AI non è ancora configurato.',
     aiNotConfiguredLink: 'Vai alle impostazioni AI',
     buildError: 'Impossibile avviare la costruzione del grafo.',
+    ocrButton: 'Leggi i PDF con l’OCR',
+    ocrRunning: 'Lettura dei PDF con l’OCR…',
+    ocrError: 'Impossibile leggere i PDF con l’OCR.',
     logsHeading: 'Log di avanzamento',
     graphAriaLabel: 'Grafo di proposizioni e catene logiche',
     fitView: 'Adatta',

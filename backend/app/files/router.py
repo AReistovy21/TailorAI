@@ -9,10 +9,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth.guard import current_user, require_login
 from app.core.errors import UnprocessableError
+from app.core.jobs.models import Job
+from app.core.jobs.runner import JobRunner
+from app.core.jobs.schemas import JobRead
 from app.core.schemas import ApiModel, PageQuery, parse, parse_query, parse_uuid
 from app.core.sessions import SessionData
 from app.db.core import get_core_session
-from app.files import notify, service, sharing, vault
+from app.files import notify, ocr_job, service, sharing, vault
 from app.files.models import FileEntry
 from app.files.schemas import (
     ContentBody,
@@ -22,6 +25,7 @@ from app.files.schemas import (
     FolderCreate,
     ListQuery,
     MoveBody,
+    OcrBody,
     RenameBody,
     ShareCreate,
     SharedEntryRead,
@@ -229,6 +233,35 @@ async def import_vault() -> tuple[Response, int]:
             session, current_user().user_id, _data_dir(), parent_id, files, ocr
         )
     return _json(result, 201)
+
+
+@blueprint.post("/ocr")
+@require_login
+async def read_pdfs() -> tuple[Response, int]:
+    data = parse(OcrBody, request.get_json(silent=True), "body")
+    user_id = current_user().user_id
+    async with get_core_session() as session:
+        ocr = await vault.user_ocr(session, current_app.extensions["notes_ocr_factory"])
+        if ocr is None:
+            raise UnprocessableError("ocr_not_configured", "No OCR model is set up")
+        todo = await ocr_job.pdfs_to_read(session, user_id, data.ids)
+        job = Job(
+            owner_id=user_id,
+            kind=ocr_job.JOB_KIND,
+            params={"ids": [str(i) for i in todo]},
+        )
+        session.add(job)
+        await session.commit()
+        await session.refresh(job)
+    handler = ocr_job.make_handler(
+        current_app.extensions["core_sessionmaker"], ocr, user_id, _data_dir(), todo
+    )
+    runner: JobRunner = current_app.extensions["jobs_runner"]
+    runner.submit(handler, job.id, job.machine_id)
+    return Response(
+        JobRead.model_validate(job).model_dump_json(by_alias=True),
+        mimetype="application/json",
+    ), 202
 
 
 @blueprint.get("/<entry_id>")

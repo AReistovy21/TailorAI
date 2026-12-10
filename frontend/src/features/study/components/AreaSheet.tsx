@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { ErrorLine, Notice } from '@/components/ui/page-kit';
@@ -20,10 +21,12 @@ export function AreaSheet({ area, onClose, onChanged }: { area: Area; onClose: (
   const t = useT();
   const navigate = useNavigate();
   const [program, setProgram] = useState<Program | null>(null);
+  const [listOpen, setListOpen] = useState<boolean | null>(null); // null: open only when the list is short
   const [history, setHistory] = useState<StudySession[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [toggleError, setToggleError] = useState(false);
   const [pending, setPending] = useState(false);
+  const checklistOpen = listOpen ?? (program?.items.length ?? 0) <= 8;
   const [reload, setReload] = useState(0);
   const [sources, setSources] = useState<SourceItem[]>([]);
   const [areaExams, setAreaExams] = useState<Exam[]>([]);
@@ -167,7 +170,18 @@ export function AreaSheet({ area, onClose, onChanged }: { area: Area; onClose: (
         </div>
 
         <section aria-labelledby="area-checklist" className="space-y-2">
-          <h3 id="area-checklist" className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t.study.checklist}</h3>
+          <h3 id="area-checklist" className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <button
+              type="button"
+              aria-expanded={checklistOpen}
+              aria-controls="area-checklist-list"
+              onClick={() => setListOpen(!checklistOpen)}
+              className="flex w-full items-center justify-between rounded-lg px-1 py-0.5 uppercase tracking-wide hover:bg-accent/50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring"
+            >
+              {t.study.checklist}
+              <ChevronDown className={cn('size-4 transition-transform motion-reduce:transition-none', checklistOpen ? 'rotate-180' : '')} aria-hidden="true" />
+            </button>
+          </h3>
           {error ? (
             <ErrorLine message={error} retryLabel={t.common.retry} onRetry={() => setReload((n) => n + 1)} />
           ) : program === null ? (
@@ -177,7 +191,7 @@ export function AreaSheet({ area, onClose, onChanged }: { area: Area; onClose: (
               {program.needsExtraction ? <Notice role="status">{t.study.needsExtraction}</Notice> : null}
               {toggleError ? <Notice>{t.study.toggleError}</Notice> : null}
               {program.items.length === 0 && !program.needsExtraction ? <p className="text-xs text-muted-foreground">{t.study.checklistEmpty}</p> : null}
-              <ul className="flex flex-col">
+              <ul id="area-checklist-list" className={cn('flex-col', checklistOpen ? 'flex' : 'hidden')}>
                 {program.items.map((item) => (
                   <li key={item.index}>
                     <label className="flex cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-accent/50 has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-ring">

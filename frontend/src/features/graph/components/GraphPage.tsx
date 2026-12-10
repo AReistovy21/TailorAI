@@ -6,7 +6,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { cancelJob } from '@/features/jobs/api';
 import { useJobStream } from '@/features/jobs/hooks/useJobStream';
 import { FileTree } from '@/components/ui/FileTree';
-import { listSourceFiles } from '@/features/files/api';
+import { listSourceFiles, ocrPdfs } from '@/features/files/api';
 import { TagBar } from '@/features/files/components/TagBar';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, useT } from '@/lib/i18n';
@@ -37,6 +37,8 @@ export function GraphPage() {
   const [buildError, setBuildError] = useState<string | null>(null);
   const [aiNotConfigured, setAiNotConfigured] = useState(false);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
+  const [jobKind, setJobKind] = useState<'build' | 'ocr'>('build');
+  const [noText, setNoText] = useState(false);
   const stream = useJobStream(activeJobId);
   const [isCancelling, setIsCancelling] = useState(false);
 
@@ -52,8 +54,11 @@ export function GraphPage() {
 
   const refreshGraph = graphQuery.refresh;
   useEffect(() => {
-    if (stream.isComplete && activeJobId) void refreshGraph();
-  }, [stream.isComplete, activeJobId, refreshGraph]);
+    if (!stream.isComplete || !activeJobId) return;
+    if (jobKind === 'ocr') void handleBuild();
+    else void refreshGraph();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per finished job
+  }, [stream.isComplete, activeJobId]);
 
   // ?demo=1 shows generated data (about 150 nodes) to judge the look; nothing is saved
   const [params] = useSearchParams();
@@ -70,7 +75,16 @@ export function GraphPage() {
     return allChains.filter((c) => ids.has(c.conclusionId) && c.premiseIds.every((p) => ids.has(p)));
   }, [allChains, nodes, activeTag]);
   const labels = useMemo(() => new Map(nodes.map((n) => [n.id, n.text])), [nodes]);
-  const notes = notesQuery.data ?? [];
+  const notes = useMemo(() => notesQuery.data ?? [], [notesQuery.data]);
+  // The PDFs the graph would read (the picked ones, folders expanded; all when none is picked), at most 10.
+  const ocrTargets = useMemo(() => {
+    const folders = notes.filter((n) => n.isFolder && selectedNoteIds.includes(n.id)).map((n) => `${n.title}/`);
+    return notes
+      .filter((n) => !n.isFolder && n.title.toLowerCase().endsWith('.pdf'))
+      .filter((n) => selectedNoteIds.length === 0 || selectedNoteIds.includes(n.id) || folders.some((f) => n.title.startsWith(f)))
+      .slice(0, 10)
+      .map((n) => n.id);
+  }, [notes, selectedNoteIds]);
 
   const unauthorized = (error: unknown) => {
     if (error instanceof ApiError && error.status === 401) {
@@ -83,14 +97,33 @@ export function GraphPage() {
   const handleBuild = async () => {
     setBuildError(null);
     setAiNotConfigured(false);
+    setNoText(false);
     setIsStartingBuild(true);
     try {
       const job = await buildGraph(selectedNoteIds.length > 0 ? selectedNoteIds : null);
+      setJobKind('build');
       setActiveJobId(job.id);
     } catch (error) {
       if (unauthorized(error)) return;
-      if (error instanceof ApiError && error.code === 'ai_not_configured') setAiNotConfigured(true);
+      if (error instanceof ApiError && error.code === 'no_notes' && ocrTargets.length > 0) setNoText(true);
+      else if (error instanceof ApiError && error.code === 'ai_not_configured') setAiNotConfigured(true);
       else setBuildError(mapDomainErrorMessage(error, t, t.graph.buildError));
+    } finally {
+      setIsStartingBuild(false);
+    }
+  };
+
+  const handleOcr = async () => {
+    setBuildError(null);
+    setNoText(false);
+    setIsStartingBuild(true);
+    try {
+      const job = await ocrPdfs(ocrTargets);
+      setJobKind('ocr');
+      setActiveJobId(job.id);
+    } catch (error) {
+      if (unauthorized(error)) return;
+      setBuildError(mapDomainErrorMessage(error, t, t.graph.ocrError));
     } finally {
       setIsStartingBuild(false);
     }
@@ -199,7 +232,7 @@ export function GraphPage() {
           className="flex h-7 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
         >
           {busy ? <Loader2 className="size-3 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
-          {busy ? t.graph.buildingButton : t.graph.buildButton}
+          {busy ? (isJobRunning && jobKind === 'ocr' ? t.graph.ocrRunning : t.graph.buildingButton) : t.graph.buildButton}
         </button>
       </div>
 
@@ -247,6 +280,18 @@ export function GraphPage() {
           <Link to="/settings" className="font-medium underline underline-offset-2">
             {t.graph.aiNotConfiguredLink}
           </Link>
+        </div>
+      ) : null}
+      {noText ? (
+        <div role="alert" className={`${CHROME} flex w-72 flex-col items-start gap-2 p-3 text-xs text-foreground`}>
+          <span>{t.errors.codes.no_notes}</span>
+          <button
+            type="button"
+            onClick={() => void handleOcr()}
+            className="rounded-lg bg-primary px-3 py-1.5 font-medium text-primary-foreground hover:opacity-90"
+          >
+            {t.graph.ocrButton}
+          </button>
         </div>
       ) : null}
       {jobCancelled && !buildError ? (

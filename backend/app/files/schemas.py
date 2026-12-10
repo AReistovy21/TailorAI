@@ -41,6 +41,10 @@ class FileRead(ApiModel):
     modified_by: UserRef | None = None
 
 
+class OcrBody(ApiModel):
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=10)
+
+
 class VisibilityBody(ApiModel):
     hidden: bool
 

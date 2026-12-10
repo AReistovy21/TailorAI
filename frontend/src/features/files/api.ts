@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { jobReadSchema, type JobRead } from '@/features/jobs/api';
 import { apiFetch, apiRequest, apiRequestVoid, parseErrorResponse } from '@/lib/http';
 
 export const fileKindSchema = z.enum(['folder', 'md', 'pdf', 'image']);
@@ -83,6 +84,10 @@ export async function listNoteFiles(): Promise<{ items: { id: string; title: str
   const lists = await Promise.all((['md', 'pdf'] as const).map(listAllOfKind));
   const items = byTitle(lists.flat().map((f) => ({ id: f.id, title: f.relPath })));
   return { items, total: items.length };
+}
+
+export function ocrPdfs(ids: string[]): Promise<JobRead> {
+  return apiRequest(`${BASE}/ocr`, jobReadSchema, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ ids }) });
 }
 
 export function getFile(id: string): Promise<FileRead> {

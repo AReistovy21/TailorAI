@@ -1916,6 +1916,7 @@ export const en: TranslationDictionary = {
       file_not_pdf: 'The file is not a valid PDF.',
       ocr_unavailable:
         'This file is an image or scanned PDF without selectable text, and OCR is not enabled on the server.',
+      ocr_not_configured: 'No OCR model chosen: pick one in the AI settings.',
       chat_not_found: 'Chat not found.',
       ai_not_configured:
         'Choose a provider, a model, and save its API key in AI Settings before using Chat.',
@@ -1938,7 +1939,7 @@ export const en: TranslationDictionary = {
       exam_generation_failed: 'Unable to generate the exam. Please try again.',
       suggestion_failed: 'The AI model did not return usable tags. Try again or change model in the AI settings.',
       exam_grading_failed: 'Unable to grade the answers. Please try again.',
-      no_notes: 'None of the selected files has readable text (scanned, image-only PDFs are not supported).',
+      no_notes: 'None of the selected files has readable text (scanned PDFs can be read with OCR: pick the model in the AI settings).',
       node_not_found: 'Proposition not found.',
     },
   },
@@ -2668,6 +2669,9 @@ export const en: TranslationDictionary = {
     aiNotConfiguredPrefix: 'AI provider is not configured yet.',
     aiNotConfiguredLink: 'Go to AI Settings',
     buildError: 'Unable to start graph build.',
+    ocrButton: 'Read the PDFs with OCR',
+    ocrRunning: 'Reading the PDFs with OCR…',
+    ocrError: 'Unable to read the PDFs with OCR.',
     logsHeading: 'Progress logs',
     graphAriaLabel: 'Propositions and logical chains graph',
     fitView: 'Fit',
