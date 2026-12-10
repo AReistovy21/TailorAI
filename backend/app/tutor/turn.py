@@ -175,6 +175,8 @@ async def run_turn(
             {"code": "too_many_steps", "message": "The tutor needed too many steps"},
         )
     except (PromptTooLongError, AgyToolBlockedError) as error:
+        if isinstance(error, AgyToolBlockedError):
+            log.warning("agy blocked: %s", error)  # step names only
         yield "error", {"code": error.code, "message": str(error)}
     except Exception as error:  # noqa: BLE001 - the stream must end with an error event
         log.warning(
