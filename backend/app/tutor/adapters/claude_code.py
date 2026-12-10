@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core import claude_cli
-from app.tutor.model import TextDelta, ToolCall, Usage, check_model_id
+from app.tutor.model import TextDelta, ToolCall, Usage, WebActivity, check_model_id
 
 MARK = "TOOL_CALL"
 WEB_TOOLS = "WebSearch,WebFetch"
@@ -72,6 +72,37 @@ def _delta(line: str) -> str | None:
     return None
 
 
+def web_activity(line: str, seen: set[str]) -> list[WebActivity]:
+    """The WebSearch and WebFetch calls of one `assistant` event (each id once)."""
+    if '"tool_use"' not in line:
+        return []
+    try:
+        event = json.loads(line)
+    except ValueError:
+        return []
+    blocks = (
+        (event.get("message") or {}).get("content")
+        if event.get("type") == "assistant"
+        else None
+    )
+    out: list[WebActivity] = []
+    for block in blocks if isinstance(blocks, list) else []:
+        if not isinstance(block, dict) or block.get("type") != "tool_use":
+            continue
+        args: dict[str, Any] = block.get("input") or {}
+        if not isinstance(args, dict):
+            continue
+        key = str(block.get("id", ""))
+        if key in seen:
+            continue
+        seen.add(key)
+        if block.get("name") == "WebSearch" and isinstance(args.get("query"), str):
+            out.append(WebActivity("search", args["query"][:500]))
+        elif block.get("name") == "WebFetch" and isinstance(args.get("url"), str):
+            out.append(WebActivity("open", args["url"][:500]))
+    return out
+
+
 def _usage(line: str) -> Usage | None:
     """The token counts of the final `result` event, when the CLI reports them."""
     if '"result"' not in line:
@@ -127,17 +158,20 @@ class ClaudeCodeModel:
         effort: str | None = None,
         home: Path | None = None,
         web: bool = False,
+        timeout_s: float | None = None,
     ) -> None:
         self._model, self._command = check_model_id(model), command
         self._effort, self._home, self._web = effort, home, web
+        self._timeout = timeout_s or claude_cli.TIMEOUT_S
 
     async def stream(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
-    ) -> AsyncIterator[TextDelta | ToolCall | Usage]:
+    ) -> AsyncIterator[TextDelta | ToolCall | Usage | WebActivity]:
         if tools:
             system += "\n\n" + TOOL_RULES + json.dumps(tools)
         gate = _LineGate()
         used: Usage | None = None
+        seen: set[str] = set()
         with (
             tempfile.TemporaryDirectory() as empty,
             tempfile.TemporaryDirectory() as aside,
@@ -158,9 +192,17 @@ class ClaudeCodeModel:
                 str(prompt_file),
             ]
             async for line in claude_cli.run(
-                args, render(messages, tools), Path(empty), self._command, self._home
+                args,
+                render(messages, tools),
+                Path(empty),
+                self._command,
+                self._home,
+                self._timeout,
             ):
                 used = _usage(line) or used
+                if self._web:
+                    for activity in web_activity(line, seen):
+                        yield activity
                 piece = _delta(line)
                 if not piece:
                     continue

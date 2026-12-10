@@ -92,6 +92,7 @@ async def run(
     cwd: Path,
     command: Sequence[str] | None = None,
     home: Path | None = None,
+    timeout_s: float = TIMEOUT_S,
 ) -> AsyncGenerator[str]:
     """Stdout lines of one CLI call; the process dies on timeout, cancel or close."""
     argv = [*(command or _command()), *args]
@@ -115,7 +116,7 @@ async def run(
         proc.stdin.write(stdin.encode())
         await proc.stdin.drain()
         proc.stdin.close()
-        async with asyncio.timeout(TIMEOUT_S):
+        async with asyncio.timeout(timeout_s):
             total = 0
             async for raw in proc.stdout:
                 total += len(raw)

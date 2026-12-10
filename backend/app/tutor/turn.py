@@ -12,7 +12,7 @@ from app.core.agy_web import AgyToolBlockedError
 from app.db.core import get_core_session
 from app.tutor import service
 from app.tutor.adapters.agy_gemini import PromptTooLongError
-from app.tutor.model import ChatModel, TextDelta, ToolCall, Usage
+from app.tutor.model import ChatModel, TextDelta, ToolCall, Usage, WebActivity
 from app.tutor.schemas import ChatMode
 from app.tutor.tools import (
     ASK,
@@ -78,6 +78,8 @@ async def run_turn(
                 elif isinstance(piece, Usage):
                     used[0] += piece.input_tokens
                     used[1] += piece.output_tokens
+                elif isinstance(piece, WebActivity):
+                    continue  # only a research job shows it
                 else:
                     calls.append(piece)
             tool_calls = [{"id": c.id, "name": c.name, "args": c.args} for c in calls]

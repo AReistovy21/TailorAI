@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from app.tutor.adapters.anthropic import _link
-from app.tutor.model import TextDelta, ToolCall, Usage
+from app.tutor.model import TextDelta, ToolCall, Usage, WebActivity
 
 NO_NOTES = (
     "\n\nIn questa risposta NON hai accesso agli appunti dello studente "
@@ -49,7 +49,7 @@ class GeminiModel:
 
     async def stream(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
-    ) -> AsyncIterator[TextDelta | ToolCall | Usage]:
+    ) -> AsyncIterator[TextDelta | ToolCall | Usage | WebActivity]:
         from google import genai
         from google.genai import types
 
@@ -83,11 +83,16 @@ class GeminiModel:
         n = 0
         usage = None
         sources: dict[str, str] = {}
+        queries: list[str] = []
         streamed = ""
         async for chunk in stream:
             usage = chunk.usage_metadata or usage  # the last chunk holds the totals
             if chunk.candidates and chunk.candidates[0].grounding_metadata:
-                for g in chunk.candidates[0].grounding_metadata.grounding_chunks or []:
+                meta = chunk.candidates[0].grounding_metadata
+                queries += [
+                    q for q in meta.web_search_queries or [] if q not in queries
+                ]
+                for g in meta.grounding_chunks or []:
                     uri = g.web.uri if g.web else None
                     if uri and uri.startswith(("https://", "http://")):
                         sources[uri] = (g.web.title if g.web else None) or uri
@@ -105,6 +110,11 @@ class GeminiModel:
                     yield ToolCall(
                         call.id or f"gemini-{n}", call.name or "", dict(call.args or {})
                     )
+        if self._web:  # grounding arrives with the chunks: shown at the end
+            for query in queries:
+                yield WebActivity("search", query[:500])
+            for uri, title in sources.items():
+                yield WebActivity("open", uri[:500], title)
         new = [(u, t) for u, t in sources.items() if u not in streamed]
         if new:
             yield TextDelta(
