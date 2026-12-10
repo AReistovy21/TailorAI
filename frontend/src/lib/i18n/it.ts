@@ -2005,6 +2005,16 @@ export interface TranslationDictionary {
     effortLow: string;
     effortMedium: string;
     effortHigh: string;
+    modeLabel: string;
+    modeTutor: string;
+    modeTutorHint: string;
+    modeExplain: string;
+    modeResearch: string;
+    modeSoon: string;
+    modeUnavailable: string;
+    placeholderTutor: string;
+    placeholderExplain: string;
+    placeholderResearch: string;
     newSessionTitle: string;
     newSessionHint: string;
   };
@@ -2572,7 +2582,7 @@ export const it: TranslationDictionary = {
     settings: 'Impostazioni',
     notes: 'Note',
     noteImport: 'Importa note',
-    tutor: 'Tutor',
+    tutor: 'Chat',
     exams: 'Esami',
     flashcards: 'Flashcard',
     podcast: 'Podcast',
@@ -2670,7 +2680,7 @@ export const it: TranslationDictionary = {
       keysGroup: 'Chiavi API dei modelli',
       title: 'Provider',
       description:
-        'Salva la chiave API del tuo provider e scegli il modello predefinito per il Tutor.',
+        'Salva la chiave API del tuo provider e scegli il modello predefinito per la Chat.',
       loading: 'Caricamento impostazioni AI…',
       loadError: 'Impossibile caricare le impostazioni AI.',
       providers: {
@@ -2721,14 +2731,14 @@ export const it: TranslationDictionary = {
       modelValidationError: 'Inserisci un identificativo modello valido (lettere, numeri, . : / -).',
       ocrTitle: 'Modello OCR',
       ocrDescription: 'Scegli il modello usato per leggere file scansionati e immagini.',
-      ocrSameAsTutor: 'Stesso del Tutor',
-      ocrSameAsTutorHint: 'Usa automaticamente il provider e il modello predefiniti del Tutor.',
+      ocrSameAsTutor: 'Stesso della Chat',
+      ocrSameAsTutorHint: 'Usa automaticamente il provider e il modello predefiniti della Chat.',
       ocrProviderLabel: 'Provider OCR',
       ocrModelLabel: 'Modello OCR',
       ocrSave: 'Salva modello OCR',
       ocrSaving: 'Salvataggio…',
       ocrSaved: 'Preferenza OCR salvata.',
-      ocrRequiresTutorPref: 'Configura prima un provider e un modello predefiniti per il Tutor.',
+      ocrRequiresTutorPref: 'Configura prima un provider e un modello predefiniti per la Chat.',
     },
     loadingStatus: 'Verifica dello stato del token…',
     loadErrorFallback: 'Impossibile leggere lo stato del token Hugging Face.',
@@ -4460,9 +4470,9 @@ export const it: TranslationDictionary = {
         'Questo file è un’immagine o un PDF scansionato senza testo selezionabile e il servizio OCR non è attivo sul server.',
       chat_not_found: 'Chat non trovata.',
       ai_not_configured:
-        'Configura un provider, un modello e una chiave API nelle Impostazioni AI prima di usare il Tutor.',
+        'Configura un provider, un modello e una chiave API nelle Impostazioni AI prima di usare la Chat.',
       question_not_open: 'Questa domanda non è più aperta per una risposta.',
-      too_many_steps: 'Il tutor ha raggiunto il limite massimo di passaggi per questa risposta.',
+      too_many_steps: 'La Chat ha raggiunto il limite massimo di passaggi per questa risposta.',
       model_failed: 'Il modello AI non ha risposto correttamente. Riprova.',
       exam_not_found: 'Esame non trovato.',
       exam_already_submitted: 'Questo esame è già stato consegnato.',
@@ -4567,11 +4577,11 @@ export const it: TranslationDictionary = {
     submitError: 'Impossibile completare l’importazione.',
   },
   tutor: {
-    heading: 'Tutor AI',
+    heading: 'Chat AI',
     subtitle: 'Fai domande sui tuoi appunti con risposte basate sulle tue note.',
     newChat: 'Nuova chat',
     creatingChat: 'Creazione…',
-    chatsListLabel: 'Conversazioni del Tutor',
+    chatsListLabel: 'Conversazioni della Chat',
     loadingChats: 'Caricamento conversazioni…',
     loadChatsError: 'Impossibile caricare le conversazioni.',
     emptyChats: 'Nessuna conversazione ancora.',
@@ -4581,23 +4591,23 @@ export const it: TranslationDictionary = {
     loadingChat: 'Caricamento conversazione…',
     loadChatError: 'Impossibile caricare la conversazione.',
     notFoundChat: 'Conversazione non trovata.',
-    emptyMessages: 'Scrivi un messaggio per chiedere aiuto al Tutor sui tuoi appunti.',
+    emptyMessages: 'Scrivi un messaggio per chiedere aiuto all’assistente sui tuoi appunti.',
     youLabel: 'Tu',
-    assistantLabel: 'Tutor',
+    assistantLabel: 'Chat',
     searchingNotes: 'Sto cercando nelle tue note…',
     citationsLabel: 'Fonti dalle note',
     artifactRun: 'Esegui',
     artifactStop: 'Ferma',
     artifactShowCode: 'Vedi codice',
-    artifactTitle: 'Pagina interattiva generata dal tutor',
+    artifactTitle: 'Pagina interattiva generata dalla Chat',
     artifactTooLarge: 'La pagina interattiva è troppo grande (oltre 40000 caratteri): non viene eseguita.',
-    inputLabel: 'Messaggio per il Tutor',
+    inputLabel: 'Messaggio per la Chat',
     inputPlaceholder: 'Fai una domanda sui tuoi appunti…',
     sendButton: 'Invia',
     sendingButton: 'Invio…',
-    aiNotConfiguredPrefix: 'Il Tutor AI non è ancora configurato.',
+    aiNotConfiguredPrefix: 'La Chat AI non è ancora configurato.',
     aiNotConfiguredLink: 'Vai alle Impostazioni AI',
-    streamError: 'Si è verificato un errore durante la risposta del Tutor.',
+    streamError: 'Si è verificato un errore durante la risposta della Chat.',
     searchChatsPlaceholder: 'Cerca conversazioni…',
     noMatchingChats: 'Nessuna chat trovata.',
     collapseSidebar: 'Comprimi barra laterale',
@@ -4641,6 +4651,16 @@ export const it: TranslationDictionary = {
     effortLow: 'Basso',
     effortMedium: 'Medio',
     effortHigh: 'Alto',
+    modeLabel: 'Modalità',
+    modeTutor: 'Tutor',
+    modeTutorHint: 'Te lo faccio imparare con domande',
+    modeExplain: 'Spiegazione',
+    modeResearch: 'Deep Research',
+    modeSoon: 'Presto',
+    modeUnavailable: 'Non ancora disponibile',
+    placeholderTutor: 'Scrivi un argomento da studiare…',
+    placeholderExplain: 'Chiedi una spiegazione…',
+    placeholderResearch: 'Su cosa vuoi una ricerca approfondita?',
     newSessionTitle: 'Nuova sessione',
     newSessionHint: 'Scrivi il primo messaggio qui sotto: la sessione viene creata quando lo invii.',
   },

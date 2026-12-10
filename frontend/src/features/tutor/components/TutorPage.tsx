@@ -22,6 +22,7 @@ import {
   type TutorQuestion,
 } from '../api';
 import { useTutorModel } from '../hooks/useTutorModel';
+import { useChatMode } from '../hooks/useChatMode';
 import { useTutorChats } from '../TutorChatsContext';
 import { AnsweredCard } from './AnsweredCard';
 import { TutorDock } from './TutorDock';
@@ -62,6 +63,7 @@ export function TutorPage() {
   const t = useT();
   const { refresh: refreshChats, setWaiting } = useTutorChats();
   const model = useTutorModel();
+  const chatMode = useChatMode();
 
   const [activeChat, setActiveChat] = useState<ChatDetail | null>(null);
   const [loadState, setLoadState] = useState<'idle' | 'loading' | 'ready' | 'not_found' | 'error'>('idle');
@@ -310,6 +312,8 @@ export function TutorPage() {
         configuredProviders={model.configured}
         selectedModel={model.selected}
         onModelChange={model.select}
+        mode={chatMode.mode}
+        onModeChange={chatMode.setMode}
         effort={model.effort}
         onEffortChange={model.setEffort}
         initialDraft={areaDraft}

@@ -10,6 +10,8 @@ import { Composer } from './Composer';
 import { DictationBar } from './DictationBar';
 import { EffortPill } from './EffortPill';
 import { ModelPill } from './ModelPill';
+import { ModePill } from './ModePill';
+import type { ChatMode } from '../hooks/useChatMode';
 import { QuestionCard } from './QuestionCard';
 
 /** "12.3k tokens": we know no context window, so there is no denominator. */
@@ -30,6 +32,8 @@ interface TutorDockProps {
   configuredProviders: AiProvider[];
   selectedModel: ModelChoice | null;
   onModelChange: (next: ModelChoice) => void;
+  mode: ChatMode;
+  onModeChange: (next: ChatMode) => void;
   effort: Effort | null;
   onEffortChange: (next: Effort) => void;
   /** Text put in the empty input once (study dashboard link). */
@@ -46,11 +50,18 @@ export function TutorDock({
   configuredProviders,
   selectedModel,
   onModelChange,
+  mode,
+  onModeChange,
   effort,
   onEffortChange,
   initialDraft,
 }: TutorDockProps) {
   const t = useT();
+  const placeholders: Record<ChatMode, string> = {
+    tutor: t.tutor.placeholderTutor,
+    explain: t.tutor.placeholderExplain,
+    research: t.tutor.placeholderResearch,
+  };
   const [draft, setDraft] = useState('');
   useEffect(() => {
     if (initialDraft) setDraft((cur) => cur || initialDraft);
@@ -81,7 +92,7 @@ export function TutorDock({
           {question ? (
             <QuestionCard question={question} disabled={busy} onSubmitAnswer={onSubmitAnswer} />
           ) : (
-            <Composer busy={busy} value={shown} onChange={setDraft} onSend={send} onStop={onStop} autoFocus />
+            <Composer busy={busy} value={shown} onChange={setDraft} onSend={send} onStop={onStop} placeholder={placeholders[mode]} autoFocus />
           )}
         </div>
       </div>
@@ -96,6 +107,7 @@ export function TutorDock({
           {question ? null : <DictationBar dictation={voice} disabled={busy} />}
         </div>
         <div className="flex items-center gap-1.5">
+          <ModePill mode={mode} onSelect={onModeChange} />
           <EffortPill provider={selectedModel?.provider ?? null} value={effort} onSelect={onEffortChange} />
           <ModelPill configured={configuredProviders} selected={selectedModel} onSelect={onModelChange} />
         </div>
