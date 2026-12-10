@@ -77,3 +77,21 @@ export function suggestFolder(items: SourceItem[], areaPath: string, patterns: s
   }
   return null;
 }
+
+/** Digits typed in a time field to "HH:MM" as they come: 18 -> 18, 183 -> 18:3, 830 -> 08:30, 1830 -> 18:30. */
+export function formatTimeInput(raw: string): string {
+  const d = raw.replace(/\D/g, '').slice(0, 4);
+  if (d.length <= 2) return d;
+  const split = d.length === 4 || Number(d.slice(0, 2)) <= 23 ? 2 : 1;
+  const hours = d.slice(0, split).padStart(2, '0');
+  return `${hours}:${d.slice(split)}`;
+}
+
+export const isValidTime = (v: string): boolean => /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+
+/** Adds `step` minutes (negative allowed) to an "HH:MM"; an empty or invalid value starts at 09:00. Wraps around midnight. */
+export function shiftTime(v: string, step: number): string {
+  const [h, m] = isValidTime(v) ? v.split(':').map(Number) : [9, 0];
+  const total = (((h! * 60 + m! + step) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}

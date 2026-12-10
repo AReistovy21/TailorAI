@@ -2,16 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { ErrorLine, Notice } from '@/components/ui/page-kit';
-import { listSourceFiles } from '@/features/files/api';
+import { listNoteFiles, listSourceFiles, uploadPdf } from '@/features/files/api';
 import { createExam, examCreateInputSchema, listExams, type Exam } from '@/features/exams/api';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { timeAgo } from '@/features/tutor/time-ago';
-import { getProgram, listSessions, logSession, setProgramItem, type Area, type Program, type StudySession } from '../api';
+import { extractProgram, getProgram, listSessions, setAreaProgram, logSession, setProgramItem, type Area, type Program, type StudySession } from '../api';
 import { AreaStats } from '@/features/stats/components/AreaStats';
 import { studyError } from '../errors';
 import { EXAM_TYPES, examTypeKinds, examTypeNeedsMould, percentLabel, type ExamType, type SourceItem } from '../lib';
+import { PickerDialog } from './PickerDialog';
 import { SourcePicker } from './SourcePicker';
 
 /** Side panel of one area: checklist with optimistic ticks, quick actions, its own history. */
@@ -33,6 +34,10 @@ export function AreaSheet({ area, onClose, onChanged }: { area: Area; onClose: (
   const [genError, setGenError] = useState<string | null>(null);
   const [aiMissing, setAiMissing] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [pickingProgram, setPickingProgram] = useState(false);
+  const [settingProgram, setSettingProgram] = useState(false);
+  const [programError, setProgramError] = useState<string | null>(null);
+  const uploadRef = useRef<HTMLInputElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => titleRef.current?.focus(), []);
@@ -92,6 +97,22 @@ export function AreaSheet({ area, onClose, onChanged }: { area: Area; onClose: (
     }
   };
 
+  /** Sets the programme file (chosen or uploaded) and builds the checklist from it. */
+  const applyProgramFile = async (getId: () => Promise<string>) => {
+    setPickingProgram(false);
+    setProgramError(null);
+    setSettingProgram(true);
+    try {
+      await setAreaProgram(area.folderId, await getId());
+      setProgram(await extractProgram(area.folderId));
+      onChanged();
+    } catch (e) {
+      setProgramError(studyError(e, t, t.study.actionError));
+    } finally {
+      setSettingProgram(false);
+    }
+  };
+
   const toggle = async (index: number, done: boolean) => {
     if (!program || pending) return;
     const before = program;
@@ -121,6 +142,7 @@ export function AreaSheet({ area, onClose, onChanged }: { area: Area; onClose: (
   const percent = total === 0 ? null : Math.round((done / total) * 100);
 
   return (
+    <>
     <div className="fixed inset-0 z-50 flex justify-end bg-background/70" onClick={onClose}>
       <aside
         role="dialog"
@@ -167,6 +189,18 @@ export function AreaSheet({ area, onClose, onChanged }: { area: Area; onClose: (
               </ul>
             </>
           )}
+        </section>
+
+        <section aria-label={t.study.programFile} className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" disabled={settingProgram} onClick={() => setPickingProgram(true)}>{t.study.chooseProgramFile}</Button>
+          <Button size="sm" variant="outline" disabled={settingProgram} onClick={() => uploadRef.current?.click()}>{t.study.uploadProgramFile}</Button>
+          <input ref={uploadRef} type="file" accept="application/pdf,.pdf" hidden aria-label={t.study.uploadProgramFile} onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void applyProgramFile(async () => (await uploadPdf(area.folderId, file)).id);
+          }} />
+          {settingProgram ? <Notice role="status">{t.study.extracting}</Notice> : null}
+          {programError ? <Notice>{programError}</Notice> : null}
         </section>
 
         <AreaStats areaFolderId={area.folderId} />
@@ -228,5 +262,16 @@ export function AreaSheet({ area, onClose, onChanged }: { area: Area; onClose: (
         </section>
       </aside>
     </div>
+      {pickingProgram ? (
+        <PickerDialog
+          tree
+          title={t.study.pickProgramTitle}
+          emptyText={t.study.pickProgramEmpty}
+          load={async () => (await listNoteFiles()).items.map((f) => ({ id: f.id, label: f.title }))}
+          onClose={() => setPickingProgram(false)}
+          onPick={(id) => void applyProgramFile(async () => id)}
+        />
+      ) : null}
+    </>
   );
 }

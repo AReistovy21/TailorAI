@@ -2305,6 +2305,9 @@ export interface TranslationDictionary {
     pickFolderTitle: string;
     pickFolderEmpty: string;
     pickProgramTitle: string;
+    programFile: string;
+    chooseProgramFile: string;
+    uploadProgramFile: string;
     pickProgramEmpty: string;
     pickLoading: string;
     noAreasTitle: string;
@@ -2352,6 +2355,11 @@ export interface TranslationDictionary {
     eventTitle: string;
     eventDate: string;
     eventTime: string;
+    eventTimePicker: string;
+    eventHour: string;
+    eventMinute: string;
+    eventTimeDone: string;
+    eventTimeInvalid: string;
     eventArea: string;
     eventNoArea: string;
     eventNote: string;
@@ -4599,7 +4607,7 @@ export const it: TranslationDictionary = {
       exam_generation_failed: 'Impossibile generare l’esame. Riprova.',
       suggestion_failed: 'Il modello AI non ha restituito tag utilizzabili. Riprova o cambia modello nelle impostazioni AI.',
       exam_grading_failed: 'Impossibile valutare le risposte. Riprova.',
-      no_notes: 'Crea almeno una nota prima di costruire il grafo.',
+      no_notes: 'Nessun file selezionato contiene testo leggibile (i PDF scansionati, solo immagini, non sono supportati).',
       node_not_found: 'Proposizione non trovata.',
     },
   },
@@ -5057,6 +5065,9 @@ export const it: TranslationDictionary = {
     pickFolderTitle: 'Scegli la cartella dell’area',
     pickFolderEmpty: 'Nessuna cartella disponibile.',
     pickProgramTitle: 'Scegli il file del programma',
+    programFile: 'Programma',
+    chooseProgramFile: 'Scegli il file del programma',
+    uploadProgramFile: 'Carica un PDF',
     pickProgramEmpty: 'Nessun file md o pdf.',
     pickLoading: 'Caricamento…',
     noAreasTitle: 'Nessuna area',
@@ -5104,6 +5115,11 @@ export const it: TranslationDictionary = {
     eventTitle: 'Titolo',
     eventDate: 'Data',
     eventTime: 'Ora (facoltativa)',
+    eventTimePicker: 'Selettore ora',
+    eventHour: 'Ore',
+    eventMinute: 'Minuti',
+    eventTimeDone: 'Fatto',
+    eventTimeInvalid: 'Ora non valida: usa il formato HH:MM (00:00–23:59).',
     eventArea: 'Area',
     eventNoArea: 'Nessuna area',
     eventNote: 'Nota',

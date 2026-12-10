@@ -1,20 +1,18 @@
 import { useState } from 'react';
-import { File as FileIcon, Folder } from 'lucide-react';
+import { FileTree } from '@/components/ui/FileTree';
 import { useT } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
 import { filterSources, suggestFolder, type SourceItem } from '../lib';
 
 const MAX = 10;
 
-/** `listOnly`: no search box and no suggestion; a folder row filters the list to its files (back with "All folders"). */
-/** Multi-select over files and folders, scoped to the area folder unless "Mostra tutto" is on. */
+/** Multi-select tree over files and folders, scoped to the area folder unless "Mostra tutto" is on. `listOnly`: no search box and no suggestion. */
 export function SourcePicker({ legend, items, areaPath, patterns, selected, onChange, disabled, listOnly = false }: { listOnly?: boolean; legend: string; items: SourceItem[]; areaPath: string; patterns: string[]; selected: string[]; onChange: (ids: string[]) => void; disabled: boolean }) {
   const t = useT();
   const [showAll, setShowAll] = useState(false);
   const [query, setQuery] = useState('');
-  const [folder, setFolder] = useState<SourceItem | null>(null);
   const scoped = filterSources(items, areaPath, showAll, listOnly ? '' : query);
-  const visible = folder ? scoped.filter((i) => i.title.startsWith(`${folder.title}/`)) : scoped;
+  const strip = !showAll && areaPath ? areaPath.length + 1 : 0; // inside the area the paths start below it
+  const visible = scoped.filter((i) => i.title.length > strip).map((i) => ({ ...i, title: i.title.slice(strip) }));
   const hint = listOnly ? null : suggestFolder(items, areaPath, patterns);
   const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : selected.length >= MAX ? selected : [...selected, id]);
 
@@ -33,39 +31,9 @@ export function SourcePicker({ legend, items, areaPath, patterns, selected, onCh
           {t.study.showAll}
         </label>
       </div>
-      {folder ? (
-        <div className="flex items-center gap-2 text-xs">
-          <button type="button" onClick={() => setFolder(null)} className="rounded-full border px-3 py-1 hover:bg-accent focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring">
-            {t.study.allFolders}
-          </button>
-          <label className="flex min-w-0 cursor-pointer items-center gap-2">
-            <input type="checkbox" checked={selected.includes(folder.id)} disabled={disabled || (!selected.includes(folder.id) && selected.length >= MAX)} onChange={() => toggle(folder.id)} className="size-3.5 accent-[var(--primary)]" />
-            <Folder aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="truncate">{folder.title}</span>
-          </label>
-        </div>
-      ) : null}
-      <ul className="max-h-40 overflow-y-auto rounded-lg border">
-        {visible.length === 0 ? <li className="px-2 py-1.5 text-xs text-muted-foreground">{t.study.sourcesEmpty}</li> : null}
-        {visible.map((i) => {
-          const checked = selected.includes(i.id);
-          const Icon = i.isFolder ? Folder : FileIcon;
-          return (
-            <li key={i.id}>
-              <label className={cn('flex cursor-pointer items-center gap-2 px-2 py-1 text-xs hover:bg-accent/50 has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-ring', checked && 'bg-accent')}>
-                <input type="checkbox" checked={checked} disabled={disabled || (!checked && selected.length >= MAX)} onChange={() => toggle(i.id)} className="size-3.5 accent-[var(--primary)]" />
-                <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="truncate">{i.title}</span>
-              </label>
-              {listOnly && i.isFolder ? (
-                <button type="button" onClick={() => setFolder(i)} aria-label={`${t.study.filterByFolder}: ${i.title}`} className="px-2 pb-1 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">
-                  {t.study.filterByFolder}
-                </button>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
+      <div className="max-h-48 overflow-y-auto rounded-lg border">
+        <FileTree items={visible} emptyText={t.study.sourcesEmpty} expandAll={query.trim() !== ''} selected={selected} onChange={onChange} max={MAX} disabled={disabled} />
+      </div>
     </fieldset>
   );
 }
