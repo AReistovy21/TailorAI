@@ -41,6 +41,7 @@ from app.core.errors import (
 from app.core.mail import Mailer
 from app.core.security import hash_password, verify_password
 from app.core.sessions import create_session, revoke_user_sessions
+from app.files import sharing
 
 MAX_FAILED_ATTEMPTS = 5
 ATTEMPT_WINDOW_SECONDS = 15 * 60
@@ -185,6 +186,7 @@ async def verify_email(
         reject_unknown(store, data.email)
     check_code(store, user.id, data.code)
     user.email_verified_at = datetime.now(UTC)
+    await sharing.convert_invites(session, user)
     await session.commit()
     await session.refresh(user)
     if requires_approval and user.approved_at is None and on_pending:

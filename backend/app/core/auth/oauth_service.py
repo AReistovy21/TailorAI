@@ -19,6 +19,7 @@ from app.core.auth.service import get_user_by_email, get_user_by_id
 from app.core.auth.stores import LoginStore
 from app.core.security import hash_password
 from app.core.sessions import create_session
+from app.files import sharing
 
 STATE_TTL_SECONDS = 10 * 60
 
@@ -134,6 +135,7 @@ async def _account_for(
         user.email_verified_at = datetime.now(UTC)
     await session.flush()
     session.add(Identity(user_id=user.id, provider=provider, subject=profile.subject))
+    await sharing.convert_invites(session, user)
     try:
         await session.commit()
     except IntegrityError as error:

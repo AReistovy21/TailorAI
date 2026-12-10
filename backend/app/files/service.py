@@ -310,7 +310,9 @@ async def write_md(
     data_dir: Path,
     entry_id: uuid.UUID,
     content: str,
+    modified_by: uuid.UUID | None = None,
 ) -> FileEntry:
+    """Write the owner's file; `modified_by` is a grantee when the write is shared."""
     entry = await _file_of_kind(session, user_id, entry_id, "md")
     data = _encode_md(content)
     try:
@@ -319,6 +321,7 @@ async def write_md(
         raise _disk_error(error) from error
     entry.size = len(data)
     entry.sha256 = hashlib.sha256(data).hexdigest()
+    entry.modified_by_id = modified_by or user_id
     await session.commit()
     await session.refresh(entry)
     return entry
@@ -536,6 +539,7 @@ async def _relocate(
             child.rel_path = new_rel + child.rel_path[len(old_rel) :]
     entry.name, entry.rel_path = name, new_rel
     entry.parent_id = parent.id if parent else None
+    entry.modified_by_id = user_id
     await session.flush()
     try:
         old_path.rename(new_path)
