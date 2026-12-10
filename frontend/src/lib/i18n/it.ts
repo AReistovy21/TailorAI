@@ -2277,6 +2277,9 @@ export interface TranslationDictionary {
     save: string;
     cancel: string;
     deleteTitle: string;
+    deleteDeck: string;
+    deleteDeckTitle: string;
+    deleteDeckBody: string;
     saveError: string;
     deckEmpty: string;
     deckEmptyHint: string;
@@ -5042,6 +5045,9 @@ export const it: TranslationDictionary = {
     save: 'Salva',
     cancel: 'Annulla',
     deleteTitle: 'Eliminare la carta?',
+    deleteDeck: 'Elimina mazzo',
+    deleteDeckTitle: 'Eliminare il mazzo?',
+    deleteDeckBody: 'Verranno eliminate {n} carte del mazzo «{name}». Le statistiche dei ripassi restano.',
     saveError: 'Operazione non riuscita. Riprova.',
     deckEmpty: 'Nessuna carta in questo mazzo',
     deckEmptyHint: 'Aggiungine una qui sopra.',

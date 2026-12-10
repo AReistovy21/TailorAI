@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { CARD, EmptyState, ErrorLine, Notice, PageHeader } from '@/components/ui/page-kit';
+import { CARD, ConfirmDeleteDialog, EmptyState, ErrorLine, Notice, PageHeader } from '@/components/ui/page-kit';
 import { listAreas, type Area } from '@/features/study/api';
 import { useT } from '@/lib/i18n';
 import { useLabQuery } from '@/lib/useLabQuery';
-import { getSummary, listCards, type Flashcard } from '../api';
+import { deleteDeck, getSummary, listCards, type Flashcard } from '../api';
 import { deckLabel, sortDecks, type DeckInfo } from '../lib';
 import { DeckList } from './DeckList';
 import { GeneratePanel } from './GeneratePanel';
@@ -20,6 +20,9 @@ export function FlashcardsPage() {
   const [showGenerate, setShowGenerate] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<DeckInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const summary = useLabQuery(useCallback(getSummary, []), t.errors.forbidden, t.flashcards.loadError);
 
   useEffect(() => {
@@ -50,6 +53,20 @@ export function FlashcardsPage() {
     if (deck) void study(deck, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [summary.data]);
+  const removeDeck = async () => {
+    if (!removing) return;
+    setBusy(true);
+    setRemoveError(null);
+    try {
+      await deleteDeck(removing.areaFolderId);
+      setRemoving(null);
+      await summary.refresh();
+    } catch {
+      setRemoveError(t.flashcards.saveError);
+    } finally {
+      setBusy(false);
+    }
+  };
   const back = () => {
     setView({ kind: 'decks' });
     void summary.refresh();
@@ -104,10 +121,23 @@ export function FlashcardsPage() {
               <Button size="sm" disabled={d.due === 0} onClick={() => void study(d, true)}>{t.flashcards.study}</Button>
               <Button size="sm" variant="outline" onClick={() => void study(d, false)}>{t.flashcards.all}</Button>
               <Button size="sm" variant="ghost" onClick={() => setView({ kind: 'list', areaFolderId: d.areaFolderId })}>{t.flashcards.manage}</Button>
+              <Button size="sm" variant="ghost" onClick={() => { setRemoveError(null); setRemoving(d); }}>{t.flashcards.deleteDeck}</Button>
             </div>
           </li>
         ))}
       </ul>
+      {removing ? (
+        <ConfirmDeleteDialog
+          title={t.flashcards.deleteDeckTitle}
+          body={t.flashcards.deleteDeckBody.replace('{n}', String(removing.total)).replace('{name}', label(removing))}
+          confirmLabel={t.flashcards.deleteDeck}
+          cancelLabel={t.flashcards.cancel}
+          busy={busy}
+          failure={removeError}
+          onConfirm={() => void removeDeck()}
+          onClose={() => setRemoving(null)}
+        />
+      ) : null}
     </div>
   );
 }

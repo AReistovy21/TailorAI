@@ -110,6 +110,16 @@ async def update_card(cardId: str) -> tuple[Response, int]:  # noqa: N803  # mat
         return _json(FlashcardRead.model_validate(card))
 
 
+@blueprint.delete("/deck")
+@require_login
+async def delete_deck() -> tuple[str, int]:
+    raw = request.args.get("areaFolderId", "")
+    area = None if raw == "none" else parse_uuid(raw, "areaFolderId")
+    async with get_core_session() as session:
+        await service.delete_deck(session, current_user().user_id, area)
+    return "", 204
+
+
 @blueprint.delete("/<cardId>")
 @require_login
 async def delete_card(cardId: str) -> tuple[str, int]:  # noqa: N803  # matches the contract

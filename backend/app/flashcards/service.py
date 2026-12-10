@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import case, func, select
+from sqlalchemy import case, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError, UnprocessableError
@@ -82,6 +82,20 @@ async def delete_card(
     session: AsyncSession, user_id: uuid.UUID, card_id: uuid.UUID
 ) -> None:
     await session.delete(await get_card(session, user_id, card_id))
+    await session.commit()
+
+
+async def delete_deck(
+    session: AsyncSession, user_id: uuid.UUID, area_folder_id: uuid.UUID | None
+) -> None:
+    """Delete the user's deck (None = no area); review stats stay."""
+    where = Flashcard.user_id == user_id
+    where = where & (
+        Flashcard.area_folder_id.is_(None)
+        if area_folder_id is None
+        else Flashcard.area_folder_id == area_folder_id
+    )
+    await session.execute(delete(Flashcard).where(where))
     await session.commit()
 
 

@@ -49,6 +49,8 @@ export const createCard = (input: { front: string; back: string; areaFolderId?: 
 export const updateCard = (cardId: string, input: { front?: string; back?: string }) =>
   apiRequest(`${BASE}/${id(cardId)}`, flashcardSchema, send('PATCH', input));
 export const deleteCard = (cardId: string) => apiRequestVoid(`${BASE}/${id(cardId)}`, send('DELETE'));
+export const deleteDeck = (areaFolderId: string | null) =>
+  apiRequestVoid(`${BASE}/deck?areaFolderId=${areaFolderId ? id(areaFolderId) : 'none'}`, send('DELETE'));
 export const reviewCard = (cardId: string, grade: Grade) =>
   apiRequest(`${BASE}/${id(cardId)}/review`, flashcardSchema, send('POST', { grade }));
 export const generateCards = (input: { noteIds: string[]; count: number; areaFolderId?: string }) =>
