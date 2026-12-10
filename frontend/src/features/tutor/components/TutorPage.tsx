@@ -18,6 +18,7 @@ import {
   type Citation,
   type Message,
   type QuestionAnswer,
+  type ResearchPlan,
   type SendTutorMessagePayload,
   type TutorQuestion,
 } from '../api';
@@ -25,6 +26,7 @@ import { useTutorModel } from '../hooks/useTutorModel';
 import { useChatMode } from '../hooks/useChatMode';
 import { useTutorChats } from '../TutorChatsContext';
 import { AnsweredCard } from './AnsweredCard';
+import { PlanCard } from './PlanCard';
 import { TutorDock } from './TutorDock';
 
 const COLUMN = 'mx-auto w-full max-w-[48rem] px-6';
@@ -72,6 +74,7 @@ export function TutorPage() {
   const [streamingContent, setStreamingContent] = useState('');
   const [streamingCitations, setStreamingCitations] = useState<Citation[]>([]);
   const [streamingQuestion, setStreamingQuestion] = useState<TutorQuestion | null>(null);
+  const [streamingPlan, setStreamingPlan] = useState<ResearchPlan | null>(null);
   const [isSearchingNotes, setIsSearchingNotes] = useState(false);
   const [totalTokens, setTotalTokens] = useState(0);
   const [streamError, setStreamError] = useState<string | null>(null);
@@ -119,6 +122,7 @@ export function TutorPage() {
       setStreamingContent('');
       setStreamingCitations([]);
       setStreamingQuestion(null);
+      setStreamingPlan(null);
       stickRef.current = true;
 
       if (optimisticUserText) {
@@ -128,6 +132,7 @@ export function TutorPage() {
           content: optimisticUserText,
           citations: [],
           question: null,
+          plan: null,
           createdAt: new Date().toISOString(),
         };
         setActiveChat((prev) => (prev ? { ...prev, messages: [...prev.messages, temp] } : prev));
@@ -138,6 +143,7 @@ export function TutorPage() {
       let text = '';
       const citations: Citation[] = [];
       let question: TutorQuestion | null = null;
+      let plan: ResearchPlan | null = null;
       const chosen = model.selected;
       const fullPayload: SendTutorMessagePayload = {
         ...payload,
@@ -168,6 +174,11 @@ export function TutorPage() {
               question = { id: q.questionId, prompt: q.prompt, options: q.options, answer: null };
               setStreamingQuestion(question);
             },
+            onPlan: (p) => {
+              setIsSearchingNotes(false);
+              plan = p;
+              setStreamingPlan(p);
+            },
             onUsage: (u) => setTotalTokens((prev) => prev + u.inputTokens + u.outputTokens),
             onDone: (messageId) => {
               const assistant: Message = {
@@ -176,12 +187,14 @@ export function TutorPage() {
                 content: text,
                 citations: [...citations],
                 question,
+                plan,
                 createdAt: new Date().toISOString(),
               };
               setActiveChat((prev) => (prev ? { ...prev, messages: [...prev.messages, assistant] } : prev));
               setStreamingContent('');
               setStreamingCitations([]);
               setStreamingQuestion(null);
+              setStreamingPlan(null);
               setIsSearchingNotes(false);
             },
             onError: (err) => {
@@ -196,6 +209,7 @@ export function TutorPage() {
           setStreamingContent('');
           setStreamingCitations([]);
           setStreamingQuestion(null);
+          setStreamingPlan(null);
           setIsSearchingNotes(false);
           return;
         }
@@ -368,6 +382,7 @@ export function TutorPage() {
             <div key={msg.id} className="flex w-full max-w-[95%] flex-col gap-3 text-sm">
               {msg.content ? <TutorMessage content={msg.content} /> : null}
               {msg.question && msg.question.answer ? <AnsweredCard question={msg.question} /> : null}
+              {msg.plan && chatId ? <PlanCard key={msg.plan.planId} chatId={chatId} plan={msg.plan} /> : null}
               <CitationChips citations={msg.citations} label={t.tutor.citationsLabel} />
             </div>
           ),
@@ -382,7 +397,8 @@ export function TutorPage() {
               </p>
             ) : null}
             {streamingContent ? <TutorMessage streaming content={streamingContent} /> : null}
-            {!streamingContent && !isSearchingNotes ? <BrailleSpinner /> : null}
+            {streamingPlan && chatId ? <PlanCard chatId={chatId} plan={streamingPlan} /> : null}
+            {!streamingContent && !isSearchingNotes && !streamingPlan ? <BrailleSpinner /> : null}
             <CitationChips citations={streamingCitations} label={t.tutor.citationsLabel} />
           </div>
         ) : null}

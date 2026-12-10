@@ -1733,6 +1733,7 @@ export interface TranslationDictionary {
     forbidden: string;
     networkFallback: string;
     codes: {
+      plan_not_editable: string;
       drive_not_configured: string;
       drive_state_invalid: string;
       drive_consent_denied: string;
@@ -2020,6 +2021,31 @@ export interface TranslationDictionary {
     placeholderTutor: string;
     placeholderExplain: string;
     placeholderResearch: string;
+    modeResearchHint: string;
+    researchHint: string;
+    researchNoWeb: string;
+    planLabel: string;
+    planDraft: string;
+    planApproved: string;
+    planGoal: string;
+    planSteps: string;
+    planEdit: string;
+    planApprove: string;
+    planSave: string;
+    planCancel: string;
+    planTitleField: string;
+    planGoalField: string;
+    planStepField: string;
+    planAddStep: string;
+    planRemoveStep: string;
+    planMoveUp: string;
+    planMoveDown: string;
+    planApprovedNote: string;
+    planErrTitle: string;
+    planErrGoal: string;
+    planErrSteps: string;
+    planErrQuestion: string;
+    planActionError: string;
     newSessionTitle: string;
     newSessionHint: string;
   };
@@ -4370,6 +4396,7 @@ export const it: TranslationDictionary = {
     forbidden: 'Non hai i permessi per eseguire questa operazione.',
     networkFallback: 'Errore di rete.',
     codes: {
+      plan_not_editable: 'Questo piano è già approvato e non si può più modificare.',
       drive_not_configured: 'Google Drive non è configurato sul server.',
       drive_state_invalid: 'Richiesta di collegamento scaduta o non valida. Riprova.',
       drive_consent_denied: 'Hai negato l\'accesso a Google Drive.',
@@ -4671,6 +4698,31 @@ export const it: TranslationDictionary = {
     placeholderTutor: 'Scrivi un argomento da studiare…',
     placeholderExplain: 'Chiedi una spiegazione…',
     placeholderResearch: 'Su cosa vuoi una ricerca approfondita?',
+    modeResearchHint: 'Preparo un piano di ricerca da approvare',
+    researchHint: 'Prepara un piano di ricerca che puoi modificare prima di avviarla. Cerca sul web, non nei tuoi appunti.',
+    researchNoWeb: 'Questo provider non ha accesso al web: scegli Claude Code, Gemini o Anthropic per usare Deep Research.',
+    planLabel: 'Piano di ricerca',
+    planDraft: 'Bozza',
+    planApproved: 'Approvato',
+    planGoal: 'Obiettivo',
+    planSteps: 'Domande da ricercare',
+    planEdit: 'Modifica',
+    planApprove: 'Approva piano',
+    planSave: 'Salva',
+    planCancel: 'Annulla',
+    planTitleField: 'Titolo',
+    planGoalField: 'Obiettivo',
+    planStepField: 'Domanda {n}',
+    planAddStep: 'Aggiungi domanda',
+    planRemoveStep: 'Rimuovi domanda {n}',
+    planMoveUp: 'Sposta su la domanda {n}',
+    planMoveDown: 'Sposta giù la domanda {n}',
+    planApprovedNote: 'Piano approvato. L\'avvio della ricerca arriva nel prossimo aggiornamento.',
+    planErrTitle: 'Titolo: da 1 a 120 caratteri.',
+    planErrGoal: 'Obiettivo: da 1 a 500 caratteri.',
+    planErrSteps: 'Il piano richiede da 1 a 8 domande.',
+    planErrQuestion: 'Ogni domanda: da 3 a 300 caratteri.',
+    planActionError: 'Impossibile aggiornare il piano: riprova.',
     newSessionTitle: 'Nuova sessione',
     newSessionHint: 'Scrivi il primo messaggio qui sotto: la sessione viene creata quando lo invii.',
   },
