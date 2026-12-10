@@ -1,0 +1,17 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "N44 Delete a whole flashcard deck", "version": "1.0.0"},
+  "paths": {
+    "/api/lab/flashcards/deck": {
+      "delete": {
+        "operationId": "deleteDeck",
+        "summary": "Delete every card of the user's deck for an area; areaFolderId=none deletes the cards without area. Review history keeps its statistics. Needs a CSRF token.",
+        "parameters": [{"name": "areaFolderId", "in": "query", "required": true, "schema": {"type": "string", "description": "an area folder uuid, or the word none"}}],
+        "responses": {
+          "204": {"description": "Deleted (also when the deck was already empty)"},
+          "422": {"description": "validation: areaFolderId is neither a uuid nor none"}
+        }
+      }
+    }
+  }
+}
