@@ -142,6 +142,7 @@ export function TutorPage() {
       const fullPayload: SendTutorMessagePayload = {
         ...payload,
         ...(chosen && chosen.model.trim() ? { model: { provider: chosen.provider, model: chosen.model.trim() } } : {}),
+        mode: chatMode.mode,
         ...(chosen && model.effort && EFFORT_PROVIDERS.includes(chosen.provider) ? { effort: model.effort } : {}),
       };
 
@@ -213,7 +214,7 @@ export function TutorPage() {
         void refreshChats();
       }
     },
-    [model.selected, model.effort, navigate, refreshChats, t],
+    [model.selected, model.effort, chatMode.mode, navigate, refreshChats, t],
   );
 
   // Open a chat; a chat created from the new-session view carries its first message in the navigation state.
