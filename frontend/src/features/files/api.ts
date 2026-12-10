@@ -4,6 +4,9 @@ import { apiFetch, apiRequest, apiRequestVoid, parseErrorResponse } from '@/lib/
 export const fileKindSchema = z.enum(['folder', 'md', 'pdf', 'image']);
 export type FileKind = z.infer<typeof fileKindSchema>;
 
+export const userRefSchema = z.object({ id: z.string(), name: z.string() });
+export type UserRef = z.infer<typeof userRefSchema>;
+
 export const fileReadSchema = z.object({
   id: z.string(),
   parentId: z.string().nullable(),
@@ -17,6 +20,8 @@ export const fileReadSchema = z.object({
   updatedAt: z.string(),
   hidden: z.boolean().default(false),
   effectivelyHidden: z.boolean().default(false),
+  createdBy: userRefSchema.nullish(),
+  modifiedBy: userRefSchema.nullish(),
 });
 export type FileRead = z.infer<typeof fileReadSchema>;
 
@@ -174,4 +179,44 @@ export function setFileTags(id: string, tags: string[]): Promise<string[]> {
 
 export function suggestFileTags(id: string): Promise<string[]> {
   return apiRequest(`${BASE}/${id}/tags/suggest`, fileTagsSchema, { method: 'POST', headers: { Accept: 'application/json' } }).then((r) => r.tags);
+}
+
+export const permSchema = z.enum(['r', 'w', 'rw']);
+export type Perm = z.infer<typeof permSchema>;
+
+export const shareSchema = z.object({ id: z.string(), email: z.string(), name: z.string().nullable(), perm: permSchema, pending: z.boolean() });
+export type Share = z.infer<typeof shareSchema>;
+const shareListSchema = z.object({ items: z.array(shareSchema), total: z.number().int() });
+
+export const sharedEntrySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  kind: fileKindSchema,
+  ownerName: z.string(),
+  perm: permSchema,
+  createdBy: userRefSchema,
+  modifiedBy: userRefSchema,
+  updatedAt: z.string(),
+});
+export type SharedEntry = z.infer<typeof sharedEntrySchema>;
+const sharedListSchema = z.object({ items: z.array(sharedEntrySchema), total: z.number().int() });
+
+export const listShares = (id: string): Promise<Share[]> =>
+  apiRequest(`${BASE}/${id}/shares`, shareListSchema, { method: 'GET', headers: { Accept: 'application/json' } }).then((r) => r.items);
+
+export const addShare = (id: string, email: string, perm: Perm): Promise<void> =>
+  apiRequestVoid(`${BASE}/${id}/shares`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ email, perm }) });
+
+export const revokeShare = (id: string, shareId: string): Promise<void> =>
+  apiRequestVoid(`${BASE}/${id}/shares/${shareId}`, { method: 'DELETE', headers: { Accept: 'application/json' } });
+
+export const listSharedWithMe = (): Promise<SharedEntry[]> =>
+  apiRequest(`${BASE}/shared-with-me`, sharedListSchema, { method: 'GET', headers: { Accept: 'application/json' } }).then((r) => r.items);
+
+export async function getSharedContent(id: string): Promise<string> {
+  return (await apiRequest(`${BASE}/shared/${id}/content`, contentSchema, { method: 'GET', headers: { Accept: 'application/json' } })).content;
+}
+
+export async function saveSharedContent(id: string, content: string): Promise<void> {
+  await apiRequest(`${BASE}/shared/${id}/content`, z.object({ id: z.string() }).passthrough(), { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ content }) });
 }
