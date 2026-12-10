@@ -272,7 +272,8 @@ async def start_research(
     # The lock makes two starts of one user take turns: the second sees the first.
     await session.scalar(select(User.id).where(User.id == user_id).with_for_update())
     row = await _healed_plan(session, user_id, chat_id, plan_id, runner)
-    if row.data["plan"]["status"] != "approved":
+    # A failed or cancelled plan was approved before: "Riprova" may start it again.
+    if row.data["plan"]["status"] not in ("approved", "failed", "cancelled"):
         raise ConflictError("plan_not_approved", "The plan must be approved first")
     live = await session.execute(
         select(Job.id, Job.status, Job.created_at).where(
