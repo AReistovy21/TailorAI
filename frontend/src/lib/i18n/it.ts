@@ -2349,6 +2349,14 @@ export interface TranslationDictionary {
     viewerError: string;
     moveTitle: string;
     moveHere: string;
+    share: {
+      action: string; title: string; emailLabel: string; permLabel: string; permR: string; permW: string; permRW: string;
+      invite: string; invited: string; pending: string; revoke: string; listLabel: string; noShares: string;
+      emailInvalid: string; loadError: string; inviteError: string; revokeError: string; close: string;
+      addedBy: string; modified: string; by: string; sharedWithMe: string; sharedLoadError: string;
+      sharedEmptyTitle: string; sharedEmptyBody: string; sharedListLabel: string; owner: string;
+      backToFiles: string; backToShared: string; readOnly: string; mdOnly: string; save: string;
+    };
     moveUp: string;
     moveNoFolders: string;
     deleteTitle: string;
@@ -4962,6 +4970,15 @@ export const it: TranslationDictionary = {
     viewerError: 'Impossibile aprire questo file.',
     moveTitle: 'Sposta in una cartella',
     moveHere: 'Sposta qui',
+    share: {
+      action: 'Condividi', title: 'Condividi', emailLabel: 'Email', permLabel: 'Permesso', permR: 'Lettura', permW: 'Scrittura', permRW: 'Lettura e scrittura',
+      invite: 'Invita', invited: 'Invito inviato', pending: 'Invito in attesa', revoke: 'Revoca', listLabel: 'Condivisioni', noShares: 'Non condiviso con nessuno.',
+      emailInvalid: 'Inserisci un indirizzo email valido.', loadError: 'Impossibile leggere le condivisioni.', inviteError: 'Impossibile inviare l\'invito.',
+      revokeError: 'Impossibile revocare la condivisione.', close: 'Chiudi',
+      addedBy: 'Aggiunto da', modified: 'Modificato il', by: 'da', sharedWithMe: 'Condivisi con me', sharedLoadError: 'Impossibile leggere i file condivisi.',
+      sharedEmptyTitle: 'Nessun file condiviso', sharedEmptyBody: 'Qui compaiono i file che altri condividono con te.', sharedListLabel: 'File condivisi con me', owner: 'Di',
+      backToFiles: 'Torna ai file', backToShared: 'Torna ai condivisi', readOnly: 'Sola lettura.', mdOnly: 'Per ora si possono aprire solo i documenti Markdown condivisi.', save: 'Salva',
+    },
     moveUp: 'Su di un livello',
     moveNoFolders: 'Nessuna sottocartella qui.',
     deleteTitle: 'Eliminare questo elemento?',

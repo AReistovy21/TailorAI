@@ -33,6 +33,9 @@ import { countHidden, inheritedOnly } from '../visibility';
 import { ContextMenu } from './ContextMenu';
 import { FileViewer } from './FileViewer';
 import { MoveDialog } from './MoveDialog';
+import { AuthorLine } from './AuthorLine';
+import { ShareDialog } from './ShareDialog';
+import { SharedWithMe } from './SharedWithMe';
 import { TagBar, TagChips } from './TagBar';
 import { NoteSearch } from './NoteSearch';
 import { SyncWheel } from './SyncWheel';
@@ -136,6 +139,7 @@ export function FilesPage() {
   const [toDelete, setToDelete] = useState<FileRead | null>(null);
   const [deleteFailure, setDeleteFailure] = useState<string | null>(null);
   const [toMove, setToMove] = useState<FileRead | null>(null);
+  const [toShare, setToShare] = useState<FileRead | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const vaultInput = useRef<HTMLInputElement>(null);
   const [vaultResult, setVaultResult] = useState<VaultResult | null>(null);
@@ -156,6 +160,16 @@ export function FilesPage() {
     setParams(p);
   };
   const { data, status, errorMessage, refresh } = useLabQuery(fetcher, t.errors.forbidden, t.files.loadError);
+
+  if (params.get('shared') !== null) return (
+    <section aria-labelledby="files-heading" className="mx-auto max-w-3xl space-y-4">
+      <PageHeader id="files-heading" title={t.files.share.sharedWithMe} />
+      <SharedWithMe
+        openId={params.get('shared') || null}
+        onOpen={(id) => setParams(id ? { shared: id } : { shared: '' })}
+      />
+    </section>
+  );
 
   if (openId) return (
     <section aria-labelledby="files-heading" className="space-y-4">
@@ -336,6 +350,9 @@ export function FilesPage() {
         subtitle={t.files.subtitle}
         actions={
           <>
+            <Button asChild variant="outline" size="sm">
+              <Link to="/files?shared=">{t.files.share.sharedWithMe}</Link>
+            </Button>
             <SyncWheel onRefresh={refresh} />
             <Button
               variant="outline"
@@ -446,10 +463,15 @@ export function FilesPage() {
                     className="flex min-w-0 flex-1 items-center gap-2 rounded-sm py-1 text-left text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                   >
                     <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                    <span className="truncate">{entry.name}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {kindLabel[entry.kind]}
-                      {entry.size !== null ? ` · ${formatSize(entry.size)}` : ''}
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-2">
+                        <span className="truncate">{entry.name}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {kindLabel[entry.kind]}
+                          {entry.size !== null ? ` · ${formatSize(entry.size)}` : ''}
+                        </span>
+                      </span>
+                      <AuthorLine createdBy={entry.createdBy} modifiedBy={entry.modifiedBy} updatedAt={entry.updatedAt} />
                     </span>
                   </button>
                   <TagChips tags={entry.tags} />
@@ -469,6 +491,11 @@ export function FilesPage() {
                     >
                       {entry.effectivelyHidden ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
                     </Button>
+                    {entry.kind !== 'folder' ? (
+                      <Button variant="ghost" size="xs" aria-label={`${t.files.share.action} ${entry.name}`} onClick={() => setToShare(entry)}>
+                        {t.files.share.action}
+                      </Button>
+                    ) : null}
                     <Button variant="ghost" size="xs" aria-label={`${t.files.rename} ${entry.name}`} onClick={() => openForm({ mode: 'rename', entry })}>
                       {t.files.rename}
                     </Button>
@@ -510,6 +537,7 @@ export function FilesPage() {
           onClose={() => setToDelete(null)}
         />
       ) : null}
+      {toShare ? <ShareDialog entry={toShare} onClose={() => setToShare(null)} /> : null}
       {toMove ? (
         <MoveDialog
           entry={toMove}
