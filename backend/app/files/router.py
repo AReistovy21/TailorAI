@@ -1,5 +1,6 @@
 """HTTP routes for folders and files of a user."""
 
+import uuid
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO, cast
 
@@ -7,10 +8,10 @@ from flask import Blueprint, Response, current_app, g, request, send_file
 
 from app.core.auth.guard import current_user, require_login
 from app.core.errors import UnprocessableError
-from app.core.schemas import ApiModel, parse, parse_query, parse_uuid
+from app.core.schemas import ApiModel, PageQuery, parse, parse_query, parse_uuid
 from app.core.sessions import SessionData
 from app.db.core import get_core_session
-from app.files import service, vault
+from app.files import service, sharing, vault
 from app.files.models import FileEntry
 from app.files.schemas import (
     ContentBody,
@@ -21,7 +22,14 @@ from app.files.schemas import (
     ListQuery,
     MoveBody,
     RenameBody,
+    ShareCreate,
+    SharedEntryRead,
+    SharedList,
+    SharedWriteRead,
+    ShareList,
+    ShareRead,
     TextBody,
+    UserRef,
     VaultResult,
     VisibilityBody,
 )
@@ -59,13 +67,26 @@ def _data_dir() -> Path:
     return data_dir
 
 
+def _ref(
+    names: dict[uuid.UUID, sharing.UserName], user_id: uuid.UUID | None
+) -> UserRef | None:
+    found = names.get(user_id) if user_id else None
+    return UserRef(id=found.id, name=found.name) if found else None
+
+
 async def _read(entry: FileEntry, status: int = 200) -> tuple[Response, int]:
     async with get_core_session() as session:
         hidden = await service.hidden_ids(session, entry.user_id, [entry.id])
+        names = await sharing.names_of(
+            session, {entry.created_by_id, entry.modified_by_id}
+        )
     read = FileRead.model_validate(entry)
-    return _json(
-        read.model_copy(update={"effectively_hidden": entry.id in hidden}), status
-    )
+    update = {
+        "effectively_hidden": entry.id in hidden,
+        "created_by": _ref(names, entry.created_by_id),
+        "modified_by": _ref(names, entry.modified_by_id),
+    }
+    return _json(read.model_copy(update=update), status)
 
 
 @blueprint.get("")
@@ -92,9 +113,17 @@ async def list_children() -> tuple[Response, int]:
         )
         by_id = await tags.tags_for(session, user_id, rows)
         hidden = await service.hidden_ids(session, user_id, [r.id for r in rows])
+        names = await sharing.names_of(
+            session, {i for r in rows for i in (r.created_by_id, r.modified_by_id)}
+        )
     items = [
         FileRead.model_validate(r).model_copy(
-            update={"tags": by_id.get(r.id, []), "effectively_hidden": r.id in hidden}
+            update={
+                "tags": by_id.get(r.id, []),
+                "effectively_hidden": r.id in hidden,
+                "created_by": _ref(names, r.created_by_id),
+                "modified_by": _ref(names, r.modified_by_id),
+            }
         )
         for r in rows
     ]
@@ -324,4 +353,107 @@ async def download(entry_id: str) -> Response:
         mimetype="application/pdf"
         if entry.kind == "pdf"
         else "application/octet-stream",
+    )
+
+
+@blueprint.post("/<entry_id>/shares")
+@require_login
+async def create_share(entry_id: str) -> tuple[str, int]:
+    data = parse(ShareCreate, request.get_json(silent=True), "body")
+    async with get_core_session() as session:
+        await sharing.share(
+            session,
+            current_app.extensions["mailer"],
+            current_app.extensions["frontend_origin"],
+            current_user().user_id,
+            parse_uuid(entry_id, "id"),
+            data.email,
+            data.perm,
+        )
+    return "", 204
+
+
+@blueprint.get("/<entry_id>/shares")
+@require_login
+async def list_shares(entry_id: str) -> tuple[Response, int]:
+    async with get_core_session() as session:
+        items = await sharing.list_shares(
+            session, current_user().user_id, parse_uuid(entry_id, "id")
+        )
+    reads = [ShareRead(**vars(i)) for i in items]
+    return _json(ShareList(items=reads, total=len(reads)))
+
+
+@blueprint.delete("/<entry_id>/shares/<share_id>")
+@require_login
+async def delete_share(entry_id: str, share_id: str) -> tuple[str, int]:
+    async with get_core_session() as session:
+        await sharing.unshare(
+            session,
+            current_user().user_id,
+            parse_uuid(entry_id, "id"),
+            parse_uuid(share_id, "shareId"),
+        )
+    return "", 204
+
+
+@blueprint.get("/shared-with-me")
+@require_login
+async def shared_with_me() -> tuple[Response, int]:
+    query = parse_query(PageQuery, request.args)
+    async with get_core_session() as session:
+        rows, total = await sharing.list_shared_with_me(
+            session, current_user().user_id, query.limit, query.offset
+        )
+        names = await sharing.names_of(
+            session,
+            {i for r in rows for i in (r.entry.created_by_id, r.entry.modified_by_id)},
+        )
+    items = [
+        SharedEntryRead(
+            id=r.entry.id,
+            name=r.entry.name,
+            kind=r.entry.kind,
+            owner_name=r.owner,
+            perm=r.perm,
+            created_by=_ref(names, r.entry.created_by_id),
+            modified_by=_ref(names, r.entry.modified_by_id),
+            updated_at=r.entry.updated_at,
+        )
+        for r in rows
+    ]
+    return _json(SharedList(items=items, total=total))
+
+
+@blueprint.get("/shared/<entry_id>/content")
+@require_login
+async def read_shared_content(entry_id: str) -> tuple[Response, int]:
+    async with get_core_session() as session:
+        content = await sharing.read_shared(
+            session, current_user().user_id, _data_dir(), parse_uuid(entry_id, "id")
+        )
+    return _json(ContentBody(content=content))
+
+
+@blueprint.put("/shared/<entry_id>/content")
+@require_login
+async def write_shared_content(entry_id: str) -> tuple[Response, int]:
+    data = parse(ContentBody, request.get_json(silent=True), "body")
+    async with get_core_session() as session:
+        entry = await sharing.write_shared(
+            session,
+            current_user().user_id,
+            _data_dir(),
+            parse_uuid(entry_id, "id"),
+            data.content,
+        )
+        names = await sharing.names_of(session, {entry.modified_by_id})
+    return _json(
+        SharedWriteRead(
+            id=entry.id,
+            size=entry.size,
+            sha256=entry.sha256,
+            updated_at=entry.updated_at,
+            modified_by=_ref(names, entry.modified_by_id),
+        )
     )

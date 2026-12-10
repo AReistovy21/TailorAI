@@ -6,9 +6,16 @@ from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field, StringConstraints
 
-from app.core.schemas import ApiModel, PageQuery
+from app.core.schemas import ApiModel, Email, PageQuery
 
 NameStr = Annotated[str, StringConstraints(min_length=1, max_length=100)]
+
+
+class UserRef(ApiModel):
+    """Another user as the UI may show them: never a full email address."""
+
+    id: uuid.UUID
+    name: str
 
 
 class FileRead(ApiModel):
@@ -30,6 +37,8 @@ class FileRead(ApiModel):
     effectively_hidden: bool = False
     # Stored plus folder-derived tags; filled by the list route only.
     tags: list[str] = []
+    created_by: UserRef | None = None
+    modified_by: UserRef | None = None
 
 
 class VisibilityBody(ApiModel):
@@ -93,3 +102,47 @@ class VaultResult(ApiModel):
     folders: int
     notes: list[VaultNote]
     skipped: list[VaultSkipped]
+
+
+class ShareCreate(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: Email
+    perm: Literal["r", "w", "rw"]
+
+
+class ShareRead(ApiModel):
+    id: uuid.UUID
+    email: str
+    name: str | None
+    perm: str
+    pending: bool
+
+
+class ShareList(ApiModel):
+    items: list[ShareRead]
+    total: int
+
+
+class SharedEntryRead(ApiModel):
+    id: uuid.UUID
+    name: str
+    kind: str
+    owner_name: str
+    perm: str
+    created_by: UserRef | None
+    modified_by: UserRef | None
+    updated_at: datetime
+
+
+class SharedList(ApiModel):
+    items: list[SharedEntryRead]
+    total: int
+
+
+class SharedWriteRead(ApiModel):
+    id: uuid.UUID
+    size: int | None
+    sha256: str | None
+    updated_at: datetime
+    modified_by: UserRef | None
