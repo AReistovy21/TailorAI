@@ -5,13 +5,14 @@ from pathlib import Path, PurePosixPath
 from typing import BinaryIO, cast
 
 from flask import Blueprint, Response, current_app, g, request, send_file
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth.guard import current_user, require_login
 from app.core.errors import UnprocessableError
 from app.core.schemas import ApiModel, PageQuery, parse, parse_query, parse_uuid
 from app.core.sessions import SessionData
 from app.db.core import get_core_session
-from app.files import service, sharing, vault
+from app.files import notify, service, sharing, vault
 from app.files.models import FileEntry
 from app.files.schemas import (
     ContentBody,
@@ -301,18 +302,32 @@ async def read_content(entry_id: str) -> tuple[Response, int]:
     return _json(ContentBody(content=content))
 
 
+async def _notify_change(
+    session: AsyncSession, entry: FileEntry, editor_id: uuid.UUID, old: str, new: str
+) -> None:
+    await notify.notify_change(
+        session,
+        current_app.extensions["mailer"],
+        current_app.extensions["frontend_origin"],
+        entry,
+        editor_id,
+        old,
+        new,
+    )
+
+
 @blueprint.put("/<entry_id>/content")
 @require_login
 async def write_content(entry_id: str) -> tuple[Response, int]:
     data = parse(ContentBody, request.get_json(silent=True), "body")
+    user_id = current_user().user_id
+    file_id = parse_uuid(entry_id, "id")
     async with get_core_session() as session:
+        old = await service.read_md(session, user_id, _data_dir(), file_id)
         entry = await service.write_md(
-            session,
-            current_user().user_id,
-            _data_dir(),
-            parse_uuid(entry_id, "id"),
-            data.content,
+            session, user_id, _data_dir(), file_id, data.content
         )
+        await _notify_change(session, entry, user_id, old, data.content)
     return await _read(entry)
 
 
@@ -439,14 +454,14 @@ async def read_shared_content(entry_id: str) -> tuple[Response, int]:
 @require_login
 async def write_shared_content(entry_id: str) -> tuple[Response, int]:
     data = parse(ContentBody, request.get_json(silent=True), "body")
+    user_id = current_user().user_id
+    file_id = parse_uuid(entry_id, "id")
     async with get_core_session() as session:
+        old = await sharing.read_shared(session, user_id, _data_dir(), file_id)
         entry = await sharing.write_shared(
-            session,
-            current_user().user_id,
-            _data_dir(),
-            parse_uuid(entry_id, "id"),
-            data.content,
+            session, user_id, _data_dir(), file_id, data.content
         )
+        await _notify_change(session, entry, user_id, old, data.content)
         names = await sharing.names_of(session, {entry.modified_by_id})
     return _json(
         SharedWriteRead(
