@@ -1,0 +1,61 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "N38 agy_gemini web search in explain mode",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/lab/tutor/chats/{chatId}/messages": {
+      "parameters": [
+        { "name": "chatId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+      ],
+      "post": {
+        "operationId": "sendTutorMessage",
+        "summary": "As N36/N37. mode=explain (and research) now accepts the provider agy_gemini: in explain mode the agy CLI may use only its own web search and page read; every other agy tool is blocked.",
+        "responses": {
+          "200": {
+            "description": "text/event-stream, same events as N5/N37. New error event code: agy_tool_blocked (agy offered an unknown tool or tried a tool that is not allowed; the turn stops, nothing is saved, show the message and let the user retry or pick another model). Other error codes: too_many_steps, model_failed, prompt_too_long.",
+            "content": {
+              "text/event-stream": {
+                "schema": { "$ref": "#/components/schemas/StreamError" }
+              }
+            }
+          },
+          "409": {
+            "description": "web_not_available now only for bedrock (agy_gemini is accepted in explain and research)",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/DomainError" } }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "StreamError": {
+        "type": "object",
+        "description": "Data of the SSE event `error`.",
+        "required": ["code", "message"],
+        "properties": {
+          "code": { "type": "string", "enum": ["too_many_steps", "model_failed", "prompt_too_long", "agy_tool_blocked"] },
+          "message": { "type": "string" }
+        }
+      },
+      "DomainError": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {
+              "code": { "type": "string", "enum": ["web_not_available", "mode_not_available"] },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
