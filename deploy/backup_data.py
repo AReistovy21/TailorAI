@@ -10,9 +10,9 @@ import os
 import boto3
 
 ROOT = "/var/lib/tailorai"
-BUCKET = "tailorai-backup-984021555573"
-
 s3 = boto3.client("s3", region_name="eu-north-1")
+# the bucket is named after the AWS account, read at run time (no id in the repo)
+BUCKET = "tailorai-backup-" + boto3.client("sts").get_caller_identity()["Account"]
 have: dict[str, int] = {}
 for page in s3.get_paginator("list_objects_v2").paginate(Bucket=BUCKET, Prefix="data/"):
     for o in page.get("Contents", []):
