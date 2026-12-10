@@ -2585,6 +2585,7 @@ export const en: TranslationDictionary = {
     },
     back: 'Back to the list',
     textHeading: 'Extracted text',
+    viewOriginal: 'Original file',
     textEmpty: 'No text was found in this file.',
     viewerError: 'Unable to open this file.',
     moveTitle: 'Move to a folder',
