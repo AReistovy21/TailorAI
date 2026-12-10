@@ -1,0 +1,482 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "N39 Deep Research: the research job",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/lab/tutor/chats/{chatId}/plans/{planId}/start": {
+      "parameters": [
+        {
+          "name": "chatId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "planId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "startResearch",
+        "summary": "Start the research of an approved plan as a background job (one per user at a time). The plan becomes running. No notes are used, only the web. Needs a provider with web (anthropic, gemini, claude_code, agy_gemini).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResearchStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchStarted"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "chat or plan not found"
+          },
+          "409": {
+            "description": "plan_not_approved, web_not_available, research_running, ai_not_configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error"
+          }
+        }
+      }
+    },
+    "/api/lab/tutor/chats/{chatId}/plans/{planId}/cancel": {
+      "parameters": [
+        {
+          "name": "chatId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "planId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "cancelResearch",
+        "summary": "Cancel a running research: the work is killed and partial results are discarded; plan.status becomes cancelled.",
+        "responses": {
+          "200": {
+            "description": "The plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchPlan"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "chat or plan not found"
+          },
+          "409": {
+            "description": "plan_not_running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/lab/tutor/chats/{chatId}/plans/{planId}/stream": {
+      "parameters": [
+        {
+          "name": "chatId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "planId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "streamResearch",
+        "summary": "Server-Sent Events of the research. On every (re)connect it first REPLAYS all the stored events in order (at most 500), then continues live; it ends after the `done` event. Each SSE event name is the type below and `data` is the JSON object of that type. A plan that never started gets 409 research_not_started. Works also after the job finished (replay only).",
+        "responses": {
+          "200": {
+            "description": "text/event-stream with events research_step, research_search, research_source, research_report, research_error, done",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResearchEvent"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "chat or plan not found"
+          },
+          "409": {
+            "description": "research_not_started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DomainError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ResearchStart": {
+        "type": "object",
+        "required": [
+          "model"
+        ],
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/ModelChoice"
+          }
+        }
+      },
+      "ModelChoice": {
+        "type": "object",
+        "required": [
+          "provider",
+          "model"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "description": "Same as MessageCreate.model"
+      },
+      "ResearchStarted": {
+        "type": "object",
+        "required": [
+          "jobId",
+          "plan"
+        ],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/ResearchPlan"
+          }
+        }
+      },
+      "ResearchPlan": {
+        "type": "object",
+        "description": "As N37, plus status values, jobId, reportFileId and errorCode. Also returned by update/approve and inside MessageRead.plan. If the server restarted mid-job, a read of the chat turns the plan into failed/research_interrupted.",
+        "required": [
+          "planId",
+          "title",
+          "goal",
+          "steps",
+          "status",
+          "jobId",
+          "reportFileId",
+          "errorCode"
+        ],
+        "properties": {
+          "planId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "goal": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "question"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "question": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "approved",
+              "running",
+              "done",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "jobId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "reportFileId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "errorCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "research_interrupted, research_failed, report_failed, file_error codes (quota, name), model_failed, agy_tool_blocked"
+          }
+        }
+      },
+      "ResearchReport": {
+        "type": "object",
+        "required": [
+          "fileId",
+          "title",
+          "path"
+        ],
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "e.g. Ricerche/My title.md"
+          }
+        }
+      },
+      "MessageRead": {
+        "type": "object",
+        "description": "As N37, plus report (null unless the message is the research report notice: an assistant message with the report file; content is a short Italian sentence).",
+        "properties": {
+          "report": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ResearchReport"
+              }
+            ],
+            "nullable": true
+          }
+        }
+      },
+      "ResearchEvent": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/research_step"
+          },
+          {
+            "$ref": "#/components/schemas/research_search"
+          },
+          {
+            "$ref": "#/components/schemas/research_source"
+          },
+          {
+            "$ref": "#/components/schemas/research_report"
+          },
+          {
+            "$ref": "#/components/schemas/research_error"
+          },
+          {
+            "$ref": "#/components/schemas/done"
+          }
+        ]
+      },
+      "research_step": {
+        "type": "object",
+        "required": [
+          "index",
+          "question",
+          "state"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "question": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "failed"
+            ]
+          }
+        }
+      },
+      "research_search": {
+        "type": "object",
+        "required": [
+          "stepIndex",
+          "query",
+          "kind"
+        ],
+        "properties": {
+          "stepIndex": {
+            "type": "integer"
+          },
+          "query": {
+            "type": "string",
+            "description": "a search query, or (kind open) the page being read"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "search",
+              "open"
+            ]
+          }
+        }
+      },
+      "research_source": {
+        "type": "object",
+        "required": [
+          "stepIndex",
+          "url",
+          "domain",
+          "title"
+        ],
+        "properties": {
+          "stepIndex": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "research_report": {
+        "type": "object",
+        "required": [
+          "fileId",
+          "title",
+          "path"
+        ],
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "research_error": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "done": {
+        "type": "object",
+        "description": "No fields. Last event of the stream."
+      },
+      "DomainError": {
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
