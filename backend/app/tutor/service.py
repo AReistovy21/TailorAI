@@ -1,18 +1,23 @@
 """Chats and messages of one user; every function takes the owner id."""
 
 import uuid
-from datetime import UTC, datetime
-from typing import Any
+from datetime import UTC, datetime, timedelta
+from typing import Any, Protocol
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth.models import User
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
+from app.core.jobs import service as jobs
+from app.core.jobs.models import Job, JobStatus
 from app.tutor.model import WEB_PROVIDERS
 from app.tutor.models import TutorChat, TutorMessage
 from app.tutor.schemas import ChatMode, QuestionAnswer
 
 TITLE_CHARS = 60
+RESEARCH_JOB = "tutor_research"
+_SUBMIT_GRACE = timedelta(seconds=30)  # a queued job is not "active" until submitted
 type NewMessage = tuple[str, str, dict[str, Any]]  # role, content, data
 
 
@@ -188,14 +193,146 @@ async def update_plan(
 async def approve_plan(
     session: AsyncSession, user_id: uuid.UUID, chat_id: uuid.UUID, plan_id: uuid.UUID
 ) -> dict[str, Any]:
-    """Mark the plan approved (idempotent); the research job is a later step."""
+    """Mark a draft plan approved (idempotent: any later state is returned as is)."""
     row = await _find_plan(session, user_id, chat_id, plan_id)
     plan: dict[str, Any] = row.data["plan"]
-    if plan["status"] != "approved":
+    if plan["status"] == "draft":
         plan = {**plan, "status": "approved"}
         row.data = {**row.data, "plan": plan}
         await session.commit()
     return plan
+
+
+class JobRunnerPort(Protocol):
+    def is_active(self, job_id: uuid.UUID) -> bool: ...
+
+
+async def heal_plans(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    runner: JobRunnerPort,
+    rows: list[TutorMessage],
+) -> None:
+    """A running plan whose job has no live handler (server restart) becomes failed."""
+    for row in rows:
+        plan = row.data.get("plan")
+        if not plan or plan["status"] != "running":
+            continue
+        job_id = uuid.UUID(plan["jobId"]) if plan.get("jobId") else None
+        job = await jobs.get_job(session, user_id, job_id) if job_id else None
+        fresh = (
+            job is not None
+            and job.status == JobStatus.QUEUED
+            and job.created_at > datetime.now(UTC) - _SUBMIT_GRACE
+        )
+        if job_id and (runner.is_active(job_id) or fresh):
+            continue
+        row.data = {
+            **row.data,
+            "plan": {**plan, "status": "failed", "errorCode": "research_interrupted"},
+        }
+        if job is not None and job.status in (JobStatus.QUEUED, JobStatus.RUNNING):
+            job.status, job.error_code = JobStatus.FAILED, "research_interrupted"
+    await session.commit()
+
+
+async def _healed_plan(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    chat_id: uuid.UUID,
+    plan_id: uuid.UUID,
+    runner: JobRunnerPort,
+) -> TutorMessage:
+    row = await _find_plan(session, user_id, chat_id, plan_id)
+    await heal_plans(session, user_id, runner, [row])
+    return row
+
+
+async def get_plan(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    chat_id: uuid.UUID,
+    plan_id: uuid.UUID,
+    runner: JobRunnerPort,
+) -> dict[str, Any]:
+    plan: dict[str, Any] = (
+        await _healed_plan(session, user_id, chat_id, plan_id, runner)
+    ).data["plan"]
+    return plan
+
+
+async def start_research(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    chat_id: uuid.UUID,
+    plan_id: uuid.UUID,
+    runner: JobRunnerPort,
+) -> tuple[Job, dict[str, Any]]:
+    """Store the research job and mark the plan running; the caller submits the job."""
+    # The lock makes two starts of one user take turns: the second sees the first.
+    await session.scalar(select(User.id).where(User.id == user_id).with_for_update())
+    row = await _healed_plan(session, user_id, chat_id, plan_id, runner)
+    if row.data["plan"]["status"] != "approved":
+        raise ConflictError("plan_not_approved", "The plan must be approved first")
+    live = await session.execute(
+        select(Job.id, Job.status, Job.created_at).where(
+            Job.owner_id == user_id,
+            Job.kind == RESEARCH_JOB,
+            Job.status.in_((JobStatus.QUEUED, JobStatus.RUNNING)),
+        )
+    )
+    fresh = datetime.now(UTC) - _SUBMIT_GRACE
+    if any(
+        runner.is_active(job_id) or (status == JobStatus.QUEUED and created > fresh)
+        for job_id, status, created in live
+    ):
+        raise ConflictError("research_running", "A research is already running")
+    job = Job(owner_id=user_id, kind=RESEARCH_JOB)
+    session.add(job)
+    await session.flush()
+    plan = {**row.data["plan"], "status": "running", "jobId": str(job.id)}
+    plan.update(reportFileId=None, errorCode=None)
+    row.data = {**row.data, "plan": plan}
+    await session.commit()
+    return job, plan
+
+
+async def cancel_research(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    chat_id: uuid.UUID,
+    plan_id: uuid.UUID,
+    runner: JobRunnerPort,
+) -> dict[str, Any]:
+    row = await _healed_plan(session, user_id, chat_id, plan_id, runner)
+    plan: dict[str, Any] = row.data["plan"]
+    if plan["status"] != "running":
+        raise ConflictError("plan_not_running", "No research is running for this plan")
+    try:
+        await jobs.cancel_job(session, user_id, uuid.UUID(plan["jobId"]))
+    except ConflictError:  # it finished a moment ago: the handler has the last word
+        await session.refresh(row)
+        return dict(row.data["plan"])
+    plan = {**plan, "status": "cancelled"}
+    row.data = {**row.data, "plan": plan}
+    await session.commit()
+    return plan
+
+
+async def finish_plan(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    chat_id: uuid.UUID,
+    plan_id: uuid.UUID,
+    **fields: Any,
+) -> bool:
+    """Update a plan that is still running (a cancel wins); False if it is not."""
+    row = await _find_plan(session, user_id, chat_id, plan_id)
+    if row.data["plan"]["status"] != "running":
+        return False
+    row.data = {**row.data, "plan": {**row.data["plan"], **fields}}
+    await session.commit()
+    return True
 
 
 def history(rows: list[TutorMessage]) -> list[dict[str, Any]]:

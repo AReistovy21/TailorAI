@@ -2,16 +2,23 @@
 
 import asyncio
 import json
+import uuid
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator
+from time import sleep
 from typing import Any
 
 from flask import Blueprint, Response, current_app, request, stream_with_context
 
 from app.core.ai_settings.deps import user_ai, user_ai_choice
 from app.core.auth.guard import current_user, require_login
+from app.core.errors import ConflictError
+from app.core.jobs import service as jobs
+from app.core.jobs.models import Job, JobLog
+from app.core.jobs.runner import JobRunner
 from app.core.schemas import PageQuery, parse, parse_query, parse_uuid
 from app.db.core import get_core_session
-from app.tutor import service, turn
+from app.knowledge import scheduler
+from app.tutor import research, service, turn
 from app.tutor.model import ChatModel
 from app.tutor.schemas import (
     ChatCreate,
@@ -24,9 +31,13 @@ from app.tutor.schemas import (
     QuestionRead,
     ResearchPlan,
     ResearchPlanInput,
+    ResearchReport,
+    ResearchStart,
+    ResearchStarted,
 )
 
 blueprint = Blueprint("tutor", __name__, url_prefix="/api/lab/tutor")
+POLL_SECONDS = 1.0
 
 
 def _json(
@@ -66,7 +77,14 @@ async def get_chat(chatId: str) -> tuple[Response, int]:  # noqa: N803  # matche
         chat = await service.get_chat(
             session, current_user().user_id, parse_uuid(chatId, "chatId")
         )
-        rows = service.visible(await service.list_messages(session, chat.id))
+        all_rows = await service.list_messages(session, chat.id)
+        await service.heal_plans(
+            session,
+            current_user().user_id,
+            current_app.extensions["jobs_runner"],
+            all_rows,
+        )
+        rows = service.visible(all_rows)
     messages = [
         MessageRead(
             id=r.id,
@@ -80,6 +98,9 @@ async def get_chat(chatId: str) -> tuple[Response, int]:  # noqa: N803  # matche
             else None,
             plan=ResearchPlan.model_validate(r.data["plan"])
             if "plan" in r.data
+            else None,
+            report=ResearchReport.model_validate(r.data["report"])
+            if "report" in r.data
             else None,
             created_at=r.created_at,
         )
@@ -167,6 +188,126 @@ async def approve_plan(chatId: str, planId: str) -> tuple[Response, int]:  # noq
             session, current_user().user_id, chat_id, plan_id
         )
     return _plan(plan)
+
+
+@blueprint.post("/chats/<chatId>/plans/<planId>/start")
+@require_login
+async def start_research(chatId: str, planId: str) -> tuple[Response, int]:  # noqa: N803  # matches the contract
+    chat_id, plan_id = parse_uuid(chatId, "chatId"), parse_uuid(planId, "planId")
+    data = parse(ResearchStart, request.get_json(silent=True), "body")
+    user_id = current_user().user_id
+    runner: JobRunner = current_app.extensions["jobs_runner"]
+    factory: Callable[..., ChatModel] = current_app.extensions["tutor_model_factory"]
+    async with get_core_session() as session:
+        await service.get_chat(session, user_id, chat_id)
+        ai = await user_ai_choice(session, data.model.provider, data.model.model)
+        service.check_mode("research", ai.provider)
+        # Built here, in the request: CLI adapters read the user's login from it.
+        steps_model = factory(ai.provider, ai.model, ai.key, web=True, research=True)
+        report_model = factory(ai.provider, ai.model, ai.key, research=True)
+        job, plan = await service.start_research(
+            session, user_id, chat_id, plan_id, runner
+        )
+    app = current_app._get_current_object()  # type: ignore[attr-defined]  # the job runs outside any request
+
+    def after_write() -> None:
+        with app.app_context():
+            scheduler.request_sync(user_id)
+
+    handler = research.make_handler(
+        research.Job(
+            current_app.extensions["core_sessionmaker"],
+            user_id,
+            chat_id,
+            plan,
+            steps_model,
+            report_model,
+            current_app.extensions["data_dir"],
+            after_write,
+        )
+    )
+    runner.submit(handler, job.id, job.machine_id)
+    body = ResearchStarted(job_id=job.id, plan=ResearchPlan.model_validate(plan))
+    return Response(
+        body.model_dump_json(by_alias=True), mimetype="application/json"
+    ), 202
+
+
+@blueprint.post("/chats/<chatId>/plans/<planId>/cancel")
+@require_login
+async def cancel_research(chatId: str, planId: str) -> tuple[Response, int]:  # noqa: N803  # matches the contract
+    chat_id, plan_id = parse_uuid(chatId, "chatId"), parse_uuid(planId, "planId")
+    async with get_core_session() as session:
+        plan = await service.cancel_research(
+            session,
+            current_user().user_id,
+            chat_id,
+            plan_id,
+            current_app.extensions["jobs_runner"],
+        )
+    return _plan(plan)
+
+
+@blueprint.get("/chats/<chatId>/plans/<planId>/stream")
+@require_login
+async def stream_research(chatId: str, planId: str) -> Response:  # noqa: N803  # matches the contract
+    chat_id, plan_id = parse_uuid(chatId, "chatId"), parse_uuid(planId, "planId")
+    user_id = current_user().user_id
+    runner: JobRunner = current_app.extensions["jobs_runner"]
+    async with get_core_session() as session:
+        plan = await service.get_plan(session, user_id, chat_id, plan_id, runner)
+    if not plan.get("jobId"):
+        raise ConflictError("research_not_started", "The research has not started")
+    events = _research_events(user_id, uuid.UUID(plan["jobId"]), runner)
+    return Response(
+        stream_with_context(events),
+        mimetype="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+async def _poll(
+    user_id: uuid.UUID, job_id: uuid.UUID, runner: JobRunner, after: int
+) -> tuple[Job | None, bool, list[JobLog]]:
+    """The job, whether its handler lives, and the log lines after `after`."""
+    async with get_core_session() as session:
+        job = await jobs.get_job(session, user_id, job_id)  # before the logs
+        live = runner.is_active(job_id)
+        logs = await jobs.logs_after(session, job_id, after)
+    return job, live, logs
+
+
+def _research_events(
+    user_id: uuid.UUID, job_id: uuid.UUID, runner: JobRunner
+) -> Iterator[str]:
+    """Replays the stored events, then follows them live until `done`."""
+    last = -1
+    while True:
+        job, live, logs = asyncio.run(_poll(user_id, job_id, runner, last))
+        for line in logs:
+            last = line.seq
+            try:
+                event = json.loads(line.line)
+                kind = str(event.pop("type"))
+            except (ValueError, KeyError, AttributeError):
+                continue
+            yield _event(kind, event)
+            if kind == "done":
+                return
+        if not live:  # the handler is gone without a `done`: cancel, crash, restart
+            code = "research_interrupted"
+            if job is not None and job.status == "cancelled":
+                code = "research_cancelled"
+            elif job is not None and job.status == "failed":
+                code = job.error_code or "research_failed"
+            yield _event("research_error", {"code": code})
+            yield _event("done", {})
+            return
+        sleep(POLL_SECONDS)
+
+
+def _event(kind: str, data: dict[str, Any]) -> str:
+    return f"event: {kind}\ndata: {json.dumps(data)}\n\n"
 
 
 def _plan(plan: dict[str, Any]) -> tuple[Response, int]:

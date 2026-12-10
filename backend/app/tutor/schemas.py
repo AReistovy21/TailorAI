@@ -79,7 +79,10 @@ class ResearchPlan(ApiModel):
     title: str
     goal: str
     steps: list[ResearchPlanStep]
-    status: Literal["draft", "approved"]
+    status: Literal["draft", "approved", "running", "done", "failed", "cancelled"]
+    job_id: uuid.UUID | None = None
+    report_file_id: uuid.UUID | None = None
+    error_code: str | None = None
 
 
 class StepInput(ApiModel):
@@ -92,6 +95,21 @@ class ResearchPlanInput(ApiModel):
     steps: list[StepInput] = Field(min_length=1, max_length=8)
 
 
+class ResearchStart(ApiModel):
+    model: ModelChoice
+
+
+class ResearchStarted(ApiModel):
+    job_id: uuid.UUID
+    plan: ResearchPlan
+
+
+class ResearchReport(ApiModel):
+    file_id: uuid.UUID
+    title: str
+    path: str
+
+
 class MessageRead(ApiModel):
     id: uuid.UUID
     role: Literal["user", "assistant"]
@@ -99,6 +117,7 @@ class MessageRead(ApiModel):
     citations: list[CitationRead]
     question: QuestionRead | None
     plan: ResearchPlan | None
+    report: ResearchReport | None = None
     created_at: datetime
 
 

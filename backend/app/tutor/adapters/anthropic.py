@@ -3,9 +3,10 @@
 from collections.abc import AsyncIterator
 from typing import Any
 
-from app.tutor.model import TextDelta, ToolCall, Usage
+from app.tutor.model import TextDelta, ToolCall, Usage, WebActivity
 
 MAX_TOKENS = 4096
+LONG_MAX_TOKENS = 16000  # a research report
 MAX_RESUMES = 3
 # Basic version: the newer ones run searches inside code execution (dynamic filtering).
 WEB_TOOL = {"type": "web_search_20250305", "name": "web_search", "max_uses": 5}
@@ -48,12 +49,15 @@ def to_anthropic(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 class AnthropicModel:
-    def __init__(self, model: str, api_key: str, web: bool = False) -> None:
+    def __init__(
+        self, model: str, api_key: str, web: bool = False, long_answer: bool = False
+    ) -> None:
         self._model, self._key, self._web = model, api_key, web
+        self._max_tokens = LONG_MAX_TOKENS if long_answer else MAX_TOKENS
 
     async def stream(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
-    ) -> AsyncIterator[TextDelta | ToolCall | Usage]:
+    ) -> AsyncIterator[TextDelta | ToolCall | Usage | WebActivity]:
         from anthropic import AsyncAnthropic
 
         client = AsyncAnthropic(api_key=self._key)
@@ -74,7 +78,7 @@ class AnthropicModel:
         for _ in range(MAX_RESUMES + 1):
             async with client.messages.stream(
                 model=self._model,
-                max_tokens=MAX_TOKENS,
+                max_tokens=self._max_tokens,
                 system=system,
                 messages=history,
                 tools=declared,
@@ -86,6 +90,9 @@ class AnthropicModel:
             tokens[0] += final.usage.input_tokens
             tokens[1] += final.usage.output_tokens
             for block in final.content:
+                if self._web:
+                    for activity in web_activity(block):
+                        yield activity
                 for cite in getattr(block, "citations", None) or []:
                     url = getattr(cite, "url", None)
                     if isinstance(url, str) and url.startswith(("https://", "http://")):
@@ -109,6 +116,21 @@ class AnthropicModel:
                 "\n\n**Fonti web**\n" + "\n".join(_link(u, t) for u, t in new)
             )
         yield Usage(tokens[0], tokens[1])
+
+
+def web_activity(block: Any) -> list[WebActivity]:
+    """A server-side search (its query) or its result pages, from a finished block."""
+    if block.type == "server_tool_use" and getattr(block, "name", "") == "web_search":
+        query = (getattr(block, "input", None) or {}).get("query")
+        return [WebActivity("search", query[:500])] if isinstance(query, str) else []
+    if block.type == "web_search_tool_result":
+        found = block.content if isinstance(block.content, list) else []
+        return [
+            WebActivity("open", r.url[:500], getattr(r, "title", None))
+            for r in found
+            if isinstance(getattr(r, "url", None), str)
+        ]
+    return []
 
 
 def _link(url: str, title: str) -> str:
