@@ -5,7 +5,8 @@ import { ListTree, Loader2, Trash2, Waypoints } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { cancelJob } from '@/features/jobs/api';
 import { useJobStream } from '@/features/jobs/hooks/useJobStream';
-import { listNoteFiles } from '@/features/files/api';
+import { FileTree } from '@/components/ui/FileTree';
+import { listSourceFiles } from '@/features/files/api';
 import { TagBar } from '@/features/files/components/TagBar';
 import { ApiError } from '@/lib/http';
 import { mapDomainErrorMessage, useT } from '@/lib/i18n';
@@ -25,7 +26,7 @@ export function GraphPage() {
 
   const graphQuery = useLabQuery(useCallback(() => getGraph(), []), t.errors.forbidden, t.graph.loadError);
   const notesQuery = useLabQuery(
-    useCallback(() => listNoteFiles(), []),
+    useCallback(() => listSourceFiles(), []),
     t.errors.forbidden,
     t.exams.notesLoadError,
   );
@@ -69,7 +70,7 @@ export function GraphPage() {
     return allChains.filter((c) => ids.has(c.conclusionId) && c.premiseIds.every((p) => ids.has(p)));
   }, [allChains, nodes, activeTag]);
   const labels = useMemo(() => new Map(nodes.map((n) => [n.id, n.text])), [nodes]);
-  const notes = notesQuery.data?.items ?? [];
+  const notes = notesQuery.data ?? [];
 
   const unauthorized = (error: unknown) => {
     if (error instanceof ApiError && error.status === 401) {
@@ -203,30 +204,9 @@ export function GraphPage() {
       </div>
 
       {showNotePicker ? (
-        <div className={`${CHROME} max-h-60 w-72 overflow-y-auto p-2`}>
+        <div className={`${CHROME} max-h-72 w-80 overflow-y-auto p-2`}>
           <p className="px-1 pb-1 text-[11px] text-muted-foreground">{t.graph.allNotesHint}</p>
-          {notes.length === 0 ? (
-            <p className="px-1 text-xs text-muted-foreground">{t.exams.notesEmpty}</p>
-          ) : (
-            notes.map((note) => (
-              <label
-                key={note.id}
-                className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs text-foreground hover:bg-accent"
-              >
-                <input
-                  type="checkbox"
-                  className="accent-primary"
-                  checked={selectedNoteIds.includes(note.id)}
-                  onChange={() =>
-                    setSelectedNoteIds((prev) =>
-                      prev.includes(note.id) ? prev.filter((id) => id !== note.id) : [...prev, note.id],
-                    )
-                  }
-                />
-                <span className="truncate">{note.title}</span>
-              </label>
-            ))
-          )}
+          <FileTree items={notes} emptyText={t.exams.notesEmpty} selected={selectedNoteIds} onChange={setSelectedNoteIds} />
         </div>
       ) : null}
 

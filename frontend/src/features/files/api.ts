@@ -61,10 +61,15 @@ async function listAllOfKind(kind: 'folder' | 'md' | 'pdf'): Promise<FileList['i
 
 const byTitle = <T extends { title: string }>(list: T[]): T[] => list.sort((x, y) => x.title.localeCompare(y.title));
 
-/** Every folder of the user, any depth, as {id, title} (area picker of the Exams dashboard); title is the path. */
+/** Top-level folders of the user as {id, title} (area picker of the Exams dashboard): a subject area is a root folder. */
 export async function listFolderFiles(): Promise<{ id: string; title: string }[]> {
-  const folders = await listAllOfKind('folder');
-  return byTitle(folders.map((f) => ({ id: f.id, title: f.relPath })));
+  const items: FileList['items'] = [];
+  for (let offset = 0; offset < MAX_ITEMS; offset += PAGE) {
+    const page = await listFiles(null, PAGE, offset);
+    items.push(...page.items);
+    if (items.length >= page.total || page.items.length < PAGE) break;
+  }
+  return byTitle(items.filter((f) => f.kind === 'folder' && !f.effectivelyHidden).map((f) => ({ id: f.id, title: f.relPath })));
 }
 
 /** Folders, md and pdf of the user (source picker of an exam); title is the path. */

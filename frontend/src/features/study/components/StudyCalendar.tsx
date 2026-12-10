@@ -6,8 +6,9 @@ import { getLocale, useLanguage, useT } from '@/lib/i18n';
 import { useLabQuery } from '@/lib/useLabQuery';
 import { cn } from '@/lib/utils';
 import { createEvent, deleteEvent, eventInputSchema, listEvents, updateEvent, type Area, type StudyEvent } from '../api';
+import { TimeField } from './TimeField';
 import { studyError } from '../errors';
-import { areaColor, buildMonthGrid, groupEventsByDay, isoDate, shiftMonth } from '../lib';
+import { areaColor, buildMonthGrid, groupEventsByDay, isoDate, isValidTime, shiftMonth } from '../lib';
 
 const fieldClass = 'lh-input w-full rounded-lg border bg-background px-2 py-1.5 text-foreground outline-none focus:ring-1 focus:ring-ring';
 
@@ -34,6 +35,7 @@ function EventDialog({ areas, event, date, onClose, onSaved }: { areas: Area[]; 
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (time && !isValidTime(time)) return setError(t.study.eventTimeInvalid);
     const parsed = eventInputSchema.safeParse({ title, date: day, time: time || null, areaFolderId: area || null, note: note.trim() || null });
     if (!parsed.success) return setError(t.study.eventSaveError);
     void run(() => (event ? updateEvent(event.id, parsed.data) : createEvent(parsed.data)));
@@ -54,7 +56,7 @@ function EventDialog({ areas, event, date, onClose, onSaved }: { areas: Area[]; 
           </label>
           <label className="block space-y-1 text-xs text-muted-foreground">
             {t.study.eventTime}
-            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={fieldClass} />
+            <TimeField value={time} onChange={setTime} className={fieldClass} />
           </label>
         </div>
         <label className="block space-y-1 text-xs text-muted-foreground">

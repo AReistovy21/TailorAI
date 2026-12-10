@@ -669,8 +669,20 @@ def _md_text(root: Path, entry: FileEntry) -> str | None:
         return None
 
 
+def _stored_pdf_text(root: Path, entry: FileEntry) -> str:
+    """Stored pdf text; a file saved without it is read from disk."""
+    if entry.doc_text:
+        return entry.doc_text
+    try:
+        return _pdf_text(safe_path(root, entry.rel_path))
+    except (OSError, UnprocessableError):
+        return ""
+
+
 def _source(root: Path, entry: FileEntry, max_chars: int | None) -> SourceText | None:
-    text = entry.doc_text or "" if entry.kind == "pdf" else _md_text(root, entry)
+    text = (
+        _stored_pdf_text(root, entry) if entry.kind == "pdf" else _md_text(root, entry)
+    )
     if text is None:
         return None
     return SourceText(entry.id, title_of(entry.name), text[:max_chars], entry.rel_path)

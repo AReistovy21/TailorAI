@@ -211,6 +211,7 @@ export function StudyDashboard() {
         <PickerDialog
           title={t.study.pickProgramTitle}
           emptyText={t.study.pickProgramEmpty}
+          tree
           load={async () => (await listNoteFiles()).items.map((f) => ({ id: f.id, label: f.title }))}
           onClose={() => setPicker(null)}
           onPick={(id) => {

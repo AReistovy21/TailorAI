@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { FileTree } from '@/components/ui/FileTree';
 import { ErrorLine } from '@/components/ui/page-kit';
 import { useT } from '@/lib/i18n';
 
@@ -8,8 +9,8 @@ export interface PickItem {
   label: string;
 }
 
-/** A modal list of choices loaded on open (folders for a new area, md and pdf for a programme). */
-export function PickerDialog({ title, emptyText, load, onPick, onClose }: { title: string; emptyText: string; load: () => Promise<PickItem[]>; onPick: (id: string) => void; onClose: () => void }) {
+/** A modal list of choices loaded on open (folders for a new area); `tree`: the labels are paths, shown as the shared file tree (md and pdf for a programme). */
+export function PickerDialog({ title, emptyText, load, onPick, onClose, tree = false }: { tree?: boolean; title: string; emptyText: string; load: () => Promise<PickItem[]>; onPick: (id: string) => void; onClose: () => void }) {
   const t = useT();
   const [items, setItems] = useState<PickItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -47,6 +48,8 @@ export function PickerDialog({ title, emptyText, load, onPick, onClose }: { titl
             <p role="status" className="text-xs text-muted-foreground">{t.study.pickLoading}</p>
           ) : items.length === 0 ? (
             <p className="text-xs text-muted-foreground">{emptyText}</p>
+          ) : tree ? (
+            <FileTree items={items.map((i) => ({ id: i.id, title: i.label, isFolder: false }))} emptyText={emptyText} onPick={onPick} />
           ) : (
             <ul className="flex flex-col gap-1">
               {items.map((i) => (
