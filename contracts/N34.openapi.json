@@ -1,0 +1,72 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "N34 per-user CLI accounts", "version": "1.0.0"},
+  "paths": {
+    "/api/lab/ai/cli-accounts": {
+      "get": {
+        "operationId": "listCliAccounts",
+        "summary": "Per-user Claude Code / agy login status. Meaningful when the server runs with CLI_HOMES=1.",
+        "responses": {
+          "200": {"description": "Accounts", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CliAccountList"}}}},
+          "401": {"description": "No session"}
+        }
+      }
+    },
+    "/api/lab/ai/cli-accounts/{provider}/login": {
+      "post": {
+        "operationId": "startCliLogin",
+        "summary": "Start a login: returns the sign-in URL to open in a browser. A new start for the same provider cancels the old one; a login expires after 5 minutes.",
+        "parameters": [{"$ref": "#/components/parameters/Provider"}],
+        "responses": {
+          "200": {"description": "Started", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CliLoginStarted"}}}},
+          "401": {"description": "No session"},
+          "403": {"description": "CSRF"},
+          "404": {"description": "Unknown provider (cli_provider_not_found)"},
+          "409": {"description": "CLI not installed (cli_not_installed)"},
+          "422": {"description": "No valid sign-in URL (login_failed)"},
+          "429": {"description": "More than 5 starts in 10 minutes (too_many_logins)"}
+        }
+      }
+    },
+    "/api/lab/ai/cli-accounts/{provider}/login/code": {
+      "post": {
+        "operationId": "finishCliLogin",
+        "summary": "Send the code shown by the sign-in page; waits up to 30 s and re-checks the login. The login id is single use.",
+        "parameters": [{"$ref": "#/components/parameters/Provider"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CliLoginCode"}}}},
+        "responses": {
+          "200": {"description": "Connected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CliLoginResult"}}}},
+          "401": {"description": "No session"},
+          "403": {"description": "CSRF"},
+          "404": {"description": "Unknown loginId or not yours (cli_login_not_found)"},
+          "422": {"description": "Bad body, or the login did not succeed (login_failed)"}
+        }
+      }
+    },
+    "/api/lab/ai/cli-accounts/{provider}": {
+      "delete": {
+        "operationId": "disconnectCli",
+        "summary": "Log out and delete the user's CLI home.",
+        "parameters": [{"$ref": "#/components/parameters/Provider"}],
+        "responses": {
+          "204": {"description": "Disconnected"},
+          "401": {"description": "No session"},
+          "403": {"description": "CSRF"},
+          "404": {"description": "Unknown provider (cli_provider_not_found)"}
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "Provider": {"name": "provider", "in": "path", "required": true, "schema": {"type": "string", "enum": ["claude_code", "agy_gemini"]}}
+    },
+    "schemas": {
+      "CliAccount": {"type": "object", "required": ["provider", "installed", "connected"], "properties": {"provider": {"type": "string", "enum": ["claude_code", "agy_gemini"]}, "installed": {"type": "boolean"}, "connected": {"type": "boolean"}}},
+      "CliAccountList": {"type": "object", "required": ["items"], "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/CliAccount"}}}},
+      "CliLoginStarted": {"type": "object", "required": ["loginId", "url"], "properties": {"loginId": {"type": "string"}, "url": {"type": "string", "format": "uri"}}},
+      "CliLoginCode": {"type": "object", "required": ["loginId", "code"], "properties": {"loginId": {"type": "string"}, "code": {"type": "string", "minLength": 1, "maxLength": 2048, "pattern": "^[\\x21-\\x7E]+$"}}},
+      "CliLoginResult": {"type": "object", "required": ["connected"], "properties": {"connected": {"type": "boolean"}}}
+    }
+  }
+}
