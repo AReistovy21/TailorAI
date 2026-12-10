@@ -18,7 +18,9 @@ import {
   type Citation,
   type Message,
   type QuestionAnswer,
+  cancelResearch,
   type ResearchPlan,
+  type ResearchReport,
   type SendTutorMessagePayload,
   type TutorQuestion,
 } from '../api';
@@ -28,6 +30,10 @@ import { useTutorChats } from '../TutorChatsContext';
 import { AnsweredCard } from './AnsweredCard';
 import { PlanChip } from './PlanChip';
 import { PlanPanel } from './PlanPanel';
+import { ReportChip } from './ReportChip';
+import { ReportPanel } from './ReportPanel';
+import { ResearchProgress } from './ResearchProgress';
+import { useResearchRun } from '../hooks/useResearchRun';
 import { TutorDock } from './TutorDock';
 
 const COLUMN = 'mx-auto w-full max-w-[48rem] px-6';
@@ -77,6 +83,8 @@ export function TutorPage() {
   const [streamingQuestion, setStreamingQuestion] = useState<TutorQuestion | null>(null);
   const [streamingPlan, setStreamingPlan] = useState<ResearchPlan | null>(null);
   const [openPlanId, setOpenPlanId] = useState<string | null>(null);
+  const [openReport, setOpenReport] = useState<ResearchReport | null>(null);
+  const [cancelling, setCancelling] = useState(false);
   const [isSearchingNotes, setIsSearchingNotes] = useState(false);
   const [totalTokens, setTotalTokens] = useState(0);
   const [streamError, setStreamError] = useState<string | null>(null);
@@ -86,6 +94,30 @@ export function TutorPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
   const initialSentRef = useRef<string | null>(null);
+
+  const syncPlan = useCallback((plan: ResearchPlan) => {
+    setActiveChat((prev) =>
+      prev ? { ...prev, messages: prev.messages.map((m) => (m.plan?.planId === plan.planId ? { ...m, plan } : m)) } : prev,
+    );
+    setStreamingPlan((cur) => (cur?.planId === plan.planId ? plan : cur));
+  }, []);
+  const runningPlan = activeChat?.messages.find((m) => m.plan?.status === 'running')?.plan ?? null;
+  const run = useResearchRun(chatId, runningPlan, (plan) => {
+    syncPlan(plan);
+    // The report notice is a new message: reload the chat to show its chip.
+    if (chatId && plan.status === 'done') void getChat(chatId).then(setActiveChat, () => undefined);
+  });
+  const cancelRun = async (plan: ResearchPlan) => {
+    if (!chatId) return;
+    setCancelling(true);
+    try {
+      syncPlan(await cancelResearch(chatId, plan.planId));
+    } catch (error) {
+      setStreamError(mapDomainErrorMessage(error, t, t.tutor.researchFailed));
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   const loadChat = useCallback(
     async (id: string) => {
@@ -135,6 +167,7 @@ export function TutorPage() {
           citations: [],
           question: null,
           plan: null,
+          report: null,
           createdAt: new Date().toISOString(),
         };
         setActiveChat((prev) => (prev ? { ...prev, messages: [...prev.messages, temp] } : prev));
@@ -190,6 +223,7 @@ export function TutorPage() {
                 citations: [...citations],
                 question,
                 plan,
+                report: null,
                 createdAt: new Date().toISOString(),
               };
               setActiveChat((prev) => (prev ? { ...prev, messages: [...prev.messages, assistant] } : prev));
@@ -385,7 +419,16 @@ export function TutorPage() {
             <div key={msg.id} className="flex w-full max-w-[95%] flex-col gap-3 text-sm">
               {msg.content ? <TutorMessage content={msg.content} /> : null}
               {msg.question && msg.question.answer ? <AnsweredCard question={msg.question} /> : null}
-              {msg.plan ? <PlanChip plan={msg.plan} onOpen={() => setOpenPlanId(msg.plan?.planId ?? null)} /> : null}
+              {msg.plan ? <PlanChip plan={msg.plan} onOpen={() => { setOpenReport(null); setOpenPlanId(msg.plan?.planId ?? null); }} /> : null}
+              {msg.plan?.status === 'running' ? (
+                <ResearchProgress plan={msg.plan} run={run} cancelling={cancelling} onCancel={() => void cancelRun(msg.plan as ResearchPlan)} />
+              ) : null}
+              {msg.plan?.status === 'failed' || msg.plan?.status === 'cancelled' ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {msg.plan.status === 'cancelled' ? t.tutor.researchCancelled : mapErrorCodeMessage(msg.plan.errorCode, t, t.tutor.researchFailed)}
+                </p>
+              ) : null}
+              {msg.report ? <ReportChip report={msg.report} onOpen={() => { setOpenPlanId(null); setOpenReport(msg.report); }} /> : null}
               <CitationChips citations={msg.citations} label={t.tutor.citationsLabel} />
             </div>
           ),
@@ -429,12 +472,6 @@ export function TutorPage() {
       ? (activeChat?.messages.find((m) => m.plan?.planId === openPlanId)?.plan ??
         (streamingPlan?.planId === openPlanId ? streamingPlan : null))
       : null;
-  const syncPlan = (plan: ResearchPlan) => {
-    setActiveChat((prev) =>
-      prev ? { ...prev, messages: prev.messages.map((m) => (m.plan?.planId === plan.planId ? { ...m, plan } : m)) } : prev,
-    );
-    setStreamingPlan((cur) => (cur?.planId === plan.planId ? plan : cur));
-  };
   return (
     <div className="flex h-full min-h-0">
     <section aria-label={t.tutor.heading} className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
@@ -452,8 +489,9 @@ export function TutorPage() {
       {showDock ? dock : null}
     </section>
     {openPlan && chatId ? (
-      <PlanPanel key={openPlan.planId} chatId={chatId} plan={openPlan} onChange={syncPlan} onClose={() => setOpenPlanId(null)} />
+      <PlanPanel key={openPlan.planId} chatId={chatId} plan={openPlan} onChange={syncPlan} model={model.selected} runState={run} onClose={() => setOpenPlanId(null)} />
     ) : null}
+    {openReport ? <ReportPanel key={openReport.fileId} report={openReport} onClose={() => setOpenReport(null)} /> : null}
     </div>
   );
 }

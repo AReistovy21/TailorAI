@@ -1829,6 +1829,11 @@ export interface TranslationDictionary {
       ai_not_configured: string;
       web_not_available: string;
       agy_tool_blocked: string;
+      research_running: string;
+      plan_not_approved: string;
+      research_interrupted: string;
+      research_failed: string;
+      report_failed: string;
       mode_not_available: string;
       question_not_open: string;
       too_many_steps: string;
@@ -2043,7 +2048,29 @@ export interface TranslationDictionary {
     planRemoveStep: string;
     planMoveUp: string;
     planMoveDown: string;
-    planApprovedNote: string;
+    planStatus: Record<'draft' | 'approved' | 'running' | 'done' | 'failed' | 'cancelled', string>;
+    researchStart: string;
+    researchRetry: string;
+    researchRunning: string;
+    researchElapsed: string;
+    researchSearching: string;
+    researchReading: string;
+    researchStepState: Record<'pending' | 'running' | 'done' | 'failed', string>;
+    researchCancel: string;
+    researchCancelConfirm: string;
+    researchCancelYes: string;
+    researchCancelNo: string;
+    researchCancelled: string;
+    researchFailed: string;
+    reportOpen: string;
+    reportBadge: string;
+    reportLabel: string;
+    reportOpenInFiles: string;
+    reportCopy: string;
+    reportCopied: string;
+    reportLoading: string;
+    reportLoadError: string;
+    reportRetry: string;
     planErrTitle: string;
     planErrGoal: string;
     planErrSteps: string;
@@ -4509,6 +4536,11 @@ export const it: TranslationDictionary = {
       question_not_open: 'Questa domanda non è più aperta per una risposta.',
       web_not_available: 'Questo provider non ha accesso al web: scegli Claude Code, Gemini (agy), Google Gemini o Anthropic per usare Spiegazione.',
       agy_tool_blocked: 'Gemini (agy) ha provato a usare uno strumento non consentito: la risposta è stata interrotta.',
+      research_running: 'Una ricerca è già in corso per questo piano.',
+      plan_not_approved: 'Approva il piano prima di avviare la ricerca.',
+      research_interrupted: 'La ricerca è stata interrotta (il server si è riavviato). Puoi riprovare.',
+      research_failed: 'La ricerca non è riuscita. Riprova.',
+      report_failed: 'Non è stato possibile salvare il report. Riprova.',
       mode_not_available: 'Questa modalità non è ancora disponibile.',
       too_many_steps: 'La Chat ha raggiunto il limite massimo di passaggi per questa risposta.',
       model_failed: 'Il modello AI non ha risposto correttamente. Riprova.',
@@ -4723,7 +4755,29 @@ export const it: TranslationDictionary = {
     planRemoveStep: 'Rimuovi domanda {n}',
     planMoveUp: 'Sposta su la domanda {n}',
     planMoveDown: 'Sposta giù la domanda {n}',
-    planApprovedNote: 'Piano approvato. L\'avvio della ricerca arriva nel prossimo aggiornamento.',
+    planStatus: { draft: 'Bozza', approved: 'Approvato', running: 'In corso', done: 'Completata', failed: 'Non riuscita', cancelled: 'Annullata' },
+    researchStart: 'Avvia ricerca',
+    researchRetry: 'Riprova',
+    researchRunning: 'Ricerca in corso',
+    researchElapsed: 'Tempo trascorso',
+    researchSearching: 'Cerco:',
+    researchReading: 'Leggo:',
+    researchStepState: { pending: 'In attesa', running: 'In corso', done: 'Completato', failed: 'Non riuscito' },
+    researchCancel: 'Annulla ricerca',
+    researchCancelConfirm: 'Annullare la ricerca?',
+    researchCancelYes: 'Sì, annulla',
+    researchCancelNo: 'No, continua',
+    researchCancelled: 'Ricerca annullata.',
+    researchFailed: 'La ricerca non è riuscita. Riprova.',
+    reportOpen: 'Apri il report',
+    reportBadge: 'Report',
+    reportLabel: 'Report di ricerca',
+    reportOpenInFiles: 'Apri nei file',
+    reportCopy: 'Copia come Markdown',
+    reportCopied: 'Copiato',
+    reportLoading: 'Carico il report…',
+    reportLoadError: 'Non riesco a caricare il report.',
+    reportRetry: 'Riprova',
     planErrTitle: 'Titolo: da 1 a 120 caratteri.',
     planErrGoal: 'Obiettivo: da 1 a 500 caratteri.',
     planErrSteps: 'Il piano richiede da 1 a 8 domande.',

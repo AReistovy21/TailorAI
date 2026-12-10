@@ -2,9 +2,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
 import { z } from 'zod';
-import { mapDomainErrorMessage, useT } from '@/lib/i18n';
+import { mapDomainErrorMessage, mapErrorCodeMessage, useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { approvePlan, updatePlan, type ResearchPlan } from '../api';
+import { approvePlan, cancelResearch, startResearch, updatePlan, type ModelChoice, type ResearchPlan } from '../api';
+import { NO_WEB_PROVIDERS } from '../hooks/useChatMode';
+import type { RunState } from '../lib/research';
+import { ResearchProgress } from './ResearchProgress';
 
 const MAX_STEPS = 8;
 
@@ -22,10 +25,12 @@ interface PlanPanelProps {
   chatId: string;
   plan: ResearchPlan;
   onChange: (plan: ResearchPlan) => void;
+  model: ModelChoice | null;
+  runState: RunState;
   onClose: () => void;
 }
 
-export function PlanPanel({ chatId, plan, onChange, onClose }: PlanPanelProps) {
+export function PlanPanel({ chatId, plan, onChange, model, runState, onClose }: PlanPanelProps) {
   const t = useT();
   const panelRef = useRef<HTMLElement>(null);
   const [editing, setEditing] = useState(false);
@@ -97,7 +102,9 @@ export function PlanPanel({ chatId, plan, onChange, onClose }: PlanPanelProps) {
     if (await run(() => updatePlan(chatId, plan.planId, parsed.data))) setEditing(false);
   };
 
-  const status = draft ? t.tutor.planDraft : t.tutor.planApproved;
+  const status = t.tutor.planStatus[plan.status];
+  const noWeb = !model || NO_WEB_PROVIDERS.includes(model.provider);
+  const start = () => model && void run(() => startResearch(chatId, plan.planId, model));
 
   return (
     <aside
@@ -181,11 +188,13 @@ export function PlanPanel({ chatId, plan, onChange, onClose }: PlanPanelProps) {
             <span className="font-medium">{t.tutor.planGoal}: </span>
             {plan.goal}
           </p>
-          <ol className="mb-3 list-decimal space-y-1 pl-5">
-            {plan.steps.map((s) => (
-              <li key={s.id}>{s.question}</li>
-            ))}
-          </ol>
+          {plan.status !== 'running' ? (
+            <ol className="mb-3 list-decimal space-y-1 pl-5">
+              {plan.steps.map((s) => (
+                <li key={s.id}>{s.question}</li>
+              ))}
+            </ol>
+          ) : null}
           {actionError ? <p role="alert" className="mb-2 text-xs text-destructive">{actionError}</p> : null}
           {draft ? (
             <div className="flex gap-2">
@@ -194,9 +203,28 @@ export function PlanPanel({ chatId, plan, onChange, onClose }: PlanPanelProps) {
                 {t.tutor.planApprove}
               </button>
             </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">{t.tutor.planApprovedNote}</p>
-          )}
+          ) : null}
+          {plan.status === 'approved' || plan.status === 'failed' || plan.status === 'cancelled' ? (
+            <div className="mt-2 flex flex-col items-start gap-1">
+              {plan.status !== 'approved' ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {plan.status === 'cancelled' ? t.tutor.researchCancelled : mapErrorCodeMessage(plan.errorCode, t, t.tutor.researchFailed)}
+                </p>
+              ) : null}
+              <button type="button" disabled={busy || noWeb} aria-describedby={noWeb ? 'research-noweb' : undefined} onClick={start} className={cn(BTN, 'bg-primary text-primary-foreground hover:bg-primary/90')}>
+                {plan.status === 'approved' ? t.tutor.researchStart : t.tutor.researchRetry}
+              </button>
+              {noWeb ? <p id="research-noweb" className="text-xs text-muted-foreground">{t.tutor.researchNoWeb}</p> : null}
+            </div>
+          ) : null}
+          {plan.status === 'running' ? (
+            <ResearchProgress
+              plan={plan}
+              run={runState}
+              cancelling={busy}
+              onCancel={() => void run(() => cancelResearch(chatId, plan.planId))}
+            />
+          ) : null}
         </>
       )}
     </aside>
