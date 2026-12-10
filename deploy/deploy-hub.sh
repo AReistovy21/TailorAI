@@ -26,3 +26,5 @@ docker run --rm --user "$(id -u tailorai):$(id -g tailorai)" -e HOME=/tmp -v "$P
 rm -rf /var/www/tailorai/* && cp -r dist/. /var/www/tailorai/
 systemctl restart tailorai-backend
 cd ../deploy && docker compose up -d
+# The Caddyfile is a single-file bind mount: a checkout swaps the file and the running container keeps the old copy.
+docker compose up -d --force-recreate caddy
