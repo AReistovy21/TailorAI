@@ -8,6 +8,7 @@ from typing import Any
 
 from flask import current_app
 
+from app.core.agy_web import AgyToolBlockedError
 from app.db.core import get_core_session
 from app.tutor import service
 from app.tutor.adapters.agy_gemini import PromptTooLongError
@@ -171,7 +172,7 @@ async def run_turn(
             "error",
             {"code": "too_many_steps", "message": "The tutor needed too many steps"},
         )
-    except PromptTooLongError as error:
+    except (PromptTooLongError, AgyToolBlockedError) as error:
         yield "error", {"code": error.code, "message": str(error)}
     except Exception as error:  # noqa: BLE001 - the stream must end with an error event
         log.warning(

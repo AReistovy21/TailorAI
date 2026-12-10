@@ -19,13 +19,13 @@
       ],
       "post": {
         "operationId": "sendMessage",
-        "summary": "As N36. mode=research is now accepted (providers anthropic, gemini, claude_code; others get 409 web_not_available). In research mode the model only plans: the turn ends with an SSE event `plan` (same object as ResearchPlan, status draft) after any text deltas, then `usage` and `done`. If the model needs a clarification it answers in plain text and no plan is produced. The mode is not stored: send it with every message.",
+        "summary": "As N36. mode=research is now accepted (providers anthropic, gemini, claude_code, agy_gemini; others get 409 web_not_available). In research mode the model only plans: the turn ends with an SSE event `plan` (same object as ResearchPlan, status draft) after any text deltas, then `usage` and `done`. If the model needs a clarification it answers in plain text and no plan is produced. The mode is not stored: send it with every message.",
         "responses": {
           "200": {
             "description": "text/event-stream; event `plan` carries a ResearchPlan"
           },
           "409": {
-            "description": "web_not_available (research with bedrock or agy_gemini), question_not_open, ai_not_configured",
+            "description": "web_not_available (research with bedrock), question_not_open, ai_not_configured",
             "content": {
               "application/json": {
                 "schema": {

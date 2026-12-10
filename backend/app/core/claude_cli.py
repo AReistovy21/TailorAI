@@ -10,7 +10,7 @@ import logging
 import os
 import shutil
 import threading
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, Sequence
 from pathlib import Path
 
 TIMEOUT_S = 120
@@ -92,7 +92,7 @@ async def run(
     cwd: Path,
     command: Sequence[str] | None = None,
     home: Path | None = None,
-) -> AsyncIterator[str]:
+) -> AsyncGenerator[str]:
     """Stdout lines of one CLI call; the process dies on timeout, cancel or close."""
     argv = [*(command or _command()), *args]
     if home is None:

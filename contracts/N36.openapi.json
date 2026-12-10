@@ -11,7 +11,7 @@
         "responses": {
           "200": {"description": "text/event-stream, as N5b. In explain mode, web sources appear as Markdown links inside the text."},
           "404": {"description": "chat not found"},
-          "409": {"description": "ai_not_configured, ai_provider_not_configured, question_not_open, mode_not_available (mode=research, not built yet), or web_not_available (mode=explain with a provider that has no web access: bedrock, agy_gemini)", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DomainError"}}}},
+          "409": {"description": "ai_not_configured, ai_provider_not_configured, question_not_open, mode_not_available (mode=research, not built yet), or web_not_available (mode=explain with a provider that has no web access: bedrock)", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DomainError"}}}},
           "422": {"description": "Validation error (for example an unknown mode)"}
         }
       }

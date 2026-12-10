@@ -6,10 +6,11 @@ Same text protocol for tools as the Claude Code adapter (a `TOOL_CALL {...}` lin
 import json
 import tempfile
 from collections.abc import AsyncIterator
+from contextlib import ExitStack, aclosing
 from pathlib import Path
 from typing import Any
 
-from app.core import agy_cli, claude_cli
+from app.core import agy_cli, agy_web, claude_cli
 from app.tutor.adapters.claude_code import TOOL_RULES, _LineGate, parse_call, render
 from app.tutor.model import TextDelta, ToolCall, Usage, check_model_id
 
@@ -72,10 +73,14 @@ def _usage(event: dict[str, Any]) -> Usage | None:
 
 class AgyGeminiModel:
     def __init__(
-        self, model: str, effort: str | None = None, home: Path | None = None
+        self,
+        model: str,
+        effort: str | None = None,
+        home: Path | None = None,
+        web: bool = False,
     ) -> None:
         self._model, self._effort = check_model_id(model), effort
-        self._home = home
+        self._home, self._web = home, web
 
     async def stream(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
@@ -85,23 +90,37 @@ class AgyGeminiModel:
         prompt = fit_prompt(system, messages, tools)
         gate = _LineGate()
         used: Usage | None = None
-        with tempfile.TemporaryDirectory() as empty:
+        with (
+            tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as empty,
+            ExitStack() as stack,
+        ):
+            # Web mode: agy's own search and read_url only, everything else denied.
+            web_args = (
+                [f"--settings={stack.enter_context(agy_web.settings_file())}"]
+                if self._web
+                else []
+            )
             args = [
                 *agy_cli.BASE_ARGS,
+                *web_args,
                 f"--model={self._model}",
                 *([f"--effort={self._effort}"] if self._effort else []),
                 f"-p={prompt}",
             ]
             run = claude_cli.run(args, "", Path(empty), agy_cli.command(), self._home)
-            async for line in run:
-                event = _event(line)
-                used = _usage(event) or used
-                piece = _delta(event)
-                if not piece:
-                    continue
-                text = gate.feed(piece) if tools else piece
-                if text:
-                    yield TextDelta(text)
+            # aclosing: an early raise must kill the process at once.
+            async with aclosing(run) as lines:
+                async for line in lines:
+                    event = _event(line)
+                    if self._web:
+                        agy_web.check_event(event)
+                    used = _usage(event) or used
+                    piece = _delta(event)
+                    if not piece:
+                        continue
+                    text = gate.feed(piece) if tools else piece
+                    if text:
+                        yield TextDelta(text)
         if gate.call is not None:
             yield parse_call(gate.call, tools) or TextDelta(gate.call)
         elif gate.head:
