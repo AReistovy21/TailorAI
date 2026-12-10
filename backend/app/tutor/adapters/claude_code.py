@@ -15,6 +15,7 @@ from app.core import claude_cli
 from app.tutor.model import TextDelta, ToolCall, Usage, check_model_id
 
 MARK = "TOOL_CALL"
+WEB_TOOLS = "WebSearch,WebFetch"
 TOOL_RULES = (
     "You have these tools, and you must use them instead of saying you cannot. "
     "You may write normal text first; to use a tool, put as the LAST line of your "
@@ -111,6 +112,13 @@ class _LineGate:
         return "".join(out)
 
 
+def _tool_args(web: bool) -> list[str]:
+    """No CLI tool at all, or (explain mode) only web search and fetch."""
+    if not web:
+        return ["--tools", ""]
+    return ["--tools", WEB_TOOLS, "--allowedTools", WEB_TOOLS]
+
+
 class ClaudeCodeModel:
     def __init__(
         self,
@@ -118,9 +126,10 @@ class ClaudeCodeModel:
         command: Sequence[str] | None = None,
         effort: str | None = None,
         home: Path | None = None,
+        web: bool = False,
     ) -> None:
         self._model, self._command = check_model_id(model), command
-        self._effort, self._home = effort, home
+        self._effort, self._home, self._web = effort, home, web
 
     async def stream(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
@@ -142,8 +151,7 @@ class ClaudeCodeModel:
                 "stream-json",
                 "--include-partial-messages",
                 "--verbose",
-                "--tools",
-                "",
+                *_tool_args(self._web),
                 f"--model={self._model}",
                 *([f"--effort={self._effort}"] if self._effort else []),
                 "--system-prompt-file",

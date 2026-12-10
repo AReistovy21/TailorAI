@@ -40,6 +40,9 @@ class ChatModel(Protocol):
     ) -> AsyncIterator[TextDelta | ToolCall | Usage]: ...
 
 
+# Providers whose adapter can reach the web (explain mode needs it).
+WEB_PROVIDERS = frozenset({"anthropic", "gemini", "claude_code"})
+
 _MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,99}")
 
 
@@ -51,18 +54,25 @@ def check_model_id(model: str) -> str:
 
 
 def build_model(
-    provider: str, model: str, api_key: str | None, effort: str | None = None
+    provider: str,
+    model: str,
+    api_key: str | None,
+    effort: str | None = None,
+    web: bool = False,
 ) -> ChatModel:
     """The adapter of a provider; the SDK is imported only when it streams.
 
     `effort` (low|medium|high) is used by the CLI adapters only; the API adapters
     ignore it (no thinking level is sent to the Anthropic or Gemini API).
+    `web` turns on the provider's web tool (explain mode); see WEB_PROVIDERS.
     """
     if provider == "claude_code":
         from app.core.cli_accounts import request_home
         from app.tutor.adapters.claude_code import ClaudeCodeModel
 
-        return ClaudeCodeModel(model, effort=effort, home=request_home(provider))
+        return ClaudeCodeModel(
+            model, effort=effort, home=request_home(provider), web=web
+        )
     if provider == "agy_gemini":
         from app.core.cli_accounts import request_home
         from app.tutor.adapters.agy_gemini import AgyGeminiModel
@@ -81,9 +91,9 @@ def build_model(
     if provider == "anthropic":
         from app.tutor.adapters.anthropic import AnthropicModel
 
-        return AnthropicModel(model, api_key)
+        return AnthropicModel(model, api_key, web=web)
     if provider == "gemini":
         from app.tutor.adapters.gemini import GeminiModel
 
-        return GeminiModel(model, api_key)
+        return GeminiModel(model, api_key, web=web)
     raise ValueError("unknown provider")

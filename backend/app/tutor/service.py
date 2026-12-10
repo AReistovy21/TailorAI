@@ -8,11 +8,23 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
+from app.tutor.model import WEB_PROVIDERS
 from app.tutor.models import TutorChat, TutorMessage
-from app.tutor.schemas import QuestionAnswer
+from app.tutor.schemas import ChatMode, QuestionAnswer
 
 TITLE_CHARS = 60
 type NewMessage = tuple[str, str, dict[str, Any]]  # role, content, data
+
+
+def check_mode(mode: ChatMode, provider: str) -> None:
+    """Refuse a mode that cannot run: research is not built, explain needs web."""
+    if mode == "research":
+        raise ConflictError("mode_not_available", "This mode is not available yet")
+    if mode == "explain" and provider not in WEB_PROVIDERS:
+        raise ConflictError(
+            "web_not_available",
+            "Explain mode needs a model with web access; choose another model",
+        )
 
 
 async def create_chat(
