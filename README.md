@@ -2,7 +2,7 @@
 
 **Un hub per studiare:** appunti Markdown e PDF in cartelle, un editor in stile Obsidian, un tutor in chat che cita le tue note, esami e flashcard generati dai tuoi appunti, e un grafo della conoscenza. L'intelligenza artificiale e quella dell'utente: ognuno usa le proprie chiavi, salvate cifrate sul server. Online su <https://tailorai.cloud>.
 
-> Progetto d'esame. Il nome definitivo del prodotto non e deciso: `TailorAI` e il nome del repository.
+> Progetto d'esame. La presentazione e in [`docs/TailorAI-esame.pdf`](docs/TailorAI-esame.pdf) (sorgente modificabile: `docs/TailorAI-esame.pptx`). Il nome definitivo del prodotto non e deciso: `TailorAI` e il nome del repository.
 
 ## Cosa fa
 
