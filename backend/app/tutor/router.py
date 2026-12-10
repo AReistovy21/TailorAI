@@ -3,6 +3,7 @@
 import asyncio
 import json
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator
+from typing import Any
 
 from flask import Blueprint, Response, current_app, request, stream_with_context
 
@@ -21,6 +22,8 @@ from app.tutor.schemas import (
     MessageCreate,
     MessageRead,
     QuestionRead,
+    ResearchPlan,
+    ResearchPlanInput,
 )
 
 blueprint = Blueprint("tutor", __name__, url_prefix="/api/lab/tutor")
@@ -74,6 +77,9 @@ async def get_chat(chatId: str) -> tuple[Response, int]:  # noqa: N803  # matche
             ],
             question=QuestionRead.model_validate(r.data["question"])
             if "question" in r.data
+            else None,
+            plan=ResearchPlan.model_validate(r.data["plan"])
+            if "plan" in r.data
             else None,
             created_at=r.created_at,
         )
@@ -132,6 +138,42 @@ async def send_message(chatId: str) -> Response:  # noqa: N803  # matches the co
         mimetype="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@blueprint.put("/chats/<chatId>/plans/<planId>")
+@require_login
+async def update_plan(chatId: str, planId: str) -> tuple[Response, int]:  # noqa: N803  # matches the contract
+    chat_id, plan_id = parse_uuid(chatId, "chatId"), parse_uuid(planId, "planId")
+    data = parse(ResearchPlanInput, request.get_json(silent=True), "body")
+    async with get_core_session() as session:
+        plan = await service.update_plan(
+            session,
+            current_user().user_id,
+            chat_id,
+            plan_id,
+            data.title,
+            data.goal,
+            [s.question for s in data.steps],
+        )
+    return _plan(plan)
+
+
+@blueprint.post("/chats/<chatId>/plans/<planId>/approve")
+@require_login
+async def approve_plan(chatId: str, planId: str) -> tuple[Response, int]:  # noqa: N803  # matches the contract
+    chat_id, plan_id = parse_uuid(chatId, "chatId"), parse_uuid(planId, "planId")
+    async with get_core_session() as session:
+        plan = await service.approve_plan(
+            session, current_user().user_id, chat_id, plan_id
+        )
+    return _plan(plan)
+
+
+def _plan(plan: dict[str, Any]) -> tuple[Response, int]:
+    return Response(
+        ResearchPlan.model_validate(plan).model_dump_json(by_alias=True),
+        mimetype="application/json",
+    ), 200
 
 
 def _sse(events: AsyncIterator[turn.Event]) -> Iterator[str]:
