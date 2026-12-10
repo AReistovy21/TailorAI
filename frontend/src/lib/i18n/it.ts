@@ -1828,6 +1828,7 @@ export interface TranslationDictionary {
       chat_not_found: string;
       ai_not_configured: string;
       web_not_available: string;
+      agy_tool_blocked: string;
       mode_not_available: string;
       question_not_open: string;
       too_many_steps: string;
@@ -4506,7 +4507,8 @@ export const it: TranslationDictionary = {
       ai_not_configured:
         'Configura un provider, un modello e una chiave API nelle Impostazioni AI prima di usare la Chat.',
       question_not_open: 'Questa domanda non è più aperta per una risposta.',
-      web_not_available: 'Questo provider non ha accesso al web: scegli Claude Code, Gemini o Anthropic per usare Spiegazione.',
+      web_not_available: 'Questo provider non ha accesso al web: scegli Claude Code, Gemini (agy), Google Gemini o Anthropic per usare Spiegazione.',
+      agy_tool_blocked: 'Gemini (agy) ha provato a usare uno strumento non consentito: la risposta è stata interrotta.',
       mode_not_available: 'Questa modalità non è ancora disponibile.',
       too_many_steps: 'La Chat ha raggiunto il limite massimo di passaggi per questa risposta.',
       model_failed: 'Il modello AI non ha risposto correttamente. Riprova.',
@@ -4692,7 +4694,7 @@ export const it: TranslationDictionary = {
     modeTutorHint: 'Te lo faccio imparare con domande',
     modeExplainHint: 'Ti spiego direttamente',
     explainHint: 'Risponde dai tuoi appunti, dalla sua conoscenza e dal web.',
-    explainNoWeb: 'Questo provider non ha accesso al web: scegli Claude Code, Gemini o Anthropic per usare Spiegazione.',
+    explainNoWeb: 'Questo provider non ha accesso al web: scegli Claude Code, Gemini (agy), Google Gemini o Anthropic per usare Spiegazione.',
     modeExplain: 'Spiegazione',
     modeResearch: 'Deep Research',
     modeSoon: 'Presto',
@@ -4702,7 +4704,7 @@ export const it: TranslationDictionary = {
     placeholderResearch: 'Su cosa vuoi una ricerca approfondita?',
     modeResearchHint: 'Preparo un piano di ricerca da approvare',
     researchHint: 'Prepara un piano di ricerca che puoi modificare prima di avviarla. Cerca sul web, non nei tuoi appunti.',
-    researchNoWeb: 'Questo provider non ha accesso al web: scegli Claude Code, Gemini o Anthropic per usare Deep Research.',
+    researchNoWeb: 'Questo provider non ha accesso al web: scegli Claude Code, Gemini (agy), Google Gemini o Anthropic per usare Deep Research.',
     planLabel: 'Piano di ricerca',
     planOpen: 'Apri il piano di ricerca',
     planClose: 'Chiudi pannello',
