@@ -6,7 +6,7 @@ export const MAX_LINES = 30;
 export type StepState = 'pending' | 'running' | 'done' | 'failed';
 export interface FeedLine {
   stepIndex: number;
-  kind: 'search' | 'open';
+  kind: 'search' | 'open' | 'note';
   text: string;
   url?: string;
 }
@@ -23,6 +23,7 @@ export const initialRun: RunState = { steps: {}, lines: [], report: null, errorC
 const stepEvt = z.object({ index: z.number().int(), state: z.enum(['pending', 'running', 'done', 'failed']) });
 const searchEvt = z.object({ stepIndex: z.number().int(), query: z.string(), kind: z.enum(['search', 'open']).default('search') });
 const sourceEvt = z.object({ stepIndex: z.number().int(), url: z.string(), domain: z.string() });
+const noteEvt = z.object({ stepIndex: z.number().int(), title: z.string() });
 const errorEvt = z.object({ code: z.string() });
 
 /** Only http(s) URLs become links: javascript:, data: and the like are dropped. */
@@ -62,6 +63,10 @@ export function reduceRun(state: RunState, event: string, payload: unknown): Run
   if (event === 'research_source') {
     const p = sourceEvt.safeParse(payload);
     return p.success ? addLine(state, { stepIndex: p.data.stepIndex, kind: 'open', text: p.data.domain, url: safeUrl(p.data.url) }) : state;
+  }
+  if (event === 'research_note') {
+    const p = noteEvt.safeParse(payload);
+    return p.success ? addLine(state, { stepIndex: p.data.stepIndex, kind: 'note', text: p.data.title }) : state;
   }
   if (event === 'research_report') {
     const p = reportSchema.safeParse(payload);

@@ -7,7 +7,9 @@ import { cn } from '@/lib/utils';
 import { approvePlan, cancelResearch, startResearch, updatePlan, type ModelChoice, type ResearchPlan } from '../api';
 import { NO_WEB_PROVIDERS } from '../hooks/useChatMode';
 import type { RunState } from '../lib/research';
+import { AttachmentsSection } from './AttachmentsSection';
 import { ResearchProgress } from './ResearchProgress';
+import { ResizablePanel } from './ResizablePanel';
 
 const MAX_STEPS = 8;
 
@@ -107,16 +109,7 @@ export function PlanPanel({ chatId, plan, onChange, model, runState, onClose }: 
   const start = () => model && void run(() => startResearch(chatId, plan.planId, model));
 
   return (
-    <aside
-      ref={panelRef}
-      role="dialog"
-      aria-label={t.tutor.planLabel}
-      tabIndex={-1}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onClose();
-      }}
-      className="fixed inset-0 z-40 overflow-y-auto bg-background p-4 text-sm focus:outline-none md:static md:inset-auto md:z-auto md:w-[26rem] md:shrink-0 md:border-l"
-    >
+    <ResizablePanel ref={panelRef} label={t.tutor.planLabel} onClose={onClose}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t.tutor.planLabel}</span>
         <span aria-live="polite" data-testid="plan-status" className={cn('rounded-full px-2 py-0.5 text-xs', draft ? 'bg-muted' : 'bg-accent')}>
@@ -195,6 +188,7 @@ export function PlanPanel({ chatId, plan, onChange, model, runState, onClose }: 
               ))}
             </ol>
           ) : null}
+          <AttachmentsSection chatId={chatId} plan={plan} onChange={onChange} />
           {actionError ? <p role="alert" className="mb-2 text-xs text-destructive">{actionError}</p> : null}
           {draft ? (
             <div className="flex gap-2">
@@ -227,6 +221,6 @@ export function PlanPanel({ chatId, plan, onChange, model, runState, onClose }: 
           ) : null}
         </>
       )}
-    </aside>
+    </ResizablePanel>
   );
 }
