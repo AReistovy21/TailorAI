@@ -24,6 +24,9 @@
 ![Editor Markdown con formule](docs/img/02-editor.png)
 *Editor: link `[[wiki]]`, tabelle e formule renderizzate nel punto in cui si scrive.*
 
+![Grafo della conoscenza](docs/img/03-graph.png)
+*Grafo: proposizioni (nodi) e catene logiche, colorate per cartella di origine. I dati dell'immagine sono inventati per la demo.*
+
 ![Impostazioni del provider AI](docs/img/04-settings.png)
 *Impostazioni: le chiavi API sono dell'utente e non vengono piu mostrate dopo il salvataggio.*
 
