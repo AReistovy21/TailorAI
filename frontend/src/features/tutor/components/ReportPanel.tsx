@@ -9,7 +9,7 @@ import type { ResearchReport } from '../api';
 
 const BTN = 'rounded-md border px-3 py-1.5 text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
-export function ReportPanel({ report, onClose }: { report: ResearchReport; onClose: () => void }) {
+export function ReportPanel({ report, onClose, version = 0 }: { report: ResearchReport; onClose: () => void; version?: number }) {
   const t = useT();
   const panelRef = useRef<HTMLElement>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -31,7 +31,8 @@ export function ReportPanel({ report, onClose }: { report: ResearchReport; onClo
       },
       () => setState('error'),
     );
-  }, [report.fileId]);
+    // version changes when an answer is appended: the Markdown file changed, load it again
+  }, [report.fileId, version]);
 
   useEffect(load, [load]);
 

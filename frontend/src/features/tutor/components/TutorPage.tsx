@@ -32,6 +32,7 @@ import { PlanChip } from './PlanChip';
 import { PlanPanel } from './PlanPanel';
 import { ReportChip } from './ReportChip';
 import { ReportPanel } from './ReportPanel';
+import { AppendToReportButton } from './AppendToReportButton';
 import { ResearchProgress } from './ResearchProgress';
 import { useResearchRun } from '../hooks/useResearchRun';
 import { TutorDock } from './TutorDock';
@@ -84,6 +85,7 @@ export function TutorPage() {
   const [streamingPlan, setStreamingPlan] = useState<ResearchPlan | null>(null);
   const [openPlanId, setOpenPlanId] = useState<string | null>(null);
   const [openReport, setOpenReport] = useState<ResearchReport | null>(null);
+  const [reportVersion, setReportVersion] = useState(0);
   const [cancelling, setCancelling] = useState(false);
   const [isSearchingNotes, setIsSearchingNotes] = useState(false);
   const [totalTokens, setTotalTokens] = useState(0);
@@ -101,6 +103,13 @@ export function TutorPage() {
     );
     setStreamingPlan((cur) => (cur?.planId === plan.planId ? plan : cur));
   }, []);
+  const markAppended = useCallback((messageId: string) => {
+    setActiveChat((prev) => (prev ? { ...prev, messages: prev.messages.map((m) => (m.id === messageId ? { ...m, appended: true } : m)) } : prev));
+    setReportVersion((v) => v + 1);
+  }, []);
+  const chatReport = activeChat ? ([...activeChat.messages].reverse().find((m) => m.report)?.report ?? null) : null;
+  const lastIsReport = !!activeChat && activeChat.messages[activeChat.messages.length - 1]?.report != null;
+
   const runningPlan = activeChat?.messages.find((m) => m.plan?.status === 'running')?.plan ?? null;
   const run = useResearchRun(chatId, runningPlan, (plan) => {
     syncPlan(plan);
@@ -168,6 +177,8 @@ export function TutorPage() {
           question: null,
           plan: null,
           report: null,
+          followUp: false,
+          appended: false,
           createdAt: new Date().toISOString(),
         };
         setActiveChat((prev) => (prev ? { ...prev, messages: [...prev.messages, temp] } : prev));
@@ -224,6 +235,8 @@ export function TutorPage() {
                 question,
                 plan,
                 report: null,
+                followUp: false,
+                appended: false,
                 createdAt: new Date().toISOString(),
               };
               setActiveChat((prev) => (prev ? { ...prev, messages: [...prev.messages, assistant] } : prev));
@@ -369,6 +382,7 @@ export function TutorPage() {
         effort={model.effort}
         onEffortChange={model.setEffort}
         initialDraft={areaDraft}
+        followUp={lastIsReport && !isStreaming}
       />
     </div>
   );
@@ -430,6 +444,15 @@ export function TutorPage() {
               ) : null}
               {msg.report ? <ReportChip report={msg.report} onOpen={() => { setOpenPlanId(null); setOpenReport(msg.report); }} /> : null}
               <CitationChips citations={msg.citations} label={t.tutor.citationsLabel} />
+              {msg.followUp && chatId && chatReport ? (
+                <AppendToReportButton
+                  chatId={chatId}
+                  messageId={msg.id}
+                  appended={msg.appended}
+                  onAppended={markAppended}
+                  onOpenReport={() => { setOpenPlanId(null); setOpenReport(chatReport); }}
+                />
+              ) : null}
             </div>
           ),
         )}
@@ -491,7 +514,7 @@ export function TutorPage() {
     {openPlan && chatId ? (
       <PlanPanel key={openPlan.planId} chatId={chatId} plan={openPlan} onChange={syncPlan} model={model.selected} runState={run} onClose={() => setOpenPlanId(null)} />
     ) : null}
-    {openReport ? <ReportPanel key={openReport.fileId} report={openReport} onClose={() => setOpenReport(null)} /> : null}
+    {openReport ? <ReportPanel key={openReport.fileId} version={reportVersion} report={openReport} onClose={() => setOpenReport(null)} /> : null}
     </div>
   );
 }
