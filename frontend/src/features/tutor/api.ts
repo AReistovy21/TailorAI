@@ -61,6 +61,7 @@ export interface SendTutorMessagePayload {
   answer?: QuestionAnswer;
   model?: ModelChoice;
   effort?: Effort;
+  mode?: 'tutor' | 'explain' | 'research';
 }
 
 export const chatDetailSchema = chatSchema.extend({

@@ -11,7 +11,7 @@ import { DictationBar } from './DictationBar';
 import { EffortPill } from './EffortPill';
 import { ModelPill } from './ModelPill';
 import { ModePill } from './ModePill';
-import type { ChatMode } from '../hooks/useChatMode';
+import { NO_WEB_PROVIDERS, type ChatMode } from '../hooks/useChatMode';
 import { QuestionCard } from './QuestionCard';
 
 /** "12.3k tokens": we know no context window, so there is no denominator. */
@@ -112,6 +112,16 @@ export function TutorDock({
           <ModelPill configured={configuredProviders} selected={selectedModel} onSelect={onModelChange} />
         </div>
       </div>
+      {mode === 'explain' ? (
+        <p data-testid="explain-hint" className="px-3 pt-1 text-xs text-muted-foreground">
+          {t.tutor.explainHint}
+        </p>
+      ) : null}
+      {mode === 'explain' && selectedModel && NO_WEB_PROVIDERS.includes(selectedModel.provider) ? (
+        <p role="alert" data-testid="explain-no-web" className="px-3 pt-1 text-xs text-destructive">
+          {t.tutor.explainNoWeb}
+        </p>
+      ) : null}
     </div>
   );
 }

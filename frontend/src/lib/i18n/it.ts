@@ -1826,6 +1826,8 @@ export interface TranslationDictionary {
       ocr_unavailable: string;
       chat_not_found: string;
       ai_not_configured: string;
+      web_not_available: string;
+      mode_not_available: string;
       question_not_open: string;
       too_many_steps: string;
       model_failed: string;
@@ -2008,6 +2010,9 @@ export interface TranslationDictionary {
     modeLabel: string;
     modeTutor: string;
     modeTutorHint: string;
+    modeExplainHint: string;
+    explainHint: string;
+    explainNoWeb: string;
     modeExplain: string;
     modeResearch: string;
     modeSoon: string;
@@ -4472,6 +4477,8 @@ export const it: TranslationDictionary = {
       ai_not_configured:
         'Configura un provider, un modello e una chiave API nelle Impostazioni AI prima di usare la Chat.',
       question_not_open: 'Questa domanda non è più aperta per una risposta.',
+      web_not_available: 'Questo provider non ha accesso al web: scegli Claude Code, Gemini o Anthropic per usare Spiegazione.',
+      mode_not_available: 'Questa modalità non è ancora disponibile.',
       too_many_steps: 'La Chat ha raggiunto il limite massimo di passaggi per questa risposta.',
       model_failed: 'Il modello AI non ha risposto correttamente. Riprova.',
       exam_not_found: 'Esame non trovato.',
@@ -4654,6 +4661,9 @@ export const it: TranslationDictionary = {
     modeLabel: 'Modalità',
     modeTutor: 'Tutor',
     modeTutorHint: 'Te lo faccio imparare con domande',
+    modeExplainHint: 'Ti spiego direttamente',
+    explainHint: 'Risponde dai tuoi appunti, dalla sua conoscenza e dal web.',
+    explainNoWeb: 'Questo provider non ha accesso al web: scegli Claude Code, Gemini o Anthropic per usare Spiegazione.',
     modeExplain: 'Spiegazione',
     modeResearch: 'Deep Research',
     modeSoon: 'Presto',

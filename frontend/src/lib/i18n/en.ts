@@ -1917,6 +1917,8 @@ export const en: TranslationDictionary = {
       ai_not_configured:
         'Choose a provider, a model, and save its API key in AI Settings before using Chat.',
       question_not_open: 'This question is no longer open for an answer.',
+      web_not_available: 'This provider has no web access: choose Claude Code, Gemini or Anthropic to use Explain.',
+      mode_not_available: 'This mode is not available yet.',
       too_many_steps: 'Chat reached the maximum number of steps for this turn.',
       model_failed: 'The AI model failed to respond. Please try again.',
       exam_not_found: 'Exam not found.',
@@ -2099,6 +2101,9 @@ export const en: TranslationDictionary = {
     modeLabel: 'Mode',
     modeTutor: 'Tutor',
     modeTutorHint: 'I make you learn with questions',
+    modeExplainHint: 'I explain directly',
+    explainHint: 'Answers from your notes, its own knowledge and the web.',
+    explainNoWeb: 'This provider has no web access: choose Claude Code, Gemini or Anthropic to use Explain.',
     modeExplain: 'Explain',
     modeResearch: 'Deep Research',
     modeSoon: 'Soon',

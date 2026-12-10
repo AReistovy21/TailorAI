@@ -22,7 +22,7 @@ export function ModePill({ mode, onSelect }: ModePillProps) {
             role="radio"
             aria-checked={m === mode}
             disabled={!available}
-            title={available ? t.tutor.modeTutorHint : t.tutor.modeUnavailable}
+            title={available ? (m === 'explain' ? t.tutor.modeExplainHint : t.tutor.modeTutorHint) : t.tutor.modeUnavailable}
             onClick={() => onSelect(m)}
             className={cn(
               'flex items-center gap-1 rounded-full px-2 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
