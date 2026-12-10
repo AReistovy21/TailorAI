@@ -74,6 +74,24 @@ class ResearchPlanStep(ApiModel):
     question: str
 
 
+class ResearchAttachment(ApiModel):
+    entry_id: uuid.UUID
+    kind: Literal["file", "folder"]
+    name: str = ""
+    path: str = ""
+    missing: bool = False
+
+
+class AttachmentsInput(ApiModel):
+    model_config = ConfigDict(
+        alias_generator=ApiModel.model_config["alias_generator"],
+        populate_by_name=True,
+        extra="forbid",
+    )
+
+    entry_ids: list[uuid.UUID] = Field(max_length=20)
+
+
 class ResearchPlan(ApiModel):
     plan_id: uuid.UUID
     title: str
@@ -83,6 +101,8 @@ class ResearchPlan(ApiModel):
     job_id: uuid.UUID | None = None
     report_file_id: uuid.UUID | None = None
     error_code: str | None = None
+    attachments: list[ResearchAttachment] = []
+    attachment_count: int = 0
 
 
 class StepInput(ApiModel):
