@@ -21,6 +21,9 @@ DELAY = 20.0
 _timers: dict[uuid.UUID, threading.Timer] = {}
 _pending: dict[uuid.UUID, set[str]] = {}
 _lock = threading.Lock()
+_run_locks: dict[uuid.UUID, threading.Lock] = {}
+_tries: dict[uuid.UUID, int] = {}
+MAX_TRIES = 10  # about 3 minutes of retries while a job keeps running
 
 
 def request_sync(user_id: uuid.UUID) -> None:
@@ -52,6 +55,18 @@ def _run(
 ) -> None:
     with _lock:
         _timers.pop(user_id, None)
+        run_lock = _run_locks.setdefault(user_id, threading.Lock())
+    with run_lock:  # two runs of one user never overlap
+        _run_locked(user_id, maker, data_dir, store)
+
+
+def _run_locked(
+    user_id: uuid.UUID,
+    maker: async_sessionmaker[AsyncSession],
+    data_dir: Path,
+    store: KnowledgeStore,
+) -> None:
+    with _lock:
         pending: Collection[str] = _pending.pop(user_id, set())
 
     async def go() -> set[str]:
@@ -69,7 +84,11 @@ def _run(
     except Exception as error:  # noqa: BLE001 - never breaks a request; no text or paths
         log.warning("knowledge sync failed: %s", type(error).__name__)
         busy = set(pending)
-    if busy:  # an ingestion job was running: try again later
-        with _lock:
+    with _lock:
+        tries = _tries.get(user_id, 0) + 1 if busy else 0
+        _tries[user_id] = tries
+        retry = bool(busy) and tries < MAX_TRIES
+        if retry:
             _pending[user_id] = busy
+    if retry:  # an ingestion job was running: try again later
         _arm(user_id, lambda: _run(user_id, maker, data_dir, store))

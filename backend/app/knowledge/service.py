@@ -14,6 +14,10 @@ from app.files.paths import safe_path
 from app.knowledge.store import MD, PDF, KnowledgeStore
 
 MAX_CHARS = 200_000
+# Vision parsing is billed per page: bound what one user can send (owner pays).
+MAX_PDF_BYTES = 20 * 1024 * 1024
+MAX_PDFS = 100
+MAX_MDS = 1000
 
 
 def _sha256_of(path: Path) -> str:
@@ -38,23 +42,29 @@ async def reconcile(
     """
     root = files.user_root(data_dir, user_id)
     rows = await session.scalars(
-        select(FileEntry).where(
+        select(FileEntry)
+        .where(
             FileEntry.user_id == user_id,
             FileEntry.kind.in_((MD, PDF)),
             files.visible_clause(user_id),
         )
+        .order_by(FileEntry.updated_at.desc())
     )
     # kind -> file id -> (version, text or path)
     wanted: dict[str, dict[str, tuple[str, str | Path]]] = {MD: {}, PDF: {}}
     for entry in rows:
         if entry.kind == MD:
             text = (files._md_text(root, entry) or "")[:MAX_CHARS]  # noqa: SLF001
-            if text.strip():
+            if text.strip() and len(wanted[MD]) < MAX_MDS:
                 version = hashlib.sha256(text.encode()).hexdigest()
                 wanted[MD][str(entry.id)] = (version, text)
             continue
         path = safe_path(root, entry.rel_path)
-        if path.is_file():
+        if (
+            path.is_file()
+            and path.stat().st_size <= MAX_PDF_BYTES
+            and len(wanted[PDF]) < MAX_PDFS
+        ):
             wanted[PDF][str(entry.id)] = (entry.sha256 or _sha256_of(path), path)
     changed = set(pending)
     for kind, want in wanted.items():
