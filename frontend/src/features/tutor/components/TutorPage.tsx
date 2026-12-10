@@ -26,7 +26,8 @@ import { useTutorModel } from '../hooks/useTutorModel';
 import { useChatMode } from '../hooks/useChatMode';
 import { useTutorChats } from '../TutorChatsContext';
 import { AnsweredCard } from './AnsweredCard';
-import { PlanCard } from './PlanCard';
+import { PlanChip } from './PlanChip';
+import { PlanPanel } from './PlanPanel';
 import { TutorDock } from './TutorDock';
 
 const COLUMN = 'mx-auto w-full max-w-[48rem] px-6';
@@ -75,6 +76,7 @@ export function TutorPage() {
   const [streamingCitations, setStreamingCitations] = useState<Citation[]>([]);
   const [streamingQuestion, setStreamingQuestion] = useState<TutorQuestion | null>(null);
   const [streamingPlan, setStreamingPlan] = useState<ResearchPlan | null>(null);
+  const [openPlanId, setOpenPlanId] = useState<string | null>(null);
   const [isSearchingNotes, setIsSearchingNotes] = useState(false);
   const [totalTokens, setTotalTokens] = useState(0);
   const [streamError, setStreamError] = useState<string | null>(null);
@@ -233,6 +235,7 @@ export function TutorPage() {
 
   // Open a chat; a chat created from the new-session view carries its first message in the navigation state.
   useEffect(() => {
+    setOpenPlanId(null);
     if (!chatId) {
       setActiveChat(null);
       setLoadState('idle');
@@ -382,7 +385,7 @@ export function TutorPage() {
             <div key={msg.id} className="flex w-full max-w-[95%] flex-col gap-3 text-sm">
               {msg.content ? <TutorMessage content={msg.content} /> : null}
               {msg.question && msg.question.answer ? <AnsweredCard question={msg.question} /> : null}
-              {msg.plan && chatId ? <PlanCard key={msg.plan.planId} chatId={chatId} plan={msg.plan} /> : null}
+              {msg.plan ? <PlanChip plan={msg.plan} onOpen={() => setOpenPlanId(msg.plan?.planId ?? null)} /> : null}
               <CitationChips citations={msg.citations} label={t.tutor.citationsLabel} />
             </div>
           ),
@@ -397,7 +400,7 @@ export function TutorPage() {
               </p>
             ) : null}
             {streamingContent ? <TutorMessage streaming content={streamingContent} /> : null}
-            {streamingPlan && chatId ? <PlanCard chatId={chatId} plan={streamingPlan} /> : null}
+            {streamingPlan ? <PlanChip plan={streamingPlan} onOpen={() => setOpenPlanId(streamingPlan.planId)} /> : null}
             {!streamingContent && !isSearchingNotes && !streamingPlan ? <BrailleSpinner /> : null}
             <CitationChips citations={streamingCitations} label={t.tutor.citationsLabel} />
           </div>
@@ -421,8 +424,20 @@ export function TutorPage() {
   }
 
   const showDock = !chatId || loadState === 'ready';
+  const openPlan =
+    openPlanId && chatId
+      ? (activeChat?.messages.find((m) => m.plan?.planId === openPlanId)?.plan ??
+        (streamingPlan?.planId === openPlanId ? streamingPlan : null))
+      : null;
+  const syncPlan = (plan: ResearchPlan) => {
+    setActiveChat((prev) =>
+      prev ? { ...prev, messages: prev.messages.map((m) => (m.plan?.planId === plan.planId ? { ...m, plan } : m)) } : prev,
+    );
+    setStreamingPlan((cur) => (cur?.planId === plan.planId ? plan : cur));
+  };
   return (
-    <section aria-label={t.tutor.heading} className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0">
+    <section aria-label={t.tutor.heading} className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
       <div
         ref={scrollRef}
         role="log"
@@ -436,5 +451,9 @@ export function TutorPage() {
       </div>
       {showDock ? dock : null}
     </section>
+    {openPlan && chatId ? (
+      <PlanPanel key={openPlan.planId} chatId={chatId} plan={openPlan} onChange={syncPlan} onClose={() => setOpenPlanId(null)} />
+    ) : null}
+    </div>
   );
 }
