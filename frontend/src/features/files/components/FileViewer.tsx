@@ -2,6 +2,7 @@ import { ArrowLeft, Download, Eye, Pencil } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { PdfPages } from './PdfPages';
 import { ErrorLine, Notice } from '@/components/ui/page-kit';
 import { MarkdownView } from '@/components/ui/MarkdownView';
 import { useT } from '@/lib/i18n';
@@ -195,7 +196,7 @@ export function FileViewer({ entryId }: { entryId: string }) {
                   ))}
                 </div>
               ) : null}
-              {!showText && pdfUrl ? <iframe title={t.files.pdfLabel} src={pdfUrl} className="h-[calc(100vh-9rem)] w-full rounded-xl border bg-card" /> : null}
+              {!showText && pdfUrl ? <PdfPages url={pdfUrl} label={t.files.pdfLabel} failed={t.files.viewerError} /> : null}
               {showText || body.trim() === '' ? (
                 body.trim() === '' ? (
                   <p className="text-xs text-muted-foreground">{t.files.textEmpty}</p>
