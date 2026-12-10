@@ -1,0 +1,92 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "N42 Deep Research: attach own files and folders as extra sources",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/lab/tutor/chats/{chatId}/plans/{planId}/attachments": {
+      "parameters": [
+        {"name": "chatId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}},
+        {"name": "planId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}
+      ],
+      "put": {
+        "operationId": "setResearchAttachments",
+        "summary": "Replace the list of the user's files (md, pdf) and folders attached to the plan. Needs a CSRF token. By default a research uses only the web; with attachments the notes are extra sources, cited in the report as 'Appunti'. Allowed while the plan is draft, approved, failed or cancelled.",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AttachmentsInput"}}}
+        },
+        "responses": {
+          "200": {
+            "description": "The plan with its resolved attachments",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ResearchPlan"}}}
+          },
+          "404": {"description": "chat or plan not found, or an entry that is not the user's (or is hidden or deleted): file_not_found"},
+          "409": {
+            "description": "plan_not_editable (running or done) | attachments_too_large (more than 50 files after expanding folders)",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DomainError"}}}
+          },
+          "422": {"description": "validation (0-20 uuids) or unsupported_attachment_kind (an image)"}
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AttachmentsInput": {
+        "type": "object",
+        "required": ["entryIds"],
+        "additionalProperties": false,
+        "properties": {
+          "entryIds": {"type": "array", "minItems": 0, "maxItems": 20, "items": {"type": "string", "format": "uuid"}}
+        }
+      },
+      "ResearchAttachment": {
+        "type": "object",
+        "required": ["entryId", "kind", "name", "path", "missing"],
+        "properties": {
+          "entryId": {"type": "string", "format": "uuid"},
+          "kind": {"type": "string", "enum": ["file", "folder"]},
+          "name": {"type": "string", "description": "empty when missing"},
+          "path": {"type": "string", "description": "empty when missing"},
+          "missing": {"type": "boolean", "description": "deleted or hidden since it was attached"}
+        }
+      },
+      "ResearchPlan": {
+        "type": "object",
+        "description": "The N37/N39 ResearchPlan plus these two fields (always present, empty by default)",
+        "required": ["attachments", "attachmentCount"],
+        "properties": {
+          "attachments": {"type": "array", "items": {"$ref": "#/components/schemas/ResearchAttachment"}},
+          "attachmentCount": {"type": "integer", "description": "visible md/pdf files after expanding the folders (missing ones count 0)"}
+        }
+      },
+      "research_note": {
+        "type": "object",
+        "description": "SSE event (also replayed): the notes were consulted for a step. No note text.",
+        "required": ["type", "stepIndex", "title"],
+        "properties": {
+          "type": {"type": "string", "enum": ["research_note"]},
+          "stepIndex": {"type": "integer"},
+          "title": {"type": "string"}
+        }
+      },
+      "ReportSources": {
+        "type": "string",
+        "description": "In the report the Fonti list shows notes as '- [n] Appunti: <title> (<path>)' with no link, numbered together with the web sources."
+      },
+      "DomainError": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {"code": {"type": "string"}, "message": {"type": "string"}}
+          }
+        }
+      }
+    }
+  }
+}

@@ -11,12 +11,15 @@ from app.core.auth.models import User
 from app.core.errors import ConflictError, NotFoundError, UnprocessableError
 from app.core.jobs import service as jobs
 from app.core.jobs.models import Job, JobStatus
+from app.files import service as files
+from app.files.models import FileEntry
 from app.tutor.model import WEB_PROVIDERS
 from app.tutor.models import TutorChat, TutorMessage
 from app.tutor.schemas import ChatMode, QuestionAnswer
 
 TITLE_CHARS = 60
 RESEARCH_JOB = "tutor_research"
+MAX_ATTACHED_FILES = 50
 _SUBMIT_GRACE = timedelta(seconds=30)  # a queued job is not "active" until submitted
 type NewMessage = tuple[str, str, dict[str, Any]]  # role, content, data
 
@@ -188,6 +191,71 @@ async def update_plan(
     row.data = {**row.data, "plan": plan}  # reassign: JSONB is not change-tracked
     await session.commit()
     return plan
+
+
+async def _expand(
+    session: AsyncSession, user_id: uuid.UUID, entry: FileEntry
+) -> list[FileEntry]:
+    """The visible md and pdf files an attached entry stands for."""
+    return await files._files_under(session, user_id, entry)  # noqa: SLF001
+
+
+async def set_attachments(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    chat_id: uuid.UUID,
+    plan_id: uuid.UUID,
+    entry_ids: list[uuid.UUID],
+) -> dict[str, Any]:
+    """Replace the files and folders attached to a plan (stored as id and kind only)."""
+    row = await _find_plan(session, user_id, chat_id, plan_id)
+    if row.data["plan"]["status"] in ("running", "done"):
+        raise ConflictError("plan_not_editable", "The research already started")
+    stored: list[dict[str, str]] = []
+    expanded: set[uuid.UUID] = set()
+    for entry_id in dict.fromkeys(entry_ids):
+        entry = await files.get_visible_entry(session, user_id, entry_id)
+        if entry.kind not in ("md", "pdf", "folder"):
+            raise UnprocessableError(
+                "unsupported_attachment_kind", "Only md and pdf files and folders"
+            )
+        expanded.update(e.id for e in await _expand(session, user_id, entry))
+        if len(expanded) > MAX_ATTACHED_FILES:
+            raise ConflictError(
+                "attachments_too_large",
+                f"At most {MAX_ATTACHED_FILES} files can be attached",
+            )
+        kind = "folder" if entry.kind == "folder" else "file"
+        stored.append({"entryId": str(entry.id), "kind": kind})
+    plan = {**row.data["plan"], "attachments": stored}
+    row.data = {**row.data, "plan": plan}
+    await session.commit()
+    return plan
+
+
+async def with_attachments(
+    session: AsyncSession, user_id: uuid.UUID, plan: dict[str, Any]
+) -> dict[str, Any]:
+    """The plan with names, paths and the file count of its attachments resolved."""
+    stored: list[dict[str, str]] = plan.get("attachments") or []
+    if not stored:
+        return plan
+    resolved: list[dict[str, Any]] = []
+    expanded: set[uuid.UUID] = set()
+    for item in stored:
+        base = {"entryId": item["entryId"], "kind": item["kind"]}
+        try:
+            entry = await files.get_visible_entry(
+                session, user_id, uuid.UUID(item["entryId"])
+            )
+            expanded.update(e.id for e in await _expand(session, user_id, entry))
+        except NotFoundError:
+            resolved.append({**base, "name": "", "path": "", "missing": True})
+            continue
+        resolved.append(
+            {**base, "name": entry.name, "path": entry.rel_path, "missing": False}
+        )
+    return {**plan, "attachments": resolved, "attachmentCount": len(expanded)}
 
 
 async def approve_plan(

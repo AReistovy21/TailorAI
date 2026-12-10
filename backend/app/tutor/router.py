@@ -23,6 +23,7 @@ from app.tutor import followup, research, service, turn
 from app.tutor.model import ChatModel
 from app.tutor.schemas import (
     AppendedReport,
+    AttachmentsInput,
     ChatCreate,
     ChatDetail,
     ChatList,
@@ -87,6 +88,13 @@ async def get_chat(chatId: str) -> tuple[Response, int]:  # noqa: N803  # matche
             all_rows,
         )
         rows = service.visible(all_rows)
+        plans = {
+            r.id: await service.with_attachments(
+                session, current_user().user_id, r.data["plan"]
+            )
+            for r in rows
+            if "plan" in r.data
+        }
     messages = [
         MessageRead(
             id=r.id,
@@ -98,9 +106,7 @@ async def get_chat(chatId: str) -> tuple[Response, int]:  # noqa: N803  # matche
             question=QuestionRead.model_validate(r.data["question"])
             if "question" in r.data
             else None,
-            plan=ResearchPlan.model_validate(r.data["plan"])
-            if "plan" in r.data
-            else None,
+            plan=ResearchPlan.model_validate(plans[r.id]) if r.id in plans else None,
             report=ResearchReport.model_validate(r.data["report"])
             if "report" in r.data
             else None,
@@ -207,6 +213,21 @@ async def update_plan(chatId: str, planId: str) -> tuple[Response, int]:  # noqa
             data.goal,
             [s.question for s in data.steps],
         )
+        plan = await service.with_attachments(session, current_user().user_id, plan)
+    return _plan(plan)
+
+
+@blueprint.put("/chats/<chatId>/plans/<planId>/attachments")
+@require_login
+async def set_attachments(chatId: str, planId: str) -> tuple[Response, int]:  # noqa: N803  # matches the contract
+    chat_id, plan_id = parse_uuid(chatId, "chatId"), parse_uuid(planId, "planId")
+    data = parse(AttachmentsInput, request.get_json(silent=True), "body")
+    user_id = current_user().user_id
+    async with get_core_session() as session:
+        plan = await service.set_attachments(
+            session, user_id, chat_id, plan_id, data.entry_ids
+        )
+        plan = await service.with_attachments(session, user_id, plan)
     return _plan(plan)
 
 
@@ -218,6 +239,7 @@ async def approve_plan(chatId: str, planId: str) -> tuple[Response, int]:  # noq
         plan = await service.approve_plan(
             session, current_user().user_id, chat_id, plan_id
         )
+        plan = await service.with_attachments(session, current_user().user_id, plan)
     return _plan(plan)
 
 
@@ -239,6 +261,7 @@ async def start_research(chatId: str, planId: str) -> tuple[Response, int]:  # n
         job, plan = await service.start_research(
             session, user_id, chat_id, plan_id, runner
         )
+        shown = await service.with_attachments(session, user_id, plan)
     app = current_app._get_current_object()  # type: ignore[attr-defined]  # the job runs outside any request
 
     def after_write() -> None:
@@ -255,10 +278,11 @@ async def start_research(chatId: str, planId: str) -> tuple[Response, int]:  # n
             report_model,
             current_app.extensions["data_dir"],
             after_write,
+            current_app.extensions["knowledge_store"],
         )
     )
     runner.submit(handler, job.id, job.machine_id)
-    body = ResearchStarted(job_id=job.id, plan=ResearchPlan.model_validate(plan))
+    body = ResearchStarted(job_id=job.id, plan=ResearchPlan.model_validate(shown))
     return Response(
         body.model_dump_json(by_alias=True), mimetype="application/json"
     ), 202
@@ -276,6 +300,7 @@ async def cancel_research(chatId: str, planId: str) -> tuple[Response, int]:  # 
             plan_id,
             current_app.extensions["jobs_runner"],
         )
+        plan = await service.with_attachments(session, current_user().user_id, plan)
     return _plan(plan)
 
 
