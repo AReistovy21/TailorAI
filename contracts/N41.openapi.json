@@ -1,0 +1,63 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "N41 Deep Research: follow-up chat on the report",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/lab/tutor/chats/{chatId}/messages/{messageId}/append-to-report": {
+      "parameters": [
+        {"name": "chatId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}},
+        {"name": "messageId", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}}
+      ],
+      "post": {
+        "operationId": "appendToReport",
+        "summary": "Append a follow-up answer to the end of the research report as a new section '## Approfondimento · <title>'. Images, raw HTML and non-http links are stripped. Needs a CSRF token and no body.",
+        "responses": {
+          "200": {
+            "description": "The report file after the append",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AppendedReport"}}}
+          },
+          "404": {"description": "chat or message not found, or the message is not a follow-up answer (message.followUp false)"},
+          "409": {
+            "description": "no_report (the chat has no done plan with a report file, or the file is gone) | already_appended | report_too_large (report over 500 KB)",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DomainError"}}}
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "MessageRead": {
+        "type": "object",
+        "description": "As N39, plus followUp (true on an assistant answer of a follow-up turn, which is a research-mode turn in a chat whose plan is done: show 'Aggiungi al report') and appended (true once that answer was added to the report: disable the button). Both default to false.",
+        "properties": {
+          "followUp": {"type": "boolean", "default": false},
+          "appended": {"type": "boolean", "default": false}
+        },
+        "required": ["followUp", "appended"]
+      },
+      "AppendedReport": {
+        "type": "object",
+        "required": ["fileId", "title", "updatedAt"],
+        "properties": {
+          "fileId": {"type": "string", "format": "uuid"},
+          "title": {"type": "string"},
+          "updatedAt": {"type": "string", "format": "date-time"}
+        }
+      },
+      "DomainError": {
+        "type": "object",
+        "required": ["detail"],
+        "properties": {
+          "detail": {
+            "type": "object",
+            "required": ["code", "message"],
+            "properties": {"code": {"type": "string"}, "message": {"type": "string"}}
+          }
+        }
+      }
+    }
+  }
+}

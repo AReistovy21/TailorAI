@@ -104,6 +104,12 @@ class ResearchStarted(ApiModel):
     plan: ResearchPlan
 
 
+class AppendedReport(ApiModel):
+    file_id: uuid.UUID
+    title: str
+    updated_at: datetime
+
+
 class ResearchReport(ApiModel):
     file_id: uuid.UUID
     title: str
@@ -118,6 +124,8 @@ class MessageRead(ApiModel):
     question: QuestionRead | None
     plan: ResearchPlan | None
     report: ResearchReport | None = None
+    follow_up: bool = False
+    appended: bool = False
     created_at: datetime
 
 

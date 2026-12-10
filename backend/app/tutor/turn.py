@@ -25,17 +25,22 @@ from app.tutor.tools import (
 )
 
 MAX_MODEL_CALLS = 8
+MAX_FOLLOWUP_CALLS = 10
+NO_REPORT = (
+    "Il report non e' piu' disponibile (file cancellato o illeggibile): rispondi "
+    "senza, e nella PRIMA riga dillo all'utente."
+)
 PROMPTS = Path(__file__).parent / "prompts"
 log = logging.getLogger(__name__)
 
 type Event = tuple[str, dict[str, Any]]
 
 
-def load_system_prompt(mode: ChatMode = "tutor") -> str:
-    """The numbered fragments of `base/` then of `<mode>/`, each in name order."""
+def load_system_prompt(mode: ChatMode = "tutor", followup: bool = False) -> str:
+    """The numbered fragments of `base/`, then `<mode>/` (`followup/` with a report)."""
     files = [
         p
-        for folder in ("base", mode)
+        for folder in ("base", "followup" if followup else mode)
         for p in sorted((PROMPTS / folder).glob("*.md"))
         if p.name[:2].isdigit()
     ]
@@ -61,15 +66,24 @@ async def run_turn(
     messages: list[dict[str, Any]],
     data_dir: Path,
     mode: ChatMode = "tutor",
+    report: str | None = None,
 ) -> AsyncIterator[Event]:
-    """Events of the turn; the new messages are saved only when it succeeds."""
-    system = load_system_prompt(mode)
+    """Events of the turn; the new messages are saved only when it succeeds.
+
+    `report` is set on a research follow-up: the report text, or "" if unreadable.
+    """
+    follow = report is not None
+    system = load_system_prompt(mode, follow)
+    if report:
+        system += f"\n\n<report>\n{report}\n</report>"
+    elif follow:
+        system += "\n\n" + NO_REPORT
     tools = tools_for(mode)
     new: list[service.NewMessage] = []
     cited: dict[uuid.UUID, tuple[str, str]] = {}  # file id -> title, path
     used = [0, 0]  # models that report no usage count as 0
     try:
-        for _ in range(MAX_MODEL_CALLS):
+        for _ in range(MAX_FOLLOWUP_CALLS if follow else MAX_MODEL_CALLS):
             text, calls = "", []
             async for piece in model.stream(system, list(messages), tools):
                 if isinstance(piece, TextDelta):
@@ -159,6 +173,8 @@ async def run_turn(
                 return
             if not calls:
                 data = {"citations": _citations(cited)}
+                if follow:
+                    data["followUp"] = True
                 new.append(("assistant", text, data))
                 async with get_core_session() as session:
                     saved = await service.add_messages(session, user_id, chat_id, new)

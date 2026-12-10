@@ -17,10 +17,12 @@ from app.core.jobs.models import Job, JobLog
 from app.core.jobs.runner import JobRunner
 from app.core.schemas import PageQuery, parse, parse_query, parse_uuid
 from app.db.core import get_core_session
+from app.files import service as files
 from app.knowledge import scheduler
-from app.tutor import research, service, turn
+from app.tutor import followup, research, service, turn
 from app.tutor.model import ChatModel
 from app.tutor.schemas import (
+    AppendedReport,
     ChatCreate,
     ChatDetail,
     ChatList,
@@ -102,6 +104,8 @@ async def get_chat(chatId: str) -> tuple[Response, int]:  # noqa: N803  # matche
             report=ResearchReport.model_validate(r.data["report"])
             if "report" in r.data
             else None,
+            follow_up=bool(r.data.get("followUp")),
+            appended=bool(r.data.get("appended")),
             created_at=r.created_at,
         )
         for r in rows
@@ -140,8 +144,14 @@ async def send_message(chatId: str) -> Response:  # noqa: N803  # matches the co
             "tutor_model_factory"
         ]
         service.check_mode(data.mode, ai.provider)
+        data_dir = current_app.extensions["data_dir"]
+        report = (
+            await followup.load_report(session, user_id, chat_id, data_dir)
+            if data.mode == "research"
+            else None
+        )
         extra: dict[str, str | bool] = {"effort": data.effort} if data.effort else {}
-        if data.mode == "explain":
+        if data.mode == "explain" or report is not None:
             extra["web"] = True
         model = factory(ai.provider, ai.model, ai.key, **extra)
         if data.answer:
@@ -152,13 +162,34 @@ async def send_message(chatId: str) -> Response:  # noqa: N803  # matches the co
             )
         messages = service.history(await service.list_messages(session, chat_id))
     events = turn.run_turn(
-        model, user_id, chat_id, messages, current_app.extensions["data_dir"], data.mode
+        model, user_id, chat_id, messages, data_dir, data.mode, report
     )
     return Response(
         stream_with_context(_sse(events)),
         mimetype="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@blueprint.post("/chats/<chatId>/messages/<messageId>/append-to-report")
+@require_login
+async def append_to_report(chatId: str, messageId: str) -> tuple[Response, int]:  # noqa: N803  # matches the contract
+    chat_id = parse_uuid(chatId, "chatId")
+    message_id = parse_uuid(messageId, "messageId")
+    user_id = current_user().user_id
+    async with get_core_session() as session:
+        entry = await followup.append_to_report(
+            session, user_id, chat_id, message_id, current_app.extensions["data_dir"]
+        )
+        body = AppendedReport(
+            file_id=entry.id,
+            title=files.title_of(entry.name),
+            updated_at=entry.updated_at,
+        )
+    scheduler.request_sync(user_id)
+    return Response(
+        body.model_dump_json(by_alias=True), mimetype="application/json"
+    ), 200
 
 
 @blueprint.put("/chats/<chatId>/plans/<planId>")
