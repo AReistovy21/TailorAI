@@ -52,6 +52,8 @@ class Settings:
     # Lets users pick their own installed Claude Code CLI as the AI provider. Off by
     # default: on a public server it would spend the server owner's subscription.
     claude_code_enabled: bool = False
+    # Each user connects their own Claude Code / agy login (N34), not a shared one.
+    cli_homes: bool = False
 
     def __post_init__(self) -> None:
         _check_origin(self.allowed_origin)
@@ -102,6 +104,7 @@ class Settings:
             github_client_secret=os.environ.get("GITHUB_CLIENT_SECRET") or None,
             claude_code_enabled=os.environ.get("CLAUDE_CODE_ENABLED", "").strip()
             == "1",
+            cli_homes=os.environ.get("CLI_HOMES", "").strip() == "1",
         )
 
 
