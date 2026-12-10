@@ -152,6 +152,22 @@ export interface TranslationDictionary {
       claudeCodeNote: string;
       agyGeminiNote: string;
       bedrockNote: string;
+      cliConnected: string;
+      cliNotConnected: string;
+      cliNotInstalled: string;
+      cliConnect: string;
+      cliDisconnect: string;
+      cliDisconnectConfirm: string;
+      cliDisconnectYes: string;
+      cliOpenSignIn: string;
+      cliUrlRefused: string;
+      cliStepNote: string;
+      cliAgyStepNote: string;
+      cliCodeLabel: string;
+      cliSubmitCode: string;
+      cliCodeInvalid: string;
+      cliLoginFailed: string;
+      cliExpiryHint: string;
       configuredBadge: string;
       notConfiguredBadge: string;
       keyLabel: string;
@@ -1721,6 +1737,7 @@ export interface TranslationDictionary {
       drive_token_exchange_failed: string;
       drive_not_connected: string;
       drive_token_revoked: string;
+      cli_not_connected: string;
       drive_scope_missing: string;
       drive_api_error: string;
       calendar_state_invalid: string;
@@ -2664,6 +2681,23 @@ export const it: TranslationDictionary = {
       claudeCodeNote: 'Usa il login di Claude Code su questo PC (nessuna chiave API necessaria).',
       agyGeminiNote: 'Usa il login di agy su questo PC (nessuna chiave API necessaria).',
       bedrockNote: 'Usa Amazon Bedrock dal server: nessuna chiave, i costi vanno sul conto AWS del server.',
+      cliConnected: 'Connesso',
+      cliNotConnected: 'Non connesso',
+      cliNotInstalled: 'Non installato su questo server',
+      cliConnect: 'Connetti',
+      cliDisconnect: 'Disconnetti',
+      cliDisconnectConfirm: 'Disconnettere questo account?',
+      cliDisconnectYes: 'Sì, disconnetti',
+      cliOpenSignIn: 'Apri la pagina di accesso',
+      cliUrlRefused: 'Indirizzo di accesso non consentito: riprova più tardi.',
+      cliStepNote: 'Dopo l’accesso la pagina mostra un codice: copialo e incollalo qui sotto.',
+      cliAgyStepNote:
+        'Dopo l’accesso la pagina può reindirizzare: incolla il codice o l’indirizzo completo mostrato nella barra del browser.',
+      cliCodeLabel: 'Incolla il codice',
+      cliSubmitCode: 'Invia',
+      cliCodeInvalid: 'Inserisci il codice (una sola riga, massimo 2048 caratteri).',
+      cliLoginFailed: 'Codice non valido o scaduto. Premi Connetti per riprovare.',
+      cliExpiryHint: 'L’accesso in corso scade dopo 5 minuti.',
       configuredBadge: 'Configurato',
       notConfiguredBadge: 'Non configurato',
       keyLabel: 'Chiave API',
@@ -4323,6 +4357,7 @@ export const it: TranslationDictionary = {
       drive_token_exchange_failed: 'Google non ha accettato il collegamento. Riprova.',
       drive_not_connected: 'Google Drive non è collegato.',
       drive_token_revoked: "L'accesso a Google Drive è stato revocato. Collegalo di nuovo.",
+      cli_not_connected: 'Questo provider non è connesso: collega prima il tuo account.',
       drive_scope_missing: 'Google non ha concesso la lettura di Drive. Riprova e spunta il permesso di Drive.',
       drive_api_error: 'Google Drive non ha risposto correttamente. Riprova più tardi.',
       calendar_state_invalid: 'Richiesta di collegamento scaduta o non valida. Riprova.',

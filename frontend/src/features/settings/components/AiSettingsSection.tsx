@@ -11,12 +11,14 @@ import {
   aiPreferenceInputSchema,
   deleteAiKey,
   getAiSettings,
+  getCliAccounts,
   putAiKey,
   putAiOcrPreference,
   putAiPreference,
   type AiProvider,
   type AiSettings,
 } from '../aiApi';
+import { CliAccountRow } from './CliAccountRow';
 
 interface ProviderCardProps {
   provider: AiProvider;
@@ -172,6 +174,9 @@ export function AiSettingsSection() {
     t.settings.ai.loadError,
   );
 
+  // A failed list just hides the CLI rows and their providers from the dropdown.
+  const { data: cliAccounts, refresh: refreshCli } = useLabQuery(getCliAccounts, t.errors.forbidden, t.settings.ai.loadError);
+
   const [settings, setSettings] = useState<AiSettings | null>(null);
   const [provider, setProvider] = useState<AiProvider>('agy_gemini');
   const [model, setModel] = useState('');
@@ -216,7 +221,7 @@ export function AiSettingsSection() {
     setPrefError(null);
     setPrefSaved(false);
 
-    const parsed = aiPreferenceInputSchema.safeParse({ provider, model });
+    const parsed = aiPreferenceInputSchema.safeParse({ provider: selectedProvider, model });
     if (!parsed.success) {
       setPrefError(t.settings.ai.modelValidationError);
       return;
@@ -279,6 +284,17 @@ export function AiSettingsSection() {
   };
 
   const configuredSet = new Set(settings?.configured ?? []);
+  const cliByProvider = new Map((cliAccounts ?? []).map((a) => [a.provider, a]));
+  // Only providers this user can really use: a saved key, bedrock enabled, or a connected CLI account.
+  const availableProviders = AI_PROVIDERS.filter((p) => {
+    if (!configuredSet.has(p)) return false;
+    return p === 'claude_code' || p === 'agy_gemini' ? cliByProvider.get(p)?.connected === true : true;
+  });
+  const selectedProvider = availableProviders.includes(provider) ? provider : (availableProviders[0] ?? provider);
+  const handleCliChanged = () => {
+    void refresh();
+    void refreshCli();
+  };
 
   return (
     <SettingsSection id="ai-settings-heading" title={t.settings.ai.title} hint={t.settings.ai.description} testid="section-keys">
@@ -304,21 +320,22 @@ export function AiSettingsSection() {
                 onUpdated={handleSettingsUpdated}
               />
             ))}
-            {configuredSet.has('claude_code') ? <CliProviderRow provider="claude_code" /> : null}
-            {configuredSet.has('agy_gemini') ? <CliProviderRow provider="agy_gemini" /> : null}
+            {(cliAccounts ?? []).map((account) => (
+              <CliAccountRow key={account.provider} account={account} onChanged={handleCliChanged} />
+            ))}
             {configuredSet.has('bedrock') ? <CliProviderRow provider="bedrock" /> : null}
             <form onSubmit={(e) => void handleSavePreference(e)} className="mt-3 flex flex-col gap-2 border-t border-border/60 pt-3" noValidate>
               <SettingsRow label={t.settings.ai.providerLabel} htmlFor="ai-preference-provider">
                 <ThinSelect
                   id="ai-preference-provider"
-                  value={provider}
+                  value={selectedProvider}
                   onChange={(value) => {
                     setProvider(value as AiProvider);
                     setPrefError(null);
                     setPrefSaved(false);
                   }}
                 >
-                  {AI_PROVIDERS.map((p) => (
+                  {availableProviders.map((p) => (
                     <option key={p} value={p}>
                       {t.settings.ai.providers[p]}
                     </option>
@@ -366,7 +383,7 @@ export function AiSettingsSection() {
                   }}
                 >
                   <option value="same_as_tutor">{t.settings.ai.ocrSameAsTutor}</option>
-                  {AI_PROVIDERS.map((p) => (
+                  {availableProviders.map((p) => (
                     <option key={p} value={p}>
                       {t.settings.ai.providers[p]}
                     </option>
