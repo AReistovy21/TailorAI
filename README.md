@@ -57,6 +57,15 @@ flowchart LR
 
 Le schede di dettaglio di ogni funzione (cosa fa, come funziona, come provarla, cosa manca) sono in `docs/sheets/`.
 
+## AI usate per programmare
+
+Il codice è stato scritto con assistenti AI, guidati e controllati da me:
+
+- **Claude Code (Anthropic), Sonnet 5.5:** assistente principale. Pianifica i passi, scrive i test, implementa backend e parti del frontend, con subagenti per le singole funzioni e la revisione del codice prima di ogni merge.
+- **Gemini con Antigravity (`agy`, Google):** schermate del frontend dai contratti API, diagrammi Mermaid, tabelle degli endpoint e report dei passi.
+
+Sono cose diverse dai modelli che l'app usa a runtime (Anthropic, Gemini, Amazon Bedrock), descritti nella sezione Architettura.
+
 ## Limiti noti
 
 - Due persone che modificano lo stesso `.md` insieme: vince l'ultimo salvataggio, non c'e sincronizzazione in tempo reale.
