@@ -670,7 +670,7 @@ def _md_text(root: Path, entry: FileEntry) -> str | None:
 
 
 def _stored_pdf_text(root: Path, entry: FileEntry) -> str:
-    """Stored text of a pdf; files saved before the text was stored are read from disk."""
+    """Stored pdf text; a file saved without it is read from disk."""
     if entry.doc_text:
         return entry.doc_text
     try:
@@ -680,7 +680,9 @@ def _stored_pdf_text(root: Path, entry: FileEntry) -> str:
 
 
 def _source(root: Path, entry: FileEntry, max_chars: int | None) -> SourceText | None:
-    text = _stored_pdf_text(root, entry) if entry.kind == "pdf" else _md_text(root, entry)
+    text = (
+        _stored_pdf_text(root, entry) if entry.kind == "pdf" else _md_text(root, entry)
+    )
     if text is None:
         return None
     return SourceText(entry.id, title_of(entry.name), text[:max_chars], entry.rel_path)
