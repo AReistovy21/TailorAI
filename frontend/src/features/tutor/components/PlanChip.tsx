@@ -20,7 +20,7 @@ export function PlanChip({ plan, onOpen }: { plan: ResearchPlan; onOpen: () => v
       <FileText className="size-5 shrink-0" aria-hidden="true" />
       <span className="min-w-0 max-w-[16rem] truncate font-medium">{name}</span>
       <span data-testid="plan-chip-status" className={cn('shrink-0 rounded-full px-2 py-0.5 text-xs', draft ? 'bg-muted' : 'bg-accent')}>
-        {draft ? t.tutor.planDraft : t.tutor.planApproved}
+        {t.tutor.planStatus[plan.status]}
       </span>
     </button>
   );

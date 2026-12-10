@@ -43,9 +43,14 @@ export const planSchema = z.object({
   title: z.string(),
   goal: z.string(),
   steps: z.array(z.object({ id: z.string(), question: z.string() })),
-  status: z.enum(['draft', 'approved']),
+  status: z.enum(['draft', 'approved', 'running', 'done', 'failed', 'cancelled']),
+  jobId: z.string().nullable().optional().default(null),
+  reportFileId: z.string().nullable().optional().default(null),
+  errorCode: z.string().nullable().optional().default(null),
 });
 export type ResearchPlan = z.infer<typeof planSchema>;
+export const reportSchema = z.object({ fileId: z.string(), title: z.string(), path: z.string() });
+export type ResearchReport = z.infer<typeof reportSchema>;
 export interface PlanEdit {
   title: string;
   goal: string;
@@ -59,6 +64,7 @@ export const messageSchema = z.object({
   citations: z.array(citationSchema),
   question: questionSchema.nullable().optional().default(null),
   plan: planSchema.nullable().optional().default(null),
+  report: reportSchema.nullable().optional().default(null),
   createdAt: z.string(),
 });
 export type Message = z.infer<typeof messageSchema>;
@@ -133,6 +139,34 @@ export async function approvePlan(chatId: string, planId: string): Promise<Resea
   });
 }
 
+export async function startResearch(chatId: string, planId: string, model: ModelChoice): Promise<ResearchPlan> {
+  const started = await apiRequest(`${planUrl(chatId, planId)}/start`, z.object({ plan: planSchema }), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ model: { provider: model.provider, model: model.model } }),
+  });
+  return started.plan;
+}
+
+export async function cancelResearch(chatId: string, planId: string): Promise<ResearchPlan> {
+  return apiRequest(`${planUrl(chatId, planId)}/cancel`, planSchema, { method: 'POST', headers: { Accept: 'application/json' } });
+}
+
+/** The research progress stream: replays from the start, then continues; `onFrame` gets each parsed event. */
+export async function streamResearch(
+  chatId: string,
+  planId: string,
+  onFrame: (event: string, payload: unknown) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const response = await apiFetch(`${planUrl(chatId, planId)}/stream`, { headers: { Accept: 'text/event-stream' }, signal });
+  if (!response.ok) throw await parseErrorResponse(response);
+  await readSseBody(response, (frame) => {
+    const parsed = parseSseFrame(frame);
+    if (parsed) onFrame(parsed.event, parsed.payload);
+  });
+}
+
 export interface TutorQuestionEvent {
   questionId: string;
   prompt: string;
@@ -169,7 +203,7 @@ const usageEventSchema = z.object({
 const doneEventSchema = z.object({ messageId: z.string() });
 const errorEventSchema = z.object({ code: z.string(), message: z.string() });
 
-function dispatchSseFrame(frame: string, handlers: TutorStreamHandlers): void {
+function parseSseFrame(frame: string): { event: string; payload: unknown } | null {
   const lines = frame.split('\n');
   let eventName = 'message';
   const dataLines: string[] = [];
@@ -183,17 +217,18 @@ function dispatchSseFrame(frame: string, handlers: TutorStreamHandlers): void {
     }
   }
 
-  if (dataLines.length === 0) {
-    return;
-  }
-
-  let payload: unknown;
+  if (dataLines.length === 0) return null;
   try {
-    payload = JSON.parse(dataLines.join('\n'));
+    return { event: eventName, payload: JSON.parse(dataLines.join('\n')) };
   } catch {
-    return;
+    return null;
   }
+}
 
+function dispatchSseFrame(frame: string, handlers: TutorStreamHandlers): void {
+  const parsed0 = parseSseFrame(frame);
+  if (!parsed0) return;
+  const { event: eventName, payload } = parsed0;
   if (eventName === 'text') {
     const parsed = textEventSchema.safeParse(payload);
     if (parsed.success) handlers.onText(parsed.data.delta);
@@ -245,6 +280,11 @@ export async function sendTutorMessage(
     return;
   }
 
+  await readSseBody(response, (frame) => dispatchSseFrame(frame, handlers));
+}
+
+async function readSseBody(response: Response, onFrame: (frame: string) => void): Promise<void> {
+  if (!response.body) return;
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8');
   let buffer = '';
@@ -260,7 +300,7 @@ export async function sendTutorMessage(
       const frame = buffer.slice(0, boundary);
       buffer = buffer.slice(boundary + 2);
       if (frame.trim()) {
-        dispatchSseFrame(frame, handlers);
+        onFrame(frame);
       }
       boundary = buffer.indexOf('\n\n');
     }
@@ -268,6 +308,6 @@ export async function sendTutorMessage(
 
   const trailing = buffer + decoder.decode();
   if (trailing.trim()) {
-    dispatchSseFrame(trailing, handlers);
+    onFrame(trailing);
   }
 }
