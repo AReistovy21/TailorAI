@@ -41,7 +41,7 @@ class ChatModel(Protocol):
 
 
 # Providers whose adapter can reach the web (explain mode needs it).
-WEB_PROVIDERS = frozenset({"anthropic", "gemini", "claude_code"})
+WEB_PROVIDERS = frozenset({"anthropic", "gemini", "claude_code", "agy_gemini"})
 
 _MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,99}")
 
@@ -77,7 +77,9 @@ def build_model(
         from app.core.cli_accounts import request_home
         from app.tutor.adapters.agy_gemini import AgyGeminiModel
 
-        return AgyGeminiModel(model, effort=effort, home=request_home(provider))
+        return AgyGeminiModel(
+            model, effort=effort, home=request_home(provider), web=web
+        )
     if provider == "bedrock":
         from app.core import bedrock
         from app.tutor.adapters.bedrock import BedrockModel
