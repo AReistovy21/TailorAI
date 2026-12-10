@@ -69,12 +69,36 @@ class QuestionRead(ApiModel):
     answer: QuestionAnswer | None
 
 
+class ResearchPlanStep(ApiModel):
+    id: str
+    question: str
+
+
+class ResearchPlan(ApiModel):
+    plan_id: uuid.UUID
+    title: str
+    goal: str
+    steps: list[ResearchPlanStep]
+    status: Literal["draft", "approved"]
+
+
+class StepInput(ApiModel):
+    question: str = Field(min_length=3, max_length=300)
+
+
+class ResearchPlanInput(ApiModel):
+    title: str = Field(min_length=1, max_length=120)
+    goal: str = Field(min_length=1, max_length=500)
+    steps: list[StepInput] = Field(min_length=1, max_length=8)
+
+
 class MessageRead(ApiModel):
     id: uuid.UUID
     role: Literal["user", "assistant"]
     content: str
     citations: list[CitationRead]
     question: QuestionRead | None
+    plan: ResearchPlan | None
     created_at: datetime
 
 

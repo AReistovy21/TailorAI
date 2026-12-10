@@ -21,6 +21,8 @@ PASSAGE_CHARS = 3000
 BODY_CHARS = 20000
 NOT_FOUND = "note not found"
 ASK = "ask_question"
+PLAN = "propose_plan"
+PLAN_STEPS = (3, 8)
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -64,6 +66,35 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["prompt", "options"],
         },
     },
+    {
+        "name": PLAN,
+        "description": "Propose the research plan to the user; the turn ends and "
+        "the user may edit and approve it.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "maxLength": 120},
+                "goal": {"type": "string", "maxLength": 500},
+                "steps": {
+                    "type": "array",
+                    "minItems": PLAN_STEPS[0],
+                    "maxItems": PLAN_STEPS[1],
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "question": {
+                                "type": "string",
+                                "minLength": 3,
+                                "maxLength": 300,
+                            }
+                        },
+                        "required": ["question"],
+                    },
+                },
+            },
+            "required": ["title", "goal", "steps"],
+        },
+    },
 ]
 
 
@@ -88,6 +119,27 @@ def parse_question(args: dict[str, Any]) -> tuple[str, list[str]] | None:
     return prompt, options
 
 
+def _text(value: object, limit: int, least: int = 1) -> str | None:
+    if isinstance(value, str) and least <= len(value.strip()) and len(value) <= limit:
+        return value
+    return None
+
+
+def parse_plan(args: dict[str, object]) -> tuple[str, str, list[str]] | None:
+    """Title, goal and the step questions of a propose_plan call, or None."""
+    title, goal = _text(args.get("title"), 120), _text(args.get("goal"), 500)
+    steps = args.get("steps")
+    if title is None or goal is None or not isinstance(steps, list):
+        return None
+    if not PLAN_STEPS[0] <= len(steps) <= PLAN_STEPS[1]:
+        return None
+    questions = [
+        _text(s.get("question"), 300, 3) if isinstance(s, dict) else None for s in steps
+    ]
+    found = [q for q in questions if q is not None]
+    return (title, goal, found) if len(found) == len(steps) else None
+
+
 async def run_tool(
     session: AsyncSession,
     user_id: uuid.UUID,
@@ -100,7 +152,7 @@ async def run_tool(
         return await _search(session, user_id, data_dir, call.args.get("query"), store)
     if call.name == "read_note":
         return await _read(session, user_id, data_dir, call.args.get("noteId"))
-    if call.name == ASK:  # a valid one ends the turn before it gets here
+    if call.name in (ASK, PLAN):  # a valid one ends the turn before it gets here
         return "invalid arguments", []
     return "unknown tool", []
 

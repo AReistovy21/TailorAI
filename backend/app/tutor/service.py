@@ -17,13 +17,11 @@ type NewMessage = tuple[str, str, dict[str, Any]]  # role, content, data
 
 
 def check_mode(mode: ChatMode, provider: str) -> None:
-    """Refuse a mode that cannot run: research is not built, explain needs web."""
-    if mode == "research":
-        raise ConflictError("mode_not_available", "This mode is not available yet")
-    if mode == "explain" and provider not in WEB_PROVIDERS:
+    """Refuse a mode that cannot run: explain and research need web access."""
+    if mode in ("explain", "research") and provider not in WEB_PROVIDERS:
         raise ConflictError(
             "web_not_available",
-            "Explain mode needs a model with web access; choose another model",
+            "This mode needs a model with web access; choose another model",
         )
 
 
@@ -153,6 +151,53 @@ async def answer_question(
     )
 
 
+async def _find_plan(
+    session: AsyncSession, user_id: uuid.UUID, chat_id: uuid.UUID, plan_id: uuid.UUID
+) -> TutorMessage:
+    await get_chat(session, user_id, chat_id)
+    for row in await list_messages(session, chat_id):
+        if row.data.get("plan", {}).get("planId") == str(plan_id):
+            return row
+    raise NotFoundError("plan_not_found", "Plan not found")
+
+
+async def update_plan(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    chat_id: uuid.UUID,
+    plan_id: uuid.UUID,
+    title: str,
+    goal: str,
+    questions: list[str],
+) -> dict[str, Any]:
+    """Replace the content of a draft plan; step ids restart from the order."""
+    row = await _find_plan(session, user_id, chat_id, plan_id)
+    if row.data["plan"]["status"] != "draft":
+        raise ConflictError("plan_not_editable", "An approved plan cannot be edited")
+    plan = {
+        **row.data["plan"],
+        "title": title,
+        "goal": goal,
+        "steps": [{"id": str(i), "question": q} for i, q in enumerate(questions)],
+    }
+    row.data = {**row.data, "plan": plan}  # reassign: JSONB is not change-tracked
+    await session.commit()
+    return plan
+
+
+async def approve_plan(
+    session: AsyncSession, user_id: uuid.UUID, chat_id: uuid.UUID, plan_id: uuid.UUID
+) -> dict[str, Any]:
+    """Mark the plan approved (idempotent); the research job is a later step."""
+    row = await _find_plan(session, user_id, chat_id, plan_id)
+    plan: dict[str, Any] = row.data["plan"]
+    if plan["status"] != "approved":
+        plan = {**plan, "status": "approved"}
+        row.data = {**row.data, "plan": plan}
+        await session.commit()
+    return plan
+
+
 def history(rows: list[TutorMessage]) -> list[dict[str, Any]]:
     """The saved messages as the model's internal message dicts."""
     out: list[dict[str, Any]] = []
@@ -171,6 +216,15 @@ def history(rows: list[TutorMessage]) -> list[dict[str, Any]]:
             if asked:  # the model must remember what it asked
                 options = "; ".join(f"{i}) {o}" for i, o in enumerate(asked["options"]))
                 content += f"\n\n[Domanda: {asked['prompt']} Opzioni: {options}]"
+            plan = row.data.get("plan")
+            if plan:  # the model must remember the plan, as the user edited it
+                steps = "; ".join(
+                    f"{i + 1}) {s['question']}" for i, s in enumerate(plan["steps"])
+                )
+                content += (
+                    f"\n\n[Piano ({plan['status']}): {plan['title']}. "
+                    f"Obiettivo: {plan['goal']} Passi: {steps}]"
+                )
             out.append(
                 {
                     "role": "assistant",

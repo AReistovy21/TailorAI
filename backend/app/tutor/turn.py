@@ -13,7 +13,15 @@ from app.tutor import service
 from app.tutor.adapters.agy_gemini import PromptTooLongError
 from app.tutor.model import ChatModel, TextDelta, ToolCall, Usage
 from app.tutor.schemas import ChatMode
-from app.tutor.tools import ASK, TOOLS, Cited, parse_question, run_tool
+from app.tutor.tools import (
+    ASK,
+    PLAN,
+    TOOLS,
+    Cited,
+    parse_plan,
+    parse_question,
+    run_tool,
+)
 
 MAX_MODEL_CALLS = 8
 PROMPTS = Path(__file__).parent / "prompts"
@@ -34,8 +42,11 @@ def load_system_prompt(mode: ChatMode = "tutor") -> str:
 
 
 def tools_for(mode: ChatMode) -> list[dict[str, Any]]:
-    """ask_question (the quiz card) exists only in tutor mode."""
-    return TOOLS if mode == "tutor" else [t for t in TOOLS if t["name"] != ASK]
+    """ask_question (the quiz card) is tutor only; propose_plan is research only."""
+    if mode == "research":
+        return [t for t in TOOLS if t["name"] == PLAN]
+    hidden = {PLAN} if mode == "tutor" else {PLAN, ASK}
+    return [t for t in TOOLS if t["name"] not in hidden]
 
 
 def unknown_in(call: ToolCall, mode: ChatMode) -> bool:
@@ -112,6 +123,34 @@ async def run_turn(
                         "options": options,
                     },
                 )
+                yield "usage", {"inputTokens": used[0], "outputTokens": used[1]}
+                yield "done", {"messageId": str(saved[-1].id)}
+                return
+            planned = next(
+                (
+                    p
+                    for c in calls
+                    if mode == "research"
+                    and c.name == PLAN
+                    and (p := parse_plan(c.args))
+                ),
+                None,
+            )
+            if planned:  # the user edits and approves next: the turn ends
+                title, goal, questions = planned
+                plan = {
+                    "planId": str(uuid.uuid4()),
+                    "title": title,
+                    "goal": goal,
+                    "steps": [
+                        {"id": str(i), "question": q} for i, q in enumerate(questions)
+                    ],
+                    "status": "draft",
+                }
+                new.append(("assistant", text, {"plan": plan}))
+                async with get_core_session() as session:
+                    saved = await service.add_messages(session, user_id, chat_id, new)
+                yield "plan", plan
                 yield "usage", {"inputTokens": used[0], "outputTokens": used[1]}
                 yield "done", {"messageId": str(saved[-1].id)}
                 return
