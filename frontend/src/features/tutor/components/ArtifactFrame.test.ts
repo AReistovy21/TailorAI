@@ -6,7 +6,7 @@ import { ArtifactFrame } from './ArtifactFrame';
 function setup() {
   render(createElement(ArtifactFrame, { html: '<p>hi</p>' }));
   fireEvent.click(screen.getByRole('button', { name: 'Esegui' }));
-  return screen.getByTitle(/./, { selector: 'iframe' });
+  return screen.getByTitle(/Chat/);
 }
 
 describe('ArtifactFrame enlarge', () => {
@@ -15,7 +15,7 @@ describe('ArtifactFrame enlarge', () => {
     const btn = screen.getByRole('button', { name: 'Ingrandisci' });
     expect(btn).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(btn);
-    expect(screen.getByTitle(/./, { selector: 'iframe' })).toBe(iframe);
+    expect(screen.getByTitle(/Chat/)).toBe(iframe);
     expect(screen.getByRole('button', { name: 'Riduci' })).toHaveAttribute('aria-pressed', 'true');
     const root = iframe.closest('[data-enlarged]');
     expect(root).toHaveAttribute('data-enlarged', 'true');

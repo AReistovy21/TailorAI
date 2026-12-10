@@ -38,6 +38,8 @@ interface TutorDockProps {
   onEffortChange: (next: Effort) => void;
   /** Text put in the empty input once (study dashboard link). */
   initialDraft?: string;
+  /** Research mode with a finished report as the last message: follow-up placeholder and suggestion chips. */
+  followUp?: boolean;
 }
 
 export function TutorDock({
@@ -55,6 +57,7 @@ export function TutorDock({
   effort,
   onEffortChange,
   initialDraft,
+  followUp = false,
 }: TutorDockProps) {
   const t = useT();
   const placeholders: Record<ChatMode, string> = {
@@ -62,6 +65,8 @@ export function TutorDock({
     explain: t.tutor.placeholderExplain,
     research: t.tutor.placeholderResearch,
   };
+  const suggestions = [t.tutor.followUpVerify, t.tutor.followUpMissing, t.tutor.followUpDeepen];
+  const showChips = followUp && mode === 'research' && !question;
   const [draft, setDraft] = useState('');
   useEffect(() => {
     if (initialDraft) setDraft((cur) => cur || initialDraft);
@@ -87,12 +92,27 @@ export function TutorDock({
 
   return (
     <div className="mx-auto w-full max-w-[46rem] px-4">
+      {showChips ? (
+        <div role="group" aria-label={t.tutor.followUpChipsLabel} className="mb-2 flex flex-wrap gap-2">
+          {suggestions.map((s) => (
+            <button
+              key={s}
+              type="button"
+              disabled={busy}
+              onClick={() => onSend(s)}
+              className="rounded-full border bg-card px-3 py-1 text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div data-attachment-composer="" className="overflow-hidden rounded-2xl border bg-card shadow-lg">
         <div key={question ? `q-${question.id}` : 'composer'} className="dock-variant flow-root">
           {question ? (
             <QuestionCard question={question} disabled={busy} onSubmitAnswer={onSubmitAnswer} />
           ) : (
-            <Composer busy={busy} value={shown} onChange={setDraft} onSend={send} onStop={onStop} placeholder={placeholders[mode]} autoFocus />
+            <Composer busy={busy} value={shown} onChange={setDraft} onSend={send} onStop={onStop} placeholder={showChips ? t.tutor.placeholderFollowUp : placeholders[mode]} autoFocus />
           )}
         </div>
       </div>

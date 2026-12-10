@@ -65,6 +65,8 @@ export const messageSchema = z.object({
   question: questionSchema.nullable().optional().default(null),
   plan: planSchema.nullable().optional().default(null),
   report: reportSchema.nullable().optional().default(null),
+  followUp: z.boolean().optional().default(false),
+  appended: z.boolean().optional().default(false),
   createdAt: z.string(),
 });
 export type Message = z.infer<typeof messageSchema>;
@@ -146,6 +148,17 @@ export async function startResearch(chatId: string, planId: string, model: Model
     body: JSON.stringify({ model: { provider: model.provider, model: model.model } }),
   });
   return started.plan;
+}
+
+export const appendResultSchema = z.object({ fileId: z.string(), title: z.string(), updatedAt: z.string() });
+export type AppendResult = z.infer<typeof appendResultSchema>;
+
+export async function appendToReport(chatId: string, messageId: string): Promise<AppendResult> {
+  return apiRequest(
+    `/api/lab/tutor/chats/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(messageId)}/append-to-report`,
+    appendResultSchema,
+    { method: 'POST', headers: { Accept: 'application/json' } },
+  );
 }
 
 export async function cancelResearch(chatId: string, planId: string): Promise<ResearchPlan> {

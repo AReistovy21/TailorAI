@@ -1831,6 +1831,9 @@ export interface TranslationDictionary {
       agy_tool_blocked: string;
       research_running: string;
       plan_not_approved: string;
+      no_report: string;
+      already_appended: string;
+      report_too_large: string;
       research_interrupted: string;
       research_failed: string;
       report_failed: string;
@@ -2073,6 +2076,15 @@ export interface TranslationDictionary {
     reportLoading: string;
     reportLoadError: string;
     reportRetry: string;
+    placeholderFollowUp: string;
+    followUpChipsLabel: string;
+    followUpVerify: string;
+    followUpMissing: string;
+    followUpDeepen: string;
+    appendToReport: string;
+    appending: string;
+    appendedToReport: string;
+    appendOpenReport: string;
     planErrTitle: string;
     planErrGoal: string;
     planErrSteps: string;
@@ -4540,6 +4552,9 @@ export const it: TranslationDictionary = {
       agy_tool_blocked: 'Gemini (agy) ha provato a usare uno strumento non consentito: la risposta è stata interrotta.',
       research_running: 'Una ricerca è già in corso per questo piano.',
       plan_not_approved: 'Approva il piano prima di avviare la ricerca.',
+      no_report: "Questa chat non ha un report a cui aggiungere.",
+      already_appended: "Questa risposta è già nel report.",
+      report_too_large: "Il report diventerebbe troppo grande: non posso aggiungere altro.",
       research_interrupted: 'La ricerca è stata interrotta (il server si è riavviato). Puoi riprovare.',
       research_failed: 'La ricerca non è riuscita. Riprova.',
       report_failed: 'Non è stato possibile salvare il report. Riprova.',
@@ -4782,6 +4797,15 @@ export const it: TranslationDictionary = {
     reportLoading: 'Carico il report…',
     reportLoadError: 'Non riesco a caricare il report.',
     reportRetry: 'Riprova',
+    placeholderFollowUp: "Fai una domanda sul report o chiedi di verificare un punto…",
+    followUpChipsLabel: "Domande di approfondimento sul report",
+    followUpVerify: "Verifica le affermazioni principali",
+    followUpMissing: "Cosa manca in questo report?",
+    followUpDeepen: "Approfondisci il punto più incerto",
+    appendToReport: "Aggiungi al report",
+    appending: "Aggiungo al report…",
+    appendedToReport: "Aggiunto al report",
+    appendOpenReport: "Apri il report",
     planErrTitle: 'Titolo: da 1 a 120 caratteri.',
     planErrGoal: 'Obiettivo: da 1 a 500 caratteri.',
     planErrSteps: 'Il piano richiede da 1 a 8 domande.',
