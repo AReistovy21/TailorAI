@@ -7,6 +7,9 @@
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy same-origin
+		# Frames may only load our own pages, PDF blobs and the tutor's about:srcdoc artifacts;
+		# a model-written page cannot navigate its frame (or meta-refresh) to an outside URL.
+		Content-Security-Policy "frame-src 'self' blob: about:"
 	}
 	handle /api/* {
 		reverse_proxy 127.0.0.1:5000 {
