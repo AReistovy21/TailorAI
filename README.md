@@ -1,10 +1,64 @@
-# TailorAI (hub di appunti, nome da decidere)
+# TailorAI
 
-Hub per studiare: appunti e cartelle su disco, editor `.md` in stile Obsidian, upload di PDF, import di un vault Obsidian (anche con inchiostro Handwriting), connessione a Google Drive, tutor in chat con citazioni, esami, grafo della conoscenza. L'AI e quella dell'utente (chiavi sue, cifrate).
+**Un hub per studiare:** appunti Markdown e PDF in cartelle, un editor in stile Obsidian, un tutor in chat che cita le tue note, esami e flashcard generati dai tuoi appunti, e un grafo della conoscenza. L'intelligenza artificiale e quella dell'utente: ognuno usa le proprie chiavi, salvate cifrate sul server. Online su <https://tailorai.cloud>.
 
-Le schede per le slide sono in `docs/sheets/`.
+> Progetto d'esame. Il nome definitivo del prodotto non e deciso: `TailorAI` e il nome del repository.
 
-## Come si avvia
+## Cosa fa
+
+| Funzione | In breve |
+|---|---|
+| **Note e file** | Cartelle, documenti `.md`, PDF e immagini su disco; ricerca; tag; condivisione con altri utenti in lettura o scrittura. |
+| **Editor** | Markdown con anteprima live: formule LaTeX, diagrammi, immagini, menu `/` per i blocchi. |
+| **Vault Obsidian e Drive** | Import di un vault (anche con l'inchiostro del plugin Handwriting, letto dall'AI) e sincronizzazione di una cartella di Google Drive. |
+| **Tutor in chat** | Risposte in streaming che cercano e leggono le tue note e le citano; domande a scelta multipla con la confidenza dello studente. |
+| **Esami e flashcard** | L'AI genera un esame dalle note scelte; le chiuse si correggono da sole, le aperte le valuta l'AI. Mazzi di flashcard dagli stessi appunti. |
+| **Grafo della conoscenza** | Proposizioni e catene logiche estratte dalle note, unite tra note diverse e navigabili, con la citazione della fonte. |
+| **Impostazioni AI** | Scelta del provider (Anthropic, Gemini, CLI locali) e del modello per OCR e chat. |
+
+### Come appare
+
+![Elenco di cartelle e note](docs/img/01-files.png)
+*Pagina File: cartelle con tag, ricerca e condivisione.*
+
+![Editor Markdown con formule](docs/img/02-editor.png)
+*Editor: link `[[wiki]]`, tabelle e formule renderizzate nel punto in cui si scrive.*
+
+![Impostazioni del provider AI](docs/img/04-settings.png)
+*Impostazioni: le chiavi API sono dell'utente e non vengono piu mostrate dopo il salvataggio.*
+
+## Architettura
+
+```mermaid
+flowchart LR
+  B[Browser<br/>React + Vite + Tailwind] -->|/api, cookie di sessione + CSRF| F[Flask<br/>router]
+  F --> S[Service<br/>regole e accesso ai dati]
+  S --> DB[(PostgreSQL<br/>utenti, note, chat, esami, grafo)]
+  S --> R[(Redis<br/>sessioni, CSRF, limiti)]
+  S --> D[(DATA_DIR<br/>file md, pdf, immagini)]
+  S --> A[Adapter AI<br/>Anthropic, Gemini, CLI]
+  S --> G[Google Drive / Calendar<br/>OAuth con PKCE]
+  S -.->|lavori lenti: 202 + SSE| J[Job in background]
+```
+
+- **Monolite modulare:** un solo backend Flask e un solo frontend React. Ogni funzione e un modulo in `backend/app/` (`notes`, `files`, `drive`, `search`, `tutor`, `exams`, `flashcards`, `graph`, `podcasts`, `core` per auth e job) con tre strati: router (HTTP), service (regole e database), models (SQLAlchemy 2.0 async). Un modulo parla con gli altri solo attraverso i loro service.
+- **Dati:** i file veri stanno su disco in `DATA_DIR`; PostgreSQL tiene percorso e metadati; Redis tiene sessioni, token CSRF e limiti ai tentativi di login.
+- **AI dietro un adapter:** il tutor usa un'interfaccia `ChatModel` con piu implementazioni, quindi cambiare provider non tocca la logica.
+- **Lavori lenti come job:** sincronizzazione Drive, OCR e costruzione del grafo rispondono `202` e mandano l'avanzamento in SSE.
+- **API e contratti:** percorsi `/api/auth/...` e `/api/lab/...`, contratti OpenAPI in `contracts/`, errori nella forma `{"detail": {"code", "message"}}`.
+- **Sicurezza:** sessione lato server (cookie `httponly`, niente JWT in `localStorage`), CSRF, password con Argon2id, chiavi e token cifrati con Fernet, isolamento per utente in ogni service, percorsi file validati, prompt injection ridotta racchiudendo le note in tag. Il dettaglio e in `docs/sheets/09-security.md`.
+- **Deploy:** AWS dietro Caddy con gunicorn e Redis (`deploy/README.md`).
+
+Le schede di dettaglio di ogni funzione (cosa fa, come funziona, come provarla, cosa manca) sono in `docs/sheets/`.
+
+## Limiti noti
+
+- Due persone che modificano lo stesso `.md` insieme: vince l'ultimo salvataggio, non c'e sincronizzazione in tempo reale.
+- Il testo estratto con l'OCR non e modificabile.
+- Il trascinamento di intere cartelle non e supportato (i file singoli si).
+- Nessun audit di sicurezza esterno; le difese contro la prompt injection riducono il rischio, non lo eliminano.
+
+## Come si avvia in locale
 
 Servono Python 3.12+, `uv`, `pnpm`, PostgreSQL e Redis.
 
@@ -33,16 +87,3 @@ pnpm test && pnpm lint && pnpm build
 - Account CLI per utente: `CLI_HOMES=1` (ogni utente collega il proprio Claude Code / agy dalla web app; HOME separata in `<data>/cli-home/<userId>/<provider>/`; sostituisce `CLAUDE_CODE_ENABLED`). Limite: le CLI girano con lo stesso utente unix del backend.
 
 Deploy (Caddy, gunicorn, Redis): `deploy/README.md`.
-
-## Architettura in 10 righe
-
-1. Un solo backend Flask (monolite modulare), un solo frontend React + Vite + Tailwind.
-2. Strati per ogni funzione: router (HTTP) -> service (regole e DB) -> models (SQLAlchemy 2.0 async).
-3. Database PostgreSQL "core" (utenti, note, file, chat, esami, grafo, job); migrazioni Alembic in `backend/migrations/core`.
-4. Redis: sessioni, CSRF, limiti ai tentativi di login, stati OAuth monouso.
-5. I file veri (md, pdf, immagini) stanno su disco in `DATA_DIR`; il DB tiene percorso e metadati.
-6. Moduli in `backend/app/`: `core` (auth, job, AI settings), `notes`, `files`, `drive`, `search`, `tutor`, `exams`, `graph`.
-7. I lavori lenti (sync Drive, costruzione grafo) sono job: POST che risponde 202, avanzamento su `/api/lab/jobs/<id>/stream` (SSE).
-8. Il tutor risponde in streaming SSE; i modelli stanno dietro un adapter (Anthropic, Gemini, Claude Code CLI, agy).
-9. API sotto `/api/auth/...` e `/api/lab/...`; contratti in `contracts/*.openapi.json`; errori `{"detail": {"code", "message"}}`.
-10. Frontend per funzione in `frontend/src/features/<nome>/` (files, drive, tutor, exams, graph, settings).
