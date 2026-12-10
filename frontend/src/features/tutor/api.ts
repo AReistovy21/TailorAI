@@ -38,6 +38,15 @@ export const questionSchema = z.object({
 });
 export type TutorQuestion = z.infer<typeof questionSchema>;
 
+export const attachmentSchema = z.object({
+  entryId: z.string(),
+  kind: z.enum(['file', 'folder']),
+  name: z.string(),
+  path: z.string(),
+  missing: z.boolean().optional().default(false),
+});
+export type ResearchAttachment = z.infer<typeof attachmentSchema>;
+
 export const planSchema = z.object({
   planId: z.string(),
   title: z.string(),
@@ -47,6 +56,8 @@ export const planSchema = z.object({
   jobId: z.string().nullable().optional().default(null),
   reportFileId: z.string().nullable().optional().default(null),
   errorCode: z.string().nullable().optional().default(null),
+  attachments: z.array(attachmentSchema).optional().default([]),
+  attachmentCount: z.number().int().optional().default(0),
 });
 export type ResearchPlan = z.infer<typeof planSchema>;
 export const reportSchema = z.object({ fileId: z.string(), title: z.string(), path: z.string() });
@@ -131,6 +142,14 @@ export async function updatePlan(chatId: string, planId: string, body: PlanEdit)
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(body),
+  });
+}
+
+export async function setPlanAttachments(chatId: string, planId: string, entryIds: string[]): Promise<ResearchPlan> {
+  return apiRequest(`${planUrl(chatId, planId)}/attachments`, planSchema, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ entryIds }),
   });
 }
 

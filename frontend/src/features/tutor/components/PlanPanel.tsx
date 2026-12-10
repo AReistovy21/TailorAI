@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { approvePlan, cancelResearch, startResearch, updatePlan, type ModelChoice, type ResearchPlan } from '../api';
 import { NO_WEB_PROVIDERS } from '../hooks/useChatMode';
 import type { RunState } from '../lib/research';
+import { AttachmentsSection } from './AttachmentsSection';
 import { ResearchProgress } from './ResearchProgress';
 import { ResizablePanel } from './ResizablePanel';
 
@@ -187,6 +188,7 @@ export function PlanPanel({ chatId, plan, onChange, model, runState, onClose }: 
               ))}
             </ol>
           ) : null}
+          <AttachmentsSection chatId={chatId} plan={plan} onChange={onChange} />
           {actionError ? <p role="alert" className="mb-2 text-xs text-destructive">{actionError}</p> : null}
           {draft ? (
             <div className="flex gap-2">

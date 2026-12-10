@@ -1734,6 +1734,8 @@ export interface TranslationDictionary {
     networkFallback: string;
     codes: {
       plan_not_editable: string;
+      attachments_too_large: string;
+      unsupported_attachment_kind: string;
       drive_not_configured: string;
       drive_state_invalid: string;
       drive_consent_denied: string;
@@ -2039,6 +2041,33 @@ export interface TranslationDictionary {
     planOpen: string;
     planClose: string;
     panelResize: string;
+    researchConsulting: string;
+    attTitle: string;
+    attNone: string;
+    attWebOnly: string;
+    attAdd: string;
+    attRemove: string;
+    attMissing: string;
+    attFiles: string;
+    attSaved: string;
+    attSaving: string;
+    attError: string;
+    attPickerTitle: string;
+    attFilter: string;
+    attUp: string;
+    attOpenFolder: string;
+    attSelect: string;
+    attEmptyFolder: string;
+    attSelected: string;
+    attMax: string;
+    attUpload: string;
+    attUploading: string;
+    attUploadError: string;
+    attConfirm: string;
+    attCancel: string;
+    attLoading: string;
+    attLoadError: string;
+    attRoot: string;
     planDraft: string;
     planApproved: string;
     planGoal: string;
@@ -4441,6 +4470,8 @@ export const it: TranslationDictionary = {
     forbidden: 'Non hai i permessi per eseguire questa operazione.',
     networkFallback: 'Errore di rete.',
     codes: {
+      attachments_too_large: 'Troppi file negli allegati (massimo 50 dopo aver aperto le cartelle).',
+      unsupported_attachment_kind: 'Si possono allegare solo file md, pdf e cartelle.',
       plan_not_editable: 'Questo piano è già approvato e non si può più modificare.',
       drive_not_configured: 'Google Drive non è configurato sul server.',
       drive_state_invalid: 'Richiesta di collegamento scaduta o non valida. Riprova.',
@@ -4760,6 +4791,33 @@ export const it: TranslationDictionary = {
     planLabel: 'Piano di ricerca',
     planOpen: 'Apri il piano di ricerca',
     planClose: 'Chiudi pannello',
+    researchConsulting: 'Consulto:',
+    attTitle: 'Fonti dai tuoi file',
+    attNone: 'Nessun allegato.',
+    attWebOnly: 'Senza allegati la ricerca usa solo il web.',
+    attAdd: 'Aggiungi appunti',
+    attRemove: 'Rimuovi {name}',
+    attMissing: 'non più disponibile',
+    attFiles: '{n} file',
+    attSaved: 'Allegati salvati.',
+    attSaving: 'Salvataggio…',
+    attError: 'Non riesco a salvare gli allegati.',
+    attPickerTitle: 'Scegli appunti da allegare',
+    attFilter: 'Filtra per nome',
+    attUp: 'Cartella superiore',
+    attOpenFolder: 'Apri cartella {name}',
+    attSelect: 'Seleziona {name}',
+    attEmptyFolder: 'Nessun file md o pdf qui.',
+    attSelected: '{n} di {max} selezionati',
+    attMax: 'Massimo {max} allegati.',
+    attUpload: 'Carica un file',
+    attUploading: 'Caricamento…',
+    attUploadError: 'Caricamento non riuscito: usa un file md o pdf.',
+    attConfirm: 'Allega',
+    attCancel: 'Annulla',
+    attLoading: 'Carico…',
+    attLoadError: 'Non riesco a caricare i tuoi file.',
+    attRoot: 'I miei file',
     panelResize: 'Ridimensiona pannello',
     planDraft: 'Bozza',
     planApproved: 'Approvato',

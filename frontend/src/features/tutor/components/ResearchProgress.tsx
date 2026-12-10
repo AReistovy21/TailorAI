@@ -26,12 +26,15 @@ function useThrottled<T>(value: T, ms: number): T {
   return v;
 }
 
+const lineLabel = (kind: FeedLine['kind'], t: ReturnType<typeof useT>) =>
+  kind === 'search' ? t.tutor.researchSearching : kind === 'note' ? t.tutor.researchConsulting : t.tutor.researchReading;
+
 function Line({ line }: { line: FeedLine }) {
   const t = useT();
   const href = safeUrl(line.url);
   return (
     <li className="research-line truncate">
-      <span className="text-muted-foreground">{line.kind === 'search' ? t.tutor.researchSearching : t.tutor.researchReading} </span>
+      <span className="text-muted-foreground">{lineLabel(line.kind, t)} </span>
       {href ? (
         <a href={href} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
           {line.text}
@@ -58,7 +61,7 @@ export function ResearchProgress({ plan, run, onCancel, cancelling, compact = fa
   const state = (i: number): StepState => run.steps[i] ?? 'pending';
   const activeIndex = plan.steps.findIndex((_, i) => state(i) === 'running');
   const lastLine = run.lines[run.lines.length - 1];
-  const announce = useThrottled(lastLine ? `${lastLine.kind === 'search' ? t.tutor.researchSearching : t.tutor.researchReading} ${lastLine.text}` : '', 4000);
+  const announce = useThrottled(lastLine ? `${lineLabel(lastLine.kind, t)} ${lastLine.text}` : '', 4000);
 
   return (
     <div data-testid="research-progress" className="rounded-lg border bg-card p-3 text-sm">
