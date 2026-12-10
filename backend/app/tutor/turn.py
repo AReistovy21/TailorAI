@@ -6,6 +6,8 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
+from flask import current_app
+
 from app.db.core import get_core_session
 from app.tutor import service
 from app.tutor.adapters.agy_gemini import PromptTooLongError
@@ -135,7 +137,13 @@ async def _run_tools(
     for call in calls:
         yield "tool", {"name": call.name, "args": call.args}
         async with get_core_session() as session:
-            result, exposed = await run_tool(session, user_id, data_dir, call)
+            result, exposed = await run_tool(
+                session,
+                user_id,
+                data_dir,
+                call,
+                current_app.extensions["knowledge_store"],
+            )
         for note_id, title, path in exposed:
             if note_id not in cited:
                 cited[note_id] = (title, path)

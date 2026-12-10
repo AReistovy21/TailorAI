@@ -24,12 +24,21 @@ from app.files.schemas import (
     VaultResult,
     VisibilityBody,
 )
+from app.knowledge import scheduler
 from app.tags import service as tags
 
 blueprint = Blueprint("files", __name__, url_prefix="/api/lab/files")
 
 # The app-wide body cap is 25 MiB; a PDF may be bigger.
 _UPLOAD_BODY_LIMIT = service.MAX_PDF_BYTES + 1024 * 1024
+
+
+@blueprint.after_request
+def _sync_knowledge(response: Response) -> Response:
+    """Any successful change of the files may change what the Knowledge Base holds."""
+    if request.method != "GET" and response.status_code < 400:
+        scheduler.request_sync(current_user().user_id)
+    return response
 
 
 def _json(model: ApiModel, status: int = 200) -> tuple[Response, int]:
