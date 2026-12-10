@@ -59,13 +59,15 @@ def build_model(
     ignore it (no thinking level is sent to the Anthropic or Gemini API).
     """
     if provider == "claude_code":
+        from app.core.cli_accounts import request_home
         from app.tutor.adapters.claude_code import ClaudeCodeModel
 
-        return ClaudeCodeModel(model, effort=effort)
+        return ClaudeCodeModel(model, effort=effort, home=request_home(provider))
     if provider == "agy_gemini":
+        from app.core.cli_accounts import request_home
         from app.tutor.adapters.agy_gemini import AgyGeminiModel
 
-        return AgyGeminiModel(model, effort=effort)
+        return AgyGeminiModel(model, effort=effort, home=request_home(provider))
     if provider == "bedrock":
         from app.core import bedrock
         from app.tutor.adapters.bedrock import BedrockModel

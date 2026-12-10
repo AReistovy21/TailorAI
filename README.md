@@ -30,6 +30,7 @@ pnpm test && pnpm lint && pnpm build
 - Login social: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`.
 - Drive: `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_REDIRECT_URI`.
 - CLI locali: `CLAUDE_CODE_ENABLED` (accende Claude Code e agy).
+- Account CLI per utente: `CLI_HOMES=1` (ogni utente collega il proprio Claude Code / agy dalla web app; HOME separata in `<data>/cli-home/<userId>/<provider>/`; sostituisce `CLAUDE_CODE_ENABLED`). Limite: le CLI girano con lo stesso utente unix del backend.
 
 Deploy (Caddy, gunicorn, Redis): `deploy/README.md`.
 

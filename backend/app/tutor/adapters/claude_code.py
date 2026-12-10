@@ -117,9 +117,10 @@ class ClaudeCodeModel:
         model: str,
         command: Sequence[str] | None = None,
         effort: str | None = None,
+        home: Path | None = None,
     ) -> None:
         self._model, self._command = check_model_id(model), command
-        self._effort = effort
+        self._effort, self._home = effort, home
 
     async def stream(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
@@ -149,7 +150,7 @@ class ClaudeCodeModel:
                 str(prompt_file),
             ]
             async for line in claude_cli.run(
-                args, render(messages, tools), Path(empty), self._command
+                args, render(messages, tools), Path(empty), self._command, self._home
             ):
                 used = _usage(line) or used
                 piece = _delta(line)

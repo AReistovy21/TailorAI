@@ -13,6 +13,7 @@ from app.core.ai_settings.schemas import (
     AiSettingsRead,
 )
 from app.core.auth.guard import current_user, require_login
+from app.core.cli_accounts import CliAccounts
 from app.core.crypto import TokenCipher
 from app.core.errors import NotFoundError
 from app.core.provider_credentials.service import require_cipher
@@ -47,11 +48,16 @@ def _claude_code() -> bool:
     return available()
 
 
+def _cli() -> CliAccounts | None:
+    cli: CliAccounts | None = current_app.extensions.get("cli_accounts")
+    return cli
+
+
 async def _current() -> Response:
     async with get_core_session() as session:
         return _body(
             await service.read_settings(
-                session, _cipher(), current_user().user_id, _claude_code()
+                session, _cipher(), current_user().user_id, _claude_code(), _cli()
             )
         )
 
@@ -96,6 +102,7 @@ async def _save_preference(ocr: bool) -> Response:
             data.model,
             _claude_code(),
             ocr,
+            _cli(),
         )
     return await _current()
 

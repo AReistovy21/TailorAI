@@ -8,10 +8,12 @@ from flask import Flask
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.core import agy_cli, claude_cli
+from app.core.ai_settings.cli_router import blueprint as cli_accounts_blueprint
 from app.core.ai_settings.router import blueprint as ai_settings_blueprint
 from app.core.auth.csrf import verify_csrf
 from app.core.auth.oauth_providers import OAuthProvider, build_oauth_providers
 from app.core.auth.router import blueprint as auth_blueprint
+from app.core.cli_accounts import CliAccounts
 from app.core.cors import register_cors
 from app.core.crypto import TokenCipher
 from app.core.errors import register_error_handlers
@@ -116,17 +118,23 @@ def create_app(
         PollyTts(os.environ["POLLY_REGION"]) if os.environ.get("POLLY_REGION") else None
     )
     app.extensions["knowledge_store"] = build_knowledge_store()
-    app.extensions["claude_code_available"] = (
-        (lambda: claude_cli.is_available() or agy_cli.is_available())
-        if settings.claude_code_enabled
-        else lambda: False
-    )
+    if settings.cli_homes:
+        app.extensions["cli_accounts"] = CliAccounts(settings.data_dir)
+        # The per-user check (binary and login) is made by the ai_settings service.
+        app.extensions["claude_code_available"] = lambda: True
+    else:
+        app.extensions["claude_code_available"] = (
+            (lambda: claude_cli.is_available() or agy_cli.is_available())
+            if settings.claude_code_enabled
+            else lambda: False
+        )
     register_error_handlers(app)
     register_cors(app, settings.allowed_origin)
     app.before_request(verify_csrf)
     app.register_blueprint(auth_blueprint)
     app.register_blueprint(jobs_blueprint)
     app.register_blueprint(ai_settings_blueprint)
+    app.register_blueprint(cli_accounts_blueprint)
     app.register_blueprint(tutor_blueprint)
     app.register_blueprint(exams_blueprint)
     app.register_blueprint(flashcards_blueprint)

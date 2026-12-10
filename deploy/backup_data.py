@@ -19,6 +19,9 @@ for page in s3.get_paginator("list_objects_v2").paginate(Bucket=BUCKET, Prefix="
         have[o["Key"]] = o["Size"]
 sent = 0
 for base, _dirs, files in os.walk(ROOT):
+    # CLI logins of the users (N34) never leave the server
+    if base == ROOT:
+        _dirs[:] = [d for d in _dirs if d != "cli-home"]
     for name in files:
         path = os.path.join(base, name)
         key = "data/" + os.path.relpath(path, ROOT).replace(os.sep, "/")

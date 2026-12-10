@@ -71,8 +71,11 @@ def _usage(event: dict[str, Any]) -> Usage | None:
 
 
 class AgyGeminiModel:
-    def __init__(self, model: str, effort: str | None = None) -> None:
+    def __init__(
+        self, model: str, effort: str | None = None, home: Path | None = None
+    ) -> None:
         self._model, self._effort = check_model_id(model), effort
+        self._home = home
 
     async def stream(
         self, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]]
@@ -89,7 +92,8 @@ class AgyGeminiModel:
                 *([f"--effort={self._effort}"] if self._effort else []),
                 f"-p={prompt}",
             ]
-            async for line in claude_cli.run(args, "", Path(empty), agy_cli.command()):
+            run = claude_cli.run(args, "", Path(empty), agy_cli.command(), self._home)
+            async for line in run:
                 event = _event(line)
                 used = _usage(event) or used
                 piece = _delta(event)

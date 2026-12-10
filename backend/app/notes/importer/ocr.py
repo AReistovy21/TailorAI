@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core import agy_cli, claude_cli
+from app.core.cli_accounts import request_home
 from app.core.errors import UnprocessableError
 from app.notes.importer.extract import OcrFn
 from app.tutor.model import check_model_id
@@ -71,8 +72,14 @@ class GeminiOcr:
 class ClaudeCodeOcr:
     """The file goes to a fresh temp dir; the CLI may only Read inside it."""
 
-    def __init__(self, model: str, command: Sequence[str] | None = None) -> None:
+    def __init__(
+        self,
+        model: str,
+        command: Sequence[str] | None = None,
+        home: Path | None = None,
+    ) -> None:
         self._model, self._command = check_model_id(model), command
+        self._home = home
 
     async def __call__(self, data: bytes, mime: str) -> str:
         ext = mimetypes.guess_extension(mime) or ".bin"
@@ -95,15 +102,23 @@ class ClaudeCodeOcr:
                 "Bash,Write,Edit,WebFetch,WebSearch",
             ]
             prompt = f"Read the file page{ext} and transcribe it. {PROMPT}"
-            lines = claude_cli.run(args, prompt, Path(folder), self._command)
+            lines = claude_cli.run(
+                args, prompt, Path(folder), self._command, self._home
+            )
             return "".join([line async for line in lines]).strip()
 
 
 class AgyOcr:
     """Gemini through the user's `agy` CLI, run in a fresh temp dir."""
 
-    def __init__(self, model: str, command: Sequence[str] | None = None) -> None:
+    def __init__(
+        self,
+        model: str,
+        command: Sequence[str] | None = None,
+        home: Path | None = None,
+    ) -> None:
         self._model, self._command = check_model_id(model), command
+        self._home = home
 
     async def __call__(self, data: bytes, mime: str) -> str:
         ext = mimetypes.guess_extension(mime) or ".bin"
@@ -112,7 +127,11 @@ class AgyOcr:
             prompt = f"Read the file page{ext} and transcribe it. {PROMPT}"
             args = [*agy_cli.BASE_ARGS, f"--model={self._model}", f"-p={prompt}"]
             run = claude_cli.run(
-                args, "", Path(folder), self._command or agy_cli.command()
+                args,
+                "",
+                Path(folder),
+                self._command or agy_cli.command(),
+                self._home,
             )
             text = ""
             async for line in run:
@@ -136,9 +155,9 @@ def _agy_delta(line: str) -> str:
 
 def build_ocr(provider: str, model: str, api_key: str | None) -> OcrFn:
     if provider == "claude_code":
-        return ClaudeCodeOcr(model)
+        return ClaudeCodeOcr(model, home=request_home(provider))
     if provider == "agy_gemini":
-        return AgyOcr(model)
+        return AgyOcr(model, home=request_home(provider))
     if api_key is None:
         raise ValueError("missing key")
     if provider == "anthropic":
