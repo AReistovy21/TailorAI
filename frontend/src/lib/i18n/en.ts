@@ -2129,6 +2129,7 @@ export const en: TranslationDictionary = {
     planLabel: 'Research plan',
     planOpen: 'Open the research plan',
     planClose: 'Close panel',
+    panelResize: 'Resize panel',
     planDraft: 'Draft',
     planApproved: 'Approved',
     planGoal: 'Goal',

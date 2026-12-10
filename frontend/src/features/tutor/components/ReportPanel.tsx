@@ -6,6 +6,7 @@ import { MarkdownView } from '@/components/ui/MarkdownView';
 import { getContent } from '@/features/files/api';
 import { useT } from '@/lib/i18n';
 import type { ResearchReport } from '../api';
+import { ResizablePanel } from './ResizablePanel';
 
 const BTN = 'rounded-md border px-3 py-1.5 text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
@@ -46,16 +47,7 @@ export function ReportPanel({ report, onClose, version = 0 }: { report: Research
   };
 
   return (
-    <aside
-      ref={panelRef}
-      role="dialog"
-      aria-label={t.tutor.reportLabel}
-      tabIndex={-1}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onClose();
-      }}
-      className="fixed inset-0 z-40 overflow-y-auto bg-background p-4 text-sm focus:outline-none md:static md:inset-auto md:z-auto md:w-[26rem] md:shrink-0 md:border-l"
-    >
+    <ResizablePanel ref={panelRef} label={t.tutor.reportLabel} onClose={onClose}>
       <div className="mb-2 flex items-center justify-between gap-2">
         <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t.tutor.reportLabel}</span>
         <button type="button" aria-label={t.tutor.planClose} onClick={onClose} className="rounded p-1 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -78,6 +70,6 @@ export function ReportPanel({ report, onClose, version = 0 }: { report: Research
         </div>
       ) : null}
       {state === 'ready' ? <MarkdownView content={content} /> : null}
-    </aside>
+    </ResizablePanel>
   );
 }

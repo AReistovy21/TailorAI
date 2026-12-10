@@ -2038,6 +2038,7 @@ export interface TranslationDictionary {
     planLabel: string;
     planOpen: string;
     planClose: string;
+    panelResize: string;
     planDraft: string;
     planApproved: string;
     planGoal: string;
@@ -4759,6 +4760,7 @@ export const it: TranslationDictionary = {
     planLabel: 'Piano di ricerca',
     planOpen: 'Apri il piano di ricerca',
     planClose: 'Chiudi pannello',
+    panelResize: 'Ridimensiona pannello',
     planDraft: 'Bozza',
     planApproved: 'Approvato',
     planGoal: 'Obiettivo',
