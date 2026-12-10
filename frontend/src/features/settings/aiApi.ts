@@ -13,8 +13,22 @@ export const AI_MODEL_SUGGESTIONS: Record<AiProvider, readonly string[]> = {
   anthropic: CLAUDE_MODELS,
   gemini: ['gemini-3-pro-preview', 'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-2.5-flash'],
   claude_code: CLAUDE_MODELS,
-  // From `agy models`; the picker also accepts any other id the CLI lists.
-  agy_gemini: ['gemini-4-neon-high', 'gemini-4-neon-medium', 'gemini-4-carbon-high', 'gemini-4-hydrogen-medium'],
+  // From `agy models`.
+  agy_gemini: [
+    'gemini-4-neon-high',
+    'gemini-4-neon-medium',
+    'gemini-4-neon-low',
+    'gemini-4-carbon-high',
+    'gemini-4-carbon-medium',
+    'gemini-4-hydrogen-high',
+    'gemini-4-hydrogen-medium',
+    'claude-opus-5-5-high',
+    'claude-opus-5-5-medium',
+    'claude-opus-5-5-low',
+    'claude-sonnet-5-5-high',
+    'claude-sonnet-5-5-medium',
+    'claude-sonnet-5-5-low',
+  ],
   // Qwen on Amazon Bedrock (the server's AWS role; only qwen.* ids are accepted).
   bedrock: ['qwen.qwen3-32b-v1:0', 'qwen.qwen3-235b-a22b-2507-v1:0'],
 };
@@ -26,7 +40,26 @@ const MODEL_LABELS: Record<string, string> = {
   'claude-sonnet-5-5': 'Sonnet 5.5',
   'claude-opus-5-5': 'Opus 5.5',
   'claude-haiku-5-5': 'Haiku 5.5',
+  'gemini-4-neon-high': 'Gemini 4 Neon (High)',
+  'gemini-4-neon-medium': 'Gemini 4 Neon (Medium)',
+  'gemini-4-neon-low': 'Gemini 4 Neon (Low)',
+  'gemini-4-carbon-high': 'Gemini 4 Carbon (High)',
+  'gemini-4-carbon-medium': 'Gemini 4 Carbon (Medium)',
+  'gemini-4-hydrogen-high': 'Gemini 4 Hydrogen (High)',
+  'gemini-4-hydrogen-medium': 'Gemini 4 Hydrogen (Medium)',
+  'claude-opus-5-5-high': 'Claude Opus 5.5 (High)',
+  'claude-opus-5-5-medium': 'Claude Opus 5.5 (Medium)',
+  'claude-opus-5-5-low': 'Claude Opus 5.5 (Low)',
+  'claude-sonnet-5-5-high': 'Claude Sonnet 5.5 (High)',
+  'claude-sonnet-5-5-medium': 'Claude Sonnet 5.5 (Medium)',
+  'claude-sonnet-5-5-low': 'Claude Sonnet 5.5 (Low)',
 };
+
+/** A model id that exists for the provider: the given one, else the provider's first. */
+export function validModel(provider: AiProvider, model: string | null | undefined): string {
+  const list = AI_MODEL_SUGGESTIONS[provider];
+  return model && list.includes(model) ? model : (list[0] ?? '');
+}
 
 /** The name shown for a model id; unknown ids are shown as they are. */
 export function modelLabel(id: string): string {
