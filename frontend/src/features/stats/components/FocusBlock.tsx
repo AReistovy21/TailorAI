@@ -4,7 +4,7 @@ import { CARD, ErrorLine } from '@/components/ui/page-kit';
 import { useT } from '@/lib/i18n';
 import type { UseLabQueryResult } from '@/lib/useLabQuery';
 import type { StudyStats } from '../api';
-import { focusSentence } from '../lib';
+import { focusTopicLine, groupFocus } from '../lib';
 import { DayBars } from './charts';
 
 /** "Dove studiare adesso": ranked advice from the exam and flashcard statistics, plus the study overview. */
@@ -26,14 +26,21 @@ export function FocusBlock({ q }: { q: UseLabQueryResult<StudyStats> }) {
             <p className="text-xs text-muted-foreground">{o.totalCards === 0 ? x.noReviews : x.focusEmpty}</p>
           ) : (
             <ul className="grid gap-3 md:grid-cols-2">
-              {q.data.focus.map((f) => (
-                <li key={`${f.areaFolderId ?? 'none'}-${f.tag}`} className={`${CARD} flex flex-col justify-between gap-3`}>
-                  <p className="text-sm">
-                    {focusSentence(f, x)}
-                    {f.confidence === 'low' ? <span className="ml-2 text-xs text-muted-foreground">({x.lowConfidence})</span> : null}
-                  </p>
+              {groupFocus(q.data.focus).map((g) => (
+                <li key={g.key} className={`${CARD} flex flex-col justify-between gap-3`}>
+                  <div className="space-y-1.5">
+                    <p className="text-sm font-medium">{g.areaName}</p>
+                    <ul className="space-y-1">
+                      {g.items.map((f) => (
+                        <li key={f.tag} className="text-sm">
+                          {focusTopicLine(f, x)}
+                          {f.confidence === 'low' ? <span className="ml-2 text-xs text-muted-foreground">({x.lowConfidence})</span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                   <div>
-                    <Button size="sm" variant="outline" onClick={() => navigate(`/flashcards?area=${f.areaFolderId ?? 'none'}`)}>{x.studyThese}</Button>
+                    <Button size="sm" variant="outline" onClick={() => navigate(`/flashcards?area=${g.key}`)}>{x.studyThese}</Button>
                   </div>
                 </li>
               ))}
