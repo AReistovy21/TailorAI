@@ -8,9 +8,6 @@ import {
   type AuthProvider,
   authProvidersResponseSchema,
   type ForgotPasswordRequest,
-  type HfTokenStatus,
-  hfTokenStatusSchema,
-  type HfTokenWrite,
   type LoginRequest,
   loginRequestSchema,
   type ResendCodeRequest,
@@ -100,30 +97,6 @@ export async function resetPassword(payload: ResetPasswordRequest): Promise<void
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(payload),
-  });
-}
-
-export async function getHfTokenStatus(): Promise<HfTokenStatus> {
-  return apiRequest('/api/auth/hf-token', hfTokenStatusSchema, {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-  });
-}
-
-export async function putHfToken(payload: HfTokenWrite): Promise<HfTokenStatus> {
-  return apiRequest('/api/auth/hf-token', hfTokenStatusSchema, {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function deleteHfToken(): Promise<void> {
-  await apiRequestVoid('/api/auth/hf-token', {
-    method: 'DELETE',
   });
 }
 
