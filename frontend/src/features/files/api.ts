@@ -49,7 +49,7 @@ const PAGE = 100; // the backend caps `limit` at 100
 const MAX_ITEMS = 500;
 
 /** Every entry of one kind, any depth, read in pages of 100 (at most 500). */
-async function listAllOfKind(kind: 'folder' | 'md' | 'pdf'): Promise<FileList['items']> {
+export async function listAllOfKind(kind: 'folder' | 'md' | 'pdf' | 'image'): Promise<FileList['items']> {
   const items: FileList['items'] = [];
   for (let offset = 0; offset < MAX_ITEMS; offset += PAGE) {
     const q = new URLSearchParams({ recursive: 'true', visible: 'true', kind, limit: String(PAGE), offset: String(offset) });

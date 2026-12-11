@@ -27,5 +27,5 @@ flowchart LR
 4. Modifica e prova a uscire senza salvare: compare l'avviso.
 
 ## Cosa manca / non verificato
-- Non ho verificato dal codice i `[[wikilink]]` e i callout di Obsidian: nei file dell'editor non li ho trovati.
+- Gli embed di immagini di Obsidian (`![[nome.png]]`, anche con `|didascalia` o `|larghezza`) si vedono: l'immagine si cerca per nome tra le immagini dell'utente (`wikiImages.ts`, al massimo 500 immagini); se non c'e resta il testo. I link tra note `[[nota]]` e i callout di Obsidian non sono gestiti.
 - Non verificato: elenco completo dei comandi `/` (sta in `SLASH_COMMANDS` in `slash.ts`).

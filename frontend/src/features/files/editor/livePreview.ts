@@ -5,12 +5,13 @@ import { tags } from '@lezer/highlight';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { renderMermaidInto } from '@/lib/mermaid';
-import { findImages, findInlineMath, findMathBlocks, type Span } from './syntax';
+import { findImages, findInlineMath, findMathBlocks, findWikiImages, type Span } from './syntax';
+import { resolveWikiImage } from '../wikiImages';
 
 /** Text shown when a Mermaid source is invalid (localized by the caller). */
 export const previewLabels = Facet.define<string, string>({ combine: (v) => v[0] ?? 'Invalid diagram' });
 
-type Kind = 'math-block' | 'math-inline' | 'mermaid' | 'image';
+type Kind = 'math-block' | 'math-inline' | 'mermaid' | 'image' | 'wiki-image';
 
 class Rendered extends WidgetType {
   constructor(
@@ -29,6 +30,19 @@ class Rendered extends WidgetType {
     if (this.kind === 'mermaid') {
       el.className = 'cm-lp-mermaid';
       void renderMermaidInto(el, this.source, view.state.facet(previewLabels));
+    } else if (this.kind === 'wiki-image') {
+      // Looked up by name among the user's images, as Obsidian does. Not found: the raw text stays visible.
+      el.textContent = `![[${this.source}]]`;
+      void resolveWikiImage(this.source).then((src) => {
+        if (!src) return;
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = this.alt;
+        img.className = 'cm-lp-img';
+        const width = /^(\d+)(?:x\d+)?$/.exec(this.alt)?.[1];
+        if (width) img.style.width = `${width}px`;
+        el.replaceChildren(img);
+      });
     } else if (this.kind === 'image') {
       const img = document.createElement('img');
       img.src = this.source;
@@ -96,6 +110,7 @@ function build(state: EditorState): DecorationSet {
     const found = [
       ...findInlineMath(l.text).map((m) => ({ ...m, w: new Rendered('math-inline', m.expr) })),
       ...findImages(l.text).map((m) => ({ ...m, w: new Rendered('image', m.src, m.alt) })),
+      ...findWikiImages(l.text).map((m) => ({ ...m, w: new Rendered('wiki-image', m.name, m.alt) })),
     ];
     for (const m of found) {
       const span = { from: l.from + m.from, to: l.from + m.to };
