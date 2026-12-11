@@ -56,8 +56,9 @@ export async function getGraph(): Promise<GraphRead> {
   });
 }
 
-export async function deleteGraph(): Promise<void> {
-  return apiRequestVoid('/api/lab/graph', {
+/** Without `tag` every graph is deleted; with it, only what the notes with that tag produced. */
+export async function deleteGraph(tag?: string): Promise<void> {
+  return apiRequestVoid(`/api/lab/graph${tag ? `?tag=${encodeURIComponent(tag)}` : ''}`, {
     method: 'DELETE',
     headers: { Accept: 'application/json' },
   });

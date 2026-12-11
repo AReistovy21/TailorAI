@@ -171,8 +171,9 @@ export function GraphPage() {
     setDeleteError(null);
     setIsDeleting(true);
     try {
-      await deleteGraph();
+      await deleteGraph(activeTag ?? undefined);
       setConfirmDeleteOpen(false);
+      setActiveTag(null);
       setSelectedNodeId(null);
       setNodeDetail(null);
       await refreshGraph();
@@ -222,7 +223,7 @@ export function GraphPage() {
             className="flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-destructive"
           >
             <Trash2 className="size-3" aria-hidden="true" />
-            {t.graph.deleteButton}
+            {activeTag ? t.graph.deleteTagButton.replace('{tag}', activeTag) : t.graph.deleteButton}
           </button>
         ) : null}
         <button
@@ -375,6 +376,7 @@ export function GraphPage() {
         <DeleteGraphDialog
           busy={isDeleting}
           failure={deleteError}
+          tag={activeTag}
           onClose={() => {
             setConfirmDeleteOpen(false);
             setDeleteError(null);
