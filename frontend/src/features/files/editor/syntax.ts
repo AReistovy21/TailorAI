@@ -54,6 +54,20 @@ export function findImages(line: string): (Span & { alt: string; src: string })[
   return out;
 }
 
+/** Obsidian note links `[[note]]` or `[[note|text]]`; image embeds (`![[...]]`) are not links. Shown as plain text, not followed. */
+export function findWikiLinks(line: string): (Span & { text: string })[] {
+  const out: (Span & { text: string })[] = [];
+  const re = /(?<!!)\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g;
+  for (let m = re.exec(line); m; m = re.exec(line)) out.push({ from: m.index, to: m.index + m[0].length, text: ((m[2] || m[1]) ?? '').trim() });
+  return out;
+}
+
+/** The empty `---` block some notes start with (Obsidian hides it as empty properties): where it ends, or 0. */
+export function emptyFrontmatterEnd(doc: string): number {
+  const m = /^---[ \t]*\r?\n(?:[ \t]*\r?\n)*---[ \t]*(?:\r?\n|$)/.exec(doc);
+  return m ? m[0].length : 0;
+}
+
 export type CalloutColor = 'blue' | 'green' | 'amber' | 'red' | 'violet';
 
 const CALLOUT_COLOR: Record<string, CalloutColor> = {

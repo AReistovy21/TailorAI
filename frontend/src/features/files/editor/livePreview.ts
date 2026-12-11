@@ -5,13 +5,13 @@ import { tags } from '@lezer/highlight';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { renderMermaidInto } from '@/lib/mermaid';
-import { findImages, findInlineMath, findMathBlocks, findCallout, findWikiImages, type Span } from './syntax';
+import { findImages, findInlineMath, findMathBlocks, emptyFrontmatterEnd, findCallout, findWikiImages, findWikiLinks, type Span } from './syntax';
 import { resolveWikiImage } from '../wikiImages';
 
 /** Text shown when a Mermaid source is invalid (localized by the caller). */
 export const previewLabels = Facet.define<string, string>({ combine: (v) => v[0] ?? 'Invalid diagram' });
 
-type Kind = 'math-block' | 'math-inline' | 'mermaid' | 'image' | 'wiki-image' | 'callout-label';
+type Kind = 'math-block' | 'math-inline' | 'mermaid' | 'image' | 'wiki-image' | 'callout-label' | 'wiki-link';
 
 class Rendered extends WidgetType {
   constructor(
@@ -30,6 +30,9 @@ class Rendered extends WidgetType {
     if (this.kind === 'mermaid') {
       el.className = 'cm-lp-mermaid';
       void renderMermaidInto(el, this.source, view.state.facet(previewLabels));
+    } else if (this.kind === 'wiki-link') {
+      el.className = 'cm-lp-wikilink';
+      el.textContent = this.source;
     } else if (this.kind === 'callout-label') {
       el.className = 'cm-lp-callout-label';
       el.textContent = this.source.charAt(0).toUpperCase() + this.source.slice(1);
@@ -102,7 +105,16 @@ function build(state: EditorState): DecorationSet {
   // Spans with their own rendering: markdown styling is skipped inside them.
   const raw: Span[] = [];
   const calloutMarks: Span[] = [];
-  const lines = doc.toString().split('\n');
+  const text = doc.toString();
+  const lines = text.split('\n');
+  const fmEnd = emptyFrontmatterEnd(text);
+  if (fmEnd > 0) {
+    // Hidden, as Obsidian does with empty properties; a cursor at position 0 (the editor's start) does not reveal it.
+    // Not in `raw`: that would skip the whole document node and with it every other style.
+    const span = { from: 0, to: Math.min(fmEnd, doc.length) };
+    calloutMarks.push(span);
+    if (!state.selection.ranges.some((r) => r.from > 0 && r.from < span.to)) out.push(Decoration.replace({}).range(span.from, span.to));
+  }
   for (const b of findMathBlocks(lines)) {
     const span = { from: doc.line(b.start + 1).from, to: doc.line(b.end + 1).to };
     raw.push(span);
@@ -115,6 +127,7 @@ function build(state: EditorState): DecorationSet {
       ...findInlineMath(l.text).map((m) => ({ ...m, w: new Rendered('math-inline', m.expr) })),
       ...findImages(l.text).map((m) => ({ ...m, w: new Rendered('image', m.src, m.alt) })),
       ...findWikiImages(l.text).map((m) => ({ ...m, w: new Rendered('wiki-image', m.name, m.alt) })),
+      ...findWikiLinks(l.text).map((m) => ({ ...m, w: new Rendered('wiki-link', m.text) })),
     ];
     // The marker is not in `raw`: its paragraph starts there, and the quote marks of the lines below must still be hidden.
     const callout = findCallout(l.text);
@@ -206,12 +219,13 @@ export const livePreview: Extension = [
       '.cm-lp-code': { fontFamily: 'ui-monospace, monospace', backgroundColor: 'var(--accent)', borderRadius: '4px', padding: '0 3px' },
       '.cm-lp-link': { color: 'var(--lh-accent)', textDecoration: 'underline' },
       '.cm-lp-quote': { borderLeft: '3px solid var(--border)', paddingLeft: '10px', color: 'var(--muted-foreground)' },
-      '.cm-lp-callout': { borderLeftWidth: '4px', borderLeftColor: 'var(--cl)', backgroundColor: 'color-mix(in srgb, var(--cl) 12%, transparent)', color: 'inherit' },
+      '.cm-lp-callout': { borderLeftWidth: '4px', borderLeftColor: 'var(--cl)', color: 'inherit' },
       '.cm-lp-callout-blue': { '--cl': '#4f8ff7' },
       '.cm-lp-callout-green': { '--cl': '#3fb27f' },
       '.cm-lp-callout-amber': { '--cl': '#e0a030' },
       '.cm-lp-callout-red': { '--cl': '#e5534b' },
       '.cm-lp-callout-violet': { '--cl': '#9b7bd8' },
+      '.cm-lp-wikilink': { color: 'var(--lh-accent)' },
       '.cm-lp-callout-label': { fontWeight: '700', color: 'var(--cl)' },
       '.cm-lp-fence': { fontFamily: 'ui-monospace, monospace', fontSize: '0.9em', backgroundColor: 'var(--card)', padding: '0 12px', borderLeft: '1px solid var(--border)', borderRight: '1px solid var(--border)' },
       '.cm-lp-fence-first': { borderTop: '1px solid var(--border)', borderTopLeftRadius: '8px', borderTopRightRadius: '8px', paddingTop: '4px', position: 'relative' },
