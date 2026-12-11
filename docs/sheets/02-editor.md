@@ -27,5 +27,5 @@ flowchart LR
 4. Modifica e prova a uscire senza salvare: compare l'avviso.
 
 ## Cosa manca / non verificato
-- Gli embed di immagini di Obsidian (`![[nome.png]]`, anche con `|didascalia` o `|larghezza`) si vedono: l'immagine si cerca per nome tra le immagini dell'utente (`wikiImages.ts`, al massimo 500 immagini); se non c'e resta il testo. I link tra note `[[nota]]` e i callout di Obsidian non sono gestiti.
+- Gli embed di immagini di Obsidian (`![[nome.png]]`, anche con `|didascalia` o `|larghezza`) si vedono: l'immagine si cerca per nome tra le immagini dell'utente (`wikiImages.ts`, al massimo 500 immagini); se non c'e resta il testo. I callout di Obsidian (`> [!note] Titolo`, anche con `+` o `-`) hanno un riquadro colorato per tipo e il nome del tipo come etichetta; sono sempre aperti (il ripiegamento `+`/`-` non e gestito) e i tipi sconosciuti sono viola. I link tra note `[[nota]]` non sono gestiti.
 - Non verificato: elenco completo dei comandi `/` (sta in `SLASH_COMMANDS` in `slash.ts`).
