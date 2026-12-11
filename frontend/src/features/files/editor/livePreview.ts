@@ -5,13 +5,13 @@ import { tags } from '@lezer/highlight';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { renderMermaidInto } from '@/lib/mermaid';
-import { findImages, findInlineMath, findMathBlocks, findWikiImages, type Span } from './syntax';
+import { findImages, findInlineMath, findMathBlocks, findCallout, findWikiImages, type Span } from './syntax';
 import { resolveWikiImage } from '../wikiImages';
 
 /** Text shown when a Mermaid source is invalid (localized by the caller). */
 export const previewLabels = Facet.define<string, string>({ combine: (v) => v[0] ?? 'Invalid diagram' });
 
-type Kind = 'math-block' | 'math-inline' | 'mermaid' | 'image' | 'wiki-image';
+type Kind = 'math-block' | 'math-inline' | 'mermaid' | 'image' | 'wiki-image' | 'callout-label';
 
 class Rendered extends WidgetType {
   constructor(
@@ -30,6 +30,9 @@ class Rendered extends WidgetType {
     if (this.kind === 'mermaid') {
       el.className = 'cm-lp-mermaid';
       void renderMermaidInto(el, this.source, view.state.facet(previewLabels));
+    } else if (this.kind === 'callout-label') {
+      el.className = 'cm-lp-callout-label';
+      el.textContent = this.source.charAt(0).toUpperCase() + this.source.slice(1);
     } else if (this.kind === 'wiki-image') {
       // Looked up by name among the user's images, as Obsidian does. Not found: the raw text stays visible.
       el.textContent = `![[${this.source}]]`;
@@ -98,6 +101,7 @@ function build(state: EditorState): DecorationSet {
 
   // Spans with their own rendering: markdown styling is skipped inside them.
   const raw: Span[] = [];
+  const calloutMarks: Span[] = [];
   const lines = doc.toString().split('\n');
   for (const b of findMathBlocks(lines)) {
     const span = { from: doc.line(b.start + 1).from, to: doc.line(b.end + 1).to };
@@ -112,6 +116,13 @@ function build(state: EditorState): DecorationSet {
       ...findImages(l.text).map((m) => ({ ...m, w: new Rendered('image', m.src, m.alt) })),
       ...findWikiImages(l.text).map((m) => ({ ...m, w: new Rendered('wiki-image', m.name, m.alt) })),
     ];
+    // The marker is not in `raw`: its paragraph starts there, and the quote marks of the lines below must still be hidden.
+    const callout = findCallout(l.text);
+    if (callout) {
+      const span = { from: l.from + callout.from, to: l.from + callout.to };
+      calloutMarks.push(span);
+      if (!touched(span)) out.push(widget(new Rendered('callout-label', callout.type), false).range(span.from, span.to));
+    }
     for (const m of found) {
       const span = { from: l.from + m.from, to: l.from + m.to };
       raw.push(span);
@@ -122,7 +133,7 @@ function build(state: EditorState): DecorationSet {
   syntaxTree(state).iterate({
     enter: (node) => {
       const name = node.name;
-      if (inside(raw, node.from)) return false;
+      if (inside(raw, node.from) || calloutMarks.some((s) => node.from >= s.from && node.to <= s.to)) return false;
       if (name === 'FencedCode') {
         const info = node.node.getChild('CodeInfo');
         const lang = info ? doc.sliceString(info.from, info.to).trim() : '';
@@ -142,7 +153,10 @@ function build(state: EditorState): DecorationSet {
       const heading = /^ATXHeading([1-6])$/.exec(name);
       if (heading) out.push(line(`cm-lp-h cm-lp-h${heading[1]}`).range(doc.lineAt(node.from).from));
       else if (name === 'Blockquote') {
-        for (let n = doc.lineAt(node.from).number; n <= doc.lineAt(node.to).number; n++) out.push(line('cm-lp-quote').range(doc.line(n).from));
+        const firstLine = doc.lineAt(node.from);
+        const callout = findCallout(firstLine.text);
+        const cls = callout ? `cm-lp-quote cm-lp-callout cm-lp-callout-${callout.color}` : 'cm-lp-quote';
+        for (let n = firstLine.number; n <= doc.lineAt(node.to).number; n++) out.push(line(cls).range(doc.line(n).from));
       } else if (MARK_CLASS[name] && node.to > node.from) out.push(mark(MARK_CLASS[name]!).range(node.from, node.to));
       if (MARKS.has(name) && node.to > node.from && !active.has(doc.lineAt(node.from).number)) {
         // The space after "#" or ">" goes with the mark.
@@ -192,6 +206,13 @@ export const livePreview: Extension = [
       '.cm-lp-code': { fontFamily: 'ui-monospace, monospace', backgroundColor: 'var(--accent)', borderRadius: '4px', padding: '0 3px' },
       '.cm-lp-link': { color: 'var(--lh-accent)', textDecoration: 'underline' },
       '.cm-lp-quote': { borderLeft: '3px solid var(--border)', paddingLeft: '10px', color: 'var(--muted-foreground)' },
+      '.cm-lp-callout': { borderLeftWidth: '4px', borderLeftColor: 'var(--cl)', backgroundColor: 'color-mix(in srgb, var(--cl) 12%, transparent)', color: 'inherit' },
+      '.cm-lp-callout-blue': { '--cl': '#4f8ff7' },
+      '.cm-lp-callout-green': { '--cl': '#3fb27f' },
+      '.cm-lp-callout-amber': { '--cl': '#e0a030' },
+      '.cm-lp-callout-red': { '--cl': '#e5534b' },
+      '.cm-lp-callout-violet': { '--cl': '#9b7bd8' },
+      '.cm-lp-callout-label': { fontWeight: '700', color: 'var(--cl)' },
       '.cm-lp-fence': { fontFamily: 'ui-monospace, monospace', fontSize: '0.9em', backgroundColor: 'var(--card)', padding: '0 12px', borderLeft: '1px solid var(--border)', borderRight: '1px solid var(--border)' },
       '.cm-lp-fence-first': { borderTop: '1px solid var(--border)', borderTopLeftRadius: '8px', borderTopRightRadius: '8px', paddingTop: '4px', position: 'relative' },
       '.cm-lp-fence-last': { borderBottom: '1px solid var(--border)', borderBottomLeftRadius: '8px', borderBottomRightRadius: '8px', paddingBottom: '4px' },

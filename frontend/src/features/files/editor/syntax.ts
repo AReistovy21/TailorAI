@@ -54,6 +54,23 @@ export function findImages(line: string): (Span & { alt: string; src: string })[
   return out;
 }
 
+export type CalloutColor = 'blue' | 'green' | 'amber' | 'red' | 'violet';
+
+const CALLOUT_COLOR: Record<string, CalloutColor> = {
+  note: 'blue', info: 'blue', abstract: 'blue', summary: 'blue', tldr: 'blue', todo: 'blue',
+  tip: 'green', hint: 'green', important: 'green', success: 'green', check: 'green', done: 'green',
+  warning: 'amber', caution: 'amber', attention: 'amber', question: 'amber', help: 'amber', faq: 'amber',
+  danger: 'red', error: 'red', failure: 'red', fail: 'red', missing: 'red', bug: 'red',
+};
+
+/** First line of an Obsidian callout: `> [!note] Title`, with `+` or `-` for fold (shown open). The marker is `[!type]` plus the fold sign. */
+export function findCallout(line: string): (Span & { type: string; color: CalloutColor }) | null {
+  const m = /^(\s*>\s*)(\[!([\w-]+)\][+-]?)/.exec(line);
+  if (!m) return null;
+  const type = (m[3] ?? '').toLowerCase();
+  return { from: (m[1] ?? '').length, to: (m[1] ?? '').length + (m[2] ?? '').length, type, color: CALLOUT_COLOR[type] ?? 'violet' };
+}
+
 /** Obsidian embeds: `![[name.png]]`, `![[name.png|caption]]` or `![[name.png|300]]` (a width). */
 export function findWikiImages(line: string): (Span & { name: string; alt: string })[] {
   const out: (Span & { name: string; alt: string })[] = [];
