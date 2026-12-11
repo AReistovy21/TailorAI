@@ -198,6 +198,43 @@ def _remap_chains(
     return out
 
 
+READ_PARALLEL = 4  # notes read at once: usually under the provider's rate limits
+
+
+async def _read_notes(
+    ctx: JobContext, model: ChatModel, notes: list[SourceText]
+) -> list[tuple[list[Item], list[ChainItem]]] | None:
+    """Extract every note, a few at a time, in order; None if the job was cancelled."""
+    gate = asyncio.Semaphore(READ_PARALLEL)
+    # ctx writes use their own event loop in a thread, and their log numbers are
+    # not thread safe: one at a time.
+    report = asyncio.Lock()
+    finished = 0
+
+    async def one(note: SourceText) -> tuple[list[Item], list[ChainItem]] | None:
+        nonlocal finished
+        async with gate:
+            if await asyncio.to_thread(ctx.is_cancelled):
+                return None
+            note_items, note_chains = await extract_note(model, note)
+        finished += 1
+        async with report:
+            await asyncio.to_thread(
+                ctx.set_progress,
+                80 * finished // len(notes),
+                f"Reading {note.title[:80]}",
+            )
+            await asyncio.to_thread(
+                ctx.log,
+                f"{len(note_items)} propositions, {len(note_chains)} chains in a note",
+            )
+        return note_items, note_chains
+
+    results = await asyncio.gather(*(one(n) for n in notes))
+    done = [r for r in results if r is not None]
+    return done if len(done) == len(notes) else None
+
+
 def make_handler(
     sessions: async_sessionmaker[AsyncSession],
     model: ChatModel,
@@ -215,14 +252,10 @@ def make_handler(
         ids = [n.id for n in notes]
         items: list[Item] = []
         chains: list[ChainItem] = []
-        for done, note in enumerate(notes):
-            if ctx.is_cancelled():
-                return
-            ctx.set_progress(80 * done // len(notes), f"Reading {note.title[:80]}")
-            note_items, note_chains = asyncio.run(extract_note(model, note))
-            ctx.log(
-                f"{len(note_items)} propositions, {len(note_chains)} chains from a note"
-            )
+        found = asyncio.run(_read_notes(ctx, model, notes))
+        if found is None:
+            return
+        for note_items, note_chains in found:
             items += note_items
             chains += note_chains
         if ctx.is_cancelled():
