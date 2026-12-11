@@ -110,5 +110,7 @@ async def get_node(nodeId: str) -> tuple[Response, int]:  # noqa: N803  # matche
 @require_login
 async def clear() -> tuple[str, int]:
     async with get_core_session() as session:
-        await service.clear_graph(session, current_user().user_id)
+        await service.clear_graph(
+            session, current_user().user_id, request.args.get("tag")
+        )
     return "", 204

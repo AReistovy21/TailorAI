@@ -3,8 +3,9 @@
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
-from sqlalchemy import delete, exists, select
+from sqlalchemy import Select, delete, exists, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -83,28 +84,27 @@ async def load_pool(
     return list(items.values())
 
 
-async def apply_graph(
+async def _forget_notes(
     session: AsyncSession,
     user_id: uuid.UUID,
-    rebuilt: list[uuid.UUID],
-    items: list[Item],
-    chains: list[ChainItem],
+    note_ids: Select[Any] | list[uuid.UUID],
 ) -> None:
-    """Replace what the rebuilt notes produced, in one transaction."""
+    """Drop what these notes produced: their chains, their sources, then the nodes
+    left without a source and the chains that used them (a node also supported by
+    another note stays)."""
     await session.execute(
         delete(GraphChain).where(
-            GraphChain.user_id == user_id, GraphChain.note_id.in_(rebuilt)
+            GraphChain.user_id == user_id, GraphChain.note_id.in_(note_ids)
         )
     )
     await session.execute(
         delete(GraphNodeSource).where(
-            GraphNodeSource.note_id.in_(rebuilt),
+            GraphNodeSource.note_id.in_(note_ids),
             GraphNodeSource.node_id.in_(
                 select(GraphNode.id).where(GraphNode.user_id == user_id)
             ),
         )
     )
-    # Nodes left without any source are gone; so are the chains that used them.
     orphans = select(GraphNode.id).where(
         GraphNode.user_id == user_id,
         ~exists().where(GraphNodeSource.node_id == GraphNode.id),
@@ -119,6 +119,17 @@ async def apply_graph(
         )
     )
     await session.execute(delete(GraphNode).where(GraphNode.id.in_(orphans)))
+
+
+async def apply_graph(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    rebuilt: list[uuid.UUID],
+    items: list[Item],
+    chains: list[ChainItem],
+) -> None:
+    """Replace what the rebuilt notes produced, in one transaction."""
+    await _forget_notes(session, user_id, rebuilt)
     await session.flush()
     known = set(
         await session.scalars(select(GraphNode.id).where(GraphNode.user_id == user_id))
@@ -234,7 +245,16 @@ async def get_node(
     return node, sources, chain_ids
 
 
-async def clear_graph(session: AsyncSession, user_id: uuid.UUID) -> None:
-    await session.execute(delete(GraphChain).where(GraphChain.user_id == user_id))
-    await session.execute(delete(GraphNode).where(GraphNode.user_id == user_id))
+async def clear_graph(
+    session: AsyncSession, user_id: uuid.UUID, tag: str | None = None
+) -> None:
+    """Delete the whole graph, or only what the files with `tag` produced."""
+    if tag is None:
+        await session.execute(delete(GraphChain).where(GraphChain.user_id == user_id))
+        await session.execute(delete(GraphNode).where(GraphNode.user_id == user_id))
+    else:
+        tagged = select(FileEntry.id).where(
+            FileEntry.user_id == user_id, tags.tag_filter(tags.normalize(tag))
+        )
+        await _forget_notes(session, user_id, tagged)
     await session.commit()

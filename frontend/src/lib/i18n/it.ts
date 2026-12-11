@@ -1285,8 +1285,11 @@ export interface TranslationDictionary {
     allNotesHint: string;
     selectedNotesCount: string;
     deleteButton: string;
+    deleteTagButton: string;
     confirmDeleteTitle: string;
     confirmDeleteBody: string;
+    confirmDeleteTagTitle: string;
+    confirmDeleteTagBody: string;
     confirmDeleteAction: string;
     cancelDelete: string;
     deletingButton: string;
@@ -2728,9 +2731,12 @@ export const it: TranslationDictionary = {
     selectNotesToggle: 'Scegli note specifiche (opzionale)',
     allNotesHint: 'Se non selezioni alcuna nota, il grafo viene costruito su tutte le note.',
     selectedNotesCount: 'note selezionate',
-    deleteButton: 'Elimina grafo',
-    confirmDeleteTitle: 'Eliminare il grafo?',
-    confirmDeleteBody: 'Elimina per sempre ogni proposizione e catena del grafo. Le note restano. Non si può annullare.',
+    deleteButton: 'Elimina tutti i grafi',
+    deleteTagButton: 'Elimina il grafo «{tag}»',
+    confirmDeleteTitle: 'Eliminare tutti i grafi?',
+    confirmDeleteBody: 'Elimina per sempre ogni proposizione e catena di tutti i grafi. Le note restano. Non si può annullare.',
+    confirmDeleteTagTitle: 'Eliminare il grafo «{tag}»?',
+    confirmDeleteTagBody: 'Elimina le proposizioni e le catene ricavate dalle note con questo tag. Gli altri grafi e le note restano. Non si può annullare.',
     confirmDeleteAction: 'Elimina',
     cancelDelete: 'Annulla',
     deletingButton: 'Eliminazione…',

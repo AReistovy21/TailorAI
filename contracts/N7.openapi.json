@@ -99,13 +99,21 @@
         }
       },
       "delete": {
-        "summary": "Delete the whole graph of the current user",
+        "summary": "Delete the graph of the current user, or only what the files with ?tag= produced",
         "security": [
           {
             "sessionCookie": []
           }
         ],
         "parameters": [
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "X-CSRF-Token",
             "in": "header",
