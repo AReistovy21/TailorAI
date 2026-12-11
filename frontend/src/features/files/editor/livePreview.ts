@@ -48,6 +48,8 @@ class Rendered extends WidgetType {
         const width = /^(\d+)(?:x\d+)?$/.exec(this.alt)?.[1];
         if (width) img.style.width = `${width}px`;
         el.replaceChildren(img);
+        el.classList.add('cm-lp-imgwrap');
+        el.dataset.name = this.source;
       });
     } else if (this.kind === 'image') {
       const img = document.createElement('img');
@@ -55,6 +57,8 @@ class Rendered extends WidgetType {
       img.alt = this.alt;
       img.className = 'cm-lp-img';
       el.append(img);
+      el.classList.add('cm-lp-imgwrap');
+      el.dataset.name = this.alt || this.source;
     } else {
       // katex escapes the expression; trust false blocks \href, \url and friends.
       el.innerHTML = katex.renderToString(this.source, { displayMode: block, throwOnError: false, trust: false });

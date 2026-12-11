@@ -2569,6 +2569,8 @@ export const en: TranslationDictionary = {
     editorLabel: 'Document content',
     modeEdit: 'Edit',
     modeRead: 'Reading',
+    hideImages: 'Hide images',
+    showImages: 'Show images',
     pdfLabel: 'PDF preview',
     slash: {
       h1: 'Heading 1',
