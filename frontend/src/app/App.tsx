@@ -44,7 +44,7 @@ export function AppRoutes() {
               <Route path="/settings" element={<SettingsPage />} />
             </Route>
           </Route>
-          <Route path="*" element={<Navigate to="/settings" replace />} />
+          <Route path="*" element={<Navigate to="/files" replace />} />
         </TransitionRoutes>
       </AuthProvider>
     </I18nProvider>

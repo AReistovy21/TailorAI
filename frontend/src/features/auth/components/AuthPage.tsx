@@ -51,22 +51,22 @@ function isSafeInternalPath(path: string): boolean {
 
 function resolvePostLoginTarget(state: unknown): string {
   if (!state || typeof state !== 'object' || !('from' in state)) {
-    return '/setup';
+    return '/files';
   }
   const from = (state as LoginLocationState).from;
   if (typeof from === 'string') {
-    return isSafeInternalPath(from) ? from : '/setup';
+    return isSafeInternalPath(from) ? from : '/files';
   }
   if (from && typeof from === 'object' && 'pathname' in from) {
     const candidate = from as { pathname?: unknown; search?: unknown; hash?: unknown };
     if (typeof candidate.pathname !== 'string' || !isSafeInternalPath(candidate.pathname)) {
-      return '/setup';
+      return '/files';
     }
     const search = typeof candidate.search === 'string' ? candidate.search : '';
     const hash = typeof candidate.hash === 'string' ? candidate.hash : '';
     return `${candidate.pathname}${search}${hash}`;
   }
-  return '/setup';
+  return '/files';
 }
 
 function mapValidationField(loc: Array<string | number>): 'email' | 'password' | null {
