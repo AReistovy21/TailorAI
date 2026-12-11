@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.ai_settings.deps import user_ocr_ai
 from app.core.errors import DomainError, UnprocessableError
-from app.files import ink, service
+from app.files import ink, obsidian_md, service
 from app.files.models import FileEntry
 from app.files.schemas import VaultNote, VaultResult, VaultSkipped
 from app.notes.importer.extract import OcrFn
@@ -150,6 +150,7 @@ class _Run:
         raw_ink: bytes | None,
     ) -> None:
         body, page_id = split_frontmatter(text)
+        body = obsidian_md.to_markdown(body)
         status = "no_ink"
         pages: list[bytes] = []
         if page_id is not None and raw_ink is not None:
