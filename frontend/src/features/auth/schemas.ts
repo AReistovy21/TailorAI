@@ -86,28 +86,12 @@ export function createResetPasswordRequestSchema(t: TranslationDictionary) {
     .strict();
 }
 
-export function createHfTokenWriteSchema(t: TranslationDictionary) {
-  return z
-    .object({
-      token: z
-        .string()
-        .min(1, t.settings.hfToken.validationRequired)
-        .max(256, t.settings.hfToken.validationMax)
-        .regex(/^\S+$/, t.settings.hfToken.validationNoSpaces),
-    })
-    .strict();
-}
-
 export const signupRequestSchema = createSignupRequestSchema(defaultDict);
 export const loginRequestSchema = createLoginRequestSchema(defaultDict);
 export const verifyEmailRequestSchema = createVerifyEmailRequestSchema(defaultDict);
 export const forgotPasswordRequestSchema = createForgotPasswordRequestSchema(defaultDict);
 export const resetPasswordRequestSchema = createResetPasswordRequestSchema(defaultDict);
-export const hfTokenWriteSchema = createHfTokenWriteSchema(defaultDict);
 
-export const hfTokenStatusSchema = z.object({
-  isSet: z.boolean(),
-});
 
 export const resendCodeRequestSchema = z.object({
   email: z.string().trim().min(1).max(254).email(),
@@ -137,8 +121,6 @@ export type LoginRequest = z.input<typeof loginRequestSchema>;
 export type VerifyEmailRequest = z.infer<typeof verifyEmailRequestSchema>;
 export type ForgotPasswordRequest = z.infer<typeof forgotPasswordRequestSchema>;
 export type ResetPasswordRequest = z.infer<typeof resetPasswordRequestSchema>;
-export type HfTokenWrite = z.infer<typeof hfTokenWriteSchema>;
-export type HfTokenStatus = z.infer<typeof hfTokenStatusSchema>;
 export type ResendCodeRequest = z.infer<typeof resendCodeRequestSchema>;
 export type SignupPendingRead = z.infer<typeof signupPendingReadSchema>;
 export type AuthProvider = z.infer<typeof authProviderSchema>;
