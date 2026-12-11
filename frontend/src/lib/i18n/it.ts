@@ -2518,8 +2518,7 @@ export interface TranslationDictionary {
       summary: string;
       skippedTitle: string;
       empty: string;
-      tooMany: string;
-      tooBig: string;
+      progress: string;
       ink: { ocr_done: string; no_ink: string; ocr_unavailable: string; ink_failed: string; ocr_failed: string };
       reasons: { hidden_folder: string; hidden_file: string; unsupported_kind: string; name_taken: string; file_not_text: string; orphan_ink: string };
     };
@@ -5292,8 +5291,7 @@ export const it: TranslationDictionary = {
       summary: 'Importate {notes} note e {folders} cartelle.',
       skippedTitle: 'Elementi saltati',
       empty: 'Nessun file da importare nella cartella scelta.',
-      tooMany: 'Più di 200 file: scegli un vault più piccolo o una sua sottocartella.',
-      tooBig: 'Il vault supera i 200 MiB: scegli un vault più piccolo.',
+      progress: 'Gruppo {n} di {total}.',
       ink: {
         ocr_done: 'scrittura a mano letta',
         no_ink: 'nessuna scrittura a mano',

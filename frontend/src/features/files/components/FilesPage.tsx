@@ -40,7 +40,7 @@ import { TagBar, TagChips } from './TagBar';
 import { NoteSearch } from './NoteSearch';
 import { SyncWheel } from './SyncWheel';
 import { VaultResultPanel } from './VaultResultPanel';
-import { prepareVault } from '../vaultFiles';
+import { prepareVault, splitVault } from '../vaultFiles';
 
 const PAGE_SIZE = 50;
 
@@ -143,6 +143,7 @@ export function FilesPage() {
   const fileInput = useRef<HTMLInputElement>(null);
   const vaultInput = useRef<HTMLInputElement>(null);
   const [vaultResult, setVaultResult] = useState<VaultResult | null>(null);
+  const [vaultGroup, setVaultGroup] = useState<{ n: number; total: number } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; target: FileRead | null } | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
   const [chainIds, setChainIds] = useState<string[]>([]);
@@ -231,7 +232,21 @@ export function FilesPage() {
     const { files, paths, problem } = prepareVault(all);
     setVaultResult(null);
     if (problem) return setNotice(t.files.vault[problem]);
-    await run(async () => setVaultResult(await importVault(folderId, files, paths)), t.files.actionError);
+    await run(async () => {
+      // Over the server's limits the vault goes up in groups, one after the other; what was done is shown even if a group fails.
+      const groups = await splitVault(files, paths);
+      let total: VaultResult = { folders: 0, notes: [], skipped: [] };
+      try {
+        for (const [i, group] of groups.entries()) {
+          setVaultGroup({ n: i + 1, total: groups.length });
+          const part = await importVault(folderId, group.files, group.paths);
+          total = { folders: total.folders + part.folders, notes: [...total.notes, ...part.notes], skipped: [...total.skipped, ...part.skipped] };
+        }
+      } finally {
+        setVaultGroup(null);
+        if (total.notes.length > 0 || total.skipped.length > 0) setVaultResult(total);
+      }
+    }, t.files.actionError);
   };
 
   const confirmDelete = async () => {
@@ -406,7 +421,7 @@ export function FilesPage() {
       ) : null}
 
       {notice ? <Notice>{notice}</Notice> : null}
-      {busy && !vaultResult ? <p role="status" className="text-xs text-muted-foreground">{t.files.vault.busy}</p> : null}
+      {busy && !vaultResult ? <p role="status" className="text-xs text-muted-foreground">{t.files.vault.busy}{vaultGroup && vaultGroup.total > 1 ? ` ${t.files.vault.progress.replace('{n}', String(vaultGroup.n)).replace('{total}', String(vaultGroup.total))}` : ''}</p> : null}
       {vaultResult ? <VaultResultPanel result={vaultResult} /> : null}
 
       <TagBar tags={(tagsQuery.data ?? []).map((i) => i.tag)} active={tag} onPick={pickTag} />

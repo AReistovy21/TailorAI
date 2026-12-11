@@ -2615,8 +2615,7 @@ export const en: TranslationDictionary = {
       summary: 'Imported {notes} notes and {folders} folders.',
       skippedTitle: 'Skipped items',
       empty: 'No files to import in the chosen folder.',
-      tooMany: 'More than 200 files: choose a smaller vault or one of its subfolders.',
-      tooBig: 'The vault is larger than 200 MiB: choose a smaller vault.',
+      progress: 'Group {n} of {total}.',
       ink: {
         ocr_done: 'handwriting read',
         no_ink: 'no handwriting',

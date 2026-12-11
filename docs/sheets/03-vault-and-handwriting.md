@@ -4,7 +4,7 @@
 Si carica una cartella di un vault Obsidian: i `.md` e gli allegati diventano file dell'app. Se il vault usa il plugin **Handwriting** (inchiostro salvato come JSON in `.handwriting/`), i tratti vengono disegnati in immagini PNG e **letti dall'AI dell'utente** (OCR): il testo trascritto finisce nella nota.
 
 ## Come funziona
-- `backend/app/files/vault.py` : import dei file caricati; `POST /api/lab/files/vault-import`. Limiti: 200 file, profondita 8, 20 MiB per file, 5 MiB per inchiostro, 200 MiB totali.
+- `backend/app/files/vault.py` : import dei file caricati; `POST /api/lab/files/vault-import`. Limiti per chiamata: 200 file, profondita 8, 20 MiB per file, 5 MiB per inchiostro, 200 MiB totali. Un vault piu grande viene spezzato dal frontend in gruppi importati uno dopo l'altro (`splitVault`): una nota e il suo file di inchiostro restano nello stesso gruppo; i link non vengono risolti all'import, quindi note e immagini possono stare in gruppi diversi.
 - `backend/app/files/ink.py` : funzione pura JSON -> pagine PNG (Pillow). Il JSON non e fidato: max 20.000 tratti, 500.000 punti, 6 gruppi per pagina. Errore -> stato `ink_failed`; senza tratti -> `no_ink`.
 - `backend/app/notes/importer/ocr.py` : `build_ocr` sceglie il provider (Anthropic, Gemini, Claude Code, agy); `guarded` trasforma ogni errore in `ocr_failed` (il testo dell'SDK potrebbe contenere la chiave).
 - `backend/app/core/ai_settings/deps.py` : `user_ocr_ai` prende il provider OCR scelto dall'utente.
