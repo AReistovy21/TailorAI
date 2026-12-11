@@ -56,6 +56,7 @@ class ListQuery(PageQuery):
     recursive: bool = False
     tag: str | None = Field(default=None, max_length=60)
     visible: bool = False
+    images: bool = True
 
 
 class FileList(ApiModel):

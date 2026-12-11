@@ -2474,6 +2474,8 @@ export interface TranslationDictionary {
     modeEdit: string;
     modeRead: string;
     hideImages: string;
+    listImagesHide: string;
+    listImagesShow: string;
     showImages: string;
     pdfLabel: string;
     slash: {
@@ -5248,6 +5250,8 @@ export const it: TranslationDictionary = {
     modeEdit: 'Modifica',
     modeRead: 'Lettura',
     hideImages: 'Nascondi le immagini',
+    listImagesHide: 'Nascondi i file immagine dall\'elenco',
+    listImagesShow: 'Mostra i file immagine nell\'elenco',
     showImages: 'Mostra le immagini',
     pdfLabel: 'Anteprima PDF',
     slash: {

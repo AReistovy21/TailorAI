@@ -38,10 +38,11 @@ const textSchema = z.object({ text: z.string() });
 const BASE = '/api/lab/files';
 const JSON_HEADERS = { 'Content-Type': 'application/json', Accept: 'application/json' };
 
-export function listFiles(parentId: string | null, limit = 50, offset = 0, tag?: string | null): Promise<FileList> {
+export function listFiles(parentId: string | null, limit = 50, offset = 0, tag?: string | null, images = true): Promise<FileList> {
   const q = new URLSearchParams({ limit: String(limit), offset: String(offset) });
   if (parentId) q.set('parentId', parentId);
   if (tag) q.set('tag', tag);
+  if (!images) q.set('images', 'false');
   return apiRequest(`${BASE}?${q.toString()}`, fileListSchema, { method: 'GET', headers: { Accept: 'application/json' } });
 }
 

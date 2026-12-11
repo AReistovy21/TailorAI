@@ -151,7 +151,24 @@ export function FilesPage() {
 
   useEffect(() => setOffset(0), [folderId]);
 
-  const fetcher = useCallback(() => listFiles(folderId, PAGE_SIZE, offset, tag), [folderId, offset, tag]);
+  const [listImages, setListImages] = useState(() => {
+    try {
+      return localStorage.getItem('files.listImages') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleListImages = () =>
+    setListImages((v) => {
+      try {
+        localStorage.setItem('files.listImages', v ? '0' : '1');
+      } catch {
+        // Not remembered when storage is blocked.
+      }
+      setOffset(0);
+      return !v;
+    });
+  const fetcher = useCallback(() => listFiles(folderId, PAGE_SIZE, offset, tag, listImages), [folderId, offset, tag, listImages]);
   const tagsFetcher = useCallback(() => listTags(), []);
   const tagsQuery = useLabQuery(tagsFetcher, t.errors.forbidden, t.tags.loadError);
   const pickTag = (next: string | null) => {
@@ -369,6 +386,16 @@ export function FilesPage() {
               <Link to="/files?shared=">{t.files.share.sharedWithMe}</Link>
             </Button>
             <SyncWheel onRefresh={refresh} />
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={listImages ? t.files.listImagesHide : t.files.listImagesShow}
+              title={listImages ? t.files.listImagesHide : t.files.listImagesShow}
+              aria-pressed={listImages}
+              onClick={toggleListImages}
+            >
+              <ImageIcon className="size-4" aria-hidden />
+            </Button>
             <Button
               variant="outline"
               size="sm"
