@@ -2473,6 +2473,8 @@ export interface TranslationDictionary {
     editorLabel: string;
     modeEdit: string;
     modeRead: string;
+    hideImages: string;
+    showImages: string;
     pdfLabel: string;
     slash: {
       h1: string;
@@ -5245,6 +5247,8 @@ export const it: TranslationDictionary = {
     editorLabel: 'Contenuto del documento',
     modeEdit: 'Modifica',
     modeRead: 'Lettura',
+    hideImages: 'Nascondi le immagini',
+    showImages: 'Mostra le immagini',
     pdfLabel: 'Anteprima PDF',
     slash: {
       h1: 'Titolo 1',

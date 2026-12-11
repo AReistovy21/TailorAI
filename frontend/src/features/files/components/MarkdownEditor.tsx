@@ -20,6 +20,8 @@ interface Props {
   onImage: (file: File) => Promise<string | null>;
   /** Called once with a getter for the current text, so Save always sends the editor's content. */
   onReady?: (getDoc: () => string) => void;
+  /** Shows only the name of each image instead of the picture. */
+  hideImages?: boolean;
 }
 
 const wrap = (mark: string) => (view: EditorView) => {
@@ -34,7 +36,7 @@ const wrap = (mark: string) => (view: EditorView) => {
 
 const imageOf = (files: FileList | null | undefined) => Array.from(files ?? []).find((f) => f.type.startsWith('image/'));
 
-export function MarkdownEditor({ initial, ariaLabel, slashLabels, mermaidError, onChange, onSave, onImage, onReady }: Props) {
+export function MarkdownEditor({ initial, ariaLabel, slashLabels, mermaidError, onChange, onSave, onImage, onReady, hideImages }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const cb = useRef({ onChange, onSave, onImage, slashLabels });
@@ -122,7 +124,10 @@ export function MarkdownEditor({ initial, ariaLabel, slashLabels, mermaidError, 
 
   return (
     <div className="min-h-[calc(100vh-9rem)] cursor-text" onMouseDown={(e) => e.target === e.currentTarget && (e.preventDefault(), focusEnd())}>
-      <div ref={host} className="mx-auto max-w-[800px]" />
+      <div
+        ref={host}
+        className={`mx-auto max-w-[800px]${hideImages ? ' [&_.cm-lp-img]:hidden [&_.cm-lp-imgwrap::before]:content-[attr(data-name)] [&_.cm-lp-imgwrap::before]:text-sm [&_.cm-lp-imgwrap::before]:text-muted-foreground' : ''}`}
+      />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { ArrowLeft, Download, Eye, Pencil } from 'lucide-react';
+import { ArrowLeft, Download, Eye, ImageOff, Image as ImageIcon, Pencil } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -37,6 +37,22 @@ export function FileViewer({ entryId }: { entryId: string }) {
   const [reading, setReading] = useState(false);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [showText, setShowText] = useState(false);
+  const [hideImages, setHideImages] = useState(() => {
+    try {
+      return localStorage.getItem('files.hideImages') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleImages = () =>
+    setHideImages((h) => {
+      try {
+        localStorage.setItem('files.hideImages', h ? '0' : '1');
+      } catch {
+        // Not remembered when storage is blocked.
+      }
+      return !h;
+    });
   const getDoc = useRef<() => string>(() => '');
 
   const dirty = body !== null && body !== savedBody;
@@ -123,6 +139,18 @@ export function FileViewer({ entryId }: { entryId: string }) {
               </Link>
             </Button>
             <div className="flex gap-1">
+            {entry.kind === 'md' && !reading ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={hideImages ? t.files.showImages : t.files.hideImages}
+                title={hideImages ? t.files.showImages : t.files.hideImages}
+                aria-pressed={hideImages}
+                onClick={toggleImages}
+              >
+                {hideImages ? <ImageIcon className="size-4" /> : <ImageOff className="size-4" />}
+              </Button>
+            ) : null}
             {entry.kind === 'md' ? (
               <Button
                 variant="ghost"
@@ -165,6 +193,7 @@ export function FileViewer({ entryId }: { entryId: string }) {
                   ariaLabel={t.files.editorLabel}
                   slashLabels={t.files.slash}
                   mermaidError={t.files.mermaidError}
+                  hideImages={hideImages}
                   onReady={(g) => (getDoc.current = g)}
                   onSave={() => void onSave()}
                   onImage={onImage}
