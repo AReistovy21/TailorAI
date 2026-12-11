@@ -2570,6 +2570,8 @@ export const en: TranslationDictionary = {
     modeEdit: 'Edit',
     modeRead: 'Reading',
     hideImages: 'Hide images',
+    listImagesHide: 'Hide image files from the list',
+    listImagesShow: 'Show image files in the list',
     showImages: 'Show images',
     pdfLabel: 'PDF preview',
     slash: {

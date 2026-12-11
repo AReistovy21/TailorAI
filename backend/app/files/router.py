@@ -106,6 +106,9 @@ async def list_children() -> tuple[Response, int]:
         if query.visible or query.tag:  # a tag filter never shows hidden files
             visible = service.visible_clause(user_id)
             extra = visible if extra is None else extra & visible
+        if not query.images:
+            no_images = FileEntry.kind != "image"
+            extra = no_images if extra is None else extra & no_images
         rows, total = await service.list_children(
             session,
             current_user().user_id,
