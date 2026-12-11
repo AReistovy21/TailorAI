@@ -52,10 +52,8 @@ flowchart LR
 - **AI dietro un adapter:** il tutor usa un'interfaccia `ChatModel` con piu implementazioni, quindi cambiare provider non tocca la logica.
 - **Lavori lenti come job:** sincronizzazione Drive, OCR e costruzione del grafo rispondono `202` e mandano l'avanzamento in SSE.
 - **API e contratti:** percorsi `/api/auth/...` e `/api/lab/...`, contratti OpenAPI in `contracts/`, errori nella forma `{"detail": {"code", "message"}}`.
-- **Sicurezza:** sessione lato server (cookie `httponly`, niente JWT in `localStorage`), CSRF, password con Argon2id, chiavi e token cifrati con Fernet, isolamento per utente in ogni service, percorsi file validati, prompt injection ridotta racchiudendo le note in tag. Il dettaglio e in `docs/sheets/09-security.md`.
-- **Deploy:** AWS dietro Caddy con gunicorn e Redis (`deploy/README.md`).
-
-Le schede di dettaglio di ogni funzione (cosa fa, come funziona, come provarla, cosa manca) sono in `docs/sheets/`.
+- **Sicurezza:** sessione lato server (cookie `httponly`, niente JWT in `localStorage`), CSRF, password con Argon2id, chiavi e token cifrati con Fernet, isolamento per utente in ogni service, percorsi file validati, prompt injection ridotta racchiudendo le note in tag.
+- **Deploy:** AWS dietro Caddy con gunicorn e Redis (script in `deploy/`).
 
 ## AI usate per programmare
 
