@@ -37,3 +37,7 @@ sequenceDiagram
 - Le pagine sono lette una dopo l'altra: vault molto grandi sono lenti (circa 30 secondi a pagina).
 - Caselle di testo e immagini dentro il file dei tratti (`textBoxes`, `images`) sono ignorate: nel campione erano vuote.
 - Se l'import si interrompe a meta, i file gia creati restano.
+
+## Traduzione in Markdown standard
+
+All'import, `backend/app/files/obsidian_md.py` riscrive ogni nota: un callout il cui titolo inizia con `#` diventa un titolo vero (il corpo perde il `>`), gli altri callout diventano una citazione con l'etichetta in grassetto, `##  titolo` diventa `## titolo`, i punti elenco `*` e `+` diventano `-`, `[[nota|alias]]` diventa testo e i commenti `%%..%%` spariscono. Blocchi di codice e `![[immagine]]` restano com'erano. Vale solo per le note importate da ora in poi.
