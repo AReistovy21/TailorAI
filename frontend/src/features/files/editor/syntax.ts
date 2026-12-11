@@ -54,6 +54,14 @@ export function findImages(line: string): (Span & { alt: string; src: string })[
   return out;
 }
 
+/** Obsidian embeds: `![[name.png]]`, `![[name.png|caption]]` or `![[name.png|300]]` (a width). */
+export function findWikiImages(line: string): (Span & { name: string; alt: string })[] {
+  const out: (Span & { name: string; alt: string })[] = [];
+  const re = /!\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g;
+  for (let m = re.exec(line); m; m = re.exec(line)) out.push({ from: m.index, to: m.index + m[0].length, name: (m[1] ?? '').trim(), alt: m[2] ?? '' });
+  return out;
+}
+
 const IMAGE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
 
 export function pastedImageName(d: Date, mime = 'image/png'): string {
