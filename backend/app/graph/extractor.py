@@ -46,6 +46,16 @@ class Audit(BaseModel):
     rejected_chains: list[int] = []
 
 
+class Link(BaseModel):
+    a: str
+    b: str
+    why: str = Field(default="", max_length=600)
+
+
+class Links(BaseModel):
+    links: list[Link] = []
+
+
 class Groups(BaseModel):
     groups: list[list[str]] = []
 
@@ -183,6 +193,48 @@ async def merge(
     return kept, _remap_chains(chains, remap)
 
 
+async def link(
+    model: ChatModel, existing: list[Item], kept: list[Item]
+) -> list[ChainItem]:
+    """One-premise chains between related propositions of different notes.
+
+    Only pairs with a new proposition, so old links are not repeated.
+    """
+    pool = [*existing, *kept]
+    if not kept or len(pool) < 2 or len(pool) > POOL_MAX:
+        return []
+    names = {f"n{i}": item for i, item in enumerate(pool, 1)}
+    label = {
+        n: i
+        for i, n in enumerate(dict.fromkeys(s for it in pool for s in it.sources), 1)
+    }
+    listing = "\n".join(
+        f"{n}: {i.text} (nota {', '.join(str(label[s]) for s in i.sources)})"
+        for n, i in names.items()
+    )
+    found = await ask_json(model, "50", listing, Links)
+    new_ids = {i.id for i in kept}
+    out: list[ChainItem] = []
+    seen: set[frozenset[uuid.UUID]] = set()
+    for pair in found.links[:40]:
+        a, b = names.get(pair.a), names.get(pair.b)
+        if a is None or b is None or a.id == b.id or not (a.sources and b.sources):
+            continue
+        key = frozenset((a.id, b.id))
+        if (
+            key in seen
+            or not ({a.id, b.id} & new_ids)
+            or not set(a.sources).isdisjoint(b.sources)
+        ):
+            continue
+        seen.add(key)
+        owner = a if a.id in new_ids else b
+        out.append(
+            ChainItem(next(iter(owner.sources)), [a.id], b.id, f"Correlate: {pair.why}")
+        )
+    return out
+
+
 def _remap_chains(
     chains: list[ChainItem], remap: dict[uuid.UUID, uuid.UUID]
 ) -> list[ChainItem]:
@@ -282,6 +334,7 @@ def make_handler(
         ctx.set_progress(85, "Merging duplicates")
         existing = db(lambda s: service.load_pool(s, user_id, ids))
         kept, chains = asyncio.run(merge(model, existing, items, chains))
+        chains += asyncio.run(link(model, existing, kept))
         db(lambda s: service.apply_graph(s, user_id, ids, [*existing, *kept], chains))
         ctx.log(f"Graph updated: {len(kept)} new propositions, {len(chains)} chains")
 
