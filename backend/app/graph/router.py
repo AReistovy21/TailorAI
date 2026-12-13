@@ -7,6 +7,7 @@ from flask import Blueprint, Response, current_app, request
 
 from app.core.ai_settings.deps import user_ai
 from app.core.auth.guard import current_user, require_login
+from app.core.cli_accounts import CLI_PROVIDERS
 from app.core.errors import UnprocessableError
 from app.core.jobs.models import Job
 from app.core.jobs.runner import JobRunner
@@ -15,7 +16,7 @@ from app.core.schemas import parse, parse_uuid
 from app.db.core import get_core_session
 from app.files import service as files
 from app.graph import service
-from app.graph.extractor import JOB_KIND, make_handler
+from app.graph.extractor import JOB_KIND, READ_PARALLEL, make_handler
 from app.graph.schemas import (
     BuildCreate,
     ChainRead,
@@ -48,7 +49,7 @@ async def build() -> tuple[Response, int]:
         notes = await service.load_notes(session, user_id, data_dir, data.note_ids)
         if not notes:
             raise UnprocessableError("no_notes", "There are no files with text to read")
-        factory: Callable[[str, str, str | None], ChatModel] = current_app.extensions[
+        factory: Callable[..., ChatModel] = current_app.extensions[
             "tutor_model_factory"
         ]
         job = Job(
@@ -61,10 +62,11 @@ async def build() -> tuple[Response, int]:
         await session.refresh(job)
     handler = make_handler(
         current_app.extensions["core_sessionmaker"],
-        factory(ai.provider, ai.model, ai.key),
+        factory(ai.provider, ai.model, ai.key, research=True),
         user_id,
         data_dir,
         [n.id for n in notes],
+        parallel=1 if ai.provider in CLI_PROVIDERS else READ_PARALLEL,
     )
     runner: JobRunner = current_app.extensions["jobs_runner"]
     runner.submit(handler, job.id, job.machine_id)

@@ -9,6 +9,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.claude_cli import ClaudeCliError
 from app.core.jobs.runner import JobContext, JobFailure, JobHandler
 from app.files.service import SourceText
 from app.graph import service
@@ -202,10 +203,13 @@ READ_PARALLEL = 4  # notes read at once: usually under the provider's rate limit
 
 
 async def _read_notes(
-    ctx: JobContext, model: ChatModel, notes: list[SourceText]
+    ctx: JobContext,
+    model: ChatModel,
+    notes: list[SourceText],
+    parallel: int = READ_PARALLEL,
 ) -> list[tuple[list[Item], list[ChainItem]]] | None:
     """Extract every note, a few at a time, in order; None if the job was cancelled."""
-    gate = asyncio.Semaphore(READ_PARALLEL)
+    gate = asyncio.Semaphore(parallel)
     # ctx writes use their own event loop in a thread, and their log numbers are
     # not thread safe: one at a time.
     report = asyncio.Lock()
@@ -241,10 +245,25 @@ def make_handler(
     user_id: uuid.UUID,
     data_dir: Path,
     note_ids: list[uuid.UUID] | None,
+    parallel: int = READ_PARALLEL,
 ) -> JobHandler:
-    """The job: it holds the model in memory only, never in the job row."""
+    """The job: it holds the model in memory only, never in the job row.
+
+    `parallel` is 1 for a CLI provider: it runs one call at a time per account and
+    a queued call gives up after a minute."""
 
     def run(ctx: JobContext) -> None:
+        try:
+            _run(ctx)
+        except JobFailure:
+            raise
+        except Exception as error:
+            # the runner hides the cause: log its type (and the CLI's safe message)
+            safe = str(error) if isinstance(error, ClaudeCliError) else ""
+            ctx.log(f"Failed: {type(error).__name__} {safe}".strip())
+            raise
+
+    def _run(ctx: JobContext) -> None:
         def db[T](work: Callable[[AsyncSession], Awaitable[T]]) -> T:
             return asyncio.run(_with_session(sessions, work))
 
@@ -252,7 +271,7 @@ def make_handler(
         ids = [n.id for n in notes]
         items: list[Item] = []
         chains: list[ChainItem] = []
-        found = asyncio.run(_read_notes(ctx, model, notes))
+        found = asyncio.run(_read_notes(ctx, model, notes, parallel))
         if found is None:
             return
         for note_items, note_chains in found:
