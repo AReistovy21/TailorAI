@@ -78,11 +78,11 @@ export function AppShell() {
             />
           </TopBar>
           {fullBleed ? (
-            <main className="min-h-0 flex-1 overflow-clip">
+            <main className="relative min-h-0 flex-1 overflow-clip">
               <Outlet />
             </main>
           ) : (
-            <main className="min-h-0 flex-1 overflow-y-auto px-4 py-7 sm:px-8 lg:px-10">
+            <main className="relative min-h-0 flex-1 overflow-y-auto px-4 py-7 sm:px-8 lg:px-10">
               <div className="mx-auto max-w-6xl">
                 <Outlet />
               </div>

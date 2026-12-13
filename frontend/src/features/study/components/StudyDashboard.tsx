@@ -49,8 +49,8 @@ function AreaCard({ area, stat, index, busy, onOpen, onChangeProgram, onExtract,
 
   return (
     <li className="relative border-b border-r bg-card/60 p-5 backdrop-blur transition-colors focus-within:bg-card/80 hover:bg-card/80">
-      <div className="flex flex-col gap-4 lg:flex-row lg:gap-5">
-      <button type="button" onClick={onOpen} aria-label={`${t.study.openArea}: ${area.name}`} className="flex w-full items-center justify-between gap-5 text-left lg:w-[22rem] lg:shrink-0 focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring">
+      <div className="flex flex-col gap-4">
+      <button type="button" onClick={onOpen} aria-label={`${t.study.openArea}: ${area.name}`} className="flex w-full items-center justify-between gap-5 text-left focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring">
         <span className="min-w-0 flex-1 space-y-2">
           <span className="block truncate text-xl font-semibold">{area.name}</span>
           {area.percent !== null ? <span className="block text-xs tabular-nums text-muted-foreground">{area.topicsDone}/{area.topicsTotal} {t.study.topics}</span> : null}
@@ -151,7 +151,7 @@ export function StudyDashboard() {
         ) : areas.length === 0 ? (
           <EmptyState title={t.study.noAreasTitle} description={t.study.noAreasDescription} />
         ) : (
-          <div className="overflow-hidden rounded-2xl border"><ul className="-mb-px -mr-px grid grid-cols-1 gap-0">
+          <div className="overflow-hidden rounded-2xl border"><ul className="-mb-px -mr-px grid grid-cols-1 gap-0 lg:grid-cols-2">
             {areas.map((area, i) => (
               <AreaCard
                 key={area.folderId}
