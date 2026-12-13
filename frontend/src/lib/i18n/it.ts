@@ -2686,7 +2686,7 @@ export const it: TranslationDictionary = {
     vault: {
       button: 'Importa vault Obsidian',
       busy: 'Importazione in corso. Leggere la scrittura a mano può richiedere circa 30 secondi a pagina: non chiudere la pagina.',
-      summary: 'Importate {notes} note e {folders} cartelle.',
+      summary: 'Importati {notes} file e {folders} cartelle.',
       skippedTitle: 'Elementi saltati',
       empty: 'Nessun file da importare nella cartella scelta.',
       progress: 'Gruppo {n} di {total}.',

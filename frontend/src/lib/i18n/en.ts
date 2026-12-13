@@ -1285,7 +1285,7 @@ export const en: TranslationDictionary = {
     vault: {
       button: 'Import Obsidian vault',
       busy: 'Importing. Reading handwriting can take about 30 seconds per page: keep this page open.',
-      summary: 'Imported {notes} notes and {folders} folders.',
+      summary: 'Imported {notes} files and {folders} folders.',
       skippedTitle: 'Skipped items',
       empty: 'No files to import in the chosen folder.',
       progress: 'Group {n} of {total}.',
