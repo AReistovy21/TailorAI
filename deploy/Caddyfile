@@ -17,6 +17,9 @@
 		}
 	}
 	handle {
+		# index.html names the hashed bundles: the browser must revalidate it after a deploy.
+		@page not path /assets/*
+		header @page Cache-Control no-cache
 		root * /srv/www
 		try_files {path} /index.html
 		file_server
