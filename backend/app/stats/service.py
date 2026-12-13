@@ -30,7 +30,7 @@ from app.stats.schemas import (
     StudyStats,
     TopicStat,
 )
-from app.study.models import StudyEvent
+from app.study.models import StudyArea, StudyEvent
 from app.tags import service as tags
 
 OTHER = "Altro"
@@ -180,6 +180,37 @@ def _reasons(topic: Topic, accuracy: float, days: int | None) -> list[Reason]:
     return out
 
 
+async def _not_topics(
+    session: AsyncSession, user_id: uuid.UUID, area_ids: set[uuid.UUID | None]
+) -> dict[uuid.UUID | None, set[str]]:
+    """Folder names that are not topics: the area folder and the programme's folders."""
+    areas = list(
+        await session.scalars(
+            select(StudyArea).where(
+                StudyArea.user_id == user_id, StudyArea.folder_id.in_(area_ids - {None})
+            )
+        )
+    )
+    ids = {a.folder_id for a in areas} | {
+        a.program_file_id for a in areas if a.program_file_id
+    }
+    paths = {
+        i: p
+        for i, p in await session.execute(
+            select(FileEntry.id, FileEntry.rel_path).where(
+                FileEntry.user_id == user_id, FileEntry.id.in_(ids)
+            )
+        )
+    }
+    out: dict[uuid.UUID | None, set[str]] = {}
+    for a in areas:
+        names = tags.folder_tags(f"{paths.get(a.folder_id, '')}/x")
+        if a.program_file_id and a.program_file_id in paths:
+            names |= tags.folder_tags(paths[a.program_file_id])
+        out[a.folder_id] = names
+    return out
+
+
 async def study_stats(
     session: AsyncSession, user_id: uuid.UUID, area_id: uuid.UUID | None
 ) -> StudyStats:
@@ -226,6 +257,11 @@ async def study_stats(
     exam_notes = {e.id: [uuid.UUID(n) for n in e.note_ids] for e in exam_rows}
     file_ids |= {n for ns in exam_notes.values() for n in ns}
     file_tags = await tags.tags_of_ids(session, user_id, file_ids)
+    skip = await _not_topics(
+        session,
+        user_id,
+        {c.area_folder_id for c in cards} | {e.area_folder_id for e in exam_rows},
+    )
 
     topics: dict[uuid.UUID | None, dict[str, Topic]] = defaultdict(
         lambda: defaultdict(Topic)
@@ -234,7 +270,10 @@ async def study_stats(
     for c in cards:
         area_cards[c.area_folder_id].append(c)
         counts = by_card.get(c.id, Counts())
-        for tag in (c.source_file_id and file_tags.get(c.source_file_id)) or [OTHER]:
+        found = file_tags.get(c.source_file_id, []) if c.source_file_id else []
+        for tag in [x for x in found if x not in skip.get(c.area_folder_id, ())] or [
+            OTHER
+        ]:
             t = topics[c.area_folder_id][tag]
             t.cards += 1
             t.overdue += c.reps > 0 and c.due_at <= now
@@ -243,7 +282,10 @@ async def study_stats(
     area_exams: dict[uuid.UUID | None, list[Exam]] = defaultdict(list)
     for e in exam_rows:
         area_exams[e.area_folder_id].append(e)
-        for tag in {t for n in exam_notes[e.id] for t in file_tags.get(n, [])}:
+        skipped = skip.get(e.area_folder_id, set())
+        for tag in {
+            t for n in exam_notes[e.id] for t in file_tags.get(n, [])
+        } - skipped:
             topics[e.area_folder_id][tag].exam_scores.append(e.score or 0.0)
 
     area_ids = set(area_cards) | set(area_exams) | set(by_area)
