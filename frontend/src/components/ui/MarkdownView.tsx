@@ -1,7 +1,8 @@
 // Restyled with the LearnHarness prose class `.lh-prose` (AGPL-3.0, Amos Blomqvist, github.com/amosblomqvist/learnharness); see NOTICE.md.
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
+import { resolveWikiImage } from '@/features/files/wikiImages';
 import { MermaidDiagram } from './MermaidDiagram';
 
 function renderKatex(expr: string, displayMode: boolean): string {
@@ -27,10 +28,34 @@ function isSafeHref(href: string): boolean {
   );
 }
 
+/** Obsidian embed `![[name.png|alt]]`: the image is looked up by name among the user's files; not found, the raw text stays. */
+function WikiImage({ name, alt }: { name: string; alt: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void resolveWikiImage(name).then((url) => {
+      if (live) setSrc(url);
+    });
+    return () => {
+      live = false;
+    };
+  }, [name]);
+  if (!src) return <>{`![[${name}${alt ? `|${alt}` : ''}]]`}</>;
+  const width = /^(\d+)(?:x\d+)?$/.exec(alt)?.[1];
+  return (
+    <img
+      src={src}
+      alt={alt}
+      style={width ? { width: `${width}px` } : undefined}
+      className="my-2 max-w-full rounded-lg"
+    />
+  );
+}
+
 function renderInline(text: string): ReactNode[] {
   const tokens: ReactNode[] = [];
   const pattern =
-    /(!\[[^\]]*\]\(\/(?!\/)[^)\s]*\)|\$\$[^$\n]+\$\$|\$(?!\s)(?:[^$\\\n]|\\.)+?(?<!\s)\$|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
+    /(!\[\[[^\]|\n]+(?:\|[^\]\n]*)?\]\]|!\[[^\]]*\]\(\/(?!\/)[^)\s]*\)|\$\$[^$\n]+\$\$|\$(?!\s)(?:[^$\\\n]|\\.)+?(?<!\s)\$|`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[[^\]]+\]\([^)]+\))/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let key = 0;
@@ -74,6 +99,9 @@ function renderInline(text: string): ReactNode[] {
           {token.slice(1, -1)}
         </em>,
       );
+    } else if (token.startsWith('![[')) {
+      const [name = '', alt = ''] = token.slice(3, -2).split('|');
+      tokens.push(<WikiImage key={key++} name={name.trim()} alt={alt} />);
     } else if (token.startsWith('![')) {
       const close = token.indexOf('](');
       tokens.push(
